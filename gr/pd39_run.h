@@ -1949,10 +1949,24 @@ int RouterRun::work() {
       std::cerr << ", " << sr.layer0Wires << " bottom-layer wires; PPA weights " << g24In.res.ppaWeight[0] << " "
                 << g24In.res.ppaWeight[1] << " " << g24In.res.ppaWeight[2] << " " << g24In.res.ppaWeight[3];
     std::cerr << "\n";
+    // Part 220 (2026-11-29): the score with what the writer adds -- a via stack for every single-GCell net and a via
+    // for every pin the routes miss (the evaluator counts both, the routed nets' score cannot). Before this the
+    // report's last score row read 0.31% below the official evaluator on mempool_tile_rank: exactly its 10612
+    // single-GCell nets' vias (wire and overflow agreed to the unit). Report only; nothing routes differently.
+    double written = std::numeric_limits<double>::quiet_NaN();
+    std::string what;
+    if (gScore.on && !gStages.rows.empty() && !std::isnan(gStages.rows.back().objective) &&
+        gStages.rows.back().vias >= 0) {
+      const long long added = sr.vias - gStages.rows.back().vias;
+      written = gStages.rows.back().objective + gScore.unitVia * static_cast<double>(added);
+      what = "score with the writer's " + std::to_string(added) + " added vias (" + std::to_string(sr.unroutedNets) +
+             " single-GCell nets, " + std::to_string(sr.pinFixes) + " pins)";
+    }
+    gStages.mark("write solution", nullptr, -1, written, what);
   } else {
     writeSolution(outPath, d.grid, rep.nets);
+    gStages.mark("write solution", nullptr);
   }
-  gStages.mark("write solution", nullptr);
   if (const char *path = netTimes; path && !gNetTime.empty()) { // Part 131
     std::FILE *f = std::fopen(path, "wb");
     if (!f)

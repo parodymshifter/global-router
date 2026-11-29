@@ -167,8 +167,9 @@ env $(grep -h -v -e '^#' -e '^$' standard.env standard24.env fast24.env) PD37ROU
 bench/ispd24/official/evaluator bench/ispd24/mempool_tile_rank.cap bench/ispd24/mempool_tile_rank.net mempool_tile_rank.sol
 ```
 
-- **Judge results by the official evaluator's total cost.** The router's own printed score reads 0.31% low on
-  mempool_tile_rank, for a reason not yet found (Part 216).
+- **Judge results by the official evaluator's total cost.** Since Part 220 the stage report's `write solution` row
+  includes the via stacks the writer adds for single-GCell nets, and equals the evaluator's total on
+  mempool_tile_rank (13698658). On a 2025 design it still reads 0.04% low, in wire plus overflow (Part 220).
 - **Batch form:** `run_batch.sh` job lines take a `.cap` path; the `.net` must sit beside it.
 
 ### ISPD 2025

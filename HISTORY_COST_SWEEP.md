@@ -16720,3 +16720,38 @@ Elmore or refinement-stage candidates; mempool_group not run.
 sum tracks OpenROAD's timing order on most of these designs, which is what a delay term inside the layer-assignment DP
 would steer by; it says nothing about the congestion such a term would cost. The 2025 loop keeps scoring every
 candidate with OpenROAD.
+
+## Part 220 -- the router's own score against the official evaluator (idea #6)
+
+**2026-11-29 (the user: "go ahead with #6").** The stage report's last score row read 0.31% below the official ISPD
+2024 evaluator on mempool_tile_rank (Part 216). First, a correction: idea #6 (`recaps/unexplored-2026-11-26.md`) said
+the pattern stage optimizes this score, so an error in it steers routes. It does not: `routerScore`'s comment and
+its callers show it feeds the stage report only (the routing costs are `gScore2D` and the layer-assignment score).
+That claim was an unchecked inference.
+
+**Split, mempool_tile_rank, 2024 standard** (`./pd39route` with `standard.env standard24.env fast24.env`,
+8 threads, `GlobalRouterTemp/p220`):
+
+| term | router's own | official evaluator |
+|---|---|---|
+| wire + overflow | 10475866 | 10475866.27 |
+| vias | 795086 vias, 3180344 | 805698 vias, 3222792 |
+| total | 13656210 | 13698658 |
+
+The whole gap is 10612 vias x 4 = 42448: the writer's "10612 single-GCell nets given a via stack". Nets whose pins share
+one GCell are never routed, but the evaluator wants each connected, so the writer gives each a minimal stack. Nothing
+the router can choose; the routed nets' score simply never saw them.
+
+**Fix (report only):** the `write solution` row now shows the score plus the via cost of everything the writer added
+(single-GCell stacks and pin vias), with a note of what was added. mempool_tile_rank: **13698658, the evaluator's total
+to the unit**; solution byte-identical; self-test pass.
+
+**ISPD 2025, visible ariane (unbiased, the same three files, 8 threads):** the row reads 18417568 against the 2025
+contest evaluator's 18425341, 7773 low (0.042%). The vias now agree exactly (760987 both). The remainder is in wire
+plus overflow. The 2025 evaluator's cost loop and stacked-via counting are the 2024 evaluator's (diffed: comments
+only), so the remainder most likely comes from reading the 2025 solution's DEF coordinates into GCells (unverified;
+not split further).
+
+Aside: ariane routed with `standard25.env` added (the one-route fallback) ran single-threaded in layer assignment for
+over 10 minutes before I stopped it, against 14 s unbiased: unverified whether that is expected for the fallback
+(`standard25.env` does not set threads, and `timing_loop.py` routes with 8).
