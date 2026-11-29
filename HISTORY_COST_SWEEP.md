@@ -16930,6 +16930,40 @@ cores and 4 efficiency cores (`sysctl hw.perflevel0/1.physicalcpu`): 12 threads 
 6.56 busy of 10, 82% on performance cores. **Not adopted** (the standard's `PD37ROUTE_THREADS=8` is the user's to
 change); a repeat on a quieter memory budget would settle it.
 
+**The spread, and why 12 threads was slower** (16:40; the user: "repeat the 10-thread run to check the spread, and
+report on why 12 threads is slower at 596 s"). Four more runs, one at a time: 10, 8, 10, 12 threads. `cgbound` was
+stopped for them, after 5 minutes of its run. Each run had an Instruments window in layer assignment, and `vm_stat 5`
+logged paging throughout. All seven solutions are byte-identical (score 1771989624.0836).
+
+| run | threads | wall | layer assignment | slow tier | swap in / out | compressor (decompressed) | busy threads (Instruments, LA) |
+|---|---|---|---|---|---|---|---|
+| base | 8 | 543.3 s | 183.0 s | 35.2 s | (not logged) | | 4.52 of 8 |
+| t10 | 10 | 501.5 s | 162.7 s | 38.5 s | (not logged) | | 6.56 of 10 |
+| t12 | 12 | 596.2 s | 190.5 s | 60.6 s | (not logged) | | (window missed LA) |
+| t10b | 10 | **494.7 s** | 153.4 s | 39.9 s | **8.4 / 11.7 GB** | 637 GB | **7.10 of 10** |
+| b8b | 8 | 640.6 s | 267.1 s | 30.1 s | 60.1 / 63.3 GB | 1115 GB | 2.26 of 8 |
+| t10c | 10 | 618.6 s | 204.5 s | 52.1 s | 71.6 / 77.4 GB | 1037 GB | (no report written) |
+| t12b | 12 | 640.1 s | 248.2 s | 61.3 s | 68.4 / 67.4 GB | 1102 GB | 3.55 of 12 |
+
+- **The spread is memory, not threads.** 8 threads ran 543-641 s and 10 threads 495-619 s. The fast run swapped 8-12 GB, the
+  three slow runs 60-77 GB each way. In the slow runs' layer-assignment windows, the dynamic program got a fifth of the
+  CPU (46 s against 227 s in 60 s): the threads were stalled on memory. Every run's peak footprint (22.9-27.4 GB) is at
+  or above the Mac's 24 GB.
+- So **10 threads' -7.7% (Part 224 above) is not established**: it is inside a +-15% spread set by paging. The
+  standard stays at 8.
+- **12 threads** was slow in both runs (596, 640 s). The record supports two causes; only the first is measured:
+  1. A larger footprint means more paging: peak 26.8 / 27.4 GB at 12 threads against 22.9-25.7 GB at 8-10.
+  2. 12 threads is more than the 10 performance cores: 85% of samples on performance cores at 12, 81-89% at 8-10.
+     The slow tier commits in batch order, so a batch waits for its slowest search.
+  In the first 12-thread run the slow tier's round 0 did the same search work as at 8 and 10 threads (303975360 heap
+  pops) but took 216 s of thread time against 92-99 s. That run had no paging log, so the two causes cannot be told
+  apart there. The 10-thread t10c, which paged as hard, took 52 s in the slow tier against 30-40 s in the runs that
+  paged less -- so paging alone is enough to explain it.
+- **A real thread-count test needs memory headroom:** a machine with more than ~30 GB, or a design that fits. On this
+  Mac, the 2024 cluster designs' run times measure paging first.
+- A method note: `vm_stat`'s periodic header is followed by a cumulative row (values with `K` / `M` suffixes). The first
+  sums here included those rows, about 1.5x too high, and were corrected before recording.
+
 ### #8, a stabilized lower bound for newblue3
 
 `gr/cgbound.cpp` gains the two standard stabilizers of column generation, both off by default:
