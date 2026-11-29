@@ -16351,7 +16351,7 @@ Also passing: the self-test; the address + undefined-behaviour sanitizer self-te
 `g24_verify` self-tests; `g24_bridge`, `g24_gap` and `pd38route` compile warning-free with the changed `g24_io.h`. Wall
 times are not compared: the runs shared the machine.
 
-## Part 216 -- every setting and input checked before any work; the 2025 methods on the small designs (in progress)
+## Part 216 -- every setting and input checked before any work; the 2025 methods on the small designs
 
 **The user, 2026-11-24 08:40:** "yes to the 2025 methods, small designs first. make it so all settings and input data are
 verified as valid before starting any work beyond validating. In the case of invalid command line option or invalid
@@ -16545,7 +16545,7 @@ at 0.8 is one design against three losses, so it was not pursued.
 Two laptop sleeps (09:20-14:08, ~17:25-17:37) paused runs without harm; wall times spanning them are not comparable.
 
 
-## Part 217 -- per-class timing strength (method 7) and the round cap of 48 on blind mempool_group (in progress)
+## Part 217 -- per-class timing strength (method 7) and the round cap of 48 on blind mempool_group
 
 **2026-11-25 01:37 (the user: "Do both of those" -- the two runs offered at 01:09).** Both run on a frozen flow
 (`GlobalRouterRuns/p217/frozen`: 63f72b1's flow plus `--class-weights`, the pd39route built from 0699068; self-tests
