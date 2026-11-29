@@ -170,3 +170,4 @@ gr/input_check
 
 # Exported conversation transcripts (tools/export_conversations.py): personal details, keep local
 conversations/
+gr/bench-private/

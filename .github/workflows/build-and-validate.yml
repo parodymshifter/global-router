@@ -174,6 +174,11 @@ jobs:
       # project's Mac), failing the job before any routing. They never change, so they are cached: downloaded once, kept
       # by the key below, and every file is checked against its SHA-256 whether it came from the cache or the site
       # (fetch_eval2008.sh checks the evaluator's own). Bump the key's version to force a fresh download.
+      # The same day ispd.cc was found serving runners an anti-bot page ("One moment, please..."), so the cache could
+      # never fill. The four files are therefore also kept, unmodified, as release assets of a private repository
+      # (parodymshifter/global-router-ci-inputs, release inputs-v1), read with the CI_INPUTS_TOKEN secret (a fine-grained
+      # token with read-only Contents access to that repository alone). Order: cache, private copy, ispd.cc; every copy is
+      # checked against the same SHA-256. Without the secret (a fork's pull request) the job falls back to ispd.cc.
       - name: Restore cached ISPD benchmarks and eval2008
         uses: actions/cache@v4
         with:
@@ -181,6 +186,20 @@ jobs:
             gr/bench-cache
             gr/eval2008
           key: ispd2008-bench-eval-v1
+
+      - name: Fetch the private copies of the inputs (when the secret is set)
+        working-directory: gr
+        env:
+          GH_TOKEN: ${{ secrets.CI_INPUTS_TOKEN }}
+        run: |
+          mkdir -p bench-private
+          if [ -z "$GH_TOKEN" ]; then
+            echo "CI_INPUTS_TOKEN not set: inputs come from the cache or ispd.cc"
+          elif gh release download inputs-v1 --repo parodymshifter/global-router-ci-inputs --dir bench-private --clobber; then
+            ls -l bench-private
+          else
+            echo "::warning::private input copies not downloaded; falling back to the cache or ispd.cc"
+          fi
 
       - name: Download ISPD benchmarks (cached; checked)
         working-directory: gr
@@ -190,6 +209,9 @@ jobs:
             f=bench-cache/$1.gz
             if [ -f "$f" ] && echo "$3  $f" | sha256sum -c --quiet; then
               echo "$1: from the cache"
+            elif [ -f "bench-private/$1.gz" ] && echo "$3  bench-private/$1.gz" | sha256sum -c --quiet; then
+              cp "bench-private/$1.gz" "$f"
+              echo "$1: from the private copy, checked"
             else
               curl -fsSL --retry 3 --retry-delay 10 --max-time 120 -o "$f" "https://www.ispd.cc/contests/$2/$1.gz"
               if ! echo "$3  $f" | sha256sum -c --quiet; then
@@ -222,7 +244,9 @@ jobs:
       - name: Cross-check with eval2008.pl
         working-directory: gr
         run: |
-          sh fetch_eval2008.sh # the contest's evaluator, fetched from ispd.cc (not kept in the repository)
+          # the contest's evaluator (not kept in this repository): the cached copy, else the private copy, else ispd.cc
+          if [ -f bench-private/eval2008.zip ]; then EVAL2008_ZIP=bench-private/eval2008.zip sh fetch_eval2008.sh
+          else sh fetch_eval2008.sh; fi
           perl eval2008/eval2008.pl bench/adaptec1.capo70.3d.35.50.90.gr adaptec1.route | tee adaptec1.eval
           perl eval2008/eval2008.pl bench/newblue1.ntup50.3d.30.50.90.gr newblue1.route | tee newblue1.eval
           perl eval2008/eval2008.pl bench/bigblue1.capo60.3d.50.10.100.gr bigblue1.route | tee bigblue1.eval

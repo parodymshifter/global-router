@@ -16834,3 +16834,25 @@ Tested locally on the step's own script (a GNU-style `sha256sum` stand-in on mac
 from the cache, a corrupted cache file (re-downloaded), and a wrong checksum (exit 1, the diagnostics, nothing kept).
 The evaluator now sits in the repository's Actions cache, which is private to the repository's workflows, not in
 the repository itself (it has no licence; CLAUDE.md).
+
+**The rerun failed the same way, and showed why: ispd.cc serves GitHub's runners an anti-bot page** ("One moment,
+please...", HTML, not gzip), so the cache, which fills only after one good download, could never fill. The user chose
+"Host the files ourselves", then private hosting (2026-11-29). The contest page (`https://www.ispd.cc/contests/08/ispd08rc.html`)
+states terms only for the routers (openly available for research). A web search found no redistribution terms for the
+benchmarks. So whether they may be redistributed is **unverified**, and they are not published:
+- `parodymshifter/global-router-ci-inputs` (**private**), release `inputs-v1`, holds the three `.gr.gz` and
+  `eval2008.zip`. They were downloaded from ispd.cc to the Mac at 02:53 EST, and all four match the workflow's and
+  `fetch_eval2008.sh`'s SHA-256 sums (`shasum -a 256`);
+- a new step downloads that release with the secret `CI_INPUTS_TOKEN` (`gh release download`). The secret should be a
+  fine-grained token with read-only Contents access to that repository alone. `fetch()` now takes, in order, the cache,
+  the private copy (checked), then ispd.cc;
+- `fetch_eval2008.sh` takes `EVAL2008_ZIP=<path>` to install from a copy on disk, with the same checksum check.
+
+Without the secret (a fork's pull request, or before it is added) a missing private copy is a warning, and the job
+falls back to ispd.cc as before. Tested locally:
+- `fetch()` with a `sha256sum` stand-in: the private copy is used and checked, then the cache is used;
+- `fetch_eval2008.sh` with `EVAL2008_ZIP`: the real zip installs, and a corrupt one stops with exit 1 and a checksum
+  mismatch;
+- the workflow parses as YAML (Ruby's `YAML.load_file`).
+
+The token and the secret are the user's to create. The job stays red until they exist.

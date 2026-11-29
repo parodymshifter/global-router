@@ -18,7 +18,9 @@ Not included: the ISPD 2008 and ISPD 2024 benchmark designs and the ISPD 2008
 contest evaluator (eval2008.pl) are third-party files. They are not in this
 repository; gr/bench/ispd24/download.sh, the CI workflow and
 gr/fetch_eval2008.sh download them from their sources, and they keep their
-own terms.
+own terms. For CI alone, unmodified copies of three ISPD 2008 designs and the
+evaluator are kept in a private repository the workflow reads with a token;
+they are not published.
 
 Third-party code under its own license: openroad/ispd25_fork_bsd3.patch is a
 change to files of OpenROAD (the ISPD 2025 contest's fork), which are under

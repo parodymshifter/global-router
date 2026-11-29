@@ -11,6 +11,8 @@
 # scorer every result in HISTORY_COST_SWEEP.md was cross-checked against.
 #
 #   sh gr/fetch_eval2008.sh          (from anywhere; writes next to this script)
+#   EVAL2008_ZIP=path/eval2008.zip sh gr/fetch_eval2008.sh
+#                                    (install from a copy already on disk, e.g. CI's private copy; same checksum check)
 set -eu
 url="https://www.ispd.cc/contests/08/eval2008.zip"
 want="a33fb66740ca89c53feef208e16a05f6f228d52ca31e4e5ea3c74a991d6cf58c"
@@ -22,8 +24,13 @@ if [ -f "$dest/eval2008.pl" ]; then
 fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-echo "eval2008: downloading $url"
-curl -fsSL --max-time 60 -o "$tmp/eval2008.zip" "$url"
+if [ -n "${EVAL2008_ZIP:-}" ]; then
+  echo "eval2008: from $EVAL2008_ZIP"
+  cp "$EVAL2008_ZIP" "$tmp/eval2008.zip"
+else
+  echo "eval2008: downloading $url"
+  curl -fsSL --max-time 60 -o "$tmp/eval2008.zip" "$url"
+fi
 if command -v shasum >/dev/null 2>&1; then
   got=$(shasum -a 256 "$tmp/eval2008.zip" | awk '{print $1}')
 else
