@@ -74,6 +74,7 @@ jobs:
           fi
           git log --oneline "$r" > /dev/null || { echo "bad range $r"; exit 1; }
           echo "range=$r" >> "$GITHUB_OUTPUT"
+          echo "head=$(git rev-parse "${r##*..}")" >> "$GITHUB_OUTPUT" # the comment goes on the range's last commit
           echo "reviewing $r:"; git log --oneline "$r"
 
       - uses: actions/setup-node@v7
@@ -119,6 +120,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RANGE: ${{ steps.range.outputs.range }}
+          HEAD_SHA: ${{ steps.range.outputs.head }}
         run: |
           {
             echo "**Claude review of \`$RANGE\`** ([run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}))"
@@ -126,4 +128,4 @@ jobs:
             cat review.md
           } > comment.md
           cat comment.md >> "$GITHUB_STEP_SUMMARY"
-          gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" -F body=@comment.md --jq .html_url
+          gh api "repos/${{ github.repository }}/commits/$HEAD_SHA/comments" -F body=@comment.md --jq .html_url
