@@ -17018,3 +17018,33 @@ placeholder; the first timed run lost four lines that way.
 - On blind mempool_group (~17 min a session) the split is unmeasured.
 - Estimate: 2-3 days (the C++ command and its build; the long-lived session in `timing_loop.py`; a byte-identical
   check of slack and score against fresh sessions), plus a day to look at incremental power.
+
+## Part 225 -- Claude reviews every push to main
+
+**2026-11-29 16:20 (the user: "set it up to review every push to main").** Before this, nothing reviewed commits
+automatically. The workflows were build-and-validate, codeql and quality-checks; the only repository secret was
+`CI_INPUTS_TOKEN`; and the latest commit's check suites were all `github-actions`. No pull request has ever been
+opened here, so a reviewer triggered by pull requests would never have run. Whether the Claude GitHub App is
+installed on the account is unverified: the `gh` token here cannot list app installations.
+
+**Why not `anthropics/claude-code-action`.** Its event parser (`src/github/context.ts` at `v1`) handles pull-request,
+issue, `workflow_dispatch`, `repository_dispatch`, `schedule` and `workflow_run` events, and throws
+`Unsupported event type` on anything else -- `push` included.
+
+**`.github/workflows/claude-review.yml`** (new) runs the Claude Code CLI itself:
+- **Trigger:** a push to main that touches code (`gr/` sources, scripts, Tcl and settings files; `perf/`; `tools/`;
+  `openroad/*.sh`; the workflows). Document-only pushes, most of this project's record commits, do not run it. It can
+  also be started by hand with a range.
+- **Range:** `before..after` from the push. If `before` is all zeros (a new branch) or is not an ancestor of the new
+  head (a force push), the last commit alone. Checked locally on all four cases.
+- **Review:** `claude -p` with `--model opus --max-turns 40`. Allowed tools: Read, Grep, Glob and `git log` /
+  `git diff` / `git show`. Edit, Write, NotebookEdit, WebFetch and WebSearch are disallowed. It reports correctness
+  bugs first, then clear breaks of a CLAUDE.md rule.
+- **Output:** posted as a comment on the pushed commit, and to the run's summary. Public, as the repository is.
+- **Credential:** the secret `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`; needs a Claude subscription) or
+  `ANTHROPIC_API_KEY`. With neither, the job warns and stops.
+- **Sources for the flags:** code.claude.com/docs/en/cli-reference, /authentication and /setup -- the CLI is not
+  installed on the Mac, so they were not run locally. The npm package `@anthropic-ai/claude-code` needs Node.js 22 or
+  later, set up with `actions/setup-node@v7` (Node.js 24 runtime).
+
+Not yet run end to end: it needs the secret, which is the user's to create.

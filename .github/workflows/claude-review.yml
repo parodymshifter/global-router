@@ -1,0 +1,129 @@
+# claude-review.yml -- Claude reviews every push to main that touches code, and posts the review as a comment on
+# the pushed commit (HISTORY_COST_SWEEP.md Part 225; the user, 2026-11-29: "set it up to review every push to main").
+#
+# Why not anthropics/claude-code-action: its event parser (src/github/context.ts at v1) accepts pull-request, issue,
+# workflow_dispatch, repository_dispatch, schedule and workflow_run events and throws "Unsupported event type" on
+# push. So this job runs the Claude Code CLI itself, in print mode, with read-only tools.
+#
+# Needs one repository secret: CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`, a Claude subscription), or
+# ANTHROPIC_API_KEY (billed per token). Without either the job warns and stops. The review is public on this public
+# repository (a commit comment). Pushes that touch only documents do not run it (the paths filter below).
+name: Claude review (pushes to main)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "gr/**/*.cpp"
+      - "gr/**/*.h"
+      - "gr/**/*.py"
+      - "gr/**/*.sh"
+      - "gr/**/*.tcl"
+      - "gr/**/*.env"
+      - "perf/**"
+      - "tools/**"
+      - "openroad/*.sh"
+      - ".github/workflows/**"
+  workflow_dispatch:
+    inputs:
+      range:
+        description: "Commit range to review, BASE..HEAD (default: the last commit)"
+        required: false
+
+permissions:
+  contents: write # commit comments
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check for a credential
+        id: cred
+        env:
+          OAUTH: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$OAUTH" ] && [ -z "$KEY" ]; then
+            echo "::warning::no CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY secret: review skipped"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.cred.outputs.ok == 'true'
+        with:
+          fetch-depth: 0
+
+      - name: The range to review
+        if: steps.cred.outputs.ok == 'true'
+        id: range
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          GIVEN: ${{ github.event.inputs.range }}
+        run: |
+          if [ -n "$GIVEN" ]; then
+            r="$GIVEN"
+          elif [ -n "$BEFORE" ] && ! echo "$BEFORE" | grep -qE '^0+$' && git cat-file -e "$BEFORE^{commit}" 2>/dev/null &&
+               git merge-base --is-ancestor "$BEFORE" "$AFTER"; then
+            r="$BEFORE..$AFTER"
+          else
+            r="$AFTER~1..$AFTER" # a new branch, a force push, or a manual run without a range
+          fi
+          git log --oneline "$r" > /dev/null || { echo "bad range $r"; exit 1; }
+          echo "range=$r" >> "$GITHUB_OUTPUT"
+          echo "reviewing $r:"; git log --oneline "$r"
+
+      - uses: actions/setup-node@v7
+        if: steps.cred.outputs.ok == 'true'
+        with:
+          node-version: "22"
+
+      - name: Install the Claude Code CLI
+        if: steps.cred.outputs.ok == 'true'
+        run: npm install -g @anthropic-ai/claude-code@latest && claude --version
+
+      - name: Review
+        if: steps.cred.outputs.ok == 'true'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          RANGE: ${{ steps.range.outputs.range }}
+        run: |
+          cat > prompt.txt <<EOF
+          Review the commits in $RANGE of this repository (a global router for integrated circuits; CLAUDE.md at the
+          root describes the project and its rules). Start with: git log --stat $RANGE, then git diff $RANGE, and read
+          the surrounding code where a change needs context.
+
+          Report correctness bugs first: wrong conditions, off-by-one errors, arithmetic edge cases (division by zero,
+          overflow, log of zero), unchecked inputs, races in threaded code, a behaviour the change removes without
+          replacing. Then clear breaks of a rule CLAUDE.md states, quoting the rule. Skip style preferences.
+
+          Write the review in Markdown, at most about 60 lines: a one-line verdict, then each finding as
+          file:line -- what is wrong, the input or state that triggers it, and the fix. Rank the most severe first.
+          If you find nothing worth fixing, say so in one line. Do not edit any file.
+          EOF
+          claude -p "$(cat prompt.txt)" \
+            --model opus \
+            --max-turns 40 \
+            --output-format text \
+            --allowedTools "Read" "Grep" "Glob" "Bash(git log *)" "Bash(git diff *)" "Bash(git show *)" \
+            --disallowedTools "Edit" "Write" "NotebookEdit" "WebFetch" "WebSearch" \
+            > review.md
+          test -s review.md || { echo "the review came back empty"; exit 1; }
+
+      - name: Post the review on the commit
+        if: steps.cred.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RANGE: ${{ steps.range.outputs.range }}
+        run: |
+          {
+            echo "**Claude review of \`$RANGE\`** ([run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}))"
+            echo
+            cat review.md
+          } > comment.md
+          cat comment.md >> "$GITHUB_STEP_SUMMARY"
+          gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" -F body=@comment.md --jq .html_url
