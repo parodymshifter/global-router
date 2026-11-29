@@ -16856,3 +16856,10 @@ falls back to ispd.cc as before. Tested locally:
 - the workflow parses as YAML (Ruby's `YAML.load_file`).
 
 The token and the secret are the user's to create. The job stays red until they exist.
+
+**Outcome (2026-11-29 03:37 EST).** The user created the token and set `CI_INPUTS_TOKEN` (08:06 UTC). The failed job of
+run 46240127613 (commit 277500f) was rerun, as attempt 2, and **every job of the run passed**. In the benchmark job:
+- the private-copy step, the download step, routing, `gr_verify`, the `eval2008.pl` cross-check and the agreement check
+  all succeeded (job 141277711815, 08:06:55-08:37 UTC);
+- the cache `ispd2008-bench-eval-v1` was saved (19.23 MiB, `gh cache list`), so later runs read the files from it,
+  without ispd.cc or the private copy, until it is evicted (7 days unused).
