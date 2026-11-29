@@ -17049,3 +17049,22 @@ issue, `workflow_dispatch`, `repository_dispatch`, `schedule` and `workflow_run`
   later, set up with `actions/setup-node@v7` (Node.js 24 runtime).
 
 Not yet run end to end: it needs the secret, which is the user's to create.
+
+**First reviews (2026-11-29 16:31-16:33, both runs green, both comments posted on the right commit).** The user set
+`CLAUDE_CODE_OAUTH_TOKEN`. One run was started by a push (4535597, which moved the comment onto the reviewed range's
+last commit), one by hand on d91a994 (Part 224's `cgbound` change). Each took about 2 minutes. Findings, checked
+here:
+- **`cgbound`, real.** The smoothed round re-priced at the master's lengths only when it found nothing at all.
+  Wentges' rule re-prices unless one of its trees improves at the master's lengths. Otherwise trees that cannot move
+  the master can be added round after round: the bound stays valid, rounds are spent. Fixed: an improving tree is now
+  required.
+- **`cgbound`, real.** Its options were read with `atoi` / `atof`, so `--smooth 0,7` silently meant 0 (off). Fixed:
+  every option and the region coordinates must parse in full, and an option without a value is an error.
+- **`cgbound`, unverified.** Aging's fixed 1e-5 weight threshold may never trigger under the interior-point solver. The
+  run's per-round "trees aged out" count will show it.
+- **The workflow, real.** A range given by hand with no end (`abc..`) left the comment target empty, so the run failed
+  only at its last step. Fixed: the range must be `BASE..HEAD` and end in a commit (`git rev-parse --verify`).
+  Checked locally: `HEAD~2..HEAD` passes, `abc..` and `HEAD~1` stop at once.
+`cgbound --selftest` passes after the fixes, and a 3-round run on an adaptec1 window works. Pre-existing, not changed:
+on a region with no nets to route, the master is an empty LP (HiGHS status 6), and `cgbound` prints master `inf`
+after 0 rounds -- the d91a994 binary does the same.

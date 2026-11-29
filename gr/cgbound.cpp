@@ -50,6 +50,7 @@
 #include "Highs.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -668,7 +669,28 @@ Result solve(const Graph &G, const std::vector<NetTerms> &nets, const Settings &
     size_t added = 0;
     for (size_t k = 0; k < K; ++k)
       added += better[k] != 0;
-    if (smoothed && added == 0) { // mispricing: nothing cheaper at the smoothed lengths -- price at the master's own
+    // Wentges' mispricing test (the push reviewer, 2026-11-29): a smoothed round counts only if one of its trees is
+    // also cheaper than its net's columns at the master's own lengths -- such a tree is an improving column for the
+    // master. Trees cheaper only at the smoothed lengths cannot move the master, and adding them round after round
+    // would spend rounds without progress. So re-price at the master's lengths unless an improving tree was found.
+    bool improving = false;
+    if (smoothed && added > 0) {
+      for (size_t k = 0; k < K && !improving; ++k) {
+        if (!better[k])
+          continue;
+        double c = 0, cheapest = kInf;
+        for (int e : cand[k])
+          c += len[e];
+        for (const auto &col : cols[k]) {
+          double cc = 0;
+          for (int e : col)
+            cc += len[e];
+          cheapest = std::min(cheapest, cc);
+        }
+        improving = c < cheapest - 1e-9;
+      }
+    }
+    if (smoothed && !improving) { // mispricing: no improving tree at the smoothed lengths -- price at the master's own
       ++res.mispriced;
       bound = price(len);
       keepBest(bound, len);
@@ -978,6 +1000,26 @@ void testStabilized() {
 
 } // namespace
 
+// Part 225 (the push reviewer): options are numbers in full -- '0,7' or 'abc' is an error, not a silent 0.
+bool parseInt(const char *s, int &out) {
+  char *end = nullptr;
+  errno = 0;
+  long v = std::strtol(s, &end, 10);
+  if (errno || end == s || *end || v < INT_MIN || v > INT_MAX)
+    return false;
+  out = static_cast<int>(v);
+  return true;
+}
+bool parseReal(const char *s, double &out) {
+  char *end = nullptr;
+  errno = 0;
+  double v = std::strtod(s, &end);
+  if (errno || end == s || *end || !std::isfinite(v))
+    return false;
+  out = v;
+  return true;
+}
+
 int main(int argc, char **argv) {
   if (argc == 2 && std::string(argv[1]) == "--selftest") {
     std::cout << "self test\n";
@@ -999,28 +1041,37 @@ int main(int argc, char **argv) {
   }
   Settings st;
   std::string seedPath, exportPath;
+  if ((argc - 6) % 2 != 0) {
+    std::cerr << "option " << argv[argc - 1] << " has no value\n";
+    return 2;
+  }
   for (int i = 6; i + 1 < argc; i += 2) {
     std::string a = argv[i];
+    bool ok = true;
     if (a == "--rounds")
-      st.rounds = std::atoi(argv[i + 1]);
+      ok = parseInt(argv[i + 1], st.rounds);
     else if (a == "--time")
-      st.timeLimit = std::atof(argv[i + 1]);
+      ok = parseReal(argv[i + 1], st.timeLimit);
     else if (a == "--exact")
-      st.exact = std::atoi(argv[i + 1]);
+      ok = parseInt(argv[i + 1], st.exact);
     else if (a == "--threads")
-      st.threads = std::atoi(argv[i + 1]);
+      ok = parseInt(argv[i + 1], st.threads);
     else if (a == "--seed")
       seedPath = argv[i + 1];
     else if (a == "--export")
       exportPath = argv[i + 1];
     else if (a == "--smooth")
-      st.smooth = std::atof(argv[i + 1]);
+      ok = parseReal(argv[i + 1], st.smooth);
     else if (a == "--age")
-      st.age = std::atoi(argv[i + 1]);
+      ok = parseInt(argv[i + 1], st.age);
     else if (a == "--solver" && (std::string(argv[i + 1]) == "ipm" || std::string(argv[i + 1]) == "simplex"))
       st.ipm = std::string(argv[i + 1]) == "ipm";
     else {
       std::cerr << "unknown option " << a << "\n";
+      return 2;
+    }
+    if (!ok) {
+      std::cerr << a << ": '" << argv[i + 1] << "' is not a number\n";
       return 2;
     }
   }
@@ -1032,7 +1083,11 @@ int main(int argc, char **argv) {
     return 2;
   }
   Design d = readGr(argv[1]);
-  Region r{std::atoi(argv[2]), std::atoi(argv[3]), std::atoi(argv[4]), std::atoi(argv[5])};
+  Region r{};
+  if (!parseInt(argv[2], r.x0) || !parseInt(argv[3], r.y0) || !parseInt(argv[4], r.x1) || !parseInt(argv[5], r.y1)) {
+    std::cerr << "the region x0 y0 x1 y1 must be four integers\n";
+    return 2;
+  }
   if (r.x0 < 0 || r.y0 < 0 || r.x1 >= d.grid.nx || r.y1 >= d.grid.ny || r.x0 > r.x1 || r.y0 > r.y1) {
     std::cerr << "region out of bounds\n";
     return 2;

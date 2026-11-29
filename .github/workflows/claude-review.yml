@@ -74,7 +74,10 @@ jobs:
           fi
           git log --oneline "$r" > /dev/null || { echo "bad range $r"; exit 1; }
           echo "range=$r" >> "$GITHUB_OUTPUT"
-          echo "head=$(git rev-parse "${r##*..}")" >> "$GITHUB_OUTPUT" # the comment goes on the range's last commit
+          # the comment goes on the range's last commit; a range given by hand must name one ('abc..' does not)
+          case "$r" in *..*) ;; *) echo "range '$r' is not BASE..HEAD"; exit 1 ;; esac
+          head=$(git rev-parse --verify --quiet "${r##*..}^{commit}") || { echo "range '$r' does not end in a commit"; exit 1; }
+          echo "head=$head" >> "$GITHUB_OUTPUT"
           echo "reviewing $r:"; git log --oneline "$r"
 
       - uses: actions/setup-node@v7
