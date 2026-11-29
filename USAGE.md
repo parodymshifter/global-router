@@ -110,10 +110,10 @@ before any routing:
 **Loading a settings file.** `run_batch.sh` job lines take `@file.env`. From a shell, load the files line by line:
 
 ```bash
-env $(grep -h -v -e '^#' -e '^$' standard.env fast08.env) ./pd39route in.gr out.route
+env $(cat standard.env fast08.env | command grep -v -e '^#' -e '^$') ./pd39route in.gr out.route
 ```
 
-Never source a settings file with `.`: `fast08.env`'s `PD39ROUTE_PORTFOLIO` holds `;`, which the shell would treat
+**Order matters: a later file overrides an earlier one.** The ISPD 2024 / 2025 files repeat three of `standard.env`'s names (`PD5ROUTE_REGION`, `PD19ROUTE_RECLAIM_FALLBACK` and `NV2ROUTE_VIA_ROUNDS`, all switched off), and `speed08.env` repeats three of `fast08.env`'s. Join the files with `cat` first and filter with `command grep`, as above, so that a `grep` replaced by an alias or shell function cannot reorder the lines (Part 221: one did, and runs silently got `standard.env`'s values). Never source a settings file with `.`: `fast08.env`'s `PD39ROUTE_PORTFOLIO` holds `;`, which the shell would treat
 as a command separator. No value in the standard files contains a space, so the word-splitting above is safe for
 them (checked 2026-11-26).
 
@@ -125,7 +125,7 @@ One run, then both checks:
 
 ```bash
 cd gr
-env $(grep -h -v -e '^#' -e '^$' standard.env fast08.env speed08.env) \
+env $(cat standard.env fast08.env speed08.env | command grep -v -e '^#' -e '^$') \
     ./pd39route bench/adaptec1.capo70.3d.35.50.90.gr adaptec1.route
 ./gr_verify bench/adaptec1.capo70.3d.35.50.90.gr adaptec1.route
 perl eval2008/eval2008.pl bench/adaptec1.capo70.3d.35.50.90.gr adaptec1.route
@@ -161,7 +161,7 @@ reach zero overflow, mostly in minutes. The rest take hours.
 
 ```bash
 cd gr
-env $(grep -h -v -e '^#' -e '^$' standard.env standard24.env fast24.env) PD37ROUTE_THREADS=8 \
+env $(cat standard.env standard24.env fast24.env | command grep -v -e '^#' -e '^$') PD37ROUTE_THREADS=8 \
     ./pd39route bench/ispd24/mempool_tile_rank.cap bench/ispd24/mempool_tile_rank.net mempool_tile_rank.sol
 ./g24_verify bench/ispd24/mempool_tile_rank.cap bench/ispd24/mempool_tile_rank.net mempool_tile_rank.sol
 bench/ispd24/official/evaluator bench/ispd24/mempool_tile_rank.cap bench/ispd24/mempool_tile_rank.net mempool_tile_rank.sol

@@ -16752,6 +16752,36 @@ plus overflow. The 2025 evaluator's cost loop and stacked-via counting are the 2
 only), so the remainder most likely comes from reading the 2025 solution's DEF coordinates into GCells (unverified;
 not split further).
 
-Aside: ariane routed with `standard25.env` added (the one-route fallback) ran single-threaded in layer assignment for
-over 10 minutes before I stopped it, against 14 s unbiased: unverified whether that is expected for the fallback
-(`standard25.env` does not set threads, and `timing_loop.py` routes with 8).
+Aside (corrected in Part 221): the slow ariane run, and this Part's numbers above, came from settings loaded out of
+order -- a shell `grep` function reordered the files' lines. Part 221 has the cause and the corrected numbers.
+
+## Part 221 -- the "slow fallback" was settings loaded out of order
+
+**2026-11-29 (the user: "check the slow fallback thread count").** Part 220 saw visible ariane, routed with the 2025
+one-route fallback (`standard.env standard24.env fast24.env standard25.env`), run over 10 minutes in layer assignment.
+
+- **Not the thread count.** `standard25.env` sets `PD37ROUTE_THREADS=8`; Part 220's aside said it did not -- wrong
+  (`grep -n THREADS gr/*.env`).
+- **Not the fallback.** Loaded correctly, the fallback routes ariane in 3.4 s, and the same with
+  `PD39ROUTE_TIMING_SCALE=1` (`GlobalRouterRuns/p221/`).
+- **The cause:** in the assistant's shell (zsh under Claude Code), `grep` is a shell function from the session's shell
+  snapshot, not `/usr/bin/grep`, and given several files it printed their lines out of file order -- differently from
+  run to run. `env $(grep -h ... a.env b.env ...)` then let earlier files override later ones. The 2024 / 2025 files
+  repeat three of `standard.env`'s names to switch them off (`PD5ROUTE_REGION=0`, `PD19ROUTE_RECLAIM_FALLBACK=0`,
+  `NV2ROUTE_VIA_ROUNDS=0`); out of order, the router ran the region stage, the reclaim fallback and 200 rounds of
+  layer-assignment negotiation (the "hang": 4 of 5 zsh-launched runs past 30 s, all 5 bash-launched runs 2-3 s;
+  `--settings` from each shell showed exactly those three values differing; `sample` on a hung run: inside
+  `negotiateViaAssignment`). Every run that finished gave the same solution (b899d56b, Part 216's ariane checksum).
+- **Which results it touched:** only this session's own shell one-liners. The flow scripts (`run_batch.sh`,
+  `timing_loop.py`, `reorder_portfolio.py`) read settings files line by line in order and are unaffected. Part 220's
+  numbers were from mis-ordered settings; its finding stands (the router's report and the evaluator scored the same
+  solution), and with the standard loaded correctly (bash): mempool_tile_rank routes to **13699409, Part 123's
+  standard result exactly**; the write-solution row reads 13699409 against the evaluator's 13699408.62; before the
+  writer's vias, 13656961 (Part 216's figure). Visible ariane (unbiased): row 18418237 against 18426010.83, the same
+  7773 (0.042%) remainder in wire plus overflow.
+- **The documented loading line is now order-safe** (`USAGE.md`, `gr/standard.env`):
+  `env $(cat a.env b.env | command grep -v -e '^#' -e '^$')` -- the files joined in order before any filtering, and
+  `command` bypassing a `grep` alias or function. Checked in the same zsh session: the three 2024 repeats resolve to
+  0 in three runs out of three, and `speed08.env`'s three repeats of `fast08.env` (`PD13ROUTE_REGION_BOX_CAP`,
+  `PD39ROUTE_PORTFOLIO`, `PD39ROUTE_PORTFOLIO_WHEN`) to `speed08.env`'s values. The 11-26 claim that the old line was
+  "checked: all 41 names load" holds for `standard.env fast08.env`, which share no names.
