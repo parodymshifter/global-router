@@ -90,7 +90,7 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: static-analysis
@@ -164,7 +164,7 @@ jobs:
             [ "$v" = "0" ] || { echo "illegal output: $k = $v"; exit 1; }
           done
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: sanitizer-logs
@@ -199,7 +199,7 @@ jobs:
             fp/router fp/synth.gr fp/short.route > /dev/null 2> fp/short.err )
           ( set -a; . gr/standard.env; set +a; fp/router fp/synth.gr fp/full.route > /dev/null 2> fp/full.err )
           rm -f fp/router fp/synth.gr
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: portable-${{ matrix.os }}
           path: fp/
@@ -228,7 +228,7 @@ jobs:
     needs: portable-fingerprint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: portable-*
       - name: Compare Linux with macOS
@@ -276,7 +276,7 @@ jobs:
           echo "exit status $rc (9 means Valgrind found a problem; 1 alone is a failing self-test)"
           grep -n -E '^==[0-9]+== ' ../valgrind.log | head -60 || true
           [ "$rc" != "9" ]
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: valgrind-log
@@ -313,7 +313,7 @@ jobs:
           [ -f prev/results.json ] && old=prev/results.json
           python3 perf/compare.py perf/out/results.json $old $args | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: perf-results
