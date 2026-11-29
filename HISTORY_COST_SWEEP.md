@@ -16863,3 +16863,9 @@ run 46240127613 (commit 277500f) was rerun, as attempt 2, and **every job of the
   all succeeded (job 141277711815, 08:06:55-08:37 UTC);
 - the cache `ispd2008-bench-eval-v1` was saved (19.23 MiB, `gh cache list`), so later runs read the files from it,
   without ispd.cc or the private copy, until it is evicted (7 days unused).
+
+The user regenerated the token (the first one had been pasted into the chat) and set it again (12:20 UTC). The
+benchmark job of run 46243494545 (commit 6e22d7d) was rerun as attempt 2, job 141411640937, 16:23-17:00 UTC: every step
+passed. The private-copy step raised no warning, so the new token reads the release. The job's only annotation is
+GitHub's notice that `actions/cache@v4` and `actions/checkout@v4` target Node.js 20, which is deprecated and now forced
+to Node.js 24.
