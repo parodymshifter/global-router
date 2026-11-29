@@ -16813,3 +16813,24 @@ below the 2025 contest evaluator on visible ariane, with the vias equal.
 So both of the score's gaps were constants the router cannot change: the single-GCell nets' via stacks (Part 220)
 and the boundary GCells' idle floor (this Part). Routing optimizes the same costs the evaluator charges. Shell
 one-liners in this Part ran under bash, so the settings files loaded in order (Part 221).
+
+## Part 223 -- CI caches the ISPD 2008 benchmarks and evaluator
+
+**2026-11-29 (the user: "do the CI fix with option 1").** The "Full ISPD benchmark validation" job failed on 29f1aea
+and 36ae00e (06:39 and 07:04 UTC) in its download step: `gunzip` found the three files from ispd.cc "not in gzip
+format". Every build, self-test and analysis job passed. The same URLs fetched from the project's Mac at 02:11 EST gave
+the right files (HTTP 200, gzip, 5773163 and 6692753 bytes). What the runners received was not recorded.
+
+Now (`.github/workflows/build-and-validate.yml`):
+- `actions/cache@v4` keeps `gr/bench-cache` (the three `.gr.gz`) and `gr/eval2008` under the key
+  `ispd2008-bench-eval-v1`;
+- each file is checked against its SHA-256 whether it comes from the cache or the site. The three checksums were taken
+  on 2026-11-29 from ispd.cc, and their decompressed files are byte-identical to the project's `gr/bench` copies;
+- a download retries 3 times. One that fails its checksum stops the job, printing the file's type and first bytes, and
+  is deleted, so a bad file is never cached. `fetch_eval2008.sh` already skips when the evaluator is present and
+  checks its own checksum.
+
+Tested locally on the step's own script (a GNU-style `sha256sum` stand-in on macOS): a fresh download, a second run
+from the cache, a corrupted cache file (re-downloaded), and a wrong checksum (exit 1, the diagnostics, nothing kept).
+The evaluator now sits in the repository's Actions cache, which is private to the repository's workflows, not in
+the repository itself (it has no licence; CLAUDE.md).

@@ -169,17 +169,41 @@ jobs:
           g++ -std=c++17 -O2 -Wall -Wextra -o sroute sroute.cpp
           g++ -std=c++17 -O2 -Wall -Wextra -o gr_verify gr_verify.cpp
 
-      - name: Download ISPD benchmarks
+      # 2026-11-29 (HISTORY_COST_SWEEP.md Part 223): the three benchmarks and eval2008.pl come from ispd.cc, which twice
+      # that night served the runners something that was not gzip (the same URLs gave the right files from the
+      # project's Mac), failing the job before any routing. They never change, so they are cached: downloaded once, kept
+      # by the key below, and every file is checked against its SHA-256 whether it came from the cache or the site
+      # (fetch_eval2008.sh checks the evaluator's own). Bump the key's version to force a fresh download.
+      - name: Restore cached ISPD benchmarks and eval2008
+        uses: actions/cache@v4
+        with:
+          path: |
+            gr/bench-cache
+            gr/eval2008
+          key: ispd2008-bench-eval-v1
+
+      - name: Download ISPD benchmarks (cached; checked)
         working-directory: gr
         run: |
-          mkdir -p bench
-          curl -fsSL -o bench/adaptec1.capo70.3d.35.50.90.gr.gz \
-            https://www.ispd.cc/contests/07/rcontest/benchmark/adaptec1.capo70.3d.35.50.90.gr.gz
-          curl -fsSL -o bench/newblue1.ntup50.3d.30.50.90.gr.gz \
-            https://www.ispd.cc/contests/07/rcontest/benchmark/newblue1.ntup50.3d.30.50.90.gr.gz
-          curl -fsSL -o bench/bigblue1.capo60.3d.50.10.100.gr.gz \
-            https://www.ispd.cc/contests/08/benchmark/bigblue1.capo60.3d.50.10.100.gr.gz
-          gunzip bench/*.gz
+          mkdir -p bench bench-cache
+          fetch() { # name, url path, sha256
+            f=bench-cache/$1.gz
+            if [ -f "$f" ] && echo "$3  $f" | sha256sum -c --quiet; then
+              echo "$1: from the cache"
+            else
+              curl -fsSL --retry 3 --retry-delay 10 --max-time 120 -o "$f" "https://www.ispd.cc/contests/$2/$1.gz"
+              if ! echo "$3  $f" | sha256sum -c --quiet; then
+                echo "$1: ispd.cc sent something else ($(file -b "$f" | cut -c1-80)); its first bytes:" >&2
+                head -c 400 "$f" | tr -c '[:print:]\n' '.' >&2; echo >&2
+                rm -f "$f"; exit 1
+              fi
+              echo "$1: downloaded and checked"
+            fi
+            gunzip -c "$f" > bench/$1
+          }
+          fetch adaptec1.capo70.3d.35.50.90.gr 07/rcontest/benchmark f6b01a2f28385d47c2cde90e19ad5329d96d80bdd0ddc35c97bd06d40356a2c9
+          fetch newblue1.ntup50.3d.30.50.90.gr 07/rcontest/benchmark 34bbe330a3f777f1047dadb1a5b7612bfae92b9ba160e7e3937ba9dd5fe2cd62
+          fetch bigblue1.capo60.3d.50.10.100.gr 08/benchmark de5be9c1aa2bec89af1715eb1fe7d72e88765d85aee1d252c740cb037c8fa9fd
 
       - name: Route each benchmark
         working-directory: gr
