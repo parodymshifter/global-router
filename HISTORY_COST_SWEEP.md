@@ -16869,3 +16869,16 @@ benchmark job of run 46243494545 (commit 6e22d7d) was rerun as attempt 2, job 14
 passed. The private-copy step raised no warning, so the new token reads the release. The job's only annotation is
 GitHub's notice that `actions/cache@v4` and `actions/checkout@v4` target Node.js 20, which is deprecated and now forced
 to Node.js 24.
+
+**Node.js 24 (2026-11-29, the user).** Every action moved to its latest major that runs on Node.js 24:
+- `actions/checkout` v4 -> v7 and `actions/cache` v4 -> v6 (1f9418c);
+- `actions/upload-artifact` v4 -> v7, `actions/download-artifact` v4 -> v8 and `github/codeql-action` v3 -> v4 (3a7cf55).
+
+Each version's `action.yml` was read for its `using:` line, and each release's notes checked against our use. None of
+the breaking changes applies here:
+- checkout v7 refuses fork pull requests under `pull_request_target` or `workflow_run`, triggers no workflow here uses;
+- download-artifact v5 changed where downloads by ID land, and ours download by name pattern;
+- upload-artifact v7 can skip zipping (`archive: false`), which no upload here sets.
+
+On 3a7cf55 all three runs passed: 106 + 8 + 1 jobs, none failed, and no job carries a Node.js annotation. The nightly
+Valgrind job's upload, which runs only on schedule, was not part of these runs.
