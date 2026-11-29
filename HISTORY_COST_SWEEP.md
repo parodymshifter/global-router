@@ -17109,7 +17109,7 @@ after 0 rounds -- the d91a994 binary does the same.
   locally: `HEAD~2..HEAD` passes, `HEAD~2...HEAD` and `HEAD~1` stop with their messages, `abc..` stops at `git log`,
   and a push's own `before..after` is unchanged.
 
-## Part 226 -- a background Claude session to watch long runs (test in progress)
+## Part 226 -- a background Claude session to watch long runs (short test passed)
 
 **2026-11-29 18:12 (the user: "set up #1 with a short test run first" -- #1 of the command-line uses: supervising long
 runs).** The problem this answers: long loops (mempool_cluster, 20-30 h) outlast every watcher this project has had --
@@ -17137,3 +17137,18 @@ background shell commands stop at 2 h, monitors at 30 min, and an idle backgroun
   (59e01a21, a new session id) holding the whole earlier conversation, and the copy took a catch-up instruction.
 - Its Monitor tool runs with a 30-minute timeout, so a 20-30 h loop needs the session to re-arm it each time.
 - It started in auto permission mode (the user's default), wider than its allowlist.
+
+**Result (18:36).** The run ended OK (adaptec1 overflow 0, wirelength 5392158, `gr_verify` and `eval2008.pl` agree;
+1205 s at 4 threads).
+- The session, the resumed copy, wrote seven report lines, every number matching the events and the `.summary`. It
+  kept to the 5-minute rule (rounds 0, 7 and 16 of 34; wirelength pass 0, and pass 1 as the last before the end),
+  checked the two scorers' agreement itself, and wrote `WATCH DONE`. Stopped afterwards (`claude stop`; its
+  conversation is kept).
+- Not tested by this run:
+  - whether the session re-arms its 30-minute Monitor: the run lasted 21 minutes;
+  - whether a session survives the Mac sleeping: that needs a lid closed.
+- Before a real 20-30 h loop:
+  - a launcher that starts `watch_run.sh` and the session together, with the run's names filled into the prompt;
+  - the prompt telling the session to re-arm its Monitor when it ends;
+  - a narrower permission mode than auto.
+
