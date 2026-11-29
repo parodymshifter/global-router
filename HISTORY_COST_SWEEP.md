@@ -17108,3 +17108,32 @@ after 0 rounds -- the d91a994 binary does the same.
   message (they mean the symmetric difference, not a review range); a range without dots is refused. Checked
   locally: `HEAD~2..HEAD` passes, `HEAD~2...HEAD` and `HEAD~1` stop with their messages, `abc..` stops at `git log`,
   and a push's own `before..after` is unchanged.
+
+## Part 226 -- a background Claude session to watch long runs (test in progress)
+
+**2026-11-29 18:12 (the user: "set up #1 with a short test run first" -- #1 of the command-line uses: supervising long
+runs).** The problem this answers: long loops (mempool_cluster, 20-30 h) outlast every watcher this project has had --
+background shell commands stop at 2 h, monitors at 30 min, and an idle background agent often cannot be resumed
+(CLAUDE.md, "Long-running work").
+
+**Split of the work:**
+- **`gr/watch_run.sh`** (new, plain bash 3.2, no tokens) does the watching. It polls one run and appends an event line
+  -- START, PROGRESS (the newest log line matching a pattern, at most one per poll), DISK (free space below a threshold,
+  once per crossing), END or FAILURE -- then exits after the end. The end is judged by the process plus a done file
+  (a `.summary` without `status=OK` counts as a failure). `--selftest` passes: progress filtering, END with the summary,
+  a missing done file and a non-OK summary as failures, one disk warning, bad options refused. A first version called
+  itself as `$0` and failed (the self-test caught it).
+- **A background Claude session** (`claude --bg -n <name>`, Sonnet) follows the events file and appends short,
+  timestamped lines to a report file, as the user's long-run rule asks: round scores, the end, failures, disk warnings.
+  On a failure it writes a diagnosis from the run's own stderr. It is told never to start, stop or edit anything but
+  its report.
+
+**Test** (adaptec1, ISPD 2008 standard, 4 threads, `runs/p226/`; `p226/watch_prompt.md`):
+- The watcher must follow the wrapper (`run_checked.sh`), not the router. The `.summary` is written after the router
+  exits and the checks run, so following the router would report a false failure. The first launch did this; it was
+  corrected before any event.
+- Session b8a60377 reported START and slow round 0 within seconds of the events.
+- `claude stop`, while a PROGRESS event arrived, then `claude --bg --resume <session id>`: the CLI started a copy
+  (59e01a21, a new session id) holding the whole earlier conversation, and the copy took a catch-up instruction.
+- Its Monitor tool runs with a 30-minute timeout, so a 20-30 h loop needs the session to re-arm it each time.
+- It started in auto permission mode (the user's default), wider than its allowlist.
