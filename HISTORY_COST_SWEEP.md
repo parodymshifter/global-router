@@ -16686,3 +16686,37 @@ ladder and power stages of Part 134's loops (eight designs, mempool_group not ru
 were not tested (their candidate routes were not kept). What it does not show: that a *path-aware* model fails -- that
 needs each failing path's nets, which `gr/timing_slack.tcl` walks but does not write (a possible follow-up; it is also
 what idea #1, a path-aware delay in layer assignment, would need).
+
+## Part 219 -- the path dump, and the screening test again with whole paths
+
+**2026-11-29 (the user: "do the path dump and the path-aware screening retry").**
+
+- **The path dump** (`gr/timing_slack.tcl`): with `PATHS_OUT` set, one line per failing path -- its slack (ns), then
+  its nets in path order. Unset, nothing changes: visible ariane's slack file is byte-identical with and without it,
+  and the unbiased route's WNS / TNS (-0.50753039 / -1463.13269043) repeat Part 134's. Eight designs' unbiased routes
+  (Part 134's `bt.*` loops) took one session each, 36 s to 4 min (`GlobalRouterRuns/p219/`: `*.paths`, `run.txt`).
+- **The test** (`p219/screen_paths.py`, `results.tsv`, `screen.out`): Part 218's model with each path's predicted slack
+  `s_path - sum over its nets of the Elmore delay change` (no fitted path factor); power and overflow as in Part 218.
+
+| design | measured best | its predicted rank of 8 | Spearman (Part 218, per net) |
+|---|---|---|---|
+| visible ariane | k540r | 3 | 0.81 (0.62) |
+| visible mempool_tile_wrap | k180rp1 | 3 | 0.64 (0.55) |
+| visible NV_NVDLA_partition_c | k540r | 6 | -0.45 (-0.45) |
+| visible bsg_chip | k540r | 3 | 0.76 (0.33) |
+| blind ariane | k180i | 3 | 0.79 (0.26) |
+| blind mempool_tile_wrap | k20ip1 | 2 | 0.98 (-0.14) |
+| blind NV_NVDLA_partition_c | k20r | 6 | -0.02 (1.00, 2 failing nets) |
+| blind bsg_chip | k180i | 5 | -0.69 (-0.02) |
+
+**Result: the ranking improves, but the screen still fails -- top 2 holds the measured best on 1 of 8 designs (top 3 on
+5).** Whole paths fix the scale (visible ariane: predicted WNS -0.342 against -0.410 measured, where Part 218 predicted
+almost no change) and the timing order on five designs (Spearman 0.64-0.98), but the model over-predicts the gain
+about 2x on ariane, and the power term mis-ranks the power-term candidates (k540rp4 first there, measured fifth). On
+NV_NVDLA_partition_c and blind bsg_chip the order is wrong. Scope: the ladder and power stages of Part 134's loops; no
+Elmore or refinement-stage candidates; mempool_group not run.
+
+**For idea #1** (a path-aware delay in layer assignment): this is mild support, not a test of it. A whole-path Elmore
+sum tracks OpenROAD's timing order on most of these designs, which is what a delay term inside the layer-assignment DP
+would steer by; it says nothing about the congestion such a term would cost. The 2025 loop keeps scoring every
+candidate with OpenROAD.

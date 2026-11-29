@@ -81,8 +81,9 @@ proc take_path {p} {
   # Part 215: one point without an object (mempool_tile_wrap has some) is skipped and counted (BADPOINTS), not the
   # whole path -- the whole-path catch before dropped 6278 of blind mempool_tile_wrap's ~7783 failing paths, its
   # worst among them (665 nets with slack instead of 9263). SKIPPEDPATHS: paths without a slack or points.
-  upvar #0 worst worst skipped skipped badpts badpts
+  upvar #0 worst worst skipped skipped badpts badpts pathf pathf
   if {[catch {set s [get_property $p slack]; set pts [get_property $p points]}]} { incr skipped; return }
+  set onpath [list]
   foreach pt $pts {
     if {[catch {
       set pin [get_property $pt pin]
@@ -90,8 +91,14 @@ proc take_path {p} {
       set nm [get_full_name $n]
     }] || $nm eq ""} { incr badpts; continue }
     if {![dict exists $worst $nm] || $s < [dict get $worst $nm]} { dict set worst $nm $s }
+    if {$pathf ne "" && ([llength $onpath] == 0 || [lindex $onpath end] ne $nm)} { lappend onpath $nm }
   }
+  # Part 219 (2026-11-29): PATHS_OUT, when set, gets one line per failing path -- its slack (ns), then its nets in
+  # path order (a net's driver and sink pins give one entry) -- so a model can sum delay changes along each path
+  if {$pathf ne ""} { puts $pathf "$s [join $onpath { }]" }
 }
+set pathf ""
+if {[info exists ::env(PATHS_OUT)] && $::env(PATHS_OUT) ne ""} { set pathf [open $::env(PATHS_OUT) w] }
 set badpts 0
 # Part 189: SLACK_BANDS=K walks the failing paths in K slack bands, worst first (edges wns/2, wns/4, ...,
 # wns/2^(K-1), 0), so OpenSTA holds one band's path ends at a time instead of all of them (mempool_cluster:
@@ -125,6 +132,7 @@ if {[info exists ::env(SLACK_BANDS)] && $::env(SLACK_BANDS) > 1 && $wns_ui < 0.0
   }
 }
 puts "SKIPPEDPATHS $skipped BADPOINTS $badpts"
+if {$pathf ne ""} { close $pathf }
 set f [open $::env(SLACK_OUT) w]
 dict for {nm s} $worst { puts $f "$nm $s" }
 close $f
