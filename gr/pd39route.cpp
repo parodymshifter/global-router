@@ -10308,6 +10308,10 @@ struct ScoreModel {
   double roundGain = 0; // score removed by the current round's accepted nets
   std::vector<double> w;          // per layer
   double unitVia = 0;
+  // Part 222 (2026-11-29): the evaluator's idle loss of the GCells no edge reaches -- the last column of every
+  // horizontal layer and the last row of every vertical one (an edge belongs to its lower-left GCell). Constant: those
+  // cells never carry demand. Zero on the 2024 designs (their boundary cells have no capacity), 7772 on visible ariane.
+  double boundaryFloor = 0;
   std::vector<double> capH, capV; // tracks, per edge index (the GCell's)
   // pd35route (memory): when a design has at most 256 distinct capacity
   // values (mempool_cluster: 88), each edge keeps a 1-byte index into
@@ -13844,7 +13848,7 @@ double routerScore(const RoutingGrid &g, const RealUsage &ru, const std::vector<
           total += p3d::wlEdge(false, sg.x1, y);
       }
     }
-  return total + gScore.unitVia * static_cast<double>(vias);
+  return total + gScore.boundaryFloor + gScore.unitVia * static_cast<double>(vias);
 }
 
 ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<RoutedNet> &nets,

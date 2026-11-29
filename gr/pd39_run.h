@@ -1631,6 +1631,15 @@ void RouterRun::readInputs() {
       gScore.yPitch = res.yPitch;
       gScore.w = res.overflowCost;
       gScore.unitVia = res.unitVia;
+      gScore.boundaryFloor = 0; // Part 222: the boundary GCells' idle loss (see ScoreModel)
+      for (int z = 1; z < res.nLayers; ++z) {
+        if (res.layers[z].dir == 0)
+          for (int y = 0; y < gg.ny; ++y)
+            gScore.boundaryFloor += res.overflowCost[z] * g24Loss(0, res.capacity(z, gg.nx - 1, y));
+        else
+          for (int x = 0; x < gg.nx; ++x)
+            gScore.boundaryFloor += res.overflowCost[z] * g24Loss(0, res.capacity(z, x, gg.ny - 1));
+      }
       // pd35route (memory): a table of the distinct capacities (0.0 for
       // layer 0 included) and a 1-byte index per edge when they fit.
       std::map<double, int> distinct{{0.0, 0}};

@@ -169,7 +169,8 @@ bench/ispd24/official/evaluator bench/ispd24/mempool_tile_rank.cap bench/ispd24/
 
 - **Judge results by the official evaluator's total cost.** Since Part 220 the stage report's `write solution` row
   includes the via stacks the writer adds for single-GCell nets, and equals the evaluator's total on
-  mempool_tile_rank (13698658). On a 2025 design it still reads 0.04% low, in wire plus overflow (Part 220).
+  mempool_tile_rank (13699409), and since Part 222 it also includes the idle loss of the boundary GCells no edge
+  reaches, which the 2025 designs give capacity: visible ariane 18426010 against the evaluator's 18426010.83.
 - **Batch form:** `run_batch.sh` job lines take a `.cap` path; the `.net` must sit beside it.
 
 ### ISPD 2025

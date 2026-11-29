@@ -16785,3 +16785,31 @@ one-route fallback (`standard.env standard24.env fast24.env standard25.env`), ru
   0 in three runs out of three, and `speed08.env`'s three repeats of `fast08.env` (`PD13ROUTE_REGION_BOX_CAP`,
   `PD39ROUTE_PORTFOLIO`, `PD39ROUTE_PORTFOLIO_WHEN`) to `speed08.env`'s values. The 11-26 claim that the old line was
   "checked: all 41 names load" holds for `standard.env fast08.env`, which share no names.
+
+## Part 222 -- the 2025 remainder: the boundary GCells' idle loss
+
+**2026-11-29 (the user: "split the 2025 remainder").** After Part 220, the report's last row read 7774 (0.042%)
+below the 2025 contest evaluator on visible ariane, with the vias equal.
+
+- **A Python copy of the evaluator's congestion cost** (`GlobalRouterRuns/p222/eval25.py`: its DEF / 4200 conversion,
+  per-GCell wire counter, stacked-via counter and loss rules) reproduces it to every printed digit on our ariane
+  solution (wire 9615848.5832, via 3043616, overflow 5766546.2430, total 18426010.8261), and splits overflow by cell:
+  idle 5320625, wire only 245474, via only 4225, wire and via 126134, zero capacity 70089.
+- **Ruled out:**
+  - the coordinates: every one sits at a GCell center, 2100 past a multiple of 4200, so the conversion is exact;
+  - the grid: ariane's 760 x 760 cell sizes are all 4200;
+  - the formulas: the router's `g24Loss` is the evaluator's `overflowLossFunc`, including the zero-capacity rule;
+  - the cost loop: the 2025 evaluator's is the 2024 one's.
+- **Found:** the idle loss of the last column of each horizontal layer and the last row of each vertical one is
+  **7772.44** -- all of it in cells with no demand. The router's edges belong to their lower-left GCell, so those
+  cells have no edge and the router's score never sees them. The last ~1.4 is the report's rounding. The 2024 designs
+  give those cells no capacity (mempool_tile_rank: 0 of 4469 have capacity > 0.001), so they cost nothing there;
+  ariane gives all 6849 capacity. A constant: no route can put demand there.
+- **Fix (report only):** `ScoreModel::boundaryFloor`, the weighted idle loss of those cells, computed once from the
+  capacities, is added to `routerScore` (stage report and `PD37ROUTE_BATCH_TRACE` only -- no stop rule or decision
+  reads it; checked by its callers). Visible ariane: last row **18426010** against **18426010.83**; mempool_tile_rank
+  unchanged at 13699409 against 13699408.62. Both solutions byte-identical to the previous build; self-test pass.
+
+So both of the score's gaps were constants the router cannot change: the single-GCell nets' via stacks (Part 220)
+and the boundary GCells' idle floor (this Part). Routing optimizes the same costs the evaluator charges. Shell
+one-liners in this Part ran under bash, so the settings files loaded in order (Part 221).
