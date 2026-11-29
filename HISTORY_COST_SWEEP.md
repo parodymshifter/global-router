@@ -17102,3 +17102,9 @@ here:
 `cgbound --selftest` passes after the fixes, and a 3-round run on an adaptec1 window works. Pre-existing, not changed:
 on a region with no nets to route, the master is an empty LP (HiGHS status 6), and `cgbound` prints master `inf`
 after 0 rounds -- the d91a994 binary does the same.
+- **The review of 0ef233a** (16:4x) found the `cgbound` fixes correct, and one nit in the workflow. A hand-given
+  three-dot range (`a...b`) left `.b` as the range's end and failed with a misleading "does not end in a commit".
+  Fixed (the user: "fix the three-dot range nit"): the range's shape is checked first. Three dots get their own
+  message (they mean the symmetric difference, not a review range); a range without dots is refused. Checked
+  locally: `HEAD~2..HEAD` passes, `HEAD~2...HEAD` and `HEAD~1` stop with their messages, `abc..` stops at `git log`,
+  and a push's own `before..after` is unchanged.

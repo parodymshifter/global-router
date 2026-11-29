@@ -72,10 +72,16 @@ jobs:
           else
             r="$AFTER~1..$AFTER" # a new branch, a force push, or a manual run without a range
           fi
+          # a range given by hand must be BASE..HEAD: three dots (a...b) mean the commits on either side but not both,
+          # which is not a review range, and a range without dots names no last commit to comment on
+          case "$r" in
+            *...*) echo "range '$r': use two dots, BASE..HEAD (three dots mean the symmetric difference)"; exit 1 ;;
+            *..*) ;;
+            *) echo "range '$r' is not BASE..HEAD"; exit 1 ;;
+          esac
           git log --oneline "$r" > /dev/null || { echo "bad range $r"; exit 1; }
           echo "range=$r" >> "$GITHUB_OUTPUT"
-          # the comment goes on the range's last commit; a range given by hand must name one ('abc..' does not)
-          case "$r" in *..*) ;; *) echo "range '$r' is not BASE..HEAD"; exit 1 ;; esac
+          # the comment goes on the range's last commit ('abc..' names none)
           head=$(git rev-parse --verify --quiet "${r##*..}^{commit}") || { echo "range '$r' does not end in a commit"; exit 1; }
           echo "head=$head" >> "$GITHUB_OUTPUT"
           echo "reviewing $r:"; git log --oneline "$r"
