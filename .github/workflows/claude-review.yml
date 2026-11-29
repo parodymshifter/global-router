@@ -106,7 +106,7 @@ jobs:
           If you find nothing worth fixing, say so in one line. Do not edit any file.
           EOF
           claude -p "$(cat prompt.txt)" \
-            --model opus \
+            --model sonnet \
             --max-turns 40 \
             --output-format text \
             --allowedTools "Read" "Grep" "Glob" "Bash(git log *)" "Bash(git diff *)" "Bash(git show *)" \

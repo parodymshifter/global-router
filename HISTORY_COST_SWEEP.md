@@ -17037,7 +17037,8 @@ issue, `workflow_dispatch`, `repository_dispatch`, `schedule` and `workflow_run`
   also be started by hand with a range.
 - **Range:** `before..after` from the push. If `before` is all zeros (a new branch) or is not an ancestor of the new
   head (a force push), the last commit alone. Checked locally on all four cases.
-- **Review:** `claude -p` with `--model opus --max-turns 40`. Allowed tools: Read, Grep, Glob and `git log` /
+- **Review:** `claude -p` with `--model sonnet --max-turns 40` (opus at first; switched to Sonnet the same day, the
+  user: "switch the reviewer to Sonnet", for cost). Allowed tools: Read, Grep, Glob and `git log` /
   `git diff` / `git show`. Edit, Write, NotebookEdit, WebFetch and WebSearch are disallowed. It reports correctness
   bugs first, then clear breaks of a CLAUDE.md rule.
 - **Output:** posted as a comment on the pushed commit, and to the run's summary. Public, as the repository is.
