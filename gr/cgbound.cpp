@@ -34,7 +34,10 @@
 //       -L/opt/homebrew/lib -lhighs -Wl,-rpath,/opt/homebrew/lib
 //
 // Usage: cgbound <benchmark.gr> <x0> <y0> <x1> <y1> [--rounds N] [--time S] [--exact K] [--threads T]
-//                [--solver ipm|simplex] [--seed ROUTE] [--export FILE]
+//                [--solver ipm|simplex] [--seed ROUTE] [--export FILE] [--smooth A] [--age N]
+//                (Part 224, stabilized column generation, both off by default: --smooth A prices at
+//                 A x the best-bound lengths + (1 - A) x the master's, Wentges smoothing, re-pricing at the master's
+//                 lengths when that finds nothing; --age N drops trees unused in N consecutive master solves);
 //                (--export: each net's heaviest tree in the last master, for gr/cg_merge.py;
 //                 --seed: start the master from a route file's trees;
 //                ipm, the default: interior point without crossover -- each master solve
@@ -426,6 +429,15 @@ struct Settings {
   bool trace = true;
   double gapTol = 0.5; // stop once the certificate is this close to the fractional routing
   bool ipm = true; // interior point without crossover: central duals, which stabilize column generation
+  // Part 224 (stabilized column generation, both off by default):
+  // smooth (Wentges): price at A * l_best + (1 - A) * l_master, l_best the lengths of the best bound so far; a
+  // smoothed round that finds no cheaper tree is priced again at the master's own lengths (a mispricing), so the
+  // stopping rule is unchanged. The bound is valid at any lengths, so this changes only how fast it rises.
+  double smooth = 0;
+  // age N: a tree whose weight stayed below 1e-5 in N consecutive master solves leaves the master (a net's
+  // heaviest tree never does); pricing can bring it back. Keeps the master -- and each solve -- small. 0 = off;
+  // 1 and 2 are refused (they cycle).
+  int age = 0;
 };
 
 struct Result {
@@ -435,6 +447,8 @@ struct Result {
   bool converged = false; // no cheaper column for any net
   bool allExact = false;  // every net priced exactly (then lower == master at convergence)
   std::vector<std::vector<int>> heaviest; // per net, the edges of its heaviest column in the last solved master
+  long long aged = 0;      // Part 224: trees removed by --age
+  int mispriced = 0;       // Part 224: smoothed rounds re-priced at the master's lengths
 };
 
 Result solve(const Graph &G, const std::vector<NetTerms> &nets, const Settings &st,
@@ -461,6 +475,7 @@ Result solve(const Graph &G, const std::vector<NetTerms> &nets, const Settings &
   }
   std::vector<std::vector<std::vector<int>>> cols(K); // net -> its columns' edges
   std::vector<std::vector<int>> colIndex(K);          // net -> its columns' HiGHS indices
+  std::vector<std::vector<int>> colAge(K);            // Part 224: net -> its columns' rounds at zero weight
   res.heaviest.assign(K, {});
   auto ensureRow = [&](int e) {
     if (edgeRow[e] >= 0)
@@ -482,6 +497,7 @@ Result solve(const Graph &G, const std::vector<NetTerms> &nets, const Settings &
     }
     h.addCol(0.0, 0.0, kHighsInf, static_cast<HighsInt>(idx.size()), idx.data(), val.data());
     colIndex[k].push_back(nCols);
+    colAge[k].push_back(0);
     ++nCols;
     cols[k].push_back(tree);
   };
@@ -507,7 +523,7 @@ Result solve(const Graph &G, const std::vector<NetTerms> &nets, const Settings &
         if (!(*seed)[k].empty() && (*seed)[k] != init[k])
           addColumn(k, (*seed)[k]);
   }
-  std::vector<double> len(E), lenEps(E);
+  std::vector<double> len(E), lenEps(E), lenSm(E), lenBest; // lenBest: Part 224, --smooth's stability centre
   std::vector<double> lb(K);
   std::vector<std::vector<int>> cand(K);
   std::vector<char> better(K);
@@ -535,68 +551,154 @@ Result solve(const Graph &G, const std::vector<NetTerms> &nets, const Settings &
     }
     const std::string status = h.modelStatusToString(h.getModelStatus());
     const long long ipmIters = h.getInfo().ipm_iteration_count;
-    for (size_t e = 0; e < E; ++e) {
+    for (size_t e = 0; e < E; ++e)
       len[e] = edgeRow[e] >= 0 ? std::min(1.0, std::max(0.0, -sol.row_dual[edgeRow[e]])) : 0.0;
-      lenEps[e] = len[e] + kEps;
+    // Part 224, --age: count each tree's rounds at (near) zero weight and drop the old ones (never a net's heaviest)
+    size_t agedNow = 0;
+    if (st.age > 0) {
+      std::vector<HighsInt> mask(static_cast<size_t>(nCols), 0);
+      for (size_t k = 0; k < K; ++k) {
+        size_t bj = 0;
+        for (size_t j = 1; j < colIndex[k].size(); ++j)
+          if (sol.col_value[colIndex[k][j]] > sol.col_value[colIndex[k][bj]])
+            bj = j;
+        for (size_t j = 0; j < colIndex[k].size(); ++j) {
+          colAge[k][j] = sol.col_value[colIndex[k][j]] < 1e-5 ? colAge[k][j] + 1 : 0;
+          if (j != bj && colAge[k][j] >= st.age) {
+            mask[colIndex[k][j]] = 1;
+            ++agedNow;
+          }
+        }
+      }
+      if (agedNow > 0) {
+        h.deleteCols(mask.data()); // on return mask holds each column's new index, -1 if deleted
+        for (size_t k = 0; k < K; ++k) {
+          size_t w = 0;
+          for (size_t j = 0; j < colIndex[k].size(); ++j) {
+            HighsInt ni = mask[colIndex[k][j]];
+            if (ni < 0)
+              continue;
+            colIndex[k][w] = static_cast<int>(ni);
+            colAge[k][w] = colAge[k][j];
+            if (w != j)
+              cols[k][w] = std::move(cols[k][j]);
+            ++w;
+          }
+          colIndex[k].resize(w);
+          colAge[k].resize(w);
+          cols[k].resize(w);
+        }
+        nCols -= static_cast<int>(agedNow);
+        res.aged += static_cast<long long>(agedNow);
+      }
     }
-    std::atomic<size_t> next{0};
-    auto work = [&]() {
-      Scratch s;
-      std::vector<int> tree;
-      for (size_t k; (k = next++) < K;) {
-        const std::vector<int> &T = nets[k].terms;
-        double cost;
-        if (static_cast<int>(T.size()) <= st.exact) {
-          double v = dreyfusWagner(G, lenEps, T, s, &tree);
-          lb[k] = std::max(0.0, v - kEps * G.nNodes);
-          cost = 0;
-          for (int e : tree)
-            cost += len[e];
-        } else {
-          std::vector<int> sub = spreadSubset(G, T, st.exact);
-          double v = dreyfusWagner(G, lenEps, sub, s, nullptr);
-          lb[k] = std::max(0.0, v - kEps * G.nNodes);
-          shortestPathTree(G, lenEps, T, s, tree);
-          cost = 0;
-          for (int e : tree)
-            cost += len[e];
+    // Pricing at lengths L: exact (or subset) Steiner bound per net, the cheapest new tree, the bound at L.
+    double bigSlack = 0; // Part 224: sum over nets above --exact of demand x (heuristic tree - subset bound) at L
+    auto price = [&](const std::vector<double> &L) {
+      for (size_t e = 0; e < E; ++e)
+        lenEps[e] = L[e] + kEps;
+      std::vector<double> slack(K, 0.0);
+      std::atomic<size_t> next{0};
+      auto work = [&]() {
+        Scratch s;
+        std::vector<int> tree;
+        for (size_t k; (k = next++) < K;) {
+          const std::vector<int> &T = nets[k].terms;
+          double cost;
+          if (static_cast<int>(T.size()) <= st.exact) {
+            double v = dreyfusWagner(G, lenEps, T, s, &tree);
+            lb[k] = std::max(0.0, v - kEps * G.nNodes);
+            cost = 0;
+            for (int e : tree)
+              cost += L[e];
+          } else {
+            std::vector<int> sub = spreadSubset(G, T, st.exact);
+            double v = dreyfusWagner(G, lenEps, sub, s, nullptr);
+            lb[k] = std::max(0.0, v - kEps * G.nNodes);
+            shortestPathTree(G, lenEps, T, s, tree);
+            cost = 0;
+            for (int e : tree)
+              cost += L[e];
+            slack[k] = std::max(0.0, cost - lb[k]);
+          }
+          double cheapest = kInf;
+          for (const auto &c : cols[k]) {
+            double cc = 0;
+            for (int e : c)
+              cc += L[e];
+            cheapest = std::min(cheapest, cc);
+          }
+          better[k] = cost < cheapest - 1e-9;
+          if (better[k])
+            cand[k] = tree;
         }
-        double cheapest = kInf;
-        for (const auto &c : cols[k]) {
-          double cc = 0;
-          for (int e : c)
-            cc += len[e];
-          cheapest = std::min(cheapest, cc);
-        }
-        better[k] = cost < cheapest - 1e-9;
-        if (better[k])
-          cand[k] = tree;
+      };
+      std::vector<std::thread> th;
+      for (int i = 0; i < st.threads; ++i)
+        th.emplace_back(work);
+      for (auto &t : th)
+        t.join();
+      double b = 0;
+      bigSlack = 0;
+      for (size_t k = 0; k < K; ++k) {
+        b += nets[k].demand * lb[k];
+        bigSlack += nets[k].demand * slack[k];
+      }
+      for (size_t e = 0; e < E; ++e)
+        b -= G.edges[e].cap * L[e];
+      return b;
+    };
+    const bool smoothed = st.smooth > 0 && !lenBest.empty();
+    const std::vector<double> *at = &len;
+    if (smoothed) {
+      for (size_t e = 0; e < E; ++e)
+        lenSm[e] = st.smooth * lenBest[e] + (1 - st.smooth) * len[e];
+      at = &lenSm;
+    }
+    double bound = price(*at);
+    auto keepBest = [&](double b, const std::vector<double> &L) {
+      if (b > res.lower || lenBest.empty()) {
+        if (b > res.lower)
+          res.lower = b;
+        if (st.smooth > 0)
+          lenBest = L;
       }
     };
-    std::vector<std::thread> th;
-    for (int i = 0; i < st.threads; ++i)
-      th.emplace_back(work);
-    for (auto &t : th)
-      t.join();
-    double bound = 0;
-    for (size_t k = 0; k < K; ++k)
-      bound += nets[k].demand * lb[k];
-    for (size_t e = 0; e < E; ++e)
-      bound -= G.edges[e].cap * len[e];
-    res.lower = std::max(res.lower, bound);
+    keepBest(bound, *at);
     size_t added = 0;
+    for (size_t k = 0; k < K; ++k)
+      added += better[k] != 0;
+    if (smoothed && added == 0) { // mispricing: nothing cheaper at the smoothed lengths -- price at the master's own
+      ++res.mispriced;
+      bound = price(len);
+      keepBest(bound, len);
+      at = &len;
+    }
+    added = 0;
     for (size_t k = 0; k < K; ++k)
       if (better[k]) {
         addColumn(k, cand[k]);
         ++added;
       }
     res.rounds = r + 1;
+    auto treeCols = [&]() {
+      size_t n = 0;
+      for (const auto &c : colIndex)
+        n += c.size();
+      return n;
+    };
     double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     if (st.trace)
       std::cerr << "round " << r << " [" << status << ", " << ipmIters << " ipm iterations]: master (fractional routing) " << res.master
                 << ", bound at these lengths "
                 << bound << " (best " << res.lower << "), " << added << " new trees, " << nRows - K
-                << " edge rows, " << secs << " s\n";
+                << " edge rows, " << secs << " s"
+                << (st.smooth > 0 ? (at == &len ? ", priced at the master's lengths" : ", priced at smoothed lengths")
+                                  : "")
+                << (st.age > 0 ? ", " + std::to_string(agedNow) + " trees aged out, " +
+                                     std::to_string(treeCols()) + " trees in the master"
+                               : "")
+                << ", large-net slack " << bigSlack << "\n";
     // Converged: no cheaper column anywhere, or the certificate within half a unit of the fractional routing
     // (overflow comes in whole units, so the remaining gap cannot hide one).
     if (added == 0 || res.master - res.lower < st.gapTol) {
@@ -826,6 +928,54 @@ void testRandomTight() {
   check(tight, "and with every net exact the bound reaches the fractional optimum at convergence");
 }
 
+// Part 224: the same instances with smoothed pricing and column aging -- still a valid bound, still tight at
+// convergence, and the same optimum as plain column generation.
+void testStabilized() {
+  unsigned seed = 11;
+  auto rnd = [&](int m) {
+    seed = seed * 1103515245u + 12345u;
+    return static_cast<int>((seed >> 16) % static_cast<unsigned>(m));
+  };
+  bool ok = true, tight = true, same = true, aged = false, misp = false;
+  for (int trial = 0; trial < 6; ++trial) {
+    std::string gr = "grid 5 5 2\nvertical capacity 0 4\nhorizontal capacity 4 0\nminimum width 1 1\n"
+                     "minimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\nnum net 14\n";
+    for (int k = 0; k < 14; ++k) {
+      int np = 2 + rnd(3);
+      gr += "n" + std::to_string(k) + " " + std::to_string(k) + " " + std::to_string(np) + " 1\n";
+      for (int p = 0; p < np; ++p)
+        gr += std::to_string(5 + 10 * rnd(5)) + " " + std::to_string(5 + 10 * rnd(5)) + " 1\n";
+    }
+    gr += "0\n";
+    Design d = parseText("cgbound_selftest_stab.gr", gr);
+    Region r{0, 0, 4, 4};
+    Graph G = buildGraph(d.grid, r);
+    std::vector<NetTerms> nets = buildNets(d, r, G.nNodes - 1);
+    Settings st;
+    st.trace = false;
+    st.threads = 2;
+    st.gapTol = 1e-6;
+    Result plain = solve(G, nets, st);
+    st.smooth = 0.7;
+    st.age = 5;
+    Result res = solve(G, nets, st);
+    ok = ok && res.lower <= res.master + 1e-6;
+    tight = tight && res.converged && res.allExact && std::fabs(res.lower - res.master) < 1e-4;
+    same = same && std::fabs(res.master - plain.master) < 1e-4;
+    aged = aged || res.aged > 0;
+    misp = misp || res.mispriced > 0;
+    if (!(res.converged && std::fabs(res.lower - res.master) < 1e-4 && std::fabs(res.master - plain.master) < 1e-4))
+      std::cout << "    trial " << trial << ": converged " << res.converged << ", bound " << res.lower << ", master "
+                << res.master << " (plain " << plain.master << "), aged " << res.aged << ", mispriced "
+                << res.mispriced << "\n";
+  }
+  check(ok, "smoothed and aged: bound <= fractional routing overflow");
+  check(tight, "smoothed and aged: the bound reaches the fractional optimum at convergence");
+  check(same, "smoothed and aged: the same fractional optimum as plain column generation");
+  check(aged, "the instances exercise column aging (some tree aged out)");
+  check(misp, "the instances exercise a mispriced smoothed round");
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -837,12 +987,13 @@ int main(int argc, char **argv) {
     testOutsideMergeOnlyLowers();
     testSeed();
     testRandomTight();
+    testStabilized();
     std::cout << "\n" << (failures == 0 ? "SELF TEST PASS" : "SELF TEST FAIL") << "\n";
     return failures == 0 ? 0 : 1;
   }
   if (argc < 6) {
     std::cerr << "usage: " << argv[0]
-              << " <benchmark.gr> <x0> <y0> <x1> <y1> [--rounds N] [--time S] [--exact K] [--threads T] [--solver ipm|simplex] [--seed ROUTE] [--export FILE]\n"
+              << " <benchmark.gr> <x0> <y0> <x1> <y1> [--rounds N] [--time S] [--exact K] [--threads T] [--solver ipm|simplex] [--seed ROUTE] [--export FILE] [--smooth A] [--age N]\n"
               << "       " << argv[0] << " --selftest\n";
     return 2;
   }
@@ -862,6 +1013,10 @@ int main(int argc, char **argv) {
       seedPath = argv[i + 1];
     else if (a == "--export")
       exportPath = argv[i + 1];
+    else if (a == "--smooth")
+      st.smooth = std::atof(argv[i + 1]);
+    else if (a == "--age")
+      st.age = std::atoi(argv[i + 1]);
     else if (a == "--solver" && (std::string(argv[i + 1]) == "ipm" || std::string(argv[i + 1]) == "simplex"))
       st.ipm = std::string(argv[i + 1]) == "ipm";
     else {
@@ -869,8 +1024,11 @@ int main(int argc, char **argv) {
       return 2;
     }
   }
-  if (st.exact < 2 || st.exact > 12 || st.threads < 1 || st.rounds < 1) {
-    std::cerr << "--exact must be 2-12, --threads and --rounds at least 1\n";
+  if (st.exact < 2 || st.exact > 12 || st.threads < 1 || st.rounds < 1 || !(st.smooth >= 0 && st.smooth < 1) ||
+      st.age < 0 || st.age == 1 || st.age == 2) {
+    // --age 1 and 2 cycle: a tree dropped after one or two idle solves is often the next round's cheapest again
+    // (self-test, Part 224: --age 1 never converged on the random instances; 3 and 5 match plain generation)
+    std::cerr << "--exact must be 2-12, --threads and --rounds at least 1, --smooth in [0, 1), --age 0 or at least 3\n";
     return 2;
   }
   Design d = readGr(argv[1]);

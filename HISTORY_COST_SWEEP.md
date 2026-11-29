@@ -16882,3 +16882,139 @@ the breaking changes applies here:
 
 On 3a7cf55 all three runs passed: 106 + 8 + 1 jobs, none failed, and no job carries a Node.js annotation. The nightly
 Valgrind job's upload, which runs only on schedule, was not part of these runs.
+
+## Part 224 -- ideas #10 and #8, the scopes of #1 and #2, and #1's offline check (in progress)
+
+**2026-11-29 14:43 (the user: "do #10 and #8 and scope 1 and 2", then at 15:26 "do the offline check for #1 too").**
+Ideas numbered as in `recaps/unexplored-2026-11-26.md`. Files: `~/Code/GlobalRouterRuns/p224/`, runs in
+`~/Code/GlobalRouterRuns/runs/p224/`.
+
+### #10, layer assignment's load balance
+
+The recap row ("5.6 of 8 threads busy, Part 126; known, not fixed") was stale. Part 129 had found that reading
+distorted by background load (6.75 busy on a quiet machine, work-bound), and Part 132 had found the remaining loss on
+mempool_cluster_ranking: a long chain of mid-sized nets (critical path 126 s, 46 s of the simulated schedule at one busy
+worker). Those numbers predate Part 133's rewrite of the tree builder, so they were measured again.
+
+**Today's router** (pd39route, source 36ae00e; mempool_cluster_ranking, `@standard.env @standard24.env @fast24.env`,
+8 threads, `PD37ROUTE_BATCH_TRACE=1`; the machine otherwise idle): legal, score 1771989624.0836 -- exactly Part 132's.
+543 s wall. Layer assignment's round 0 is 183 s (34.4%):
+
+| | Part 132 (2026-10-13) | today |
+|---|---|---|
+| critical path (time-weighted) | 126.5 s | 77.1 s |
+| work / threads | 125.4 s | 114.7 s |
+| simulated schedule, 8 threads | 195.1 s | 150.5 s |
+| ... of it with one worker busy / all 8 | 45.9 s / 98.3 s | 21.5 s / 99.9 s |
+| graph run | 202.4 s | 156.2 s |
+| per net: tree / dynamic program / commit | 226 / 653 / 109 s | 139 / 640 / 119 s |
+| nets >= 10 ms: tree / DP / commit | 62.6 / 74.4 / 8.6 s (7872 nets) | 6.9 / 29.8 / 3.5 s (2291 nets) |
+
+So the stage is now mostly work-bound. Building trees off the critical chain (they depend only on each net's own 2D
+route), the idea this Part started from, would save at most ~15% of the work (139 of 898 s) -- not built. Instruments
+(Time Profiler, a 60 s window of the graph run): 4.52 busy threads of 8 averaged over the window, which includes the
+graph's serial 11.5 s build; `layerAssignDP`'s per-node step 64.5% of CPU; 89% of samples on performance cores.
+
+**More threads instead** (the same binary; the routes are the same at any thread count -- checked here byte for byte):
+
+| threads | wall | layer assignment round 0 | pattern stage | 3D passes 0-2 | peak footprint | solution |
+|---|---|---|---|---|---|---|
+| 8 (the standard) | 543.3 s | 183.0 s | 120.5 s | 148.1 s | 22.9 GB | -- |
+| 10 | **501.5 s (-7.7%)** | 162.7 s (-11%) | 111.3 s | 134.9 s | 25.7 GB | byte-identical |
+| 12 | 596.2 s (+9.7%) | 190.5 s | 129.1 s | 160.6 s | 26.8 GB | byte-identical |
+
+Caveats: one run each, so the run-to-run spread is unmeasured. The Mac has 24 GB, and every run's peak footprint was
+near or above it -- 7.0 GB of swap in use afterwards -- so paging is in every time. This machine has 10 performance
+cores and 4 efficiency cores (`sysctl hw.perflevel0/1.physicalcpu`): 12 threads put work on efficiency cores. The
+12-thread run's Instruments window missed layer assignment (it caught 3D pattern pass 1). Instruments at 10 threads:
+6.56 busy of 10, 82% on performance cores. **Not adopted** (the standard's `PD37ROUTE_THREADS=8` is the user's to
+change); a repeat on a quieter memory budget would settle it.
+
+### #8, a stabilized lower bound for newblue3
+
+`gr/cgbound.cpp` gains the two standard stabilizers of column generation, both off by default:
+- `--smooth A` (Wentges smoothing): price at A x (the lengths of the best bound so far) + (1 - A) x (the master's
+  lengths). A smoothed round that finds no cheaper tree is priced again at the master's own lengths (a mispricing), so
+  the stopping rule is unchanged. The bound is valid at any lengths, so this changes only how fast it rises.
+- `--age N`: a tree whose weight stayed below 1e-5 in N consecutive master solves leaves the master. A net's heaviest
+  tree never does, and pricing can bring a tree back. This keeps the master, and each solve, small.
+- Each round now prints the large nets' slack: the sum over nets above `--exact` of demand x (heuristic tree - subset
+  bound). That is the most the subset bound can cost the certificate at those lengths.
+
+Self-test `testStabilized` (pass): Part 213's six random 5 x 5 instances again at `--smooth 0.7 --age 5` -- the bound
+<= the master, equal to it at convergence, the same fractional optimum as plain column generation, and the instances
+do exercise aging and a mispriced round. `--age 1` never converged there: a tree dropped after one idle solve is the
+next round's cheapest again, so the loop cycles. `--age 1` and `2` are refused; 3 and 5 match plain generation.
+
+**Run** (15:36, 4 h limit): newblue3's main hotspot, x 457-517 y 638-698, seeded with Part 213's route
+(`p212/pf/newblue3/best.route.gz`), `--smooth 0.5 --age 5`. Round 0 is identical to Part 213's (master 32230.5).
+Large-net slack 2935 in rounds 0-1, so the 723 large nets cannot be what holds the certificate down: Part 213 ended
+at certificate 22020 against master 31213. Running.
+
+### #1, path-aware delay look-ahead in layer assignment -- scope and offline check
+
+**Scope** (from the source, `p224/scope_1.md`):
+- Today a classed net's delay weight is one row per layer (`tLayerBias`, set by `LayerBiasScope`), applied alike to
+  every GCell step at three places: layer assignment's dynamic program, the 3D pattern passes' edge cost, and the 3D
+  passes' judging score. A path-aware weight must reach all three, or the 3D passes undo the DP's choices.
+- Work:
+  1. inputs -- driver, R_drv and each sink's cap and slack (the `.net` already carries each pin's slack); a new setting
+     with its reader, self-test and e2e check: 1 day;
+  2. per-tree-edge weights in the DP: 1 day;
+  3. the same weights in the 3D passes, per 2-pin piece: 0.5-1 day;
+  4. blind ariane and blind mempool_tile_wrap against the Elmore stage's routes: 1-2 days of runs.
+- **About 4-5 days.**
+
+**Offline check** (`p224/offline_la.py`; no router change). For each classed net, take the route's 2D wire, root it
+at the driver, and ask, for each GCell step, what putting it on layer l does to the criticality-weighted Elmore delay:
+w(l) = C_l x A + R_l x B. Here A is each critical sink's resistance shared with the step, driver included, and B is
+the downstream criticality times the downstream capacitance. Compare this with the per-net row (`elmore_rows.py`)
+over the step direction's layers, metal2-10. Classes and criticality come from the `.net`'s own pin slack, i.e. the
+unrouted timing.
+
+| | blind ariane (K 35 route, Part 216) | blind mempool_tile_wrap (K 70 route, Part 215) |
+|---|---|---|
+| classed nets compared / steps | 1748 / 22465 | 26452 / 311301 |
+| best layer differs | 0% (metal9-10 have the lowest R and the lowest C) | 0% |
+| layer pairs in a different order | **22.9%** | **9.6%** |
+| steps with any pair flipped | 66.4% | 39.7% |
+| flipped pairs' gap / the step's spread (median, 90th pct) | 29.3%, 50.2% | 21.0%, 43.0% |
+| flipped pairs' gap / the better layer's weight (median) | 24.3% | 17.8% |
+| pull within a net (step spread / net mean, deciles 1 and 9) | 0.50, 1.26 | 0.79, 1.14 |
+
+Reading: the row ranks metal9-10 first exactly as the path-aware weight does. Below them it misorders a fifth
+(ariane) or a tenth (mempool_tile_wrap) of the layer pairs, and not between near-ties. The most frequent flips favour
+metal2/3/5 over metal4/6/7/8: the row's single C_down overstates the load below most steps near the leaves. The
+strength of the pull is roughly even within a net, so the row gets the magnitude right, not the order. The check I
+had set -- stop if the orders agree on more than 95% -- is not met, so #1 is not ruled out. Whether the reordering
+turns into contest score is unverified; congestion decides how often the DP reaches below metal9-10. Two mistakes in
+the check were corrected on the way: a "no critical sink below this step" share (53.5% on ariane) left out that a
+branch's capacitance loads the critical sinks through the shared resistance; and a regret measure summed to zero by
+construction.
+
+### #2, incremental timing between refinement rounds -- scope
+
+**What OpenROAD offers** (the contest fork's source, `~/Code/OpenROAD_ISPD25/src`):
+- `GlobalRouter::estimateRC(odb::dbNet*)` re-estimates one net (grt/src/GlobalRouter.cpp:598), and the resizer's
+  incremental path uses it, but Tcl exposes only the whole-design `estimate_parasitics`.
+- `read_global_route_segments` (`readSegments`, :2550) appends to each net's route rather than replacing it, and
+  re-checks every routed net's connectivity and pin cover on every read.
+
+So an incremental session needs a small C++/SWIG command: replace the listed nets' routes, check those nets, and
+re-estimate them. OpenSTA then re-times incrementally. Plus a long-lived OpenROAD process in `timing_loop.py`.
+
+**Where a session's time goes** (visible ariane, its best route, a timed copy of `timing_slack.tcl`; slack file
+identical to the untimed run's). OpenROAD's `puts` drops a line containing `{...}`, which its logger reads as a format
+placeholder; the first timed run lost four lines that way.
+
+| load design | read route | estimate parasitics | first timing report | wns | power report | failing paths + write | total |
+|---|---|---|---|---|---|---|---|
+| 1.2 s | 4.4 s | 4.5 s | 4.7 s | 0.02 s | **13.0 s** | 5.9 s | 34.1 s |
+
+- Churn between rounds is 0.3-1.9% of nets (Part 216's `churn.py`).
+- Incremental reading and estimation would remove ~9 s and make timing partly incremental; the path walk stays full.
+- Ceiling: **~35-40% of a session if power stays a full recomputation**, ~75% if power were incremental. Whether
+  OpenSTA's `report_power` reuses anything between calls is unverified.
+- On blind mempool_group (~17 min a session) the split is unmeasured.
+- Estimate: 2-3 days (the C++ command and its build; the long-lived session in `timing_loop.py`; a byte-identical
+  check of slack and score against fresh sessions), plus a day to look at incremental power.
