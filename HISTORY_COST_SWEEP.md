@@ -17221,3 +17221,51 @@ Each was first confirmed on the committed scripts (scratchpad copies):
   within 2 s.
 - The launcher's self-test looked for the stopped watcher at once, so it could find a process not yet cleared. It now
   gives it up to 2 s. Both self-tests pass; the launcher's passed three runs in a row.
+
+## Part 227 -- path-aware delay weights in layer assignment (#1) and incremental timing (#2)
+
+**2026-11-30 01:40 (the user: "start items #1 and #2").** Scopes in Part 224. Plan and progress:
+`~/Code/GlobalRouterRuns/p227/PLAN.md`.
+
+### #1, step 1-3: `PD39ROUTE_TIMING_TREE` (router), `elmore_rows.py --tree` (inputs)
+
+A listed net's wire is weighed per GCell step by where the step sits in its tree, rooted at the driver. Before, one row
+covered the whole net (`PD39ROUTE_TIMING_ROWS`, Part 215). Putting a unit step on layer l changes the net's
+criticality-weighted Elmore delay by w(l) = C_l x A + R_l x B:
+- **A**, the resistance each critical sink shares with the step: the driver's for every sink, plus the wire above;
+- **B**, the criticality below the step times its downstream capacitance;
+- the wire's own unknown layers above and below count at the mean R and C of metal2-10.
+
+The step's row is knet x w(l) + kp x C_l / max C, the same form and units as `elmore_rows.py`'s per-net row (which is
+the case A = R_drv, B = one C_down for the whole net). It reaches all three places Part 224's scope named:
+- layer assignment's dynamic program, per tree edge (`TreeRowsScope`; its trees are unit edges);
+- the 3D pattern passes' DP, per piece (the tree of key nodes);
+- the 3D passes' judging score: each candidate route is weighed by its own 2D wire, rooted at the driver.
+
+A net whose driver or a sink is off its tree keeps its row; each such net is counted, and the trace reports the count.
+
+**The file** (`elmore_rows.py ... --tree OUT.tree`, the same classed nets as the rows):
+- a header `tree <GCell um> <kp>`;
+- per net: `<net> <knet = K x class weight> <R_drv> <m>`, then each sink as `<pin index> <input cap> <crit>`.
+
+Sinks are named by pin index, so their tiles are the router's own access points: `standard24.env`'s `PD33ROUTE_AP=align`
+can pick a different access point than the `.net`'s first. A sink's crit is its share of the net's negative input pin
+slack, summing to 1; when no sink has negative slack, each gets an equal share. Reader: strict, every value checked,
+sink pins checked against the net's pin count.
+
+**Checks:**
+- **Self-test** `testTimingTree` (pass; 866 checks in all):
+  - the reader refuses 16 broken files;
+  - each edge's A and B equal the derivatives of the weighted Elmore delay, found by brute force on the unit steps of a
+    hand-made 3-sink tree (a mutated formula, A without its /2, fails this and the scope check);
+  - `TreeRowsScope` orients a `NetTree` from the driver, falls back when a sink is off the tree, and gives an unbiased
+    net nothing.
+- **e2e** (`e2e_settings.py`, 60 of 60): on a 20 x 20 design, the critical net's row puts its wire on metal3; with a
+  tree file whose layer capacitances make metal3 ten times dearer, the wire moves to metal5, and the trace counts 1 tree.
+- **Byte-identical without the file** (visible ariane, the 2025 settings at k3 540, kp 1): the routes are identical to a
+  clean build of HEAD (`git archive`), with no timing rows and with `PD39ROUTE_TIMING_ROWS` at K 35.
+- **First run with the file** (visible ariane, K 35, input-slack classes, `p227/ident`):
+  - 44084 trees in layer assignment, no fallbacks;
+  - contest evaluator: total cost 20349102 -> **20126700 (-1.1%)**, via cost 3693164 -> 3533668 (-4.3%), wirelength
+    +0.01%, no opens;
+  - timing not yet measured (needs OpenROAD).

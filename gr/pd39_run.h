@@ -1614,6 +1614,28 @@ void RouterRun::readInputs() {
           std::cerr << "ISPD 2025 timing layers: per-net rows from " << rf << ": " << listed << " nets, values " << lo
                     << " to " << hi << " (their class rows and multipliers replaced)\n";
         }
+        if (const char *tf = settings::get("PD39ROUTE_TIMING_TREE"); tf && *tf) { // Part 227: path-aware rows
+          const size_t L = static_cast<size_t>(g24In.res.nLayers);
+          if (layerR.size() != L || layerC.size() != L)
+            fail("PD39ROUTE_TIMING_TREE needs PD39ROUTE_LAYER_R and PD39ROUTE_LAYER_C with one value per layer (" +
+                 std::to_string(L) + "), and PD39ROUTE_TIMING_LAYERS and PD39ROUTE_POWER_LAYERS, which read them");
+          std::string err;
+          std::vector<size_t> pinCount; // the sinks' pin indices checked now when the nets are read (not streamed)
+          if (d.nets.size() == gTiming.cls.size())
+            for (const Net &dn : d.nets)
+              pinCount.push_back(dn.pins.size());
+          if (!loadTimingTree(tf, gTiming.cls.size(), gTimingTree, err, pinCount.empty() ? nullptr : &pinCount))
+            fail("PD39ROUTE_TIMING_TREE: " + err);
+          gTimingTree.setLayers(layerR, layerC);
+          size_t sinksN = gTimingTree.sinks.size(), unbiased = 0;
+          for (size_t i = 0; i < gTimingTree.of.size(); ++i)
+            if (gTimingTree.of[i] >= 0 && gTiming.cls[i] == 0 &&
+                (gTiming.rowOf.empty() || gTiming.rowOf[i] < 0))
+              ++unbiased;
+          std::cerr << "ISPD 2025 timing layers: path-aware rows from " << tf << ": " << gTimingTree.entries.size()
+                    << " nets, " << sinksN << " sinks, GCell " << gTimingTree.um << " um, kp " << gTimingTree.kp
+                    << "; " << unbiased << " of them unclassed and without a row (not biased, so not used)\n";
+        }
       }
       });
     } else {

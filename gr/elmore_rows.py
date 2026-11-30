@@ -2,7 +2,7 @@
 """elmore_rows.py -- per-net layer-bias rows from an Elmore delay model, for pd39route's PD39ROUTE_TIMING_ROWS
 (HISTORY_COST_SWEEP.md Part 215). Standard library only.
 
-  python3 gr/elmore_rows.py DESIGN_DIR SLACK_FILE|none MODE OUT.rows K KP [LIBERTY]  |  --selftest
+  python3 gr/elmore_rows.py DESIGN_DIR SLACK_FILE|none MODE OUT.rows K KP [LIBERTY] [--tree OUT.tree]  |  --selftest
 
 The timing bias of the 2025 loop (Part 133) pulls a classed net's wire toward low-resistance layers, per step:
 k[class] x R_l / max R. A delay model says otherwise: one micron of wire on layer l adds about
@@ -22,6 +22,12 @@ pin's arcs); a driver the library does not describe (a port, a macro) takes the 
 the sink pins' input capacitance (1.5 fF for a pin the library does not list) x (1 for one sink, 1/2 for more) plus
 half the wire's (the pins' half-perimeter x the mean C of metal2-10). R_l, C_l: standard25.env's PD39ROUTE_LAYER_R /
 _LAYER_C (NanGate45's setRC.tcl). A net the file does not class is not listed (its class-0 row, the power term, stays).
+
+--tree OUT.tree (Part 227) also writes pd39route's PD39ROUTE_TIMING_TREE file for the same nets: per net knet = K x
+weight, R_drv, and each sink by its pin index with its input capacitance and its criticality -- its share of the net's
+negative input pin slack (the .net's per-pin slack; sinks with none: an equal share each), summing to 1. The router
+then weighs each GCell step by its place in the net's tree (pd39route.cpp, TimingTree); the rows file stays the
+fallback for a net whose tree it cannot root.
 """
 import os
 import re
@@ -139,8 +145,8 @@ def classes(slack):
     return out
 
 
-def build(design_dir, slack_file, mode, out, K, kp, lib=LIBERTY, rc=None):
-    """Write OUT (one '<net index> <row>' line per classed net); return a one-line summary."""
+def build(design_dir, slack_file, mode, out, K, kp, lib=LIBERTY, rc=None, tree=None):
+    """Write OUT (one '<net index> <row>' line per classed net), and TREE when given; return a one-line summary."""
     d = design_dir.rstrip('/')
     name = os.path.basename(d)
     R, C = rc or layer_rc()
@@ -168,7 +174,7 @@ def build(design_dir, slack_file, mode, out, K, kp, lib=LIBERTY, rc=None):
         f.readline()
         um = float(f.readline().split()[0]) / 2000.0  # GCell width in microns (DEF units 2000 per micron)
     cmean = statistics.mean(C[1:])
-    rdrv, cdown = {}, {}
+    rdrv, cdown, sinkcap = {}, {}, {}
     for i in cls:
         pins = allnets.get(i)
         if not pins:
@@ -176,9 +182,12 @@ def build(design_dir, slack_file, mode, out, K, kp, lib=LIBERTY, rc=None):
         inst, _, p = pins[0][0].rpartition('/')
         rdrv[i] = drive.get(comp.get(inst), {}).get(p)
         cs = 0.0
+        sinkcap[i] = []
         for nm, _, _ in pins[1:]:
             inst, _, p = nm.rpartition('/')
-            cs += caps.get(comp.get(inst), {}).get(p, 1.5)
+            c = caps.get(comp.get(inst), {}).get(p, 1.5)
+            cs += c
+            sinkcap[i].append(c)
         xs = [q[2][0] for q in pins]
         ys = [q[2][1] for q in pins]
         hp = (max(xs) - min(xs) + max(ys) - min(ys)) * um
@@ -192,6 +201,17 @@ def build(design_dir, slack_file, mode, out, K, kp, lib=LIBERTY, rc=None):
             rd = rdrv[i] if rdrv[i] is not None else rmed
             row = [K * WEIGHT[cls[i]] * (rd * C[l] + R[l] * cdown[i]) + kp * C[l] / cmax for l in range(len(R))]
             f.write(f'{i} ' + ' '.join(f'{v:.6g}' for v in row) + '\n')
+    if tree:
+        with open(tree, 'w') as f:
+            f.write(f'# elmore_rows.py --tree: K {K}, kp {kp}, slack {slack_file} ({mode}); {len(cdown)} classed nets\n')
+            f.write(f'tree {um:.9g} {kp:.9g}\n')
+            for i in sorted(cdown):
+                rd = rdrv[i] if rdrv[i] is not None else rmed
+                neg = [max(0.0, -p[1]) for p in allnets[i][1:]]
+                tot = sum(neg)
+                crit = [v / tot for v in neg] if tot > 0 else [1.0 / len(neg)] * len(neg)
+                f.write(f'{i} {K * WEIGHT[cls[i]]:.9g} {rd:.9g} {len(neg)} ' +
+                        ' '.join(f'{k + 1} {sinkcap[i][k]:.9g} {crit[k]:.9g}' for k in range(len(neg))) + '\n')
     return (f'{len(cdown)} classed nets (1/2/3: ' + '/'.join(str(sum(1 for c in cls.values() if c == k)) for k in (1, 2, 3))
             + f'), {sum(1 for v in rdrv.values() if v is None)} without a library driver (median {rmed:.3f} kOhm used)')
 
@@ -221,6 +241,20 @@ def selftest():
     want = [10.0 * 1.0 * (rd * C[l] + R[l] * cdown) + 1.0 * C[l] / 0.2 for l in range(3)]
     ok = len(rows) == 1 and rows[0][0] == '0' and all(abs(float(rows[0][1 + l]) - want[l]) < 1e-3 * want[l] for l in range(3))
     ok &= classes({0: -1.0, 1: -0.5, 2: -0.2, 3: -0.05, 4: 0.3}) == {0: 3, 1: 2, 2: 1}
+    # --tree: the same net, its one sink (pin 1) with the whole criticality; a second sink with no negative slack
+    # gets none, and a net whose sinks have none splits it equally
+    tr = os.path.join(t, 'tiny.tree')
+    build(d, 'none', 'min', out, 10.0, 1.0, lib, (R, C), tr)
+    lines = [l.split() for l in open(tr) if not l.startswith('#')]
+    ok &= lines[0] == ['tree', f'{2.1:.9g}', '1'] and len(lines) == 2
+    ok &= lines[1][:4] == ['0', '10', f'{rd:.9g}', '1'] and lines[1][4:] == ['1', '2', '1']
+    open(os.path.join(d, 'tiny.net'), 'w').write(
+        'a\n(\nu1/Z, -2e-10, [(0, 0, 0)]\nu2/A, -2e-10, [(0, 3, 1)]\nu1/A, 1e-10, [(0, 1, 1)]\n)\n'
+        'b\n(\nu2/Z, -1e-10, [(0, 1, 1)]\nu1/A, 0, [(0, 2, 1)]\nu2/A, 1e-10, [(0, 2, 2)]\n)\n')
+    build(d, 'none', 'min', out, 10.0, 1.0, lib, (R, C), tr)
+    lines = [l.split() for l in open(tr) if not l.startswith('#')]
+    ok &= len(lines) == 3 and lines[1][3:] == ['2', '1', '2', '1', '2', '2', '0']
+    ok &= lines[2][3:] == ['2', '1', '2', '0.5', '2', '2', '0.5']
     print('elmore_rows selftest:', 'pass' if ok else f'FAIL {rows} vs {want}')
     return ok
 
@@ -230,7 +264,7 @@ if __name__ == '__main__':
         sys.exit(0 if selftest() else 1)
     # Part 216 (the user, 2026-11-24): every argument and input checked first, every problem reported
     import flowcheck
-    _, a, p = flowcheck.parse_options(sys.argv[1:], {}, None, 'elmore_rows.py')
+    opts, a, p = flowcheck.parse_options(sys.argv[1:], {'--tree': 'path'}, None, 'elmore_rows.py')
     if len(a) not in (6, 7):
         p.add(f'{len(a)} arguments given; 6 or 7 expected')
     else:
@@ -252,5 +286,9 @@ if __name__ == '__main__':
                 p.add(f"{what} must be a number {'> 0' if lo is not None else '>= 0'} (got '{v}')")
         p.need_file(a[6] if len(a) > 6 else LIBERTY, 'LIBERTY')
         p.need_file(os.path.join(HERE, 'standard25.env'), 'standard25.env (the layer R and C)')
-    p.stop_if_any('usage:\n  python3 gr/elmore_rows.py DESIGN_DIR SLACK_FILE|none MODE OUT.rows K KP [LIBERTY]  |  --selftest')
-    print(build(a[0], a[1], a[2], a[3], float(a[4]), float(a[5]), a[6] if len(a) > 6 else LIBERTY))
+        if '--tree' in opts:
+            p.need_output(opts['--tree'], '--tree OUT.tree')
+    p.stop_if_any('usage:\n  python3 gr/elmore_rows.py DESIGN_DIR SLACK_FILE|none MODE OUT.rows K KP [LIBERTY] '
+                  '[--tree OUT.tree]  |  --selftest')
+    print(build(a[0], a[1], a[2], a[3], float(a[4]), float(a[5]), a[6] if len(a) > 6 else LIBERTY,
+                tree=opts.get('--tree')))

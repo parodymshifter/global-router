@@ -10666,6 +10666,210 @@ inline double layerBiasAt(int l, long long demand, double cap) {
   return tLayerBias[l];
 }
 
+// Part 227 (#1 of recaps/unexplored-2026-11-26.md): PD39ROUTE_TIMING_TREE=<file> -- path-aware Elmore weights. A
+// listed net's wire is weighed per GCell step by where the step sits in its tree, rooted at the driver, instead of
+// one row for the whole net (PD39ROUTE_TIMING_ROWS, Part 215). Putting a step of length 1 um on layer l changes the
+// net's criticality-weighted Elmore delay sum_s crit_s x delay_s by
+//     w(l) = C_l x A + R_l x B,
+//     A = R_drv x crit_total + sum over the steps f above this one of r x crit_below(f) + r / 2 x crit_below(v)
+//         (the resistance each critical sink shares with the step: the step's capacitance loads them through it),
+//     B = crit_below(v) x C_down,  C_down = (steps below v + 1/2) x um x c + the sink pins' capacitance below v
+// (v the step's far end; r, c: the mean R and C of metal2-L per GCell step and per um, standing in for the wire's
+// unknown layers above and below). Its row on the step is knet x w(l) + kp x C_l / max C, the same form and units as
+// elmore_rows.py's per-net row, which is the special case A = R_drv, B = one C_down for the whole net. With the
+// sinks' crit summing to 1 the two agree in size at the driver; what changes is the order of the layers along the
+// tree (Part 224's offline check: 9.6-22.9% of layer pairs ordered differently). A listed net whose driver or some
+// sink is not on its tree keeps its row (counted). Off: nothing here runs, so the routes are byte-identical.
+//
+// The file: '#' lines are comments; first a line "tree <um> <kp>" (GCell width in microns, the power term's
+// weight), then one line per net: "<net index> <knet> <R_drv kOhm> <m> m x (<pin> <cap fF> <crit>)", <pin> the
+// sink's index in the net's pin list (1 .. pins - 1; pin 0 is the driver), so its tile is the router's own (the
+// access point it chose); knet > 0, every value finite, cap and crit >= 0, crit summing to 1 (+-1e-3).
+struct TimingTree {
+  struct Sink {
+    int pin;          // index in the net's pins (>= 1)
+    double cap, crit;
+  };
+  struct Entry {
+    double knet = 0, rdrv = 0;
+    uint32_t s0 = 0, s1 = 0; // its sinks, [s0, s1) in sinks
+  };
+  double um = 0, kp = 0;
+  std::vector<int32_t> of;        // per net: its entry, or -1
+  std::vector<Entry> entries;
+  std::vector<Sink> sinks;
+  std::vector<double> R, C;       // per layer, kOhm/um and fF/um (PD39ROUTE_LAYER_R / _C)
+  double rstep = 0, cstepUm = 0;  // the mean R of metal2-L per GCell step; the mean C per um
+  double cmax = 0;
+  bool on() const { return !entries.empty(); }
+  const Entry *entryFor(const Net *n) const {
+    if (!n || n->id < 0 || static_cast<size_t>(n->id) >= of.size() || of[static_cast<size_t>(n->id)] < 0)
+      return nullptr;
+    return &entries[static_cast<size_t>(of[static_cast<size_t>(n->id)])];
+  }
+  // counters (trace): trees given path-aware rows, and fallbacks to the net's row (driver or a sink off its tree)
+  std::atomic<size_t> used{0}, fellBack{0};
+  void setLayers(const std::vector<double> &r, const std::vector<double> &c) {
+    R = r;
+    C = c;
+    double rs = 0, cs = 0;
+    for (size_t l = 1; l < R.size(); ++l) {
+      rs += R[l];
+      cs += C[l];
+    }
+    const double n = static_cast<double>(R.size() > 1 ? R.size() - 1 : 1);
+    rstep = um * rs / n;
+    cstepUm = cs / n;
+    cmax = C.empty() ? 0 : *std::max_element(C.begin(), C.end());
+  }
+  // A and B (see above) of every edge of a rooted tree, averaged over the edge's steps. Nodes 0..N-1; `order` lists
+  // them root first, every node after its parent; parent[v] (root: -1), len[v] the steps of the edge parent -> v,
+  // cap[v] / crit[v] the sink pins at v. A[v], B[v] belong to the edge parent -> v (the root's are 0).
+  void nodeAB(const Entry &e, const std::vector<int> &order, const std::vector<int> &parent,
+              const std::vector<int> &len, const std::vector<double> &cap, const std::vector<double> &crit,
+              std::vector<double> &A, std::vector<double> &B) const {
+    const size_t N = parent.size();
+    static thread_local std::vector<double> bSteps, bCap, bCrit, shared;
+    bSteps.assign(N, 0.0);
+    bCap.assign(cap.begin(), cap.end());
+    bCrit.assign(crit.begin(), crit.end());
+    for (size_t k = order.size(); k-- > 1;) {
+      const size_t v = static_cast<size_t>(order[k]), u = static_cast<size_t>(parent[v]);
+      bSteps[u] += bSteps[v] + len[v];
+      bCap[u] += bCap[v];
+      bCrit[u] += bCrit[v];
+    }
+    A.assign(N, 0.0);
+    B.assign(N, 0.0);
+    shared.assign(N, 0.0);
+    shared[static_cast<size_t>(order[0])] = e.rdrv * bCrit[static_cast<size_t>(order[0])];
+    for (size_t k = 1; k < order.size(); ++k) {
+      const size_t v = static_cast<size_t>(order[k]), u = static_cast<size_t>(parent[v]);
+      const double n = len[v], cb = bCrit[v];
+      A[v] = shared[u] + rstep * cb * n / 2.0;
+      B[v] = cb * ((bSteps[v] + n / 2.0) * um * cstepUm + bCap[v]);
+      shared[v] = shared[u] + rstep * cb * n;
+    }
+  }
+  // The row of one step from its A and B: knet x (C_l x A + R_l x B) + kp x C_l / max C.
+  double rowAt(const Entry &e, double A, double B, size_t l) const {
+    return e.knet * (C[l] * A + R[l] * B) + (cmax > 0 ? kp * C[l] / cmax : 0.0);
+  }
+  // rows[v * L + l] and rmax[v] for every edge parent -> v (nodeAB's inputs; the root's row is unused)
+  void edgeRows(const Entry &e, const std::vector<int> &order, const std::vector<int> &parent,
+                const std::vector<int> &len, const std::vector<double> &cap, const std::vector<double> &crit,
+                std::vector<double> &rows, std::vector<double> &rmax) const {
+    static thread_local std::vector<double> A, B;
+    nodeAB(e, order, parent, len, cap, crit, A, B);
+    const size_t N = parent.size(), L = R.size();
+    rows.assign(N * L, 0.0);
+    rmax.assign(N, 0.0);
+    for (size_t k = 1; k < order.size(); ++k) {
+      const size_t v = static_cast<size_t>(order[k]);
+      for (size_t l = 0; l < L; ++l) {
+        rows[v * L + l] = rowAt(e, A[v], B[v], l);
+        rmax[v] = std::max(rmax[v], rows[v * L + l]);
+      }
+    }
+  }
+};
+TimingTree gTimingTree;
+
+// pinCount (optional): each net's pin count, to refuse a sink index past its pins at load time
+bool loadTimingTree(const std::string &path, size_t nNets, TimingTree &tt, std::string &err,
+                    const std::vector<size_t> *pinCount = nullptr) {
+  std::ifstream in(path);
+  if (!in) {
+    err = "cannot open " + path;
+    return false;
+  }
+  tt.of.assign(nNets, -1);
+  tt.entries.clear();
+  tt.sinks.clear();
+  std::string line;
+  size_t lineNo = 0;
+  bool header = false;
+  auto bad = [&](const std::string &what) {
+    err = path + ":" + std::to_string(lineNo) + ": " + what + ", got '" + line + "'";
+    return false;
+  };
+  auto num = [](std::istringstream &ls, double &x) {
+    std::string tok;
+    if (!(ls >> tok))
+      return false;
+    char *end = nullptr;
+    x = std::strtod(tok.c_str(), &end);
+    return end && !*end && std::isfinite(x);
+  };
+  auto index = [](std::istringstream &ls, int &v) { // a plain non-negative decimal
+    std::string tok;
+    if (!(ls >> tok) || tok.empty() || tok.size() > 9 || tok.find_first_not_of("0123456789") != std::string::npos)
+      return false;
+    v = std::stoi(tok);
+    return true;
+  };
+  while (std::getline(in, line)) {
+    ++lineNo;
+    if (line.empty() || line[0] == '#')
+      continue;
+    std::istringstream ls(line);
+    std::string extra;
+    if (!header) {
+      std::string w;
+      if (!(ls >> w) || w != "tree" || !num(ls, tt.um) || !num(ls, tt.kp) || (ls >> extra) || !(tt.um > 0) ||
+          tt.kp < 0)
+        return bad("expected the header 'tree <GCell width in um, > 0> <kp >= 0>'");
+      header = true;
+      continue;
+    }
+    long long idx = -1;
+    TimingTree::Entry e;
+    double m = -1;
+    if (!(ls >> idx) || idx < 0 || static_cast<size_t>(idx) >= nNets || !num(ls, e.knet) || !(e.knet > 0) ||
+        !num(ls, e.rdrv) || e.rdrv < 0 || !num(ls, m) || m < 1 || m != std::floor(m) || m > 1e6)
+      return bad("expected '<net index 0.." + std::to_string(nNets - 1) +
+                 "> <knet > 0> <R_drv >= 0> <sinks >= 1>' and the sinks");
+    if (tt.of[static_cast<size_t>(idx)] >= 0)
+      return bad("net " + std::to_string(idx) + " listed twice");
+    e.s0 = static_cast<uint32_t>(tt.sinks.size());
+    double critSum = 0;
+    for (long long k = 0; k < static_cast<long long>(m); ++k) {
+      TimingTree::Sink sk{};
+      if (!index(ls, sk.pin) || sk.pin < 1 || !num(ls, sk.cap) || !num(ls, sk.crit) || sk.cap < 0 || sk.crit < 0)
+        return bad("sink " + std::to_string(k + 1) + " of " + std::to_string(static_cast<long long>(m)) +
+                   ": expected '<pin >= 1> <cap >= 0> <crit >= 0>'");
+      if (pinCount && static_cast<size_t>(sk.pin) >= (*pinCount)[static_cast<size_t>(idx)])
+        return bad("sink pin " + std::to_string(sk.pin) + " of net " + std::to_string(idx) + ", which has " +
+                   std::to_string((*pinCount)[static_cast<size_t>(idx)]) + " pins");
+      critSum += sk.crit;
+      tt.sinks.push_back(sk);
+    }
+    if (ls >> extra)
+      return bad("text after the last sink");
+    if (std::fabs(critSum - 1.0) > 1e-3)
+      return bad("the sinks' crit sums to " + std::to_string(critSum) + ", not 1");
+    e.s1 = static_cast<uint32_t>(tt.sinks.size());
+    tt.of[static_cast<size_t>(idx)] = static_cast<int32_t>(tt.entries.size());
+    tt.entries.push_back(e);
+  }
+  if (!header) {
+    lineNo = 0;
+    line = "";
+    return bad("no 'tree <um> <kp>' header");
+  }
+  return true;
+}
+
+// Part 227: the rows of a layer-assignment tree's edges for the net being placed (set by TreeRowsScope around
+// layerAssignDP; nullptr: the net's row, tLayerBias, as before). Indexed by the edge: rows[e * L + l], rmax[e].
+thread_local const double *tEdgeRows = nullptr;
+thread_local const double *tEdgeRowMax = nullptr;
+inline double rowBiasAt(const double *row, double rowMax, int l, long long demand, double cap) {
+  if (gTiming.gate && static_cast<double>(demand) > 2.0 * cap)
+    return rowMax;
+  return row[l];
+}
+
 // loss in half-track units (dh = demand in half tracks, c in tracks).
 inline double g24Loss(long long dh, double c) {
   if (c > 0.001)
@@ -10916,6 +11120,91 @@ struct NetTree {
   };
   std::vector<Edge> edges;
   std::vector<std::vector<int>> adj; // node index -> incident edge indices
+};
+
+// Roots a layer-assignment NetTree at the driver and sets tEdgeRows for its edges, when PD39ROUTE_TIMING_TREE lists
+// the net and it is biased (tLayerBias set). Fallback (driver or a sink not a node): leaves tEdgeRows null.
+struct TreeRowsScope {
+  const double *prevRows = tEdgeRows, *prevMax = tEdgeRowMax;
+  TreeRowsScope(const Net *n, const NetTree &t, int L) {
+    const TimingTree::Entry *e = gTimingTree.on() && tLayerBias ? gTimingTree.entryFor(n) : nullptr;
+    if (!e || t.edges.empty() || static_cast<size_t>(L) != gTimingTree.R.size())
+      return;
+    const size_t N = t.nodes.size();
+    static thread_local std::vector<std::pair<long long, int>> byTile; // (tile, node), sorted
+    byTile.resize(N);
+    for (size_t v = 0; v < N; ++v)
+      byTile[v] = {(static_cast<long long>(t.nodes[v].y) << 32) | static_cast<unsigned>(t.nodes[v].x),
+                   static_cast<int>(v)};
+    std::sort(byTile.begin(), byTile.end());
+    auto nodeAt = [&](int x, int y) -> int {
+      const long long k = (static_cast<long long>(y) << 32) | static_cast<unsigned>(x);
+      auto it = std::lower_bound(byTile.begin(), byTile.end(), std::make_pair(k, INT_MIN));
+      return it != byTile.end() && it->first == k ? it->second : -1;
+    };
+    static thread_local std::vector<int> order, parent, len, viaEdge;
+    static thread_local std::vector<double> cap, crit, nodeRows, nodeMax, rows, rmax;
+    const int root = n->pins.empty() ? -1 : nodeAt(n->pins[0].x, n->pins[0].y);
+    cap.assign(N, 0.0);
+    crit.assign(N, 0.0);
+    bool ok = root >= 0;
+    for (uint32_t k = e->s0; ok && k < e->s1; ++k) {
+      const TimingTree::Sink &sk = gTimingTree.sinks[k];
+      const int v = static_cast<size_t>(sk.pin) < n->pins.size()
+                        ? nodeAt(n->pins[static_cast<size_t>(sk.pin)].x, n->pins[static_cast<size_t>(sk.pin)].y)
+                        : -1;
+      if (v < 0) {
+        ok = false;
+        break;
+      }
+      cap[static_cast<size_t>(v)] += sk.cap;
+      crit[static_cast<size_t>(v)] += sk.crit;
+    }
+    if (!ok) {
+      gTimingTree.fellBack.fetch_add(1, std::memory_order_relaxed);
+      return;
+    }
+    parent.assign(N, -2);
+    len.assign(N, 0);
+    viaEdge.assign(N, -1);
+    order.assign(1, root);
+    parent[static_cast<size_t>(root)] = -1;
+    for (size_t k = 0; k < order.size(); ++k) {
+      const int u = order[k];
+      for (int ei : t.adj[static_cast<size_t>(u)]) {
+        const NetTree::Edge &ed = t.edges[static_cast<size_t>(ei)];
+        const int v = ed.a == u ? ed.b : ed.a;
+        if (parent[static_cast<size_t>(v)] != -2)
+          continue;
+        parent[static_cast<size_t>(v)] = u;
+        len[static_cast<size_t>(v)] = ed.hi - ed.lo;
+        viaEdge[static_cast<size_t>(v)] = ei;
+        order.push_back(v);
+      }
+    }
+    if (order.size() != N) { // not one tree: keep the row
+      gTimingTree.fellBack.fetch_add(1, std::memory_order_relaxed);
+      return;
+    }
+    gTimingTree.edgeRows(*e, order, parent, len, cap, crit, nodeRows, nodeMax);
+    rows.assign(t.edges.size() * static_cast<size_t>(L), 0.0);
+    rmax.assign(t.edges.size(), 0.0);
+    for (size_t v = 0; v < N; ++v)
+      if (viaEdge[v] >= 0) {
+        const size_t ei = static_cast<size_t>(viaEdge[v]);
+        std::copy(nodeRows.begin() + static_cast<long>(v * static_cast<size_t>(L)),
+                  nodeRows.begin() + static_cast<long>((v + 1) * static_cast<size_t>(L)),
+                  rows.begin() + static_cast<long>(ei * static_cast<size_t>(L)));
+        rmax[ei] = nodeMax[v];
+      }
+    tEdgeRows = rows.data();
+    tEdgeRowMax = rmax.data();
+    gTimingTree.used.fetch_add(1, std::memory_order_relaxed);
+  }
+  ~TreeRowsScope() {
+    tEdgeRows = prevRows;
+    tEdgeRowMax = prevMax;
+  }
 };
 
 // Returns false if the raw segment geometry doesn't reduce to a clean
@@ -11392,7 +11681,8 @@ bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
   // (every self-test call site that predates this file) reproduces
   // nv1route's own formula exactly, since max(1.0, ...) over an unused
   // history is just 1.0.
-  auto wireCostForEdge = [&](const NetTree::Edge &e, int l) -> double {
+  auto wireCostForEdge = [&](int ei, int l) -> double {
+    const NetTree::Edge &e = t.edges[static_cast<size_t>(ei)];
     const std::vector<int> &candidates = e.horizontal ? lp.hLayers : lp.vLayers;
     if (std::find(candidates.begin(), candidates.end(), l) == candidates.end())
       return kInf;
@@ -11421,9 +11711,15 @@ bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
         if (gScore.on) {
           // pd33route: the exact marginal score (history still scales it).
           total += h * scoreMarginal(g, e.horizontal, idx, u - amount, amount);
-          if (tLayerBias) // Part 133: delay-weighted wirelength for a critical net
-            total += layerBiasAt(l, u, gScore.capOf(e.horizontal, idx)) * gScore.unitLength *
+          if (tLayerBias) { // Part 133: delay-weighted wirelength for a critical net
+            // Part 227: the edge's own path-aware row when PD39ROUTE_TIMING_TREE gave the net one
+            const double bias =
+                tEdgeRows ? rowBiasAt(tEdgeRows + static_cast<size_t>(ei) * static_cast<size_t>(L), tEdgeRowMax[ei], l, u,
+                                      gScore.capOf(e.horizontal, idx))
+                          : layerBiasAt(l, u, gScore.capOf(e.horizontal, idx));
+            total += bias * gScore.unitLength *
                      static_cast<double>(e.horizontal ? gScore.xPitch[c] : gScore.yPitch[c]);
+          }
           continue;
         }
         if (u > capT)
@@ -11634,13 +11930,12 @@ bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
     int pe = parentEdge[u];
     if (pe < 0)
       continue; // root -- resolved after this loop
-    const NetTree::Edge &e = t.edges[pe];
     const IntSpan children = childOfNode(u);
     sc.choiceOff[pe] = static_cast<int>(sc.choiceFlat.size());
     sc.choiceFlat.resize(sc.choiceFlat.size() + static_cast<size_t>(L) * children.size(), 0);
 
     for (int l = 0; l < L; ++l) {
-      double base = wireCostForEdge(e, l);
+      double base = wireCostForEdge(pe, l);
       if (base >= kInf)
         continue;
       double nodeTotal;
@@ -13319,6 +13614,8 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
   sc.pieceEnd.clear();
   sc.pieceParent.clear();
   sc.pieceChild.clear();
+  static thread_local std::vector<int> pieceLen; // Part 227: each piece's steps (its current shape)
+  pieceLen.clear();
   sc.altBegin.assign(1, 0);
   sc.cornerBegin.assign(1, 0);
   sc.corners.clear();
@@ -13356,6 +13653,7 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
       }
       sc.pieceParent.push_back(static_cast<int>(ki));
       sc.pieceChild.push_back(vi);
+      pieceLen.push_back(static_cast<int>(sc.path.size()) - 1);
       // current shape: corners of the path
       sc.cur.assign(1, sc.path.front());
       for (size_t i = 1; i + 1 < sc.path.size(); ++i) {
@@ -13391,6 +13689,50 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
   sc.parentPiece.assign(K, -1);
   for (size_t p = 0; p < P; ++p)
     sc.parentPiece[sc.pieceChild[p]] = static_cast<int>(p);
+  // Part 227: PD39ROUTE_TIMING_TREE -- each piece's path-aware row, on the tree of key nodes (root: the driver).
+  // keyRows empty: every piece keeps the net's row.
+  static thread_local std::vector<double> keyRows, keyMax;
+  keyRows.clear();
+  const TimingTree::Entry *tte =
+      gTimingTree.on() && tLayerBias && !mode2008() ? gTimingTree.entryFor(rn.net) : nullptr;
+  if (tte && static_cast<size_t>(L) == gTimingTree.R.size()) {
+    static thread_local std::vector<int> kOrder, kParent, kLen;
+    static thread_local std::vector<double> kCap, kCrit;
+    bool ok = true; // the key tree's root is pin 0's node, the driver
+    kCap.assign(K, 0.0);
+    kCrit.assign(K, 0.0);
+    const std::vector<Pin> &pns = rn.net->pins;
+    for (uint32_t q = tte->s0; ok && q < tte->s1; ++q) {
+      const TimingTree::Sink &sk = gTimingTree.sinks[q];
+      const int v = static_cast<size_t>(sk.pin) < pns.size()
+                        ? nodeOf(key2(pns[static_cast<size_t>(sk.pin)].x, pns[static_cast<size_t>(sk.pin)].y))
+                        : -1;
+      const int ki = v < 0 ? -1 : sc.keyIdx[v];
+      if (ki < 0) {
+        ok = false;
+        break;
+      }
+      kCap[static_cast<size_t>(ki)] += sk.cap;
+      kCrit[static_cast<size_t>(ki)] += sk.crit;
+    }
+    if (ok) {
+      kOrder.resize(K);
+      kParent.assign(K, -1);
+      kLen.assign(K, 0);
+      for (int k = 0; k < K; ++k) {
+        kOrder[k] = k; // keys are discovered parent first
+        if (k > 0) {
+          const int pp = sc.parentPiece[k];
+          kParent[k] = sc.pieceParent[pp];
+          kLen[k] = pieceLen[pp];
+        }
+      }
+      gTimingTree.edgeRows(*tte, kOrder, kParent, kLen, kCap, kCrit, keyRows, keyMax);
+      gTimingTree.used.fetch_add(1, std::memory_order_relaxed);
+    } else {
+      gTimingTree.fellBack.fetch_add(1, std::memory_order_relaxed);
+    }
+  }
   // 2. Rip the net up, then the DP (children before parents: reverse key order).
   undoCharge(ru, rvu, charge);
   const int width = rn.net->minWidth;
@@ -13495,6 +13837,19 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
       break;
     // the piece ending at k: compute G
     const size_t p = static_cast<size_t>(sc.parentPiece[k]);
+    // Part 227: its runs priced with the piece's own row (restored after the piece)
+    struct PieceBias {
+      const double *b = tLayerBias;
+      double m = tLayerBiasMax;
+      ~PieceBias() {
+        tLayerBias = b;
+        tLayerBiasMax = m;
+      }
+    } pieceBias;
+    if (!keyRows.empty()) {
+      tLayerBias = keyRows.data() + static_cast<size_t>(k) * static_cast<size_t>(L);
+      tLayerBiasMax = keyMax[static_cast<size_t>(k)];
+    }
     for (int a = sc.altBegin[p]; a < sc.altBegin[p + 1]; ++a) {
       const Point *al = &sc.corners[sc.cornerBegin[a]];
       const size_t R = static_cast<size_t>(sc.cornerBegin[a + 1] - sc.cornerBegin[a]) - 1;
@@ -13621,7 +13976,118 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
     }
     chargeViaDemand(g, ru, ss, &c);
   };
+  // Part 227: with PD39ROUTE_TIMING_TREE, each route is judged by its own path-aware weights: its 2D wire rooted
+  // at the driver, (A, B) per unit step (see TimingTree). A route whose driver or a sink is off its wire is judged
+  // with the net's row.
+  static thread_local std::unordered_map<long long, std::pair<double, double>> stepAB;
+  auto stepKey = [](int x, int y, bool h) { return (key2(x, y) << 1) | (h ? 1 : 0); };
+  auto buildStepAB = [&](const std::vector<Seg> &ss) -> bool {
+    stepAB.clear();
+    if (!tte)
+      return false;
+    static thread_local std::unordered_map<long long, int> id;
+    static thread_local std::vector<Point> at;
+    static thread_local std::vector<std::vector<int>> nb;
+    id.clear();
+    at.clear();
+    nb.clear();
+    auto node = [&](int x, int y) {
+      auto ins = id.emplace(key2(x, y), static_cast<int>(at.size()));
+      if (ins.second) {
+        at.push_back({x, y});
+        nb.emplace_back();
+      }
+      return ins.first->second;
+    };
+    static thread_local std::unordered_set<long long> seen;
+    seen.clear();
+    auto link = [&](int x1, int y1, int x2, int y2, bool h) {
+      if (!seen.insert(stepKey(std::min(x1, x2), std::min(y1, y2), h)).second)
+        return; // the same step on another layer
+      const int a = node(x1, y1), b = node(x2, y2);
+      nb[static_cast<size_t>(a)].push_back(b);
+      nb[static_cast<size_t>(b)].push_back(a);
+    };
+    for (const Seg &sg : ss) {
+      if (sg.l1 != sg.l2)
+        continue;
+      if (sg.y1 == sg.y2)
+        for (int x = std::min(sg.x1, sg.x2); x < std::max(sg.x1, sg.x2); ++x)
+          link(x, sg.y1, x + 1, sg.y1, true);
+      else
+        for (int y = std::min(sg.y1, sg.y2); y < std::max(sg.y1, sg.y2); ++y)
+          link(sg.x1, y, sg.x1, y + 1, false);
+    }
+    const std::vector<Pin> &pns = rn.net->pins;
+    auto it = id.find(key2(pns[0].x, pns[0].y));
+    if (it == id.end())
+      return false;
+    const size_t N = at.size();
+    static thread_local std::vector<int> order, parent, len;
+    static thread_local std::vector<double> cap, crit;
+    cap.assign(N, 0.0);
+    crit.assign(N, 0.0);
+    for (uint32_t q = tte->s0; q < tte->s1; ++q) {
+      const TimingTree::Sink &sk = gTimingTree.sinks[q];
+      if (static_cast<size_t>(sk.pin) >= pns.size())
+        return false;
+      auto jt = id.find(key2(pns[static_cast<size_t>(sk.pin)].x, pns[static_cast<size_t>(sk.pin)].y));
+      if (jt == id.end())
+        return false;
+      cap[static_cast<size_t>(jt->second)] += sk.cap;
+      crit[static_cast<size_t>(jt->second)] += sk.crit;
+    }
+    parent.assign(N, -2);
+    len.assign(N, 1);
+    order.assign(1, it->second);
+    parent[static_cast<size_t>(it->second)] = -1;
+    for (size_t q = 0; q < order.size(); ++q)
+      for (int v : nb[static_cast<size_t>(order[q])])
+        if (parent[static_cast<size_t>(v)] == -2) {
+          parent[static_cast<size_t>(v)] = order[q];
+          order.push_back(v);
+        }
+    for (size_t v = 0; v < N; ++v)
+      if (parent[v] == -2) // wire not connected to the driver: judge with the net's row
+        return false;
+    static thread_local std::vector<double> A, B;
+    gTimingTree.nodeAB(*tte, order, parent, len, cap, crit, A, B);
+    for (size_t q = 1; q < order.size(); ++q) {
+      const size_t v = static_cast<size_t>(order[q]), u = static_cast<size_t>(parent[v]);
+      const bool h = at[u].y == at[v].y;
+      stepAB[stepKey(std::min(at[u].x, at[v].x), std::min(at[u].y, at[v].y), h)] = {A[v], B[v]};
+    }
+    // a cycle's closing step is not a tree edge: it is weighed like the tree step into its far end
+    for (size_t a = 0; a < N; ++a)
+      for (int v : nb[a]) {
+        const size_t b = static_cast<size_t>(v);
+        const bool h = at[a].y == at[b].y;
+        const long long sk = stepKey(std::min(at[a].x, at[b].x), std::min(at[a].y, at[b].y), h);
+        if (!stepAB.count(sk))
+          stepAB[sk] = {A[b], B[b]};
+      }
+    return true;
+  };
+  // the bias on one step of the judged route (stepAB built for it), or the net's row
+  auto stepBias = [&](bool useAB, int x, int y, bool h, int l, long long demand, double capT) -> double {
+    if (useAB) {
+      auto it = stepAB.find(stepKey(x, y, h));
+      if (it != stepAB.end()) {
+        const TimingTree &tt = gTimingTree;
+        auto w = [&](size_t z) { return tt.rowAt(*tte, it->second.first, it->second.second, z); };
+        if (gTiming.gate && static_cast<double>(demand) > 2.0 * capT) {
+          double mx = 0;
+          for (size_t z = 0; z < tt.R.size(); ++z)
+            mx = std::max(mx, w(z));
+          return mx;
+        }
+        return w(static_cast<size_t>(l));
+      }
+    }
+    return layerBiasAt(l, demand, capT);
+  };
   auto wlAndVias = [&](const std::vector<Seg> &ss) {
+    const bool useAB = tte && tLayerBias && !mode2008() && buildStepAB(ss);
     double t = 0;
     for (const Seg &s : ss) {
       if (s.l1 != s.l2) {
@@ -13634,13 +14100,13 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
       if (s.y1 == s.y2)
         for (int x = std::min(s.x1, s.x2); x < std::max(s.x1, s.x2); ++x) {
           const size_t idx = g.hIndex(x, s.y1, s.l1);
-          const double mult = biased ? 1.0 + layerBiasAt(s.l1, ru.h[idx], gScore.capOf(true, idx)) : 1.0;
+          const double mult = biased ? 1.0 + stepBias(useAB, x, s.y1, true, s.l1, ru.h[idx], gScore.capOf(true, idx)) : 1.0;
           t += mult * wlEdge(true, x, s.y1);
         }
       else
         for (int y = std::min(s.y1, s.y2); y < std::max(s.y1, s.y2); ++y) {
           const size_t idx = g.vIndex(s.x1, y, s.l1);
-          const double mult = biased ? 1.0 + layerBiasAt(s.l1, ru.v[idx], gScore.capOf(false, idx)) : 1.0;
+          const double mult = biased ? 1.0 + stepBias(useAB, s.x1, y, false, s.l1, ru.v[idx], gScore.capOf(false, idx)) : 1.0;
           t += mult * wlEdge(false, s.x1, y);
         }
     }
@@ -14070,6 +14536,7 @@ ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<Ro
     const std::vector<std::pair<int, int>> &pr0 = nthu ? laPr : pinRange[i];
     if (laTrace)
       ph1 = PhClock::now();
+    TreeRowsScope treeRows(rn.net, tree, g.nLayers); // Part 227 (does nothing without PD39ROUTE_TIMING_TREE)
     const bool dpOk = built && layerAssignDP(g, ru, rvu, viaCap, lp, rn.net->minWidth, tree, edgeLayer, rootLayer,
                                              nodeStackRange, viaWeight, &vp.hist, wireHistH, wireHistV, nthu,
                                              pr0.empty() ? nullptr : &pr0);
@@ -14164,6 +14631,9 @@ ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<Ro
       std::cerr << (&nm == &laFailNames.front() ? ": " : ", ") << nm;
     std::cerr << "\n";
   }
+  if (gTimingTree.on()) // Part 227 (e2e_settings.py reads this line)
+    std::cerr << "layer assignment round 0: path-aware timing rows on " << gTimingTree.used.load() << " net trees, "
+              << gTimingTree.fellBack.load() << " fell back to the net's row (driver or a sink off the tree)\n";
   if (laTrace) { // Part 132: where round 0's per-net time goes, all nets and nets >= 10 ms
     double all[3] = {0, 0, 0}, big[3] = {0, 0, 0};
     size_t nBig = 0;
@@ -14276,6 +14746,9 @@ ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<Ro
                      std::to_string(st.accepted) + " of " + std::to_string(st.nets) + " nets rerouted");
       std::cerr << "pattern 3D pass " << pass << ": " << st.accepted << " of " << st.nets << " nets rerouted, score -"
                 << st.gain << ", real overflow " << totalRealOverflow(g, ru, rvu, viaCap, false) << "\n";
+      if (gTimingTree.on()) // Part 227: cumulative, layer assignment's included
+        std::cerr << "pattern 3D pass " << pass << ": path-aware timing rows on " << gTimingTree.used.load()
+                  << " trees so far, " << gTimingTree.fellBack.load() << " fallbacks\n";
       frame3D("3D pass", "pass " + std::to_string(pass) + ": " + std::to_string(st.accepted) + " nets reshaped");
       if (st.accepted == 0)
         break;
@@ -14331,6 +14804,7 @@ ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<Ro
       NetTree &tree = nthu ? laTree : trees[i];
       const std::vector<std::pair<int, int>> &pr0 = nthu ? laPr : pinRange[i];
       LayerBiasScope layerBias(nets[i].net); // Part 133
+      TreeRowsScope treeRows(nets[i].net, tree, g.nLayers); // Part 227
       bool ok = layerAssignDP(g, ru, rvu, viaCap, lp, nets[i].net->minWidth, tree, edgeLayer,
                               rootLayer, nodeStackRange, viaWeight, &vp.hist, wireHistH, wireHistV,
                               nthu, pr0.empty() ? nullptr : &pr0);

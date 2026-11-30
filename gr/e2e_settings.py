@@ -466,6 +466,23 @@ def main():
     check('PD39ROUTE_TIMING_ROWS sets a listed net\'s layers', w_no3.get('metal3', 0) == 0 and w_no3.get('metal5', 0) > 0
           and w_no5.get('metal5', 0) == 0 and w_no5.get('metal3', 0) > 0,
           f'crit horizontal wire by layer: metal3 forbidden {w_no3}, metal5 forbidden {w_no5}')
+    # Part 227: PD39ROUTE_TIMING_TREE -- the same design; the net's row forbids metal5 (so its wire is on metal3), and
+    # a tree file gives it path-aware rows from layer capacitances that make metal3 ten times dearer than metal5: its
+    # wire moves to metal5, and layer assignment's trace counts the tree.
+    tree = os.path.join(work, 'rows25.tree')
+    with open(tree, 'w') as f:
+        f.write('# crit is net 0: knet 1000, R_drv 10 kOhm, one sink (pin 1)\ntree 2.1 0\n0 1000 10 1 1 1 1\n')
+    rc = {'PD39ROUTE_POWER_LAYERS': '0', 'PD39ROUTE_LAYER_C': '1,1,10,1,1,1'}
+    w_rows = run25({**rc, 'PD39ROUTE_TIMING_ROWS': rows['no5']}, 'treeoff')
+    p = subprocess.run([router, cap, net, os.path.join(work, 'rows25.treeon.route')],
+                       env={**b25, **rc, 'PD39ROUTE_TIMING_ROWS': rows['no5'], 'PD39ROUTE_TIMING_TREE': tree},
+                       capture_output=True, text=True)
+    w_tree = run25({**rc, 'PD39ROUTE_TIMING_ROWS': rows['no5'], 'PD39ROUTE_TIMING_TREE': tree}, 'treeon')
+    m = re.search(r'^layer assignment round 0: path-aware timing rows on (\d+) net trees, (\d+) fell back', p.stderr, re.M)
+    check('PD39ROUTE_TIMING_TREE gives a listed net path-aware rows', bool(m) and m.group(1) != '0' and
+          w_rows.get('metal3', 0) > 0 and w_rows.get('metal5', 0) == 0 and w_tree.get('metal5', 0) > 0 and
+          w_tree.get('metal3', 0) == 0,
+          f'trace {m.group(0) if m else None}; crit horizontal wire by layer: rows only {w_rows}, with the tree {w_tree}')
     # Part 215 (2026-11-24): the settings table (pd39_settings.h). A misspelled name, or an Int / Real setting whose value
     # is not a number, stops the run before it reads the design, naming the setting; no route is written.
     def refused(extra, tag):

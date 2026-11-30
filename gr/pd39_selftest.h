@@ -8349,6 +8349,232 @@ void testTimingMultFile() {
   check(!loadTimingMult("pd39route_selftest_no_such_file.txt", 4, v, listed, err), "timing multiplier file: a missing file refused");
 }
 
+// Part 227: PD39ROUTE_TIMING_TREE -- the reader refuses broken files; the per-edge A and B equal the derivatives of
+// the criticality-weighted Elmore delay, found by brute force on the unit steps of a hand-made tree; TreeRowsScope
+// gives a NetTree's edges those rows, and falls back (no rows) when the driver or a sink is off the tree.
+void testTimingTree() {
+  const std::string path = "pd39route_selftest_tree.txt";
+  auto write = [&](const char *text) {
+    std::ofstream f(path);
+    f << text;
+  };
+  TimingTree tt;
+  std::string err;
+  write("# path-aware\ntree 2.1 0.5\n2 10 3 2 1 1.5 0.75 2 1 0.25\n0 5 2 1 1 1 1\n");
+  bool ok = loadTimingTree(path, 4, tt, err) && tt.of == std::vector<int32_t>({1, -1, 0, -1}) &&
+            tt.entries.size() == 2 && tt.sinks.size() == 3 && tt.um == 2.1 && tt.kp == 0.5 &&
+            tt.entries[0].knet == 10 && tt.entries[0].rdrv == 3 && tt.entries[0].s1 - tt.entries[0].s0 == 2 &&
+            tt.sinks[1].pin == 2 && tt.sinks[1].crit == 0.25;
+  check(ok, "timing tree file: header, nets and sinks read" + (ok ? std::string() : " (" + err + ")"));
+  bool bad = true;
+  const std::vector<size_t> pinCount = {3, 2, 3, 2};
+  for (const char *text : {"0 5 2 1 1 1 1\n",                    // no header
+                           "tree 0 0.5\n", "tree 2 -1\n", "tree 2 1 x\n", "tre 2 1\n", // bad headers
+                           "tree 2 1\n4 5 2 1 1 1 1\n",           // index out of range
+                           "tree 2 1\n0 0 2 1 1 1 1\n",           // knet 0
+                           "tree 2 1\n0 5 2 0\n",                 // no sinks
+                           "tree 2 1\n0 5 2 2 1 1 1\n",           // too few sinks
+                           "tree 2 1\n0 5 2 1 1 1 1 7\n",         // text after the sinks
+                           "tree 2 1\n0 5 2 1 1 1 0.5\n",         // crit sums to 0.5
+                           "tree 2 1\n0 5 2 1 1 -1 1\n",          // a negative cap
+                           "tree 2 1\n0 5 2 1 0 1 1\n",           // the driver (pin 0) as a sink
+                           "tree 2 1\n0 5 2 1 3 1 1\n",           // a pin past the net's pins
+                           "tree 2 1\n0 5 nan 1 1 1 1\n",         // NaN
+                           "tree 2 1\n0 5 2 1.5 1 1 1\n",         // a fractional sink count
+                           "tree 2 1\n0 5 2 1 1 1 1\n0 5 2 1 1 1 1\n"}) { // a net twice
+    write(text);
+    TimingTree t2;
+    bad = bad && !loadTimingTree(path, 4, t2, err, &pinCount);
+  }
+  std::remove(path.c_str());
+  check(bad, "timing tree file: no header, bad headers, index out of range, knet 0, no / too few sinks, trailing "
+             "text, crit not summing to 1, a negative cap, pin 0 or a pin past the net's as a sink, NaN, a fractional "
+             "count, a net twice refused");
+  {
+    TimingTree t2;
+    check(!loadTimingTree("pd39route_selftest_no_such_file.txt", 4, t2, err), "timing tree file: a missing file refused");
+  }
+
+  // the hand-made tree: root 0 -> 1 (2 steps), 1 -> 2 (1 step, sink cap 2 crit 0.75), 1 -> 3 (3 steps, sink cap 1
+  // crit 0.25), a non-critical pin at 1 (cap 0.5); driver 3 kOhm, GCell 2 um, 3 layers
+  TimingTree &T = tt;
+  T.um = 2.0;
+  T.kp = 0.5;
+  T.setLayers({0.9, 0.4, 0.1}, {0.2, 0.3, 0.1});
+  TimingTree::Entry e;
+  e.knet = 10;
+  e.rdrv = 3;
+  const std::vector<int> order = {0, 1, 2, 3}, parent = {-1, 0, 1, 1}, len = {0, 2, 1, 3};
+  const std::vector<double> cap = {0, 0.5, 2, 1}, crit = {0, 0, 0.75, 0.25};
+  std::vector<double> A, B;
+  T.nodeAB(e, order, parent, len, cap, crit, A, B);
+  // brute force: unit steps (each node's edge split), every step at the mean r and c; D = sum crit_s x Elmore
+  // delay_s; A of a step = dD / d(its capacitance), B = dD / d(its resistance); both linear, so a difference is exact
+  struct Step {
+    int up, node;   // the step's upper step (-1: the driver) and the tree node its edge leads to
+    double r, c;
+  };
+  std::vector<Step> st;
+  std::vector<int> lastStep(4, -1); // the last step into each node
+  for (int v : order)
+    if (v > 0)
+      for (int k = 0; k < len[static_cast<size_t>(v)]; ++k) {
+        const int up = k == 0 ? lastStep[static_cast<size_t>(parent[static_cast<size_t>(v)])] : static_cast<int>(st.size()) - 1;
+        st.push_back({up, v, T.rstep, T.um * T.cstepUm});
+        lastStep[static_cast<size_t>(v)] = static_cast<int>(st.size()) - 1;
+      }
+  auto D = [&](const std::vector<Step> &s) {
+    // capacitance below each step: its own c / 2 counted at the step, the steps under it and the pins at and below
+    std::vector<double> below(s.size(), 0.0), pinBelow(4, 0.0);
+    for (int v = 3; v >= 1; --v) {
+      pinBelow[static_cast<size_t>(v)] += cap[static_cast<size_t>(v)];
+      if (parent[static_cast<size_t>(v)] > 0)
+        pinBelow[static_cast<size_t>(parent[static_cast<size_t>(v)])] += pinBelow[static_cast<size_t>(v)];
+    }
+    for (size_t i = s.size(); i-- > 0;) {
+      below[i] += s[i].c;
+      if (s[i].up >= 0)
+        below[static_cast<size_t>(s[i].up)] += below[i];
+    }
+    double total = 0;
+    for (size_t i = 0; i < s.size(); ++i)
+      total += s[i].c;
+    for (int v = 1; v <= 3; ++v)
+      total += cap[static_cast<size_t>(v)];
+    double d = 0;
+    for (int sink : {2, 3}) {
+      double delay = e.rdrv * total;
+      for (int i = lastStep[static_cast<size_t>(sink)]; i >= 0; i = st[static_cast<size_t>(i)].up) {
+        // pins at and below the step's node, if the step is the last one into it; else the pins below its node
+        const Step &f = s[static_cast<size_t>(i)];
+        const bool last = lastStep[static_cast<size_t>(f.node)] == i;
+        double cb = below[static_cast<size_t>(i)] - f.c / 2.0;
+        cb += last ? pinBelow[static_cast<size_t>(f.node)] : pinBelow[static_cast<size_t>(f.node)];
+        delay += f.r * cb;
+      }
+      d += crit[static_cast<size_t>(sink)] * delay;
+    }
+    return d;
+  };
+  const double d0 = D(st);
+  bool abOk = true;
+  for (int v = 1; v <= 3; ++v) {
+    double sa = 0, sb = 0;
+    int n = 0;
+    for (size_t i = 0; i < st.size(); ++i)
+      if (st[i].node == v) {
+        std::vector<Step> s2 = st;
+        s2[i].c += 1.0;
+        sa += D(s2) - d0;
+        s2 = st;
+        s2[i].r += 1.0;
+        sb += D(s2) - d0;
+        ++n;
+      }
+    sa /= n;
+    sb /= n;
+    abOk = abOk && std::fabs(sa - A[static_cast<size_t>(v)]) < 1e-9 * std::max(1.0, sa) &&
+           std::fabs(sb - B[static_cast<size_t>(v)]) < 1e-9 * std::max(1.0, sb);
+  }
+  check(abOk, "timing tree: each edge's A and B equal the Elmore derivatives found by brute force on its unit steps");
+  // the per-net row is the special case of one sink at the driver's end: A = R_drv, B = its C_down
+  check(A[2] > A[1] && B[1] > B[2] && B[1] > B[3], "timing tree: A rises away from the driver, B falls toward the leaves");
+  check(std::fabs(T.rowAt(e, 1.0, 2.0, 1) - (10 * (0.3 * 1.0 + 0.4 * 2.0) + 0.5 * 0.3 / 0.3)) < 1e-12,
+        "timing tree: a step's row is knet x (C_l A + R_l B) + kp x C_l / max C");
+
+  // TreeRowsScope on a NetTree with the same shape (unit edges, as layer assignment builds them)
+  TimingTree keepTree;
+  std::swap(keepTree.of, gTimingTree.of);
+  std::swap(keepTree.entries, gTimingTree.entries);
+  std::swap(keepTree.sinks, gTimingTree.sinks);
+  const double keepUm = gTimingTree.um, keepKp = gTimingTree.kp;
+  const std::vector<double> keepR = gTimingTree.R, keepC = gTimingTree.C;
+  gTimingTree.um = 2.0;
+  gTimingTree.kp = 0.5;
+  gTimingTree.setLayers({0.9, 0.4, 0.1}, {0.2, 0.3, 0.1});
+  gTimingTree.of = {0};
+  TimingTree::Entry ge = e;
+  ge.s0 = 0;
+  ge.s1 = 3;
+  gTimingTree.entries = {ge};
+  // nodes: (0,0) driver, (1,0), (2,0) = node 1 (non-critical pin), (2,1) = sink 2, (3,0) (4,0) (5,0) = sink 3;
+  // the net's pins: 0 the driver, 1 at (2,0), 2 at (2,1), 3 at (5,0)
+  gTimingTree.sinks = {{1, 0.5, 0.0}, {2, 2.0, 0.75}, {3, 1.0, 0.25}};
+  NetTree t;
+  t.nodes = {{0, 0}, {1, 0}, {2, 0}, {2, 1}, {3, 0}, {4, 0}, {5, 0}};
+  auto edge = [&](int a, int b) {
+    NetTree::Edge ed{};
+    ed.a = a;
+    ed.b = b;
+    ed.horizontal = t.nodes[static_cast<size_t>(a)].y == t.nodes[static_cast<size_t>(b)].y;
+    ed.cross = ed.horizontal ? t.nodes[static_cast<size_t>(a)].y : t.nodes[static_cast<size_t>(a)].x;
+    ed.lo = ed.horizontal ? std::min(t.nodes[static_cast<size_t>(a)].x, t.nodes[static_cast<size_t>(b)].x)
+                          : std::min(t.nodes[static_cast<size_t>(a)].y, t.nodes[static_cast<size_t>(b)].y);
+    ed.hi = ed.lo + 1;
+    t.edges.push_back(ed);
+  };
+  edge(1, 0); // listed against the root's direction, so the scope must orient it
+  edge(1, 2);
+  edge(2, 3);
+  edge(2, 4);
+  edge(4, 5);
+  edge(5, 6);
+  t.adj.assign(t.nodes.size(), {});
+  for (size_t i = 0; i < t.edges.size(); ++i) {
+    t.adj[static_cast<size_t>(t.edges[i].a)].push_back(static_cast<int>(i));
+    t.adj[static_cast<size_t>(t.edges[i].b)].push_back(static_cast<int>(i));
+  }
+  Net n;
+  n.id = 0;
+  n.pins = {Pin{0, 0, 1}, Pin{2, 0, 1}, Pin{2, 1, 1}, Pin{5, 0, 1}};
+  const double rowBias[3] = {1, 1, 1};
+  const double *keepBias = tLayerBias;
+  tLayerBias = rowBias;
+  bool scopeOk = true;
+  {
+    TreeRowsScope sc(&n, t, 3);
+    scopeOk = tEdgeRows != nullptr;
+    if (scopeOk) {
+      // edge 0 (0-1) and edge 1 (1-2) are the first and second steps of the hand tree's 2-step edge; edge 2 (2-3)
+      // its 1-step edge to sink 2; edges 3-5 the 3-step edge to sink 3: each step's A, B from nodeAB on unit steps
+      const std::vector<int> o2 = {0, 1, 2, 3, 4, 5, 6}, p2 = {-1, 0, 1, 2, 2, 4, 5}, l2 = {0, 1, 1, 1, 1, 1, 1};
+      const std::vector<double> c2 = {0, 0, 0.5, 2, 0, 0, 1}, k2 = {0, 0, 0, 0.75, 0, 0, 0.25};
+      std::vector<double> A2, B2;
+      gTimingTree.nodeAB(ge, o2, p2, l2, c2, k2, A2, B2);
+      const int child[6] = {1, 2, 3, 4, 5, 6};
+      for (int ei = 0; ei < 6; ++ei)
+        for (int l = 0; l < 3; ++l)
+          scopeOk = scopeOk && std::fabs(tEdgeRows[ei * 3 + l] -
+                                         gTimingTree.rowAt(ge, A2[static_cast<size_t>(child[ei])],
+                                                           B2[static_cast<size_t>(child[ei])], static_cast<size_t>(l))) < 1e-12;
+      // and the unit steps averaged per hand-tree edge give nodeAB's A on the 2-step edge
+      scopeOk = scopeOk && std::fabs((A2[1] + A2[2]) / 2 - A[1]) < 1e-12 && std::fabs((B2[4] + B2[5] + B2[6]) / 3 - B[3]) < 1e-12;
+    }
+  }
+  check(scopeOk && tEdgeRows == nullptr, "timing tree: TreeRowsScope gives each NetTree edge its path-aware row, "
+                                         "oriented from the driver, and restores on exit");
+  const size_t fb0 = gTimingTree.fellBack.load();
+  n.pins[2].x = 9; // a sink off the tree
+  {
+    TreeRowsScope sc(&n, t, 3);
+    check(tEdgeRows == nullptr && gTimingTree.fellBack.load() == fb0 + 1,
+          "timing tree: a sink off the tree falls back to the net's row (counted)");
+  }
+  n.pins[2].x = 2;
+  tLayerBias = nullptr;
+  {
+    TreeRowsScope sc(&n, t, 3);
+    check(tEdgeRows == nullptr, "timing tree: an unbiased net (no tLayerBias) gets no rows");
+  }
+  tLayerBias = keepBias;
+  std::swap(keepTree.of, gTimingTree.of);
+  std::swap(keepTree.entries, gTimingTree.entries);
+  std::swap(keepTree.sinks, gTimingTree.sinks);
+  gTimingTree.um = keepUm;
+  gTimingTree.kp = keepKp;
+  gTimingTree.setLayers(keepR, keepC);
+}
+
 // Part 215: PD39ROUTE_TIMING_ROWS -- the file's rows reach the nets listed, the rest keep their class rows.
 void testTimingRowsFile() {
   const std::string path = "pd39route_selftest_rows.txt";
@@ -9121,6 +9347,7 @@ int run() {
   testSlackOverrideFile();
   testTimingMultFile();
   testTimingRowsFile();
+  testTimingTree();
   testPriceSeed();
   testSkipGiant();
   testSplitInteriorCrossings();
