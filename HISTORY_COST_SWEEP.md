@@ -17467,3 +17467,8 @@ against the unbiased route, lower is better):
   1133 s, but the two ran beside different jobs, so the time is not a clean comparison. Here the session served stage
   0's slack, the re-measure of k180i and refinement's two rounds; the ladder, the power term and the Elmore stage were
   scored in groups by fresh sessions, as before.
+- **Clean time per round, blind mempool_tile_wrap** (2026-11-30 09:17-09:29; the standard loop with and without
+  `--session`, started together beside the same job, each log line timestamped): the same 20 candidates and decisions,
+  the same best (k180rp1m8e70, -3.2048), the best route byte-identical; refinement's TNS within 4e-7 (m1 -1540.29956055
+  against -1540.30004883). **A refinement round (route + slack session) 47 s -> 14 s** (rounds 1-8: 48 / 48 / 49 / 44 /
+  47 / 44 / 44 s against 16 / 14 / 14 / 15 / 14 / 14 / 13 s); the loop 774 s -> 505 s (-35%).
