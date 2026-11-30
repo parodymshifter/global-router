@@ -17306,4 +17306,50 @@ alongside (so the times are loaded):
 - **Licence:** OpenSTA is GPL v3, so its patch stays outside this Apache-2.0 repository, as with `openroad/README.md`'s
   one-line edit.
 - **The build:** a copy of the fork, an APFS clone at `~/Code/OpenROAD_ISPD25_inc`, builds in its own folder
-  (02:12-), so the running loops' binary is untouched.
+  (02:08-), so the running loops' binary is untouched.
+
+### #2, step 2: an incremental session, measured against a fresh one
+
+Patches to a copy of the contest's fork (`~/Code/OpenROAD_ISPD25_inc`; the loops' binary is untouched):
+- **`replace_global_route_segments FILE`** (OpenROAD's global router, BSD-3; `openroad/grt_replace_segments.bsd3.patch`,
+  only this change, checked to apply to the fork's tree). It replaces the routes of the nets the file lists, checks
+  those nets' connectivity and pin cover, re-estimates their parasitics (`estimateRC(dbNet*)`) and calls
+  `delaysInvalidFromFanin(net)`, so OpenSTA updates timing incrementally.
+- **`GR_POWER_CACHE=1`** (OpenSTA, GPL v3: the patch stays outside this repository,
+  `~/Code/GlobalRouterRuns/p227/s2/sta_power_tns.gpl3.patch`). `Power::evalActivity` is remembered per (expression,
+  instance) while the propagated activities stay valid, and cleared whenever they are recomputed.
+- **`GR_TNS_RESUM=1`** (OpenSTA): TNS is summed over every endpoint each time it is asked for. Its incremental update
+  (subtract an endpoint's old slack, add the new one) accumulates float rounding.
+- Both settings are off unless set, so the patched binary otherwise behaves as before.
+
+The first build compiled `Power.cc` 52 s before the edit to it (02:09:57 against 02:10:49), so the first test ran
+without the cache. Rebuilt; the binary is run from a fresh copy (`p227/openroad.inc`, the code-signature rule).
+
+**Test** (visible ariane, `p227/s2/inc_test.tcl`): read the rows route, score it, replace the 8924 nets (7.2%) that
+differ in the tree route, score again and walk the failing paths. Reference: a fresh session with the unmodified
+binary on the tree route (`fresh.out`).
+
+| | fresh session | incremental, after replace |
+|---|---|---|
+| WNS | -0.38024318 | -0.38024318 |
+| power | 6.46040797e-01 | 6.46040797e-01 |
+| slack file (10926 nets) | -- | **identical** |
+| TNS | -1083.32067871 | -1083.32043457 (2.3e-7 relative) |
+| time | 39.1 s | replace 1.6 s, tns 4.8 s, power **1.9 s** (11.9 s uncached), paths 7.5 s: **15.9 s** |
+
+- **Power:** the cache took the second power call from 11.9 s to 1.9 s (-84%), with an identical total.
+- **TNS:** the difference is not summation alone, since it stays with the full re-sum. All 79885 endpoints' slacks
+  were dumped from both sessions (`ep_*.txt`): **1646 differ, each by 1 fs** (1e-6 ns at the printed precision).
+  - It is not OpenSTA's incremental delay tolerance, which defaults to 0.
+  - **Unverified:** the cause may be the default delay calculator's iterative effective-capacitance solve starting
+    from its previous solution.
+- **What it means for the loop:**
+  - the router reads the slack file, and that is identical;
+  - WNS and power are identical;
+  - TNS moves by about 2e-7 relative, against refinement gains of 1e-2 or more;
+  - `timing_loop.py`'s re-measure check wants TNS exact, so a long-lived session needs either a small TNS tolerance
+    or the final candidate re-scored in a fresh, unmodified session (which recorded results need anyway).
+- **Not yet measured:** refinement's usual churn is 0.3-1.9% of nets, not 7.2%, so its TNS update should cost less;
+  and the large designs, where a session takes ~17 minutes.
+- **Next:** a long-lived session in `timing_loop.py` (a Tcl command loop on stdin, a candidate's changed nets written
+  with `route_diff.py`).
