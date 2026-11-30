@@ -17424,3 +17424,46 @@ Elmore stage, then the tree's Elmore stage from the same parent (`--reuse ... --
 - **Tree strengths:** the rows' strengths, plus one step of x1.43 between each pair (35 / 70 / 140 becomes 35 / 50 /
   70 / 100 / 140; with 280 / 560 added, 200 and 400 too). mempool_cluster: 35 / 50 / 70 (each K costs about 1.5 h
   there; rows' K 140 was far worse).
+
+Results so far (each tree stage from the same parent as the rows' Elmore stage; delta = the contest score's change
+against the unbiased route, lower is better):
+
+| blind design | loop's best (record) | rows' Elmore best | tree's Elmore best | tree vs rows |
+|---|---|---|---|---|
+| NV_NVDLA_partition_c | k20r -1.4391 (record -1.4391) | none beat k20r | k20re35t -1.4374 (none beat k20r) | no gain |
+| bsg_chip | k180ie35 -0.2352 (record -0.2352) | K 35 -0.2352 | K 35 **-0.2359** | -0.0007 |
+
+- Both loops reproduce their records exactly.
+- NVDLA has 2 classed nets; neither Elmore stage beats its parent there (tree K 35-140: -1.4374 to -1.4287).
+- bsg_chip's tree: K 35 / 50 / 70 / 100 / 140 = -0.2359 / -0.2355 / -0.2353 / -0.2351 / -0.2350. The gain is small;
+  its size against run-to-run noise is unmeasured.
+- NVDLA's tree stage measured all five strengths, then failed at the end copying its answer (the reused parent's
+  route): `unpack` found no route when the earlier loop ran without `--lean` and its route was not compressed, and said
+  nothing. Fixed: `unpack` also takes the earlier loop's uncompressed route, and stops the loop naming every place it
+  looked when it finds none (self-test cases; each fails when its branch is removed). The result is unaffected (its
+  answer is the parent, k20r).
+
+### #2, step 3: the long-lived session in timing_loop.py (`--session`, 2026-11-30)
+
+- `gr/timing_server.tcl`: the contest flow loaded once (its lines from DESIGN_NAME to setRC.tcl are
+  `timing_slack.tcl`'s, line for line; `timing_loop.py --selftest` checks that, and that the walk uses the same calls),
+  then commands on stdin, each answered by one `DONE <command> ok|error` line: `LOAD`, `REPLACE` (the nets that
+  differ), `SCORE` (report_tns / wns / power, captured with `with_output_to_variable`), `SLACK` (the failing-path walk,
+  `SLACK_BANDS` included), `QUIT`.
+- `gr/route_diff.py` (from `p227/s2`, now strict about the route format, with a self-test): the changed nets.
+- `timing_loop.py --session OPENROAD`: the patched binary. Every slack measurement, and every candidate scored alone,
+  goes through one session per loop; the session keeps its own copy of the loaded route, so `--lean` may pack the
+  candidates. The loop's answer, if the session scored it, is re-scored by a fresh session of the unpatched OpenROAD,
+  must agree to 1e-6 (TNS, WNS) / 1e-4 (power), and those fresh numbers are the recorded ones. Experiment, not the
+  standard.
+- Server alone, visible ariane, three routes (`head_rows`, then `p227_tree`: 8924 nets changed, then `head`: 48862):
+  REPLACE 1.7 / 6.4 s, SCORE 7.5 / 7.2 s, SLACK 8.0 / 9.0 s, about 17-21 s a route against about 45 s for a fresh
+  session. Against fresh sessions of the unpatched OpenROAD on routes 2 and 3: slack files byte-identical, SKIPPEDPATHS /
+  BADPOINTS / SLACKNETS equal, power exact, TNS -1083.32043457 vs -1083.32067871 (2.3e-7) and exact, WNS exact and
+  -0.36707714 vs -0.36707705 (2.5e-7).
+- **End to end, blind ariane, the standard loop with `--session`** (against this morning's `ariane_std` without it):
+  every candidate's decision the same, the same best (k180im1e35, -0.2788), the best route byte-identical. The only
+  difference: m1 and m2's TNS, measured in the session, -37.39145279 against -37.39146805 (4e-7). 861 s against
+  1133 s, but the two ran beside different jobs, so the time is not a clean comparison. Here the session served stage
+  0's slack, the re-measure of k180i and refinement's two rounds; the ladder, the power term and the Elmore stage were
+  scored in groups by fresh sessions, as before.

@@ -9,7 +9,8 @@ evaluator, and keep the best by the contest score's change against the unbiased 
 
   python3 gr/timing_loop.py DESIGN_DIR WORK_DIR [--out OUT.route] [--classes both|routed|input]
       [--refine N] [--reuse EARLIER_WORK_DIR] [--router PATH] [--lean] [--resume] [--k3 a,b,c] [--elmore K1,K2,...|0]
-      [--endpoints N|measured] [--patience P] [--two-sessions] [--tree] | --selftest
+      [--endpoints N|measured] [--patience P] [--two-sessions] [--tree]
+      [--session OPENROAD] | --selftest
 
 The ISPD 2025 standard flow (2026-10-16). Without OpenROAD, `@standard25.env` is the one-route fallback.
 
@@ -47,6 +48,13 @@ stage (before 2026-11-21 it still ran one refinement round).
 `--tree` (Part 227, an experiment, not the standard): the Elmore stage also writes `elmore_rows.py --tree`'s file
 and routes with `PD39ROUTE_TIMING_TREE` beside the rows -- path-aware weights per tree edge; its candidates are tagged
 `...eKt`.
+`--session OPENROAD` (Part 227, #2, an experiment, not the standard): one long-lived session of OPENROAD -- the contest
+fork patched with `openroad/grt_replace_segments.bsd3.patch` (replace_global_route_segments) -- measures every slack
+(and scores every candidate scored alone) through `gr/timing_server.tcl`: the design is loaded once, and each new route
+replaces only the nets that differ from the route loaded before (`gr/route_diff.py`). The session runs with
+GR_POWER_CACHE=1 and GR_TNS_RESUM=1 (a local OpenSTA patch; without it the numbers are the same, only slower). Visible
+ariane: slack files byte-identical to a fresh session's, power exact, TNS / WNS within 3e-7 relative. The loop's answer
+is re-scored by a fresh session (OPENROAD) and those numbers are the recorded ones.
 Endpoint count (Part 215; default since 2026-11-21): candidates are ranked with the contest's published N_endpoint
 for the blind designs (CONTEST_ENDPOINTS, a DESIGN_DIR inside a folder named `blind`) and with the count OpenROAD
 reports (registers + outputs) otherwise; they differ on the mempool designs (tile 13350 vs 19000), and twice that
@@ -54,9 +62,10 @@ changed the pick. `--endpoints N` gives the count; `--endpoints measured` uses O
 Router runs wait for a free slot (at most 3 tracked runs machine-wide, CLAUDE.md) and run under
 /usr/bin/time -l. Standard library only.
 """
-import filecmp, json, os, re, shutil, subprocess, sys, time
+import atexit, filecmp, json, os, re, shutil, subprocess, sys, time
 
 import flowcheck  # Part 216: every problem reported before any work
+import route_diff  # Part 227: --session's changed nets
 
 GR = os.path.dirname(os.path.abspath(__file__))
 EVAL_DIR = os.path.expanduser('~/Code/GlobalRouterRuns/ispd25eval')       # NanGate45 libraries, setRC.tcl
@@ -64,6 +73,7 @@ OPENROAD = os.path.expanduser('~/Code/OpenROAD_ISPD25/build/src/openroad')  # th
 EVALUATOR = os.path.join(EVAL_DIR, 'evaluator')                             # the contest's congestion score
 MULTI_TCL = os.path.join(GR, 'timing_loop.tcl')
 SLACK_TCL = os.path.join(GR, 'timing_slack.tcl')
+SERVER_TCL = os.path.join(GR, 'timing_server.tcl')  # --session (Part 227)
 # Part 134: the classes come from the unbiased route's slack as OpenROAD measures it (every net on a
 # failing endpoint's worst path; the rest unclassed) -- on visible ariane -2.90 vs -2.27 from the input
 # slack at the same strength, with a third less added overflow. `--classes input` keeps the input slack.
@@ -80,6 +90,7 @@ ELMORE_LADDER = [35, 70, 140]
 ELMORE_HIGH, ELMORE_HIGH_K3 = [280, 560], 540
 ELMORE_GIVEN = False  # --elmore K1,K2,... given: exactly those
 TREE = False  # --tree (Part 227): the Elmore stage adds PD39ROUTE_TIMING_TREE
+SESSION_BIN, SESSION = None, None  # --session OPENROAD (Part 227, #2): the patched binary, and its running session
 # Part 215 (the user, 2026-11-23: test; 2026-11-24: standard): refinement's rounds without a new best before it stops
 # (--patience P; 0: the first such round stops it, the standard until 2026-11-24). Visible mempool_tile_wrap's classic
 # refinement stopped at m8 after m7 -1.1423; three more rounds were needed for a new best (m11 -1.1897). Nine designs at
@@ -104,7 +115,7 @@ ROUTER = os.path.join(GR, 'pd39route')  # --router PATH to use another build
 LEAN = False  # --lean (Part 189)
 CKPT, RESUME, DONE, N_SAVED = None, False, {}, None  # scores.jsonl and --resume (Part 189)
 SAVED = ('tag', 'k3', 'kp', 'src', 'of', 'opens', 'wns', 'tns', 'power', 'slack_nets', 'slack_unmatched', 'classed',
-         'slack_skipped', 'slack_badpoints')
+         'slack_skipped', 'slack_badpoints', 'by_session')
 SCORED = ('wns', 'tns', 'power')
 
 
@@ -208,14 +219,21 @@ def pack(c):
 
 
 def unpack(c):
-    """Restore a packed route: from its own .xz, else (--reuse, Part 215) from the earlier loop's copy."""
+    """Restore a packed route: from its own .xz, else (--reuse, Part 215) from the earlier loop's copy -- packed, or
+    (Part 227: an earlier loop run without --lean) as it is. A route found nowhere stops the loop."""
     if not os.path.exists(c['route']):
         for xz in (c['route'] + '.xz', c.get('packed')):
             if xz and os.path.exists(xz):
                 with open(c['route'] + '.tmp', 'wb') as g:
                     subprocess.run(['xz', '-dc', xz], stdout=g, check=True)
                 os.replace(c['route'] + '.tmp', c['route'])
-                break
+                return
+        if c.get('orig') and os.path.exists(c['orig']):
+            shutil.copyfile(c['orig'], c['route'] + '.tmp')
+            os.replace(c['route'] + '.tmp', c['route'])
+            return
+        raise SystemExit(f"timing_loop.py: no route for {c['tag']}: {c['route']}, its .xz"
+                         + ''.join(f', {x}' for x in (c.get('packed'), c.get('orig')) if x))
 
 
 def prune(cands, keep):
@@ -223,6 +241,101 @@ def prune(cands, keep):
     for c in cands:
         if c is not keep:
             pack(c)
+
+
+class Session:
+    """--session (Part 227, #2): one OpenROAD process running gr/timing_server.tcl for the whole loop. measure(c)
+    brings candidate c's route into it -- the first by LOAD, every later one by REPLACE with the nets that differ from
+    the route loaded before (gr/route_diff.py, against the session's own copy, so --lean may pack the candidates) --
+    then SCOREs it, and with slack_raw also runs the slack walk. Returns text in the one-shot scripts' format."""
+
+    def __init__(self, d, name, work):
+        self.work, self.loaded, self.t = work, os.path.join(work, 'session.route'), 0.0
+        tcl = os.path.join(work, 'timing_server.tcl')
+        shutil.copyfile(SERVER_TCL, tcl)
+        env = {**os.environ, 'DESIGN': name, 'DESIGN_DIR': os.path.dirname(d.rstrip('/')), 'GR_POWER_CACHE': '1',
+               'GR_TNS_RESUM': '1'}
+        self.err = open(os.path.join(work, 'session.err'), 'a')
+        self.p = subprocess.Popen([SESSION_BIN, '-exit', tcl], cwd=EVAL_DIR, env=env, stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, stderr=self.err, text=True, bufsize=1)
+        self.wait('READY')
+        self.have = False
+
+    def wait(self, what):
+        for line in self.p.stdout:
+            if line.startswith(what):
+                return line.strip()
+        raise SystemExit(f'timing_loop.py: the OpenROAD session ended while waiting for {what} '
+                         f'(see {self.err.name})')
+
+    def cmd(self, *words):
+        self.p.stdin.write(' '.join(words) + '\n')
+        self.p.stdin.flush()
+        r = self.wait('DONE ')
+        if not r.startswith(f'DONE {words[0]} ok'):
+            raise SystemExit(f'timing_loop.py: OpenROAD session: {" ".join(words)}: {r}')
+
+    def measure(self, c, slack_raw=None):
+        t0 = time.time()
+        unpack(c)
+        if not self.have:
+            self.cmd('LOAD', c['route'])
+            self.have = True
+        else:
+            diff = os.path.join(self.work, 'session.diff.route')
+            k, tot = route_diff.diff(self.loaded, c['route'], diff)
+            self.cmd('REPLACE', diff)
+            os.remove(diff)
+        shutil.copyfile(c['route'], self.loaded)
+        score = os.path.join(self.work, 'session.score')
+        self.cmd('SCORE', score)
+        txt = f"ROUTE {c['route']}\n" + open(score).read()
+        if slack_raw:
+            outf = os.path.join(self.work, 'session.out')
+            self.cmd('SLACK', slack_raw, outf)
+            txt += '\n' + open(outf).read()
+        c['by_session'] = True
+        self.t += time.time() - t0
+        return txt
+
+    def close(self):
+        if self.p.poll() is None:
+            self.p.stdin.write('QUIT\n')
+            self.p.stdin.close()
+            self.p.wait()
+
+
+def session(d, name, work):
+    """The loop's OpenROAD session (--session), started on first use."""
+    global SESSION
+    if SESSION is None:
+        SESSION = Session(d, name, work)
+        atexit.register(SESSION.close)
+    return SESSION
+
+
+def confirm_fresh(d, name, c):
+    """--session: the answer re-scored by a fresh session of the unpatched OPENROAD; its numbers are kept. The session's
+    must agree to 1e-6 relative (TNS, WNS; Part 227 measured <= 3e-7) and power to 1e-4 (remeasured()'s rule)."""
+    global SESSION_BIN
+    if not (c.get('by_session') or DONE.get(c['tag'], {}).get('by_session')):  # --resume: as saved
+        return
+    keep = {k: c[k] for k in SCORED}
+    c['by_session'] = False  # saved with the fresh numbers
+    bin_, SESSION_BIN = SESSION_BIN, None
+    try:
+        for k in SCORED:
+            DONE.get(c['tag'], {}).pop(k, None)  # --resume must not take the session's numbers as this session's
+        sta(d, name, [c])
+    finally:
+        SESSION_BIN = bin_
+    for k, v in keep.items():
+        tol = (1e-4 if k == 'power' else 1e-6) * max(abs(v), 1e-12)
+        if abs(c[k] - v) > tol:
+            raise SystemExit(f"timing_loop.py: --session: {c['tag']} {k} {v} in the session, {c[k]} fresh")
+    print(f"{name}: --session: {c['tag']} re-scored fresh (tns {keep['tns']} -> {c['tns']}, wns {keep['wns']} -> "
+          f"{c['wns']}, power {keep['power']} -> {c['power']}); session time {SESSION.t if SESSION else 0:.0f} s",
+          flush=True)
 
 
 def sta(d, name, cands):
@@ -236,6 +349,14 @@ def sta(d, name, cands):
     if not todo:
         return N_SAVED
     cands = todo
+    if SESSION_BIN and len(cands) == 1 and N_SAVED is not None:  # --session: a candidate scored alone
+        c = cands[0]
+        out = session(d, os.path.basename(d.rstrip('/')), os.path.dirname(c['route'])).measure(c)
+        c['tns'] = float(re.search(r'^tns (\S+)', out, re.M).group(1))
+        c['wns'] = float(re.search(r'^wns (\S+)', out, re.M).group(1))
+        c['power'] = float(re.search(r'^Total\s+\S+\s+\S+\s+\S+\s+(\S+)', out, re.M).group(1))
+        save(c)
+        return N_SAVED
     for c in cands:
         unpack(c)
     env = {**os.environ, 'DESIGN': name, 'DESIGN_DIR': os.path.dirname(d.rstrip('/')),
@@ -284,11 +405,14 @@ def sta_slack(d, name, c, work, idx):
         save(c)
         return out
     unpack(c)  # --resume: the best of a stopped run may have been packed
-    tcl = os.path.join(work, 'timing_slack.tcl')
-    shutil.copyfile(SLACK_TCL, tcl)
-    env = {**os.environ, 'DESIGN': name, 'DESIGN_DIR': os.path.dirname(d.rstrip('/')), 'ROUTE': c['route'],
-           'SLACK_OUT': raw}
-    txt = subprocess.run([OPENROAD, '-exit', tcl], cwd=EVAL_DIR, env=env, capture_output=True, text=True).stdout
+    if SESSION_BIN:  # --session (Part 227): the same walk in the loop's long-lived session
+        txt = session(d, name, work).measure(c, raw)
+    else:
+        tcl = os.path.join(work, 'timing_slack.tcl')
+        shutil.copyfile(SLACK_TCL, tcl)
+        env = {**os.environ, 'DESIGN': name, 'DESIGN_DIR': os.path.dirname(d.rstrip('/')), 'ROUTE': c['route'],
+               'SLACK_OUT': raw}
+        txt = subprocess.run([OPENROAD, '-exit', tcl], cwd=EVAL_DIR, env=env, capture_output=True, text=True).stdout
     if 'SLACKNETS' not in txt:
         raise SystemExit('timing_loop.py: OpenROAD (slack) failed:\n' + txt[-2000:])
     c['slack_skipped'], c['slack_badpoints'] = slack_counts(txt)
@@ -550,7 +674,7 @@ def reuse(d, name, work, src, rounds, t0, ks=()):
             c = {'tag': f[0], 'k3': int(f[1]), 'kp': int(f[2]), 'wns': float(f[3]), 'tns': float(f[4]),
                  'power': float(f[5]), 'of': float(f[6]), 'opens': int(f[7]), 'delta': float(f[8]),
                  'src': m.group(1) if m else '', 'route': os.path.join(work, f[0] + '.route'),
-                 'packed': os.path.join(src, f[0] + '.route.xz')}
+                 'packed': os.path.join(src, f[0] + '.route.xz'), 'orig': os.path.join(src, f[0] + '.route')}
             c['sf'], c['smode'] = reused_classes(c, src)
             rows.append(c)
     w = weights(os.path.join(d, name + '.cap'))
@@ -578,6 +702,8 @@ def reuse(d, name, work, src, rounds, t0, ks=()):
         allc = rows + new
         top = min(allc, key=lambda c: c['delta'])
         prune(new, top)
+    confirm_fresh(d, name, top)  # --session (Part 227): the answer's numbers from a fresh session
+    top['delta'] = delta(top, b, w, n)
     write_tsv(os.path.join(work, 'refine.tsv'), allc, top, w, n, t0)
     print(f"{name}: reused {best['tag']} {best['delta']:+.4f} -> best {top['tag']} {top['delta']:+.4f}, "
           f"{len(new)} new, {time.time() - t0:.0f} s", flush=True)
@@ -685,6 +811,26 @@ def selftest_elmore_tags():
     return ok
 
 
+def selftest_session_script():
+    """Part 227: timing_server.tcl loads the design exactly as timing_slack.tcl does (its lines from DESIGN_NAME to
+    setRC.tcl are the slack script's, line for line), and walks the failing paths with the same steps."""
+    def block(path):
+        lines = open(path).read().split('\n')
+        i = next(k for k, l in enumerate(lines) if l.startswith('set DESIGN_NAME'))
+        j = next((k for k, l in enumerate(lines) if l.startswith('source') and 'NanGate45/setRC' in l), len(lines))
+        return lines[i:j + 1]
+    srv, slk = open(SERVER_TCL).read(), open(SLACK_TCL).read()
+    ok = block(SERVER_TCL) == block(SLACK_TCL)
+    for key in ('find_timing_paths -path_delay max -group_count 100000000 -endpoint_count 1 -slack_max 0.0',
+                '-slack_min [lindex $edges $i] -slack_max [lindex $edges [expr {$i + 1}]]]',
+                'set key "[get_full_name [get_property $p endpoint]] [get_property $p endpoint_clock]"',
+                'if {![dict exists $worst $nm] || $s < [dict get $worst $nm]} { dict set worst $nm $s }',
+                'lappend edges [expr {$wns_ui / pow(2.0, $k)}]'):
+        ok &= key in srv and key in slk
+    print('timing_loop session script:', 'pass' if ok else 'FAIL')
+    return ok
+
+
 def selftest():
     """The Part 188 helpers on hand-made files: the merge keeps every net and its worst slack, ignores
     comments, and the refined candidate's tag names its strength, source, power term and round."""
@@ -744,6 +890,18 @@ def selftest():
     c3 = {'route': os.path.join(t, 'z.route'), 'packed': os.path.join(t, 'src', 'z.route.xz')}
     unpack(c3)
     ok &= filecmp.cmp(c3['route'], r2, shallow=False) and not os.path.exists(c3['route'] + '.tmp')
+    # Part 227: an earlier loop run without --lean left its route uncompressed; a route found nowhere stops the loop
+    shutil.copyfile(r2, os.path.join(t, 'src', 'v.route'))
+    c4 = {'tag': 'v', 'route': os.path.join(t, 'v.route'), 'packed': os.path.join(t, 'src', 'v.route.xz'),
+          'orig': os.path.join(t, 'src', 'v.route')}
+    ok &= not os.path.exists(c4['route'])
+    unpack(c4)
+    ok &= filecmp.cmp(c4['route'], r2, shallow=False)
+    try:
+        unpack({'tag': 'w', 'route': os.path.join(t, 'w.route'), 'packed': os.path.join(t, 'src', 'w.route.xz')})
+        ok = False
+    except SystemExit:
+        pass
     # --reuse --refine 0 hands the Elmore stage the strengths it was given and the best's classes (2026-11-21: a
     # local list of merged-file numbers once shadowed the strengths, and blind mempool_cluster was routed at K 1)
     global elmore
@@ -774,6 +932,7 @@ def selftest():
     ELMORE_GIVEN = was
     ok &= selftest_patience(t)
     ok &= selftest_elmore_tags()
+    ok &= selftest_session_script()
     print('timing_loop selftest:', 'pass' if ok else f'FAIL {got} {seen}')
     shutil.rmtree(t)
     return ok
@@ -784,7 +943,7 @@ def selftest():
 # router's own settings check under the flow's settings files, and stops with every problem before anything runs.
 OPTIONS = {'--out': 'value', '--classes': 'value', '--refine': 'value', '--reuse': 'value', '--router': 'value',
            '--lean': None, '--resume': None, '--k3': 'value', '--elmore': 'value', '--endpoints': 'value',
-           '--patience': 'value', '--two-sessions': None, '--tree': None}
+           '--patience': 'value', '--two-sessions': None, '--tree': None, '--session': 'value'}
 
 
 def check_run(argv):
@@ -829,6 +988,10 @@ def check_run(argv):
         if not any(os.path.exists(os.path.join(opts['--reuse'], f)) for f in ('loop.tsv', 'refine.tsv')):
             p.add(f"--reuse {opts['--reuse']} holds no loop.tsv or refine.tsv")
     router = os.path.abspath(opts['--router']) if '--router' in opts else ROUTER
+    if '--session' in opts:
+        p.need_exe(opts['--session'], '--session: the patched OpenROAD')
+        p.need_file(SERVER_TCL, 'the session script')
+        p.need_file(os.path.join(GR, 'route_diff.py'), 'the route diff')
     p.need_exe(OPENROAD, 'OpenROAD')
     p.need_exe(EVALUATOR, "the contest's evaluator")
     p.need_dir(EVAL_DIR, 'the evaluation folder (NanGate45 libraries, setRC.tcl)')
@@ -886,7 +1049,8 @@ def main():
     # Part 215: the Elmore stage -- after refinement, the best rerouted with Elmore-delay rows at each K (the user,
     # 2026-11-21: on by default at ELMORE_LADDER; --elmore 0 turns it off; blind mempool_tile_wrap 0.4879 -> 0.1768 at
     # K 70, blind ariane 1.4605 -> 1.4368 at K 35, blind mempool_group 1.2959 -> 1.0946 at K 140)
-    global ELMORE_GIVEN, TREE
+    global ELMORE_GIVEN, TREE, SESSION_BIN
+    SESSION_BIN = os.path.abspath(opts['--session']) if '--session' in opts else None
     ELMORE_GIVEN = '--elmore' in opts
     TREE = '--tree' in opts
     ks = [float(v) for v in opts['--elmore'].split(',')] if ELMORE_GIVEN else list(ELMORE_LADDER)
@@ -952,6 +1116,8 @@ def main():
         allc += elmore(d, name, work, b, best, w, n, ks)
         best = min(allc, key=lambda c: c['delta'])
         prune(allc, best)
+    confirm_fresh(d, name, best)
+    best['delta'] = delta(best, b, w, n)
     write_tsv(os.path.join(work, 'loop.tsv'), allc, best, w, n, t0)
     if out:
         unpack(best)
