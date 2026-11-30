@@ -16985,6 +16985,25 @@ next round's cheapest again, so the loop cycles. `--age 1` and `2` are refused; 
 Large-net slack 2935 in rounds 0-1, so the 723 large nets cannot be what holds the certificate down: Part 213 ended
 at certificate 22020 against master 31213. Running.
 
+**Result** (16:42-20:53; `p224/nb3_stab.*`; the run was restarted at 16:42 on the binary with the review's fixes,
+`p224/cgbound.p225`): stopped at its 4 h limit after 24 rounds (15077 s), not converged.
+
+| | rounds in 4 h | trees in the master | fractional routing (master) | certificate |
+|---|---|---|---|---|
+| Part 213 (plain) | 18 | 140000+ | 31213 | 22020 |
+| `--smooth 0.5 --age 5` | 24 | 102154 | **31127** | **23618** |
+
+- The certificate is 1598 higher (+7.3%), and higher round for round as well (round 14: 21915 against 21131). The
+  master is 86 lower. Aging acted from round 4 on, removing 3130-7214 trees a round. That answers the reviewer's
+  question (Part 225) whether its 1e-5 threshold ever triggers under the interior-point solver: it does. The master
+  still grows, but by about 1000 trees a round late in the run, against 140000+ for plain generation at its end.
+- The certificate is still below the hotspot's cut bound (25336), so newblue3's floor stays the cut bound. The range
+  for its fractional optimum moves only at the top, from 32141 to 31127 + 928 = **32055** (lower end still 26264).
+- Rounds still slow: 22 s for round 1, then 359 s for round 2 and 931 s for round 3, and ~750 s a round from round 9.
+  The early rise came while Part 224's thread-count runs were paging heavily (60-77 GB of swap). The cause is
+  **unverified**; Part 213's plain run also jumped from 715 s to 2748 s a round at round 12.
+- A smaller step, not the settled answer: at ~35 a round the master would need 100+ more rounds to settle.
+
 ### #1, path-aware delay look-ahead in layer assignment -- scope and offline check
 
 **Scope** (from the source, `p224/scope_1.md`):
