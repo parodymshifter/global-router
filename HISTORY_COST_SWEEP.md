@@ -17269,3 +17269,41 @@ sink pins checked against the net's pin count.
   - contest evaluator: total cost 20349102 -> **20126700 (-1.1%)**, via cost 3693164 -> 3533668 (-4.3%), wirelength
     +0.01%, no opens;
   - timing not yet measured (needs OpenROAD).
+
+**`timing_loop.py --tree`** (an experiment, not the standard): the Elmore stage also writes the tree file and routes
+with `PD39ROUTE_TIMING_TREE` beside the rows; candidates tagged `...eKt`. First test, 02:02-: blind ariane and blind
+mempool_tile_wrap each run on the standard flow (`~/Code/GlobalRouterTemp/p227/{ariane,mtw}_std`; rows at K 35 / 70 /
+140). Then `--reuse` of each with `--refine 0 --tree`, which gives the same classes and the same K with the
+path-aware weights.
+
+### #2, step 1: what a long-lived OpenROAD session could reuse
+
+One session on visible ariane (`p227/s2/reuse_test.*`, the rows route above). Time per call, while the two loops ran
+alongside (so the times are loaded):
+
+| read route | estimate | tns | power | power again | tns again | estimate again | tns | power |
+|---|---|---|---|---|---|---|---|---|
+| 4.1 s | 4.4 s | 4.8 s | 13.4 s | **12.2 s** | 0 s | 4.5 s | 4.8 s | 12.4 s |
+
+- **`report_power` reuses nothing between calls**: 12.2 s on an unchanged design. The Part 224 question is answered.
+- `report_tns` is cached while nothing changes, but a whole-design `estimate_parasitics` invalidates all of timing.
+- **Where a power call goes** (`sample`, 10 s inside the second call, 7040 samples, `p227/s2/power.sample`):
+  - leakage 36%, almost all evaluating its `when` conditions (`Power::evalActivity`, BDDs over pin activities);
+  - input internal power 39%, of which 29 points are the same `evalActivity`;
+  - output internal power 20%; switching 1%.
+- **The `evalActivity` work does not depend on the route.** It reads only switching activities. In `Power.cc`, these
+  are reset only when a user sets an activity (`activities_valid_`), never by parasitics or delays. So a long-lived
+  session could cache it per instance and get the same sums, bit for bit (the loop order is unchanged): about 65% of a
+  power call.
+- That changes the ceiling: Part 224 assumed power stays a full recomputation.
+- **The parts:**
+  - re-estimate only the nets that changed: `GlobalRouter::estimateRC(dbNet*)`, then OpenSTA's
+    `delaysInvalidFromFanin(net)`, so its timing updates incrementally;
+  - read only the changed nets' routes, which needs a replace in place of `readSegments`' append;
+  - cache the route-independent power terms.
+- **Estimate for ariane:** 34 s a session -> roughly 11-12 s (**unverified**: whether an incremental update gives
+  exactly a fresh session's slack, TNS and power has to be measured).
+- **Licence:** OpenSTA is GPL v3, so its patch stays outside this Apache-2.0 repository, as with `openroad/README.md`'s
+  one-line edit.
+- **The build:** a copy of the fork, an APFS clone at `~/Code/OpenROAD_ISPD25_inc`, builds in its own folder
+  (02:12-), so the running loops' binary is untouched.

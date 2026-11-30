@@ -9,7 +9,7 @@ evaluator, and keep the best by the contest score's change against the unbiased 
 
   python3 gr/timing_loop.py DESIGN_DIR WORK_DIR [--out OUT.route] [--classes both|routed|input]
       [--refine N] [--reuse EARLIER_WORK_DIR] [--router PATH] [--lean] [--resume] [--k3 a,b,c] [--elmore K1,K2,...|0]
-      [--endpoints N|measured] [--patience P] [--two-sessions] | --selftest
+      [--endpoints N|measured] [--patience P] [--two-sessions] [--tree] | --selftest
 
 The ISPD 2025 standard flow (2026-10-16). Without OpenROAD, `@standard25.env` is the one-route fallback.
 
@@ -44,6 +44,9 @@ kept as before (blind mempool_tile_wrap 0.4879 -> 0.1768 at K 70, ariane 1.4605 
 `--reuse EARLIER_WORK_DIR` (Part 188) refines an earlier loop's best instead of rerunning stages 0-2, then runs the
 Elmore stage from the class file that best was routed with; `--reuse ... --refine 0` (Part 215) runs only the Elmore
 stage (before 2026-11-21 it still ran one refinement round).
+`--tree` (Part 227, an experiment, not the standard): the Elmore stage also writes `elmore_rows.py --tree`'s file
+and routes with `PD39ROUTE_TIMING_TREE` beside the rows -- path-aware weights per tree edge; its candidates are tagged
+`...eKt`.
 Endpoint count (Part 215; default since 2026-11-21): candidates are ranked with the contest's published N_endpoint
 for the blind designs (CONTEST_ENDPOINTS, a DESIGN_DIR inside a folder named `blind`) and with the count OpenROAD
 reports (registers + outputs) otherwise; they differ on the mempool designs (tile 13350 vs 19000), and twice that
@@ -76,6 +79,7 @@ ELMORE_LADDER = [35, 70, 140]
 # designs at 180 or below do not (blind mempool_group: K 140 1.0946, K 280 1.2214; blind bsg_chip indifferent)
 ELMORE_HIGH, ELMORE_HIGH_K3 = [280, 560], 540
 ELMORE_GIVEN = False  # --elmore K1,K2,... given: exactly those
+TREE = False  # --tree (Part 227): the Elmore stage adds PD39ROUTE_TIMING_TREE
 # Part 215 (the user, 2026-11-23: test; 2026-11-24: standard): refinement's rounds without a new best before it stops
 # (--patience P; 0: the first such round stops it, the standard until 2026-11-24). Visible mempool_tile_wrap's classic
 # refinement stopped at m8 after m7 -1.1423; three more rounds were needed for a new best (m11 -1.1897). Nine designs at
@@ -461,17 +465,23 @@ def elmore(d, name, work, b, best, w, n, ks):
     out, keep = [], best
 
     def one(K):
-        rows = os.path.join(work, f"{best['tag']}e{K:g}.rows")
-        if not (RESUME and os.path.exists(rows)):  # in its own process (2026-11-21): mempool_cluster's build peaks at
+        t = 't' if TREE else ''  # Part 227: --tree, the path-aware weights beside the rows
+        rows = os.path.join(work, f"{best['tag']}e{K:g}{t}.rows")
+        tree = os.path.join(work, f"{best['tag']}e{K:g}t.tree") if TREE else None
+        if not (RESUME and os.path.exists(rows) and (not tree or os.path.exists(tree))):  # in its own process (2026-11-21): mempool_cluster's build peaks at
             # 24 GB of footprint, which this process would otherwise keep through the route and the OpenROAD session;
             # written to .tmp first, so a stopped build is not taken as done by --resume
             info = subprocess.run([sys.executable, os.path.join(GR, 'elmore_rows.py'), d, sf or 'none',
-                                   'min' if not sf else smode, rows + '.tmp', repr(float(K)), repr(float(best['kp']))],
+                                   'min' if not sf else smode, rows + '.tmp', repr(float(K)), repr(float(best['kp']))]
+                                  + (['--tree', tree + '.tmp'] if tree else []),
                                   capture_output=True, text=True, check=True).stdout.strip()
+            if tree:
+                os.replace(tree + '.tmp', tree)
             os.replace(rows + '.tmp', rows)
             print(f"{name}: elmore K {K:g}: {info}", flush=True)
-        return dict(route(d, name, work, f"{best['tag']}e{K:g}", best['k3'], best['kp'], sf, smode,
-                          {'PD39ROUTE_TIMING_ROWS': rows}), src=best['src'])
+        extra = {'PD39ROUTE_TIMING_ROWS': rows, **({'PD39ROUTE_TIMING_TREE': tree} if tree else {})}
+        return dict(route(d, name, work, f"{best['tag']}e{K:g}{t}", best['k3'], best['kp'], sf, smode, extra),
+                    src=best['src'])
 
     def scored(g):
         for c in g:
@@ -748,7 +758,7 @@ def selftest():
 # router's own settings check under the flow's settings files, and stops with every problem before anything runs.
 OPTIONS = {'--out': 'value', '--classes': 'value', '--refine': 'value', '--reuse': 'value', '--router': 'value',
            '--lean': None, '--resume': None, '--k3': 'value', '--elmore': 'value', '--endpoints': 'value',
-           '--patience': 'value', '--two-sessions': None}
+           '--patience': 'value', '--two-sessions': None, '--tree': None}
 
 
 def check_run(argv):
@@ -850,8 +860,9 @@ def main():
     # Part 215: the Elmore stage -- after refinement, the best rerouted with Elmore-delay rows at each K (the user,
     # 2026-11-21: on by default at ELMORE_LADDER; --elmore 0 turns it off; blind mempool_tile_wrap 0.4879 -> 0.1768 at
     # K 70, blind ariane 1.4605 -> 1.4368 at K 35, blind mempool_group 1.2959 -> 1.0946 at K 140)
-    global ELMORE_GIVEN
+    global ELMORE_GIVEN, TREE
     ELMORE_GIVEN = '--elmore' in opts
+    TREE = '--tree' in opts
     ks = [float(v) for v in opts['--elmore'].split(',')] if ELMORE_GIVEN else list(ELMORE_LADDER)
     if ks == [0.0]:
         ks = []
