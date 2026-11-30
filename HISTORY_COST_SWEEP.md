@@ -17152,3 +17152,24 @@ background shell commands stop at 2 h, monitors at 30 min, and an idle backgroun
   - the prompt telling the session to re-arm its Monitor when it ends;
   - a narrower permission mode than auto.
 
+
+**The launcher and the second test (18:56-19:35).** The three items above were done: `gr/watch_session.sh` (new;
+`--selftest` passes) starts both `watch_run.sh` (nohup) and the session, after filling the run's names into
+`gr/watch_prompt.tmpl`. The prompt tells the session to restart its Monitor whenever the Monitor ends before END or
+FAILURE. The session runs in `dontAsk` mode, which denies anything not on its allowlist. That allowlist is read-only
+tools plus Edit on its report file alone (Edit covers Write). It was checked by hand: a Write elsewhere and an Edit of
+a project file were both denied.
+- Run `p226_sleeptest_adaptec1` (adaptec1, ISPD 2008 standard, 2 threads, 2272 s) ended OK: overflow 0, max 0,
+  wirelength 5392158, `gr_verify` and `eval2008.pl` agree. Session c3fb470d (`watch-sleeptest`) wrote ten report lines
+  (`p226/watch/sleeptest.report.md`). Every number matches `sleeptest.events` and the `.summary`. It kept to its
+  5-minute rule, and wrote `WATCH DONE`.
+- **The Monitor restart works.** From the session's transcript: its first Monitor started at 18:56:44 and expired at
+  19:26:44 (30 min). At 19:26:46 the session read the events file from line 22, found nothing it had not reported,
+  and started a new Monitor. The report has no gap across the restart.
+- **The sleep part did not happen.** `pmset sleepnow` at 19:01:36 turned the display off. `pmset -g log` shows the
+  display on again at 19:01:39 and no Sleep or Wake entry. The events file's 3-minute gap after 19:01:19 is slow
+  round 1 (178 s), not a sleep. Why the Mac did not sleep is **unverified**. Assertions held at the time included
+  the Claude app's "Electron" NoIdleSleepAssertion. They also included a stuck `xctrace` (a 60-second Instruments
+  recording from Part 224's thread runs, attached to a run that had exited, alive 4 h 18 min). Both are
+  idle-sleep assertions, which `sleepnow` normally overrides. The xctrace was stopped at 20:23 (INT did not end it,
+  TERM did). Surviving a sleep needs a real lid-close test.
