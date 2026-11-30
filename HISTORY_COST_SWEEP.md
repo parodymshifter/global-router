@@ -17432,11 +17432,17 @@ against the unbiased route, lower is better):
 |---|---|---|---|---|
 | NV_NVDLA_partition_c | k20r -1.4391 (record -1.4391) | none beat k20r | k20re35t -1.4374 (none beat k20r) | no gain |
 | bsg_chip | k180ie35 -0.2352 (record -0.2352) | K 35 -0.2352 | K 35 **-0.2359** | -0.0007 |
+| mempool_group (refine 2, not the standard) | k180rm2e140 -1.6125 (no comparable record) | K 140 -1.6125 | K 100 **-1.8004** | **-0.1879** |
 
 - Both loops reproduce their records exactly.
 - NVDLA has 2 classed nets; neither Elmore stage beats its parent there (tree K 35-140: -1.4374 to -1.4287).
 - bsg_chip's tree: K 35 / 50 / 70 / 100 / 140 = -0.2359 / -0.2355 / -0.2353 / -0.2351 / -0.2350. The gain is small;
   its size against run-to-run noise is unmeasured.
+- mempool_group, both stages from k180rm2 (-1.4031): rows K 35 / 70 / 140 = -1.3596 / -1.5514 / **-1.6125**; tree K 35 /
+  50 / 70 / 100 / 140 = -1.6426 / -1.7305 / -1.7747 / **-1.8004** / -1.7878. Every tree point beats every rows point,
+  and the gain (-0.188) is sixteen times ariane's and mempool_tile_wrap's. The tree peaks at K 100 (140 is worse), so
+  the planned K 200 / 280 runs were dropped (`p227/four_b.sh` replaced four.sh's last step at 14:10-14:31; four.sh's
+  running stage was left to finish). Loop 4.6 h, tree stage 1.7 h.
 - NVDLA's tree stage measured all five strengths, then failed at the end copying its answer (the reused parent's
   route): `unpack` found no route when the earlier loop ran without `--lean` and its route was not compressed, and said
   nothing. Fixed: `unpack` also takes the earlier loop's uncompressed route, and stops the loop naming every place it
