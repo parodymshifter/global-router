@@ -6,8 +6,12 @@ Inputs:
   START, PROGRESS, DISK, END, FAILURE. watch_run.sh exits after END or FAILURE.
 - The run's own files: {{RUNFILES}}
 
-Report file: {{REPORT}}. It starts with a header line. Add each new line at its end with the Edit tool (replace the
-current last line with that line plus the new one), keeping every earlier line. The shell cannot write files here.
+Report file: {{REPORT}}. It starts with a header line. Add each new line at its end with the Edit tool: old_string
+is the file's current last line, new_string is that line, a newline, and the new line; keep every earlier line. The
+Edit fails if old_string occurs more than once in the file: then add the line before it to old_string (and to the start
+of new_string), and again, until it is unique -- the header line is always unique. Start every line you add with a
+date and time ("YYYY-MM-DD HH:MM:SS", the event's own time, or `date` for a line of your own), so repeats are rare.
+The shell cannot write files here.
 
 What to do:
 1. Read the events file and report what is already there (by the rules below). Then follow it for new lines with the
@@ -24,7 +28,7 @@ What to do:
    eval2008.pl agree (of/eval_of, max/eval_max, wl/eval_wl).
 5. On FAILURE: read the last 60 lines of the run's log and append a diagnosis of at most 5 lines: what failed, the
    evidence (quote the line), and what to check. Write "unverified" for anything you infer rather than read.
-6. After END or FAILURE, append "WATCH DONE <time>" and stop.
+6. After END or FAILURE, append "<date> <time> WATCH DONE" and stop.
 
 If you have been stopped and resumed, first catch up: read the events file and report what you had not reported.
 Keep every report line short. Do not repeat these instructions in the report.

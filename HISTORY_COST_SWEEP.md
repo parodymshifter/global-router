@@ -17192,3 +17192,24 @@ a project file were both denied.
   recording from Part 224's thread runs, attached to a run that had exited, alive 4 h 18 min). Both are
   idle-sleep assertions, which `sleepnow` normally overrides. The xctrace was stopped at 20:23 (INT did not end it,
   TERM did). Surviving a sleep needs a real lid-close test.
+
+**The push reviewer's six findings on cb212f0, fixed (2026-11-30 00:40, the user: "fix the six reviewer findings").**
+Each was first confirmed on the committed scripts (scratchpad copies):
+1. `claude --bg` failing left the watcher polling for nobody. Now the launcher stops the watcher and exits 1.
+   Self-test: a stand-in `claude` that exits 1, and the watcher must be gone afterwards.
+2. The session's report edit ("replace the last line") fails when that line occurs twice. The prompt now says to
+   extend old_string with preceding lines until it is unique; the header always is. Every line the session adds
+   starts with a date and time, `WATCH DONE` included. This is a prompt change, not run against a session.
+3. `--every 00`, `--interval 00` and `--disk-min 007` passed, and the committed `watch_run.sh` polled with no pause at
+   `--interval 00`. Numbers are now plain decimals without leading zeros (`posint` / `natint`), in both scripts.
+4. A leading option was taken as NAME: `--dry-run --pid 1 ...` named the session `--dry-run` and ran for real. A NAME
+   starting with `-` is refused.
+5. The Edit rule used `pwd`'s logical path, which a permission rule may not match through a symlink. The output folder,
+   and the log and done folders given to `--add-dir`, now use `pwd -P`. Self-test: `mktemp -d` (`/var/folders/...`,
+   a symlink into `/private/var`) must give the `/private/var` path in the rule. The rule is checked as text only:
+   no session was run on a symlinked folder.
+6. `kill -0` fails (EPERM) for another user's live process. The committed watcher reported END at once for pid 1 (a
+   root process that is running). Both scripts now use `ps -p`. Self-tests: the watcher on pid 1 gives no END after
+   3 polls, and the launcher accepts pid 1.
+
+`watch_run.sh --selftest` and `watch_session.sh --selftest` pass.

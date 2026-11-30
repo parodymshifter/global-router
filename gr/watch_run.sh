@@ -7,7 +7,8 @@
 #                   [--interval SECONDS] [--path DIR]
 #   gr/watch_run.sh --selftest
 #
-#   --pid       the run's process; when it is gone the run has ended
+#   --pid       the run's process; when it is gone the run has ended (checked with ps, so a process of another user
+#               counts as running)
 #   --log       a file the run appends to: scores.jsonl for timing_loop.py, a router's stderr for a router run
 #   --pattern   extended regex for the log lines that count as progress (default: every line). Each poll reports
 #               only the newest matching line, so a chatty log gives at most one event per poll
@@ -51,8 +52,21 @@ selftest() {
   ( sleep 2 ) & p=$!
   /bin/bash "$SELF" --pid "$p" --log "$t/none.log" --events "$t/ev4" --interval 1 --disk-min 999999
   [ "$(grep -c ' DISK ' "$t/ev4")" = 1 ] || { echo "FAIL: the disk warning was not reported exactly once"; ok=0; }
+  # a live process of another user (pid 1, launchd) is still running: no END after a few polls
+  /bin/bash "$SELF" --pid 1 --log "$t/none.log" --events "$t/ev5" --interval 1 --disk-min 0 &
+  p=$!
+  sleep 3
+  kill "$p" 2>/dev/null
+  wait "$p" 2>/dev/null
+  grep -q ' START ' "$t/ev5" || { echo "FAIL: no START for pid 1"; ok=0; }
+  grep -qE ' (END|FAILURE) ' "$t/ev5" && { echo "FAIL: another user's live process was taken as ended"; ok=0; }
   # bad options are refused
   /bin/bash "$SELF" --pid x --log a --events b 2>/dev/null && { echo "FAIL: a non-numeric --pid was accepted"; ok=0; }
+  /bin/bash "$SELF" --pid 0 --log a --events b 2>/dev/null && { echo "FAIL: --pid 0 was accepted"; ok=0; }
+  /bin/bash "$SELF" --pid 1 --log a --events b --interval 00 2>/dev/null &&
+    { echo "FAIL: --interval 00 was accepted"; ok=0; }
+  /bin/bash "$SELF" --pid 1 --log a --events b --disk-min 007 2>/dev/null &&
+    { echo "FAIL: --disk-min 007 was accepted"; ok=0; }
   /bin/bash "$SELF" --log a --events b 2>/dev/null && { echo "FAIL: a missing --pid was accepted"; ok=0; }
   rm -rf "$t"
   [ $ok = 1 ] && echo "watch_run selftest: pass" || echo "watch_run selftest: FAIL"
@@ -72,15 +86,19 @@ while [ $# -gt 0 ]; do
   shift 2
 done
 bad=""
-case "$pid" in ''|*[!0-9]*) bad="$bad --pid must be a process id;" ;; esac
+# numbers are plain decimals without leading zeros: "00" would pass a digits-only check and mean 0
+posint() { case "$1" in ''|0*|*[!0-9]*) return 1 ;; esac; }   # 1, 2, ...
+natint() { [ "$1" = 0 ] || posint "$1"; }                       # 0, 1, 2, ...
+posint "$pid" || bad="$bad --pid must be a process id;"
 [ -n "$log" ] || bad="$bad --log is required;"
 [ -n "$events" ] || bad="$bad --events is required;"
-case "$disk_min" in ''|*[!0-9]*) bad="$bad --disk-min must be whole GB;" ;; esac
-case "$interval" in ''|*[!0-9]*|0) bad="$bad --interval must be a positive number of seconds;" ;; esac
+natint "$disk_min" || bad="$bad --disk-min must be whole GB;"
+posint "$interval" || bad="$bad --interval must be a positive number of seconds;"
 [ -n "$bad" ] && { echo "watch_run.sh:$bad" >&2; exit 2; }
 [ -n "$path" ] || path=$(dirname "$events")
 
 emit() { echo "$(date '+%Y-%m-%d %H:%M:%S') $1 $2" >> "$events"; }
+alive() { ps -p "$1" > /dev/null 2>&1; }   # not kill -0: that fails (EPERM) for another user's live process
 free_gb() { df -k "$path" 2>/dev/null | awk 'NR == 2 { printf "%d", $4 / 1048576 }'; }
 
 emit START "pid $pid, log $log${done_file:+, done $done_file}"
@@ -101,7 +119,7 @@ while :; do
   else
     low=0
   fi
-  if ! kill -0 "$pid" 2>/dev/null; then
+  if ! alive "$pid"; then
     if [ -z "$done_file" ]; then
       emit END "process $pid ended"
     elif [ ! -e "$done_file" ]; then

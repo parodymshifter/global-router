@@ -26,13 +26,14 @@ set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 selftest() {
-  local t out ok=1
-  t=$(mktemp -d)
+  local t tp out ok=1 rc wpid
+  t=$(mktemp -d)      # on macOS /var/folders/..., a symlink into /private/var: the Edit rule must use the real path
+  tp=$(cd "$t" && pwd -P)
   out=$(/bin/bash "$HERE/watch_session.sh" st --pid 1 --log "$t/run.log" --done "$t/run.summary" \
         --files "the run's files: $t/run.*" --pattern 'round' --every 7 --out "$t" --dry-run)
-  echo "$out" | grep -q "watch_run.sh --pid 1 --log $t/run.log --events $t/st.events" || { echo "FAIL: watcher command"; ok=0; }
+  echo "$out" | grep -q "watch_run.sh --pid 1 --log $t/run.log --events $tp/st.events" || { echo "FAIL: watcher command"; ok=0; }
   echo "$out" | grep -q -- "--permission-mode dontAsk" || { echo "FAIL: not dontAsk"; ok=0; }
-  echo "$out" | grep -q "Edit(/$t/st.report.md)" || { echo "FAIL: the report's Edit rule"; ok=0; }
+  echo "$out" | grep -q "Edit(/$tp/st.report.md)" || { echo "FAIL: the report's Edit rule is not on the real path"; ok=0; }
   echo "$out" | grep -q "  7 minutes of run time" || { echo "FAIL: --every not filled in"; ok=0; }
   echo "$out" | grep -q "{{" && { echo "FAIL: a placeholder left unfilled"; ok=0; }
   /bin/bash "$HERE/watch_session.sh" st --pid x --log a --done b --files c --dry-run > /dev/null 2>&1 &&
@@ -41,6 +42,27 @@ selftest() {
     { echo "FAIL: a missing --files was accepted"; ok=0; }
   /bin/bash "$HERE/watch_session.sh" 'bad name' --pid 1 --log a --done b --files c --dry-run > /dev/null 2>&1 &&
     { echo "FAIL: a name with a space was accepted"; ok=0; }
+  /bin/bash "$HERE/watch_session.sh" --dry-run --pid 1 --log a --done b --files c > /dev/null 2>&1 &&
+    { echo "FAIL: an option was accepted as the name"; ok=0; }
+  /bin/bash "$HERE/watch_session.sh" st --pid 1 --log a --done b --files c --every 00 --dry-run > /dev/null 2>&1 &&
+    { echo "FAIL: --every 00 was accepted"; ok=0; }
+  /bin/bash "$HERE/watch_session.sh" st --pid 1 --log a --done b --files c --interval 0 --dry-run > /dev/null 2>&1 &&
+    { echo "FAIL: --interval 0 was accepted"; ok=0; }
+  /bin/bash "$HERE/watch_session.sh" st --pid 1 --log a --done b --files c --disk-min 007 --dry-run > /dev/null 2>&1 &&
+    { echo "FAIL: --disk-min 007 was accepted"; ok=0; }
+  # a session that fails to start: the launcher stops the watcher and fails. pid 1 is another user's live process,
+  # so this also checks that it counts as running. A stand-in claude on PATH exits 1.
+  mkdir "$t/bin"
+  printf '#!/bin/sh\nexit 1\n' > "$t/bin/claude"
+  chmod +x "$t/bin/claude"
+  out=$(PATH="$t/bin:$PATH" /bin/bash "$HERE/watch_session.sh" fail --pid 1 --log "$t/run.log" --done "$t/run.summary" \
+        --files x --interval 1 --out "$t" 2>&1)
+  rc=$?
+  [ $rc != 0 ] || { echo "FAIL: a session that did not start was not a failure"; ok=0; }
+  echo "$out" | grep -q "process 1 is not running" && { echo "FAIL: another user's live process was taken as ended"; ok=0; }
+  wpid=$(echo "$out" | sed -n 's/^watcher started (pid \([0-9]*\)).*/\1/p')
+  [ -n "$wpid" ] || { echo "FAIL: the watcher was not started"; ok=0; }
+  [ -n "$wpid" ] && ps -p "$wpid" > /dev/null 2>&1 && { echo "FAIL: the watcher was left running"; ok=0; kill "$wpid"; }
   rm -rf "$t"
   [ $ok = 1 ] && echo "watch_session selftest: pass" || echo "watch_session selftest: FAIL"
   [ $ok = 1 ]
@@ -62,20 +84,24 @@ while [ $# -gt 0 ]; do
   shift 2
 done
 bad=""
-case "$name" in ''|*[!A-Za-z0-9_.-]*) bad="$bad NAME must be letters, digits, '.', '_' or '-';" ;; esac
-case "$pid" in ''|*[!0-9]*) bad="$bad --pid must be a process id;" ;; esac
+case "$name" in ''|-*|*[!A-Za-z0-9_.-]*) bad="$bad NAME (first) must be letters, digits, '.', '_' or '-', not starting with '-';" ;; esac
+# numbers are plain decimals without leading zeros: "00" would pass a digits-only check and mean 0
+posint() { case "$1" in ''|0*|*[!0-9]*) return 1 ;; esac; }   # 1, 2, ...
+natint() { [ "$1" = 0 ] || posint "$1"; }                       # 0, 1, 2, ...
+posint "$pid" || bad="$bad --pid must be a process id;"
 [ -n "$log" ] || bad="$bad --log is required;"
 [ -n "$done_file" ] || bad="$bad --done is required;"
 [ -n "$files" ] || bad="$bad --files is required;"
-case "$every" in ''|*[!0-9]*|0) bad="$bad --every must be a positive number of minutes;" ;; esac
-case "$interval" in ''|*[!0-9]*|0) bad="$bad --interval must be a positive number of seconds;" ;; esac
-case "$disk_min" in ''|*[!0-9]*) bad="$bad --disk-min must be whole GB;" ;; esac
-[ $dry = 1 ] || kill -0 "$pid" 2>/dev/null || bad="$bad process $pid is not running;"
+posint "$every" || bad="$bad --every must be a positive number of minutes;"
+posint "$interval" || bad="$bad --interval must be a positive number of seconds;"
+natint "$disk_min" || bad="$bad --disk-min must be whole GB;"
+# ps, not kill -0: kill -0 fails (EPERM) for a live process of another user
+[ $dry = 1 ] || ps -p "$pid" > /dev/null 2>&1 || bad="$bad process $pid is not running;"
 [ $dry = 1 ] || command -v claude > /dev/null || bad="$bad the claude command is not on PATH;"
 [ -n "$bad" ] && { echo "watch_session.sh:$bad" >&2; exit 2; }
 
 mkdir -p "$out"
-out=$(cd "$out" && pwd)
+out=$(cd "$out" && pwd -P)   # the real path: a permission rule on a symlinked path may not match
 events="$out/$name.events" report="$out/$name.report.md" promptf="$out/$name.prompt.md"
 python3 - "$HERE/watch_prompt.tmpl" "$promptf" "$name" "$events" "$report" "$files" "$every" <<'EOF'
 import sys
@@ -88,7 +114,8 @@ EOF
 watch_cmd=(/bin/bash "$HERE/watch_run.sh" --pid "$pid" --log "$log" --events "$events" --done "$done_file"
            --interval "$interval" --disk-min "$disk_min" --path "$out")
 [ -n "$pattern" ] && watch_cmd+=(--pattern "$pattern")
-dirs=("$out" "$(dirname "$log")" "$(dirname "$done_file")")
+realdir() { (cd "$1" 2>/dev/null && pwd -P) || echo "$1"; }
+dirs=("$out" "$(realdir "$(dirname "$log")")" "$(realdir "$(dirname "$done_file")")")
 claude_cmd=(claude --bg -n "watch-$name" --model sonnet --permission-mode dontAsk)
 for d in "${dirs[@]}"; do claude_cmd+=(--add-dir "$d"); done
 claude_cmd+=(--allowedTools "Read" "Grep" "Glob" "Monitor" "Edit(/$report)"
@@ -102,6 +129,12 @@ if [ $dry = 1 ]; then
 fi
 [ -s "$report" ] || echo "# watch report: $name (started $(date '+%Y-%m-%d %H:%M:%S'))" > "$report"
 nohup "${watch_cmd[@]}" > "$out/$name.watch_run.out" 2>&1 &
-echo "watcher started (pid $!), events $events"
-"${claude_cmd[@]}" -- "$(cat "$promptf")"
+wpid=$!
+echo "watcher started (pid $wpid), events $events"
+if ! "${claude_cmd[@]}" -- "$(cat "$promptf")"; then
+  # no session to read the events: do not leave the watcher polling for nobody
+  kill "$wpid" 2>/dev/null
+  echo "watch_session.sh: the session did not start (claude exited non-zero); watcher $wpid stopped" >&2
+  exit 1
+fi
 echo "report: $report"
