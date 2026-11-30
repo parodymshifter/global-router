@@ -60,6 +60,17 @@ selftest() {
   wait "$p" 2>/dev/null
   grep -q ' START ' "$t/ev5" || { echo "FAIL: no START for pid 1"; ok=0; }
   grep -qE ' (END|FAILURE) ' "$t/ev5" && { echo "FAIL: another user's live process was taken as ended"; ok=0; }
+  # stopped while it waits between polls, it takes its sleep with it
+  local kid i
+  /bin/bash "$SELF" --pid 1 --log "$t/none.log" --events "$t/ev6" --interval 30 --disk-min 0 &
+  p=$!
+  sleep 2
+  kid=$(pgrep -P "$p" sleep)
+  [ -n "$kid" ] || { echo "FAIL: no sleep to check"; ok=0; }
+  kill "$p"
+  wait "$p" 2>/dev/null
+  for i in 1 2 3 4 5 6 7 8 9 10; do { [ -n "$kid" ] && ps -p "$kid" > /dev/null 2>&1; } || break; sleep 0.2; done
+  [ -n "$kid" ] && ps -p "$kid" > /dev/null 2>&1 && { echo "FAIL: its sleep outlived the watcher"; ok=0; kill "$kid"; }
   # bad options are refused
   /bin/bash "$SELF" --pid x --log a --events b 2>/dev/null && { echo "FAIL: a non-numeric --pid was accepted"; ok=0; }
   /bin/bash "$SELF" --pid 0 --log a --events b 2>/dev/null && { echo "FAIL: --pid 0 was accepted"; ok=0; }
@@ -101,6 +112,8 @@ emit() { echo "$(date '+%Y-%m-%d %H:%M:%S') $1 $2" >> "$events"; }
 alive() { ps -p "$1" > /dev/null 2>&1; }   # not kill -0: that fails (EPERM) for another user's live process
 free_gb() { df -k "$path" 2>/dev/null | awk 'NR == 2 { printf "%d", $4 / 1048576 }'; }
 
+sp=""
+trap '[ -n "$sp" ] && kill "$sp" 2>/dev/null; exit 143' TERM INT
 emit START "pid $pid, log $log${done_file:+, done $done_file}"
 seen=0 low=0
 while :; do
@@ -131,5 +144,9 @@ while :; do
     fi
     exit 0
   fi
-  sleep "$interval"
+  # sleep in the background and wait for it: a TERM or INT then stops the watcher at once, and the trap takes the
+  # sleep with it (a foreground sleep would outlive a killed watcher by up to one interval)
+  sleep "$interval" &
+  sp=$!
+  wait "$sp"
 done

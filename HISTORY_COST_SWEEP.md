@@ -17213,3 +17213,11 @@ Each was first confirmed on the committed scripts (scratchpad copies):
    3 polls, and the launcher accepts pid 1.
 
 `watch_run.sh --selftest` and `watch_session.sh --selftest` pass.
+
+**The reviewer's two nits on 16e5f6b, fixed (01:39).**
+- A stopped watcher left its `sleep` running for up to one interval: the committed version's sleep (pid 52620)
+  outlived it, checked by hand. `watch_run.sh` now sleeps in the background and waits on it. A TERM or INT then stops
+  it at once, and a trap stops the sleep too. Self-test: after the watcher is stopped mid-wait, its sleep must be gone
+  within 2 s.
+- The launcher's self-test looked for the stopped watcher at once, so it could find a process not yet cleared. It now
+  gives it up to 2 s. Both self-tests pass; the launcher's passed three runs in a row.

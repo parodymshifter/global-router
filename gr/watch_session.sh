@@ -26,7 +26,7 @@ set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 selftest() {
-  local t tp out ok=1 rc wpid
+  local t tp out ok=1 rc wpid i
   t=$(mktemp -d)      # on macOS /var/folders/..., a symlink into /private/var: the Edit rule must use the real path
   tp=$(cd "$t" && pwd -P)
   out=$(/bin/bash "$HERE/watch_session.sh" st --pid 1 --log "$t/run.log" --done "$t/run.summary" \
@@ -62,6 +62,8 @@ selftest() {
   echo "$out" | grep -q "process 1 is not running" && { echo "FAIL: another user's live process was taken as ended"; ok=0; }
   wpid=$(echo "$out" | sed -n 's/^watcher started (pid \([0-9]*\)).*/\1/p')
   [ -n "$wpid" ] || { echo "FAIL: the watcher was not started"; ok=0; }
+  # give the system up to 2 s to clear the stopped watcher before judging it left running
+  for i in 1 2 3 4 5 6 7 8 9 10; do { [ -n "$wpid" ] && ps -p "$wpid" > /dev/null 2>&1; } || break; sleep 0.2; done
   [ -n "$wpid" ] && ps -p "$wpid" > /dev/null 2>&1 && { echo "FAIL: the watcher was left running"; ok=0; kill "$wpid"; }
   rm -rf "$t"
   [ $ok = 1 ] && echo "watch_session selftest: pass" || echo "watch_session selftest: FAIL"
