@@ -17407,3 +17407,20 @@ strengths for ...`), so none of those read the wrong classes. Logs elsewhere wer
   - refining under the tree weights.
 - **Not adopted:** the standard flow is unchanged (`timing_loop.py --tree` is an experiment). Adopting it, and with
   which K ladder, is the user's call.
+
+### #1, step 5: the other four blind designs (from 2026-11-30 08:13, the user: "run the other four blind designs first")
+
+No work folder of an earlier loop survives for these four (`GlobalRouterTemp/p217`, `p189` and `p215c` were deleted;
+checked with `find` for their parents' slack and class files), so each design runs a loop that ends with the rows'
+Elmore stage, then the tree's Elmore stage from the same parent (`--reuse ... --refine 0 --tree`). Driver:
+`GlobalRouterRuns/p227/four.sh`; results and logs in `GlobalRouterRuns/p227/four/`.
+
+- **bsg_chip, NV_NVDLA_partition_c:** the full standard loop, as for ariane and mempool_tile_wrap.
+- **mempool_group:** `--refine 2 --patience 0`, not the standard. The standard reached m45 in 18.7 h in Part 217, from
+  a rebuilt m2, so the record (0.8467, from m41) cannot be the baseline here. The comparison is rows against tree from
+  the same parent: a test of whether the gain is general, not a new record.
+- **mempool_cluster:** `--k3 20 --refine 2 --patience 0 --lean`, `SLACK_BANDS=16`: the path of its record (k20ip1m1,
+  then K 35). It runs alone after the other three, since its OpenROAD sessions take 80-113 GB of footprint.
+- **Tree strengths:** the rows' strengths, plus one step of x1.43 between each pair (35 / 70 / 140 becomes 35 / 50 /
+  70 / 100 / 140; with 280 / 560 added, 200 and 400 too). mempool_cluster: 35 / 50 / 70 (each K costs about 1.5 h
+  there; rows' K 140 was far worse).
