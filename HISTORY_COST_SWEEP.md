@@ -17353,3 +17353,14 @@ binary on the tree route (`fresh.out`).
   and the large designs, where a session takes ~17 minutes.
 - **Next:** a long-lived session in `timing_loop.py` (a Tcl command loop on stdin, a candidate's changed nets written
   with `route_diff.py`).
+
+**A `--reuse` bug, found while setting up #1's comparison (fixed).** `reused_classes` matched a refined tag by
+`m(\d+)$`, so an Elmore candidate (`k180rp1m8e70`) fell through to `base.slack`. Its parent's real classes were
+`merged8.slack`. And `--reuse ... --elmore` ran the Elmore stage from the earlier loop's overall best, which can itself
+be an Elmore candidate: it would get that candidate's wrong classes, and a tag like `...e70e35`. Now:
+- the Elmore suffix (`eK`, `eKt`) is understood;
+- a reused Elmore stage starts from the best candidate that is not an Elmore candidate, as a fresh loop does.
+
+Self-test `selftest_elmore_tags` (pass); the old code gives `base.slack` for `k180rp1m8e70` (checked). Past runs: in
+`p215`-`p217`'s logs, every reused Elmore stage started from a tag without an Elmore suffix (11 lines, `Elmore
+strengths for ...`), so none of those read the wrong classes. Logs elsewhere were not checked.

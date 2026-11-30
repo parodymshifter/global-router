@@ -515,10 +515,19 @@ def write_tsv(path, allc, best, w, n, t0):
                 f"{time.time() - t0:.0f} s for {len(allc)} candidates\n")
 
 
+ELMORE_TAG = r'e[0-9.]+t?'  # Part 227: the Elmore stage's tag suffix (K, and t with --tree)
+
+
+def is_elmore(c):
+    """Part 227: candidate c came from the Elmore stage."""
+    return re.search(ELMORE_TAG + '$', c['tag']) is not None and re.match(r'k\d+', c['tag']) is not None
+
+
 def reused_classes(c, src):
     """The class source an earlier loop routed candidate c with (--reuse, Part 215): a refined candidate (tag ...mK)
-    used mergedK.slack, a stage 1-2 one with routed classes base.slack, with input classes the input slack (None)."""
-    m = re.search(r'm(\d+)$', c['tag'])
+    used mergedK.slack, a stage 1-2 one with routed classes base.slack, with input classes the input slack (None).
+    Part 227: an Elmore candidate (tag ...eK or ...eKt) was routed with its parent's classes."""
+    m = re.search(r'm(\d+)(?:' + ELMORE_TAG + r')?$', c['tag'])
     if m:
         return os.path.join(src, f'merged{m.group(1)}.slack'), 'replace' if c['src'] == 'r' else 'min'
     return (os.path.join(src, 'base.slack') if c['src'] == 'r' else None), 'replace'
@@ -562,8 +571,10 @@ def reuse(d, name, work, src, rounds, t0, ks=()):
     new = refine(d, name, work, b, best, measured, w, n, rounds, int(m.group(1)) + 1 if m else 1) if rounds > 0 else []
     allc = rows + new
     top = min(allc, key=lambda c: c['delta'])
-    if ks:  # Part 215: the Elmore stage at the best so far
-        new += elmore(d, name, work, b, top, w, n, ks)
+    if ks:  # Part 215: the Elmore stage at the best so far -- Part 227: the best that is not itself an Elmore
+        # candidate, as a fresh loop does (an Elmore candidate's best would put its tag and K into the new ones')
+        base = min((c for c in allc if not is_elmore(c)), key=lambda c: c['delta'])
+        new += elmore(d, name, work, b, base, w, n, ks)
         allc = rows + new
         top = min(allc, key=lambda c: c['delta'])
         prune(new, top)
@@ -660,6 +671,20 @@ def selftest_patience(t):
     return ok
 
 
+def selftest_elmore_tags():
+    """Part 227: an Elmore candidate's class file is its parent's; is_elmore tells the stage's candidates apart."""
+    src = '/x'
+    ok = reused_classes({'tag': 'k180rp1m8e70', 'src': 'r'}, src) == ('/x/merged8.slack', 'replace')
+    ok &= reused_classes({'tag': 'k180rp1m8e70t', 'src': 'r'}, src) == ('/x/merged8.slack', 'replace')
+    ok &= reused_classes({'tag': 'k180im1e35', 'src': 'i'}, src) == ('/x/merged1.slack', 'min')
+    ok &= reused_classes({'tag': 'k540re140', 'src': 'r'}, src) == ('/x/base.slack', 'replace')
+    ok &= reused_classes({'tag': 'k180rp1m8', 'src': 'r'}, src) == ('/x/merged8.slack', 'replace')
+    ok &= [is_elmore({'tag': t}) for t in ('k180rp1m8e70', 'k540re2.5t', 'k180rp1m8', 'base', 'k20i')] == \
+        [True, True, False, False, False]
+    print('timing_loop elmore tags:', 'pass' if ok else 'FAIL')
+    return ok
+
+
 def selftest():
     """The Part 188 helpers on hand-made files: the merge keeps every net and its worst slack, ignores
     comments, and the refined candidate's tag names its strength, source, power term and round."""
@@ -748,6 +773,7 @@ def selftest():
     ok &= elmore_ks({'k3': 540}, [35.0]) == [35.0]
     ELMORE_GIVEN = was
     ok &= selftest_patience(t)
+    ok &= selftest_elmore_tags()
     print('timing_loop selftest:', 'pass' if ok else f'FAIL {got} {seen}')
     shutil.rmtree(t)
     return ok
