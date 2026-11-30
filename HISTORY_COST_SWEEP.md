@@ -17364,3 +17364,46 @@ be an Elmore candidate: it would get that candidate's wrong classes, and a tag l
 Self-test `selftest_elmore_tags` (pass); the old code gives `base.slack` for `k180rp1m8e70` (checked). Past runs: in
 `p215`-`p217`'s logs, every reused Elmore stage started from a tag without an Elmore suffix (11 lines, `Elmore
 strengths for ...`), so none of those read the wrong classes. Logs elsewhere were not checked.
+
+### #1, step 4: blind ariane and blind mempool_tile_wrap
+
+**Method** (`~/Code/GlobalRouterTemp/p227/`; tables and the two best routes in `~/Code/GlobalRouterRuns/p227/best_routes/`):
+- Each design's standard loop, run again today (02:02):
+  - blind ariane reproduced its record exactly: best `k180im1e35`, delta -0.2788;
+  - blind mempool_tile_wrap ended at `k180rp1m8e70`, -3.2048 (776 s).
+- Then `--reuse <that loop> --refine 0 --tree`: the same Elmore-stage start candidate (`k180im1`, `k180rp1m8`) and
+  the same classes, with the path-aware weights.
+- Delta is the change in the contest score against the design's unbiased route (lower is better). Contest scores
+  below are derived as record + the change in delta, as Part 217 records them.
+- Every candidate is legal: the contest evaluator found 0 open nets.
+
+| blind ariane, K | 35 | 50 | 70 | 100 | 140 |
+|---|---|---|---|---|---|
+| rows (the standard) | **-0.2788** | -- | -0.2738 | -- | -0.2619 |
+| tree | -0.2823 | **-0.2903** | -0.2890 | -0.2855 | -0.2814 |
+
+| blind mempool_tile_wrap, K | 35 | 70 | 85 | 100 | 120 | 140 |
+|---|---|---|---|---|---|---|
+| rows (the standard) | -3.1097 | **-3.2048** | -- | -- | -- | -3.0604 |
+| tree | -3.0609 | -3.2033 | **-3.2163** | -3.2069 | -3.1953 | -3.1566 |
+
+- **Best against best, both -0.0115:**
+  - blind ariane 1.4368 -> **1.4253**;
+  - blind mempool_tile_wrap 0.1768 -> **0.1653**;
+  - blind six 5.6707 -> **5.6477** (derived; not yet scored as one table).
+- The rows' curve on these two designs was measured densely in Part 215: ariane K 10 / 20 worse than 35;
+  mempool_tile_wrap K 50-120 worse than 70. So the comparison is best against best.
+- **How it wins:** at the same K, the tree pulls timing less and costs less congestion.
+  - mempool_tile_wrap at K 70: TNS -1273.8 against -1250.9, congestion 2.370M against 2.459M (-3.6%).
+  - At K 140 the tree's timing nearly matches the rows' (TNS -1210.5 against -1202.3) with 4.4% less congestion.
+  - So its best K is a little higher (85, 50), and the tree's curve lies below the rows'.
+  - Reading (an inference, not measured): weight goes to the steps whose delay matters, and the rest of a critical net
+    is free to use the cheap layers.
+- **On ariane** every tree point at K 35-140 beats the rows' record. On mempool_tile_wrap, 2 of 6 beat it
+  (85 and 100); 70 is 0.0015 worse.
+- **Not yet known:**
+  - the noise between quality-neutral perturbations on these designs (one deterministic run per setting);
+  - the other blind designs;
+  - refining under the tree weights.
+- **Not adopted:** the standard flow is unchanged (`timing_loop.py --tree` is an experiment). Adopting it, and with
+  which K ladder, is the user's call.
