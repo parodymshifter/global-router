@@ -17425,7 +17425,7 @@ Elmore stage, then the tree's Elmore stage from the same parent (`--reuse ... --
   70 / 100 / 140; with 280 / 560 added, 200 and 400 too). mempool_cluster: 35 / 50 / 70 (each K costs about 1.5 h
   there; rows' K 140 was far worse).
 
-Results so far (each tree stage from the same parent as the rows' Elmore stage; delta = the contest score's change
+Results (each tree stage from the same parent as the rows' Elmore stage; delta = the contest score's change
 against the unbiased route, lower is better):
 
 | blind design | loop's best (record) | rows' Elmore best | tree's Elmore best | tree vs rows |
@@ -17433,6 +17433,7 @@ against the unbiased route, lower is better):
 | NV_NVDLA_partition_c | k20r -1.4391 (record -1.4391) | none beat k20r | k20re35t -1.4374 (none beat k20r) | no gain |
 | bsg_chip | k180ie35 -0.2352 (record -0.2352) | K 35 -0.2352 | K 35 **-0.2359** | -0.0007 |
 | mempool_group (refine 2, not the standard) | k180rm2e140 -1.6125 (no comparable record) | K 140 -1.6125 | K 100 **-1.8004** | **-0.1879** |
+| mempool_cluster | k20ip1m1e35 -1.6370 (record -1.6370) | K 35 -1.6370 | K 35 **-1.6507** | **-0.0137** |
 
 - Both loops reproduce their records exactly.
 - NVDLA has 2 classed nets; neither Elmore stage beats its parent there (tree K 35-140: -1.4374 to -1.4287).
@@ -17448,6 +17449,20 @@ against the unbiased route, lower is better):
   nothing. Fixed: `unpack` also takes the earlier loop's uncompressed route, and stops the loop naming every place it
   looked when it finds none (self-test cases; each fails when its branch is removed). The result is unaffected (its
   answer is the parent, k20r).
+- mempool_cluster (2026-11-30 14:33 to 2026-12-01 18:22; loop 79778 s = 22.2 h, tree stage 20335 s = 5.6 h): the loop
+  reproduces its record exactly -- k20r -0.2601, k20i -0.7327, k20ip1 -1.4100, k20ip4 -0.1898, k20ip1m1 -1.4346, rows K
+  35 / 70 / 140 = **-1.6370** / -1.5550 / -1.3840. Tree from k20ip1m1, K 35 / 50 / 70 = **-1.6507** / -1.6301 / -1.5940:
+  each tree point beats the rows' point at the same K, and the tree's best beats the rows' best by -0.0137. Blind contest
+  score 1.4509 -> **1.4372** (also below Part 215's off-ladder rows K 20, 1.4443). Tree K below 35 not measured. Disk:
+  swap reached 52 GB and free disk fell to 24 GB at the low point; the user approved deleting two finished work folders
+  and two Time Machine local snapshots (16:18 and 01:35), and two byte-identical 11 GB routes were hard-linked (`cmp`).
+- **Across all six blind designs, best against best, the tree never loses:** ariane -0.0115, mempool_tile_wrap -0.0115,
+  mempool_cluster -0.0137, bsg_chip -0.0007 (size against noise unmeasured), NV_NVDLA_partition_c 0 (neither Elmore stage
+  acts), mempool_group -0.1879 (from a refine-2 parent, not its record's m41). Blind six on record 5.6477 -> **5.6333**
+  (derived from the per-design scores; mempool_group stays at its record 0.8467, since the tree has not been run from
+  that record's parent). Best K, tree / rows: ariane 50 / 35, mempool_tile_wrap 85 / 70, mempool_cluster 35 / 35, bsg_chip
+  35 / 35, mempool_group 100 / 140 -- no single rule (a ladder of 35 / 50 / 70 / 100 / 140 covers every best). Adopting `--tree` into the standard
+  flow is the user's decision; not adopted.
 
 ### #2, step 3: the long-lived session in timing_loop.py (`--session`, 2026-11-30)
 
