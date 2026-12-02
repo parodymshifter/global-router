@@ -17514,3 +17514,44 @@ Checks: `timing_loop.py --selftest` pass; the option checks refuse `--tree --row
 session binary before any work (each tried). End-to-end: the new standard from scratch on blind NV_NVDLA_partition_c
 (`GlobalRouterRuns/p227/std1201/nvdla.log`), started 23:43; expected its record, k20r -1.4391 (neither Elmore stage beats
 k20r there).
+
+## Part 228 -- a code-similarity check against the NTHU-Route port
+
+**2026-12-02 00:11 (the user: "run the code similarity check against the NTHU port").** Recap 10 says this project's
+methods follow NTHU-Route 2.0 and FastRoute but its code is its own. The record supported that (Part 213: NTHU's source
+"read for the method, nothing copied"; no third-party licence notice in `gr/`; `NOTICE`); this part checks the code
+itself.
+
+**Tool** (`GlobalRouterRuns/p228/similarity.py`, standard library; no similarity tool was installed -- `command -v`
+found none of jscpd, pmd, sim, dolos, moss -- and an online service such as MOSS would have meant uploading code):
+comments removed, string and character literals made one token, every window of K tokens of our code looked up among
+the other code base's windows, hits merged into regions. Two modes: **exact** tokens, and **normalized** (every
+identifier becomes ID and every number N, so a copy with renamed variables still matches; also matches common idioms).
+`NOPP=1` blanks preprocessor lines (an `#include` list of standard headers matches between any two C++ projects).
+**Sensitivity check:** 61 lines of NTHU's `Post_processing.cpp` planted as an exact copy and as a copy with every
+identifier renamed: exact mode finds the first (184 of 184 tokens), normalized mode finds both.
+
+**Inputs:** ours = every source file git tracks (122 files, 5.08M tokens -- all router generations, tools, headers);
+theirs = the port's own code, `~/Code/nthu-route/src/{router,grdb,misc,flute}` (43 files, 54190 tokens without
+preprocessor lines; its bundled `spdlog` left out, but it was in the first pass), commit `ce22279`.
+
+| pass | covered of ours | what the largest matches are |
+|---|---|---|
+| exact, K 30, whole port incl. spdlog | 0 regions outside a CMake-generated file | -- |
+| exact, K 20, whole port | 0.015% | `#include` lists of standard headers |
+| exact, K 20, NTHU's own code, no preprocessor | **0 tokens** | -- |
+| normalized, K 30, NTHU's own code, no preprocessor | 0.270% (379 regions, largest 63 tokens) | `std::cerr << ... << ...` print chains; `std::sort(..., [&](int a, int b) {...})`; member-assignment lists; triple loops; `while (!q.empty()) { top(); pop(); }` |
+| normalized, K 50 / 80, whole port | 0.027% / 0 | print chains and spdlog idioms |
+| **control:** OpenROAD's FastRoute-derived `grt` (an independent router) against NTHU's own code, normalized K 30 | 0.629% | includes a real shared-heritage region: FastRoute's `RSMT.cpp` and NTHU's `flute.cpp` (129 tokens), both from FLUTE |
+
+Every normalized region examined (the largest per NTHU file, eight files) is a generic C++ idiom whose surrounding code
+does something different (e.g. ours: sorting blockers by bounding box; theirs: sorting the net order). **Result: no
+copied code from the NTHU-Route port found; our normalized match rate (0.27%) is under half that of an independent
+router that does share a known ancestor (0.63%).** Also against OpenROAD's `grt` (commit `a3bf612`, 71 files): exact
+K 20 0.045% (initializer lists such as `{{0, 0, 0}, {1, 0, 0}, ...}`), normalized K 30 0.597% (`std::min` / `std::max`
+argument lists), nothing beyond idioms in the top matches.
+
+**Scope:** the port at `ce22279` (a clang-tidy-modernised C++ port of the 2008 code), not the original 2008 source, which
+is not on this machine; K-token windows miss copies shorter than K tokens (20 exact, 30 normalized) and copies rewritten
+statement by statement. A rewritten-in-new-words implementation of the same method is by design not detected: that is
+what this project did (Parts 44, 59, 213).
