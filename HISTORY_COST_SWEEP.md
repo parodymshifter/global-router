@@ -17602,3 +17602,24 @@ at ELMORE_LADDER_TREE's 35-140, the rows at the 280 / 560 added at timing streng
 standard would have given -4.2603 instead of -4.2695). Strengths given by `--elmore` keep the tree, so Part 229's own tree
 stages (K 140-800 given explicitly) are unaffected. Self-test cases for the plan; with the rule removed the self-test
 fails (checked on a copy). The start-up trace now marks each strength's kind (`35t,...,140t,280,560`).
+
+**Result (00:58-01:59, `GlobalRouterRuns/p230/run.txt`, `*.out`, `inst_*.report.md`):** every output byte-identical to the
+standard g++ build's (`cmp`: 4 runs per design against ref1, all three designs), so the Metal backend is exact through the
+whole pipeline -- and **slower**. Pattern stage / whole run, wall seconds (stage report):
+
+| design | standard (ref1, ref2) | GPU build, `GR_GPU=cpu` | GPU build, `GR_GPU=metal` (two runs) |
+|---|---|---|---|
+| ISPD 2024 mempool_tile_rank | 0.7 / 2.4, 0.7 / 2.5 | 0.9 / 2.6 | 2.5 / 4.3, 2.5 / 4.2 |
+| ISPD 2024 ariane133_68 | 0.6 / 2.7, 0.6 / 2.8 | 2.3 / 4.3 | 7.3 / 9.4, 7.3 / 9.4 |
+| ISPD 2008 adaptec1 | 4.0 / 668, 4.1 / 645 | 12.4 / 735 | 96.3 / 759, 77.0 / 695 |
+
+- `GR_GPU=cpu` is slower than the standard because the selected CPU backend is the plain reference, not the standard's
+  `CpuLocalPatternBackend` (pd36route's per-piece box sums).
+- **Why Metal loses** (Instruments, mempool_tile_rank's pattern stage): the same CPU time (4.14 s Metal, 4.16 s standard)
+  on 1.89 busy threads instead of 6.35 -- the stage's CPU work keeps running but loses its parallelism around the GPU
+  dispatches; most of that CPU work is building the nets' trees (`exactSteinerTree`, 53%), which no GPU path touches. The
+  kernel itself is fast (the self-test's 5.4x), but it was never the stage's cost. adaptec1's 20x slower pattern stage was
+  not profiled; per-batch dispatch and synchronization over its many batches is the likely cause (**unverified**).
+- **For the CUDA question:** `GPU_BACKEND_PLAN.md` phases C / D port this same kernel. On this evidence a CUDA port of it
+  would not speed up the router; a GPU would have to take over the tree building and the batching (or the slow tier,
+  idea #13), which is a new design, not phase C.
