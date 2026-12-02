@@ -210,7 +210,7 @@ the nets that changed; the final answer is re-scored by a fresh session, and tho
 | `--refine N` | `48` | most refinement rounds; it stops sooner when rounds stop gaining (`0` = off) |
 | `--patience P` | `3` | refinement stops after P + 1 rounds in a row without a new best (`0` = the old first-miss rule) |
 | `--elmore K1,K2,...\|0` | `35,50,70,100,140` (`35,70,140` with `--rows`; and `280,560` when the best's strength is 540) | the Elmore stage's strengths (`0` = off) |
-| `--rows` | off | the Elmore stage without the path-aware tree weights (the standard until 2026-12-01) |
+| `--rows` | off | the Elmore stage without the path-aware tree weights (the standard until 2026-12-01). Without it the tree runs at 35-140 and the rows at the 280 / 560 added at strength 540 |
 | `--session PATH` / `--no-session` | `~/Code/OpenROAD_ISPD25_inc/build/src/openroad` | the binary for the long-lived session / fresh sessions instead (the standard until 2026-12-01) |
 | `--endpoints N\|measured` | the contest's published count for blind designs, OpenROAD's count otherwise | the endpoint count the TNS term is divided by when candidates are ranked |
 | `--reuse DIR` | none | refine an earlier loop's best instead of rerunning stages 1-3 (`--refine 0`: only the Elmore stage) |

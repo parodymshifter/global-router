@@ -49,6 +49,8 @@ The path-aware tree (Part 227; the user, 2026-12-01: standard): the Elmore stage
 file and routes with `PD39ROUTE_TIMING_TREE` beside the rows -- path-aware weights per tree edge, candidates tagged
 `...eKt` -- at ELMORE_LADDER 35 / 50 / 70 / 100 / 140 (best against best never worse than the rows on the six blind
 designs: mempool_group -0.188, mempool_cluster -0.0137, ariane and mempool_tile_wrap -0.0115, bsg_chip -0.0007, NVDLA 0).
+The 280 / 560 added at timing strength 540 stay rows (Part 229, the user 2026-12-02: visible ariane's tree -4.2603 against
+the rows' -4.2695 there); strengths given by --elmore keep the tree.
 `--rows` gives the rows-only stage at 35 / 70 / 140 back (the standard until 2026-12-01; `--tree` is still accepted).
 The long-lived session (Part 227, #2; the user, 2026-12-01: standard; `--session OPENROAD` names another binary,
 `--no-session` gives the old fresh sessions back): one session of OPENROAD_INC -- the contest
@@ -587,20 +589,32 @@ def elmore_ks(best, ks):
     return list(ks)
 
 
+def elmore_plan(best, ks):
+    """The Elmore stage's (strength, tree?) pairs: elmore_ks's strengths, each with the tree when TREE is on -- except the
+    ELMORE_HIGH strengths added at timing strength ELMORE_HIGH_K3, which use the rows (Part 229, the user 2026-12-02: on
+    visible ariane the tree's best at 140-800 was -4.2603 against the rows' -4.2695, both at K 560). A strength given by
+    --elmore keeps the tree."""
+    added = [k for k in elmore_ks(best, ks) if k not in ks]
+    return [(k, TREE and k not in added) for k in elmore_ks(best, ks)]
+
+
 def elmore(d, name, work, b, best, w, n, ks):
     """Part 215: the best candidate rerouted with Elmore-delay rows (gr/elmore_rows.py, PD39ROUTE_TIMING_ROWS) at each
     strength in ks, from the classes it was routed with; returns the new candidates (all scored in one session)."""
     if best is b or not ks:
         return []
-    ks = elmore_ks(best, ks)
-    print(f"{name}: Elmore strengths for {best['tag']}: {','.join(f'{k:g}' for k in ks)}", flush=True)
+    plan = elmore_plan(best, ks)
+    ks = [k for k, _ in plan]
+    use_tree = dict(plan)
+    print(f"{name}: Elmore strengths for {best['tag']}: "
+          + ','.join(f"{k:g}{'t' if tr else ''}" for k, tr in plan), flush=True)
     sf, smode = best.get('sf'), best.get('smode') or 'replace'
     out, keep = [], best
 
     def one(K):
-        t = 't' if TREE else ''  # Part 227: --tree, the path-aware weights beside the rows
+        t = 't' if use_tree[K] else ''  # Part 227: the path-aware weights beside the rows (Part 229: not at 280 / 560)
         rows = os.path.join(work, f"{best['tag']}e{K:g}{t}.rows")
-        tree = os.path.join(work, f"{best['tag']}e{K:g}t.tree") if TREE else None
+        tree = os.path.join(work, f"{best['tag']}e{K:g}t.tree") if use_tree[K] else None
         if not (RESUME and os.path.exists(rows) and (not tree or os.path.exists(tree))):  # in its own process (2026-11-21): mempool_cluster's build peaks at
             # 24 GB of footprint, which this process would otherwise keep through the route and the OpenROAD session;
             # written to .tmp first, so a stopped build is not taken as done by --resume
@@ -938,6 +952,17 @@ def selftest():
     ok &= elmore_ks({'k3': 540}, [280, 1000]) == [280, 1000, 560]
     ELMORE_GIVEN = True
     ok &= elmore_ks({'k3': 540}, [35.0]) == [35.0]
+    # Part 229: the tree below, the rows at the added 280 / 560; a strength given by --elmore keeps the tree
+    global TREE
+    tr_was, TREE = TREE, True
+    ok &= elmore_plan({'k3': 540}, [280.0, 560.0]) == [(280.0, True), (560.0, True)]
+    ELMORE_GIVEN = False
+    ok &= elmore_plan({'k3': 540}, ELMORE_LADDER_TREE) == [(35, True), (50, True), (70, True), (100, True),
+                                                            (140, True), (280, False), (560, False)]
+    ok &= elmore_plan({'k3': 180}, ELMORE_LADDER_TREE) == [(k, True) for k in ELMORE_LADDER_TREE]
+    TREE = False
+    ok &= elmore_plan({'k3': 540}, ELMORE_LADDER) == [(k, False) for k in [35, 70, 140, 280, 560]]
+    TREE = tr_was
     ELMORE_GIVEN = was
     ok &= selftest_patience(t)
     ok &= selftest_elmore_tags()

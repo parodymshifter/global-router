@@ -412,7 +412,8 @@ also routes with `PD39ROUTE_TIMING_TREE` (path-aware weights per tree edge, `elm
 100 / 140: best against best on the six blind designs it never lost -- mempool_group -0.188 (from a refine-2 parent),
 mempool_cluster -0.0137 (blind 1.4509 -> **1.4372**), ariane and mempool_tile_wrap -0.0115, bsg_chip -0.0007, NVDLA 0;
 **blind six 5.6707 -> 5.6333** (derived from per-design scores). `--rows` gives the rows-only stage at 35 / 70 / 140
-back. One long-lived session of the patched fork (`~/Code/OpenROAD_ISPD25_inc`, `openroad/README.md`) measures slack
+back. Since 2026-12-02 (the user, Part 229) the 280 / 560 added at timing strength 540 stay rows: there visible ariane's
+tree peaked at -4.2603 against the rows' -4.2695 (both K 560). One long-lived session of the patched fork (`~/Code/OpenROAD_ISPD25_inc`, `openroad/README.md`) measures slack
 and scores candidates scored alone, replacing only changed nets (`gr/timing_server.tcl`, `gr/route_diff.py`): the same
 decisions and best route on blind ariane and mempool_tile_wrap, refinement rounds 47 s -> 14 s; the answer is re-scored
 by a fresh session of the original binary. `--no-session` gives fresh sessions back. Untested in the long-lived session:

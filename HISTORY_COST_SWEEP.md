@@ -17596,3 +17596,9 @@ it -- the first design where the tree loses best against best.
 
 **Disk, 01:00-01:04:** free disk fell 50 -> 28 GB; a Time Machine local snapshot from 2026-12-01 16:08 still held
 mempool_cluster's 44 GB of work folders (deleted at 23:41). The user approved deleting it: free disk 28 -> **76 GB**.
+
+**The standard, changed (01:05, the user: "use rows at 280/560, tree below").** `timing_loop.py`'s `elmore_plan`: the tree
+at ELMORE_LADDER_TREE's 35-140, the rows at the 280 / 560 added at timing strength 540 (on visible ariane the adopted
+standard would have given -4.2603 instead of -4.2695). Strengths given by `--elmore` keep the tree, so Part 229's own tree
+stages (K 140-800 given explicitly) are unaffected. Self-test cases for the plan; with the rule removed the self-test
+fails (checked on a copy). The start-up trace now marks each strength's kind (`35t,...,140t,280,560`).
