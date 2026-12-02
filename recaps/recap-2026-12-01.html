@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Global Router Recap 10</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column with wide tables in their own scroll boxes;
+   a snapshot header, then sections in the order a later recap repeats. */
+:root {
+  --paper: #f6f7f5;
+  --sheet: #ffffff;
+  --ink: #1b2124;
+  --ink-soft: #4d585c;
+  --rule: #d9dedc;
+  --trace: #0b6e72;        /* routing-trace teal: the accent */
+  --trace-soft: #d7ecec;
+  --good: #23743e;
+  --good-bg: #e2f2e6;
+  --warn: #8a5a00;
+  --warn-bg: #f8edd6;
+  --bad: #9b2c2c;
+  --bad-bg: #f7e1e1;
+  --bar: #0b6e72;
+  --bar-neg: #7c8b8f;
+  --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #121617; --sheet: #191e20; --ink: #e5eae9; --ink-soft: #a3aeb0; --rule: #2e3739;
+    --trace: #5cc3c5; --trace-soft: #173638; --good: #79d394; --good-bg: #17301f; --warn: #e2b55a;
+    --warn-bg: #352a13; --bad: #f08c8c; --bad-bg: #3a1c1c; --bar: #5cc3c5; --bar-neg: #6c7a7e;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #121617; --sheet: #191e20; --ink: #e5eae9; --ink-soft: #a3aeb0; --rule: #2e3739;
+  --trace: #5cc3c5; --trace-soft: #173638; --good: #79d394; --good-bg: #17301f; --warn: #e2b55a;
+  --warn-bg: #352a13; --bad: #f08c8c; --bad-bg: #3a1c1c; --bar: #5cc3c5; --bar-neg: #6c7a7e;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--paper); color: var(--ink); font-family: var(--font-body);
+  font-size: 16px; line-height: 1.6; padding-inline: 16px; padding-block: 0 64px;
+}
+.wrap { max-width: 980px; margin: 0 auto; }
+header.snap { padding-block: 40px 28px; border-bottom: 2px solid var(--ink); }
+.eyebrow { font-family: var(--font-mono); font-size: 12.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--trace); }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(30px, 5vw, 44px); line-height: 1.1; margin: 6px 0 10px; text-wrap: balance; }
+h2 { font-family: var(--font-display); font-weight: 600; font-size: 25px; line-height: 1.2; margin: 0 0 14px; text-wrap: balance; }
+h3 { font-family: var(--font-display); font-weight: 600; font-size: 18px; margin: 22px 0 8px; }
+p, li { max-width: 70ch; }
+p { margin: 0 0 12px; }
+ul, ol { margin: 0 0 12px; padding-left: 22px; }
+li { margin-bottom: 6px; }
+.lede { color: var(--ink-soft); font-size: 17px; max-width: 68ch; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 16px; font-size: 14px; color: var(--ink-soft); }
+.meta b { color: var(--ink); font-weight: 600; }
+code, .mono { font-family: var(--font-mono); font-size: .9em; }
+section { padding-block: 34px 6px; border-bottom: 1px solid var(--rule); }
+section:last-of-type { border-bottom: 0; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 6px 16px; padding-block: 14px; font-size: 14px; border-bottom: 1px solid var(--rule); }
+a { color: var(--trace); }
+nav.toc a { color: var(--trace); text-decoration: none; }
+nav.toc a:hover, nav.toc a:focus-visible { text-decoration: underline; }
+a:focus-visible { outline: 2px solid var(--trace); outline-offset: 2px; }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+.tile { background: var(--sheet); border: 1px solid var(--rule); padding: 16px 18px; }
+.tile .fig { font-family: var(--font-display); font-weight: 700; font-size: 30px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tile .lab { font-size: 14px; color: var(--ink-soft); margin-top: 6px; }
+
+.tablebox { overflow-x: auto; background: var(--sheet); border: 1px solid var(--rule); margin: 8px 0 10px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--font-body); font-weight: 600; font-size: 12.5px; letter-spacing: .03em; color: var(--ink-soft); background: var(--paper); white-space: nowrap; }
+td.num, th.num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+tbody tr:last-child td { border-bottom: 0; }
+.note { font-size: 13.5px; color: var(--ink-soft); max-width: 90ch; }
+
+.pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 3px; white-space: nowrap; }
+.pill.good { color: var(--good); background: var(--good-bg); }
+.pill.warn { color: var(--warn); background: var(--warn-bg); }
+.pill.bad { color: var(--bad); background: var(--bad-bg); }
+.pill.info { color: var(--trace); background: var(--trace-soft); }
+
+.findings { display: grid; gap: 14px; }
+.finding { background: var(--sheet); border: 1px solid var(--rule); padding: 16px 20px; }
+.finding h3 { margin-top: 0; }
+
+.bars td { vertical-align: middle; }
+.barcell { min-width: 120px; }
+.bar { position: relative; height: 14px; background: var(--paper); border: 1px solid var(--rule); }
+.bar span { position: absolute; top: 0; bottom: 0; left: 0; background: var(--bar); }
+.bar span.neg { background: var(--bar-neg); }
+.barval { font-family: var(--font-mono); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.pending { font-size: 12.5px; color: var(--ink-soft); font-style: italic; }
+
+.twocol { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+.twocol > div { min-width: 0; }
+details { background: var(--sheet); border: 1px solid var(--rule); padding: 10px 16px; margin-top: 10px; }
+details summary { cursor: pointer; font-weight: 600; }
+pre { overflow-x: auto; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; background: var(--paper); border: 1px solid var(--rule); padding: 12px; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+/* Additions for the comparison with the 1 October recap. */
+.delta { font-family: var(--font-mono); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.delta.down { color: var(--good); }
+.delta.same { color: var(--ink-soft); }
+td.was { color: var(--ink-soft); }
+.dumb { background: var(--sheet); border: 1px solid var(--rule); padding: 14px 16px 8px; margin: 8px 0 10px; overflow-x: auto; }
+.dumb-inner { min-width: 520px; }
+.drow { display: grid; grid-template-columns: 84px 1fr 118px; align-items: center; gap: 10px; height: 24px; font-size: 13px; }
+.drow .nm { font-family: var(--font-mono); font-size: 12.5px; }
+.drow .vals { font-family: var(--font-mono); font-size: 12px; color: var(--ink-soft); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.track { position: relative; height: 24px; }
+.track .zero { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--ink-soft); opacity: .6; }
+.track .grid { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--rule); }
+.track .link { position: absolute; top: 11px; height: 2px; background: var(--bar); opacity: .45; }
+.track .dot { position: absolute; top: 7px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; }
+.track .dot.was { background: var(--sheet); border: 2px solid var(--bar-neg); }
+.track .dot.now { background: var(--bar); border: 2px solid var(--bar); }
+.axis { display: grid; grid-template-columns: 84px 1fr 118px; gap: 10px; font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-soft); }
+.axis .ticks { position: relative; height: 18px; }
+.axis .ticks span { position: absolute; transform: translateX(-50%); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink-soft); margin-top: 8px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.legend i.was { border: 2px solid var(--bar-neg); background: var(--sheet); }
+.legend i.now { border: 2px solid var(--bar); background: var(--bar); }
+figure.shot { margin: 10px 0 0; }
+figure.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); background: var(--sheet); }
+figure.shot figcaption { font-size: 13px; color: var(--ink-soft); margin-top: 5px; }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.shots > * { min-width: 0; }
+img.px { image-rendering: pixelated; }
+/* Recap 7 additions: an options ledger. */
+.opt { background: var(--sheet); border: 1px solid var(--rule); padding: 14px 18px; }
+.opt h3 { margin: 0 0 6px; }
+.opt p { margin: 0 0 8px; }
+.opt .why { font-size: 14px; color: var(--ink-soft); }
+.opts { display: grid; gap: 12px; }
+.src { font-size: 13px; color: var(--ink-soft); }
+.callout { background: var(--trace-soft); border-left: 3px solid var(--trace); padding: 12px 16px; margin: 10px 0 14px; }
+.callout p:last-child { margin-bottom: 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="snap">
+  <div class="eyebrow">Recap 10 · 1 December 2026 · Parts 216-227, since Recap 9 (24 November)</div>
+  <h1>Global Router Recap</h1>
+  <p class="lede">A week of two kinds of work. Most of it hardened the router: every setting and input is now checked
+  before any work starts, the router's own score matches the official evaluators to the digit, and CI and a reviewer
+  watch every push. The rest was two ideas for the ISPD 2025 timing loop, and both are now the standard. Path-aware
+  delay weights never lost to the per-net rows on any of the six blind designs. A long-lived OpenROAD session made
+  refinement rounds 3.4x faster with the same decisions. Our blind six now sum 5.63, against 8.06 for first place (lower
+  is better). ISPD 2008 and 2024 results did not change. The second half of this recap describes the router as a whole:
+  what is unusual about it, how it is organised, and how it is evaluated compared with the routers it competes against.</p>
+  <div class="meta">
+    <span><b>2025 standard (since today):</b> <code>python3 gr/timing_loop.py &lt;design&gt; &lt;work&gt; --out &lt;route&gt;</code>, tree at K 35 / 50 / 70 / 100 / 140, long-lived session; <code>--rows</code> / <code>--no-session</code> give the old flow</span>
+    <span><b>2008 standard:</b> <code>./pd39route @standard.env @fast08.env</code> (+ <code>speed08.env</code>; <code>reorder_portfolio.py</code> for designs that do not reach zero)</span>
+    <span><b>2024 standard:</b> <code>./pd39route @standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=8</code></span>
+  </div>
+</header>
+<nav class="toc" aria-label="Sections">
+  <a href="#glance">At a glance</a><a href="#week">The week, Part by Part</a><a href="#tree">Path-aware weights</a>
+  <a href="#session">The long-lived session</a><a href="#blind">Blind six</a><a href="#unusual">What is unusual</a>
+  <a href="#organised">How it is organised</a><a href="#evaluated">How it is evaluated</a><a href="#standing">Where it stands</a>
+  <a href="#limits">Limits</a><a href="#process">Process</a><a href="#next">Next</a>
+</nav>
+
+<section id="glance">
+  <h2>At a glance</h2>
+  <div class="tiles">
+    <div class="tile"><div class="fig">5.6333</div><div class="lab">blind six on record, contest score (Recap 9: 5.7095; 1st place 8.0604, 2nd 9.3971)</div></div>
+    <div class="tile"><div class="fig">0 of 6</div><div class="lab">blind designs where the path-aware tree lost to the rows (best against best)</div></div>
+    <div class="tile"><div class="fig">47 → 14 s</div><div class="lab">a refinement round on blind mempool_tile_wrap, long-lived session (same decisions, same best route)</div></div>
+    <div class="tile"><div class="fig">12 of 16</div><div class="lab">ISPD 2008 designs at zero overflow (unchanged since Part 212)</div></div>
+  </div>
+</section>
+
+<section id="week">
+  <h2>The week, Part by Part</h2>
+  <div class="tablebox"><table>
+    <thead><tr><th>Part</th><th>What</th><th>Outcome</th></tr></thead>
+    <tbody>
+      <tr><td class="num">216</td><td>Every setting and input checked before any work (the router as <code>RouterRun</code>: command line, settings, inputs, then work; the flow scripts through <code>flowcheck.py</code>). <code>pd39route</code> split into three files. Classes that fade back (<code>--decay</code>) dropped.</td><td><span class="pill good">done</span> A bad setting used to stop a run after hours of routing, and only at the first problem. Now every problem is listed in one report before anything runs. Routes byte-identical.</td></tr>
+      <tr><td class="num">217</td><td>Per-class timing strength; refinement's cap of 48 on blind mempool_group</td><td><span class="pill bad">dropped</span> per-class strength (worse on every design). <span class="pill good">measured</span> cap 48 (adopted 24 November): blind mempool_group 0.8855 → 0.8467.</td></tr>
+      <tr><td class="num">218-219</td><td>Rank a stage's candidates with our own Elmore model and score only the top two in OpenROAD</td><td><span class="pill bad">does not work</span> The measured best was in the predicted top two on 1 of 8 designs, even with whole failing paths (Spearman rank correlation up to 0.98 on some designs, negative on others).</td></tr>
+      <tr><td class="num">220, 222</td><td>The router's own score against the official 2024 and 2025 evaluators</td><td><span class="pill good">exact</span> Two gaps, both outside anything the router chooses: via stacks the writer adds for single-GCell nets, and the idle loss of boundary GCells. The report now matches the evaluator to the unit.</td></tr>
+      <tr><td class="num">221</td><td>A "slow fallback" on visible ariane</td><td><span class="pill info">found</span> A <code>grep</code> shell function in the assistant's own shell printed settings files out of order. Only that session's one-liners were affected; the flow scripts read settings in order.</td></tr>
+      <tr><td class="num">223</td><td>CI's ISPD 2008 benchmark download</td><td><span class="pill good">fixed</span> ispd.cc serves GitHub's runners an anti-bot page. The files are now cached and checked by SHA-256.</td></tr>
+      <tr><td class="num">224</td><td>Layer assignment's load balance; a stabilized lower bound for newblue3; scopes of #1 and #2</td><td><span class="pill info">measured</span> The thread-count differences are inside a ±15% spread set by memory paging, so the standard stays at 8 threads. newblue3's floor stays the cut bound (≥ 26264).</td></tr>
+      <tr><td class="num">225</td><td>Claude reviews every push to main that touches code</td><td><span class="pill good">running</span> A workflow running the Claude Code CLI on the push range.</td></tr>
+      <tr><td class="num">226</td><td>A background watcher for long runs (<code>watch_run.sh</code> plus a background session)</td><td><span class="pill good">short test passed</span></td></tr>
+      <tr><td class="num">227</td><td>#1 path-aware delay weights; #2 a long-lived OpenROAD session</td><td><span class="pill good">both adopted today</span> The next two sections.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="tree">
+  <h2>Path-aware weights in the Elmore stage (#1, standard since today)</h2>
+  <p>The Elmore stage gives each critical net a per-layer cost from a delay model: a micron of wire on layer
+  <i>l</i> adds about R<sub>drv</sub>·C<sub>l</sub> + R<sub>l</sub>·C<sub>down</sub> to the net's delay. The rows
+  weight every wire of a net the same way. The tree (<code>PD39ROUTE_TIMING_TREE</code>, <code>elmore_rows.py
+  --tree</code>) weights each edge of the net's tree by the downstream load it drives and the failing paths it lies on.
+  So weight goes where delay matters, and the rest of a critical net is free to take cheaper, less congested tracks.</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>blind design</th><th class="num">rows' best</th><th class="num">tree's best</th><th class="num">tree vs rows</th><th>best K (tree / rows)</th></tr></thead>
+    <tbody>
+      <tr><td>mempool_group (from a refine-2 parent)</td><td class="num">−1.6125</td><td class="num">−1.8004</td><td class="num"><b>−0.1879</b></td><td>100 / 140</td></tr>
+      <tr><td>mempool_cluster</td><td class="num">−1.6370</td><td class="num">−1.6507</td><td class="num"><b>−0.0137</b></td><td>35 / 35</td></tr>
+      <tr><td>ariane</td><td class="num">−0.2788</td><td class="num">−0.2903</td><td class="num">−0.0115</td><td>50 / 35</td></tr>
+      <tr><td>mempool_tile_wrap</td><td class="num">−3.2048</td><td class="num">−3.2163</td><td class="num">−0.0115</td><td>85 / 70</td></tr>
+      <tr><td>bsg_chip</td><td class="num">−0.2352</td><td class="num">−0.2359</td><td class="num">−0.0007</td><td>35 / 35</td></tr>
+      <tr><td>NV_NVDLA_partition_c</td><td class="num">−1.4391</td><td class="num">−1.4391</td><td class="num">0</td><td>neither stage beats its parent</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Change in contest score against our own unbiased route, lower is better; each tree stage was run from
+  the same parent as the rows'. bsg_chip's gain has not been measured against run-to-run noise. Where measured, the tree
+  costs less congestion at the same strength. mempool_tile_wrap at K 70: congestion −3.6% for nearly the same total
+  negative slack. So its best K sits a little higher. Adopted with the ladder 35 / 50 / 70 / 100 / 140, which covers
+  every best above. The 280 / 560 extension at timing strength 540 is unchanged; the tree has not been run there.</p>
+</section>
+
+<section id="session">
+  <h2>The long-lived OpenROAD session (#2, standard since today)</h2>
+  <p>Each refinement round used to start OpenROAD from scratch: read the design, read the route, estimate parasitics,
+  time it, measure slack. Most of that does not change between rounds. A patched copy of the contest's OpenROAD fork adds
+  <code>replace_global_route_segments</code> (BSD-3 licence, <code>openroad/grt_replace_segments.bsd3.patch</code>). It
+  replaces only the nets that differ from the previous route (<code>gr/route_diff.py</code>), re-estimates their
+  parasitics and lets OpenSTA update timing incrementally. Two OpenSTA switches, a power cache and an exact TNS re-sum,
+  live in a GPL patch outside this repository. <code>gr/timing_server.tcl</code> holds the session open.</p>
+  <ul>
+    <li><b>Exactness, visible ariane:</b> slack files byte-identical to a fresh session's; power exact; TNS and WNS
+      within 3e-7 relative.</li>
+    <li><b>In the loop:</b> on blind ariane and blind mempool_tile_wrap, the same candidates, decisions and best route
+      (byte-identical). A refinement round took 47 s before and 14 s now; the whole loop 774 s → 505 s.</li>
+    <li><b>Safety:</b> the loop's answer is always re-scored by a fresh session of the original binary, and those numbers
+      are the recorded ones.</li>
+    <li><b>Not yet run in the session:</b> the mempool_group and mempool_cluster designs. On mempool_cluster its route
+      copy adds about 12 GB of disk.</li>
+  </ul>
+</section>
+
+<section id="blind">
+  <h2>Blind six, as the contest scored them</h2>
+  <div class="tablebox"><table>
+    <thead><tr><th>design</th><th class="num">ours, Recap 9</th><th class="num">ours, now</th><th class="num">1st place</th><th class="num">2nd place</th></tr></thead>
+    <tbody>
+      <tr><td>ariane</td><td class="num was">1.4368</td><td class="num">1.4253</td><td class="num">1.7802</td><td class="num">1.6464</td></tr>
+      <tr><td>bsg_chip</td><td class="num was">0.4389</td><td class="num">0.4382</td><td class="num">0.8604</td><td class="num"><b>0.4258</b></td></tr>
+      <tr><td>NV_NVDLA_partition_c</td><td class="num was">1.3206</td><td class="num">1.3206</td><td class="num">1.4024</td><td class="num">1.6326</td></tr>
+      <tr><td>mempool_tile_wrap</td><td class="num was">0.1768</td><td class="num">0.1653</td><td class="num">0.3576</td><td class="num">2.0881</td></tr>
+      <tr><td>mempool_group</td><td class="num was">0.8855</td><td class="num">0.8467</td><td class="num">1.3327</td><td class="num">1.2335</td></tr>
+      <tr><td>mempool_cluster</td><td class="num was">1.4509</td><td class="num">1.4372</td><td class="num">2.3273</td><td class="num">2.3707</td></tr>
+      <tr><td><b>sum</b></td><td class="num was">5.7095</td><td class="num"><b>5.6333</b></td><td class="num">8.0604</td><td class="num">9.3971</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Lower is better. Ours are computed with the contest's own evaluator, its OpenROAD fork, its score
+  weights and its published endpoint counts. They were not submitted to the contest, so this is a comparison, not a
+  ranking. mempool_group's figure is its cap-48 record (Part 217); the tree has not been run from that record's parent.
+  The sum adds per-design scores rather than scoring all six as one table. 2nd place still beats us on bsg_chip.</p>
+</section>
+
+<section id="unusual">
+  <h2>What is unusual about this router</h2>
+  <p>Most of the router's algorithms are borrowed, and the project says so: the present-demand cost and keep-every-reroute
+  rule, the two-pin rip-up granularity, the refinement phase and the layer-assignment model come from NTHU-Route 2.0.
+  Virtual capacity comes from FastRoute 3.0. Multi-source multi-sink maze growth is what FastRoute and NTHU-Route use.
+  What stands out is less any single algorithm than how they are combined, checked and chosen. Claims about other
+  routers below come from their papers and the measurements recorded here; where something is an inference, it says so.</p>
+  <div class="findings">
+    <div class="finding"><h3>1. One program for three contests with different objectives</h3>
+      <p>ISPD 2008 scores overflow, then wirelength; ISPD 2024 a weighted cost of wire, vias and overflow; ISPD 2025 adds
+      timing and power through OpenROAD. Here one binary, <code>pd39route</code>, routes all three. Each contest is a
+      stack of settings files layered on one standard (<code>standard.env</code>, then <code>fast08</code> /
+      <code>speed08</code>, or <code>standard24</code> / <code>fast24</code> / <code>standard25</code>). The published
+      routers this project compares against were each built for one contest's format and score; we haven't checked that
+      for every router.</p></div>
+    <div class="finding"><h3>2. Stages switched on by how much overflow is left</h3>
+      <p>The pipeline does not run every stage on every design. Each late stage is gated on the overflow it receives,
+      and many gates were set by measurement. The detour reclaim runs only when the standard path ends at ≤ 10
+      overflow, and is kept only if it is no worse. Refinement keeps every reroute above 1000 units and reverts below.
+      The region stage stops early above 1000 if it hasn't beaten its start in 20 rounds. A portfolio of variants
+      starts beside the main path and is cancelled if the main path reaches ≤ 10. Each gate came from a design that one
+      setting helped and another hurt.</p></div>
+    <div class="finding"><h3>3. Tie-breaking treated as a resource</h3>
+      <p>Which of several equal-cost routes a search returns turned out not to be neutral (Part 196). The 2008 flow for
+      a design that doesn't reach zero exploits that: it reruns the slow tier under five net orderings and keeps the best
+      that passes both verifiers. Run-to-run noise is measured (about 2 units of overflow on the residues, 1.6-3.6% of
+      wirelength), and a change has to clear it on several orderings before it is believed.</p></div>
+    <div class="finding"><h3>4. Parallel, and still deterministic</h3>
+      <p>The slow tier searches batches in parallel against snapshots and commits them in net order. Routes are the same
+      at any thread count and on Mac and Linux (Parts 118, 123). The Metal GPU backend for the pattern stage is
+      bit-identical to the CPU (integer fixed-point costs). Many parallel and GPU routers trade determinism for speed;
+      that is an inference from how their papers describe their schedulers, not measured here.</p></div>
+    <div class="finding"><h3>5. Lower bounds on what any router could reach</h3>
+      <p><code>cutbound</code>, <code>lpbound</code> and a column-generation fractional bound certify how much overflow
+      is forced. newblue3 ≥ 26264 and newblue7 ≥ 54 for any router; newblue4's residue sits at 98.4% of its tightest
+      cut. That turns "can we still gain?" into a measured gap rather than a guess. The routing papers this project
+      compares against report results, not certified floors; that is an inference from those papers, not a survey.</p></div>
+    <div class="finding"><h3>6. The 2025 timing engine in the loop, not a predictor</h3>
+      <p>The best timing strength differs by design in a way neither the score weights nor the wire geometry predicts
+      (Part 133). Part 218-219 tried a cheap model as a screen, and it failed. So the flow measures: it routes several
+      strengths, scores each with the contest's OpenROAD, re-classes nets from measured slack round after round, and
+      ends with delay-model weights. Those weights found something counter-intuitive: with NanGate45's values the driver
+      term dominates, so metal4-8 are the slow layers for delay, not metal2 (Part 215). How the contest's top teams
+      handled timing is not described here; we compare with them by score only.</p></div>
+    <div class="finding"><h3>7. Auditing the model against the rules</h3>
+      <p>The single biggest gain of the last month came from reading the contest rules, not from an algorithm. ISPD 2008
+      does not require nets with more than 1000 pins to be routed, and this router had routed them since its first
+      generation. Leaving them out took newblue1 from 36 to 0 and bigblue4 from 332 to 132 (Part 212). The rule since
+      then: audit the model against each contest's rules before tuning.</p></div>
+  </div>
+</section>
+
+<section id="organised">
+  <h2>How it is organised</h2>
+  <div class="twocol">
+    <div>
+      <h3>The pipeline (ISPD 2008 / 2024)</h3>
+      <ol>
+        <li><b>Pattern stage:</b> L and Z shapes for every net, batched, threaded on a dependency graph (optionally on the GPU).</li>
+        <li><b>Slow tier:</b> MSMV (multi-source multi-sink) maze search for nets still overflowed, under a
+          present-demand price with history, in parallel batches spread over 64 × 64-GCell tiles, searched from both ends.</li>
+        <li><b>Region stage:</b> rip up and renegotiate every net around the remaining hotspots (gated, batched).</li>
+        <li><b>Refinement:</b> NTHU-style last phase on 2-pin pieces.</li>
+        <li><b>Layer assignment:</b> a per-tile dynamic program with wire capacity as a hard limit and vias as the
+          objective; pin-aware.</li>
+        <li><b>Recovery:</b> overflow-safe wirelength and bend recovery, then the detour reclaim and the fallback
+          portfolio when their gates open.</li>
+      </ol>
+      <p class="note">ISPD 2024 drops wirelength recovery and the region, refinement and fallback stages, which didn't
+      help its score (Part 115). ISPD 2025 adds per-net timing rows on top of the 2024 pipeline.</p>
+    </div>
+    <div>
+      <h3>The code and the record</h3>
+      <ul>
+        <li><b>A run in four steps</b> (<code>RouterRun</code>): command line, settings, inputs, then work. Nothing runs
+          until everything is checked.</li>
+        <li><b>One settings table</b> (<code>gr/pd39_settings.h</code>): every setting's name, kind and meaning. A
+          misspelt name stops the run and names the nearest match.</li>
+        <li><b>A stage report</b> at the end of every run: per-stage time, memory, objective and its change, and work
+          done. Tuning starts from it.</li>
+        <li><b>Flows as small scripts</b> (<code>run_batch.sh</code>, <code>reorder_portfolio.py</code>,
+          <code>timing_loop.py</code>), which check every option before work too.</li>
+        <li><b>The record:</b> <code>CLAUDE.md</code> holds dated decisions and the current standards;
+          <code>HISTORY_COST_SWEEP.md</code> has 227 Parts of experiments, negatives included; <code>recaps/</code> has
+          these summaries.</li>
+      </ul>
+    </div>
+  </div>
+  <p>What stands out in the organisation: the router evolved as a numbered lineage (from <code>aroute</code> through
+  <code>pd39route</code>: 93 router source files in <code>gr/</code>). Each generation is one measured change, and the record keeps what failed as
+  well as what worked. Published routers usually show only their final design. Here you can trace why each part
+  exists, and which alternatives lost and by how much.</p>
+</section>
+
+<section id="evaluated">
+  <h2>How it is evaluated, compared with other routers</h2>
+  <div class="tablebox"><table>
+    <thead><tr><th>practice</th><th>here</th><th>typical published router (as reported in papers)</th></tr></thead>
+    <tbody>
+      <tr><td>Scorer</td><td>Every result run through the contest's own evaluator (<code>eval2008.pl</code>, the ISPD 2024 / 2025 evaluators, the 2025 OpenROAD fork) <i>and</i> our own verifier; both must agree before a number is recorded</td><td>The contest evaluator</td></tr>
+      <tr><td>Internal score</td><td>The router's own report reproduces the official 2024 and 2025 scores to the unit (Parts 220, 222)</td><td>Not usually reported</td></tr>
+      <tr><td>Inputs</td><td>Strict readers stop on anything out of spec, naming the file and line (Part 155)</td><td>Not usually discussed</td></tr>
+      <tr><td>Noise</td><td>Run-to-run spread measured per design; changes judged against it, over several orderings</td><td>Single runs are the norm (inference)</td></tr>
+      <tr><td>Floors</td><td>Certified lower bounds on forced overflow</td><td>Not reported (inference)</td></tr>
+      <tr><td>Runtime</td><td>One M4 Pro Mac with 24 GB, measured per stage. Not like-for-like with contest machines (ISPD 2024's had 8 cores and 4 A100 GPUs).</td><td>The authors' own servers, or the contest's machine</td></tr>
+      <tr><td>Claims</td><td>Every "possible / impossible / forced / not found" names its check, or is labelled unverified</td><td>—</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="standing">
+  <h2>Where it stands</h2>
+  <div class="tablebox"><table>
+    <thead><tr><th>set</th><th>ours</th><th>reference</th></tr></thead>
+    <tbody>
+      <tr><td>ISPD 2008, 12 designs</td><td>0 overflow on all twelve; wirelength +0.3% to +9.2% above NTHU-Route 2.0 in Part 75; since then shorter, four now under it (Parts 82-88, 212)</td><td>NTHU-Route 2.0 reaches zero on the same designs</td></tr>
+      <tr><td>bigblue4</td><td>130 (reorderings portfolio)</td><td>best published 160</td></tr>
+      <tr><td>newblue4</td><td>134 (reorderings portfolio)</td><td>best published 138</td></tr>
+      <tr><td>newblue7</td><td>56</td><td>≥ 54 is forced for any router (cut bound)</td></tr>
+      <tr><td>newblue3</td><td>31402 (best of six orderings, Part 214)</td><td>NTHU-Route 2.0 31810; best published 31024; ≥ 26264 forced</td></tr>
+      <tr><td>ISPD 2024, six hidden designs</td><td>all below the contest's best raw score (Part 115 on)</td><td>contest winner faster in wall time on the largest: mempool_cluster 217 s against our 584 s (Part 120), on different hardware</td></tr>
+      <tr><td>ISPD 2025, blind six</td><td>5.6333</td><td>1st place 8.0604, 2nd 9.3971</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="limits">
+  <h2>Limits worth knowing</h2>
+  <ul>
+    <li><b>Runtime on the hard cases.</b> The 2025 loop takes 20-30 h on mempool_cluster and about 19 h on blind
+      mempool_group. A contest with a runtime limit would need a much shorter flow. The 2008 residues take hours.</li>
+    <li><b>Memory.</b> mempool_cluster's OpenROAD sessions reach 80-113 GB of footprint. On a 24 GB Mac that's swap, and
+      disk ran down to 24 GB free this week.</li>
+    <li><b>Benchmarks only.</b> Every input here is a curated contest benchmark. The project's own principle warns that
+      real LEF/DEF data lies in ways these don't, and the OpenROAD front end is still a plan.</li>
+    <li><b>Small gains on most 2025 designs.</b> The tree's gain is large on one design and about 0.01 on three. bsg_chip
+      and NVDLA barely move under any timing method tried.</li>
+  </ul>
+</section>
+
+<section id="process">
+  <h2>Process</h2>
+  <p>Mistakes this period, each corrected on the record. A report said "I'm starting the recap now" and the turn ended
+  there, so the recap started five hours late; the rule now is to start before saying so. A 35 GB estimate of what a
+  Time Machine snapshot held turned out to be 9 GB. A watcher keyed on log lines the loop never prints missed a score
+  for over an hour. Part 220 said the pattern stage optimizes the router's own score; it doesn't, since that score only
+  feeds the report. A claim that a settings file did not set the thread count was wrong.</p>
+</section>
+
+<section id="next">
+  <h2>Next, for your decision</h2>
+  <div class="opts">
+    <div class="opt"><h3>Run the tree from mempool_group's record parent</h3><p>Its record (0.8467) comes from the cap-48
+      refinement; the tree beat the rows by 0.188 from a refine-2 parent. That run's work folder is gone, so this means
+      the cap-48 loop again (about 19 h) and then the tree stage (about 2 h).</p></div>
+    <div class="opt"><h3>The long-lived session on the mempool designs</h3><p>Untested there. A run would show whether one
+      session's memory stays inside what fresh sessions use.</p></div>
+    <div class="opt"><h3>The tree at timing strength 540</h3><p>The visible ariane and bsg_chip designs use 280 / 560. The
+      tree has not been run there.</p></div>
+  </div>
+</section>
+</div>
+</body>
+</html>
