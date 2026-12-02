@@ -17623,3 +17623,9 @@ whole pipeline -- and **slower**. Pattern stage / whole run, wall seconds (stage
 - **For the CUDA question:** `GPU_BACKEND_PLAN.md` phases C / D port this same kernel. On this evidence a CUDA port of it
   would not speed up the router; a GPU would have to take over the tree building and the batching (or the slow tier,
   idea #13), which is a new design, not phase C.
+
+**Visible bsg_chip (00:45-03:03):** the loop reproduces its record exactly -- best k540rm10e560, -2.2297, 27 candidates,
+7271 s. Tree from k540rm10 (-2.0884), K 140 / 200 / 280 / 400 / 560 / 800 = -1.8822 / -2.0570 / -2.1528 / -2.2105 /
+**-2.2236** / -2.2179: **the tree loses here too** (+0.0061 against the rows' -2.2297, both peaking at K 560). Both designs
+at timing strength 540 agree, so the 01:05 rule (rows at the added 280 / 560) stands as measured on every design it
+affects. Item 3 is done; blind mempool_group (item 1) is still in its loop.
