@@ -17513,7 +17513,9 @@ The three decisions asked at 18:25:
 Checks: `timing_loop.py --selftest` pass; the option checks refuse `--tree --rows`, `--session --no-session` and a missing
 session binary before any work (each tried). End-to-end: the new standard from scratch on blind NV_NVDLA_partition_c
 (`GlobalRouterRuns/p227/std1201/nvdla.log`), started 23:43; expected its record, k20r -1.4391 (neither Elmore stage beats
-k20r there).
+k20r there). **Result (ended 2026-12-02 00:20, 2270 s, 15 candidates): best k20r -1.4391, the record exactly**; the tree
+stage ran K 35 / 50 / 70 / 100 / 140 = -1.4374 / -1.4337 / -1.4311 / -1.4293 / -1.4287, step 5's tree values exactly;
+the session's answer re-scored by a fresh session agrees exactly (TNS 0, WNS 0, power 0.136288851 both).
 
 ## Part 228 -- a code-similarity check against the NTHU-Route port
 
