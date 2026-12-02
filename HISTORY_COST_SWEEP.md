@@ -17572,3 +17572,18 @@ Elmore stage at 35 / 70 / 140, plus 280 / 560 at timing strength 540), then the 
   K 560. The tree has never run at these strengths: K 140 / 200 / 280 / 400 / 560 / 800 (the x1.43 steps through 280 /
   560, one above).
 - Not committed, as the user decided: `GPU_RUNNER_SETUP.md` stays out of the repository.
+
+## Part 230 -- what the Metal backend buys pd39route's pattern stage (in progress)
+
+**2026-12-02 00:48 (the user: "run the Metal timing check when a slot frees").** Asked before any CUDA scoping (phase C /
+D of `GPU_BACKEND_PLAN.md`): how much faster is the pattern stage on the Mac's GPU, at identical routes? The only
+full-run measurement on record is Part 72's, on pd11route (Metal 2669 s against CPU 2065 s on adaptec1, routes not
+identical: a CMake -O3 build then); pd39route has kept the backend hook (`GR_PATTERN_SELECT`) but had no GPU build.
+- **Build:** `gr/gpu/CMakeLists.txt` gains `pd39route_gpu` (`GR_PATTERN_SELECT`, -O2 as the file sets, and
+  `-ffp-contract=off` as the one-line build); built clean in `GlobalRouterTemp/p230/build`. `pattern_selftest` passes:
+  the bare kernel, 1,000,000 pieces on 399 x 399, CPU 0.061 s against Metal 0.011 s (5.4x).
+- **Check** (`GlobalRouterRuns/p230/check.sh`, waiting for one of Part 229's small queues to end, then one job at a time):
+  ISPD 2024 mempool_tile_rank and ariane133_68 (2024 standard, 8 threads) and ISPD 2008 adaptec1 (`standard + fast08 +
+  speed08`), each as the standard g++ build (twice), the GPU build with `GR_GPU=cpu`, and with `GR_GPU=metal` (twice);
+  routes compared byte for byte, pattern-stage time from the stage report; Instruments on one standard and one Metal run.
+  Mempool_group's loop (Part 229) runs beside it for the whole check, so times carry that load.

@@ -75,3 +75,10 @@ target_link_libraries(pattern_selftest PRIVATE gr_gpu)
 add_executable(pd11route_gpu ${CMAKE_CURRENT_SOURCE_DIR}/../pd11route.cpp)
 target_compile_definitions(pd11route_gpu PRIVATE GR_PATTERN_SELECT)
 target_link_libraries(pd11route_gpu PRIVATE gr_gpu)
+
+# pd39route (the current router) with run-time backend selection (HISTORY_COST_SWEEP.md Part 230: the Metal timing
+# check). -ffp-contract=off as in the one-line build (Part 123), so CPU routes match it.
+add_executable(pd39route_gpu ${CMAKE_CURRENT_SOURCE_DIR}/../pd39route.cpp)
+target_compile_definitions(pd39route_gpu PRIVATE GR_PATTERN_SELECT)
+target_compile_options(pd39route_gpu PRIVATE -ffp-contract=off)
+target_link_libraries(pd39route_gpu PRIVATE gr_gpu)
