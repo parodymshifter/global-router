@@ -9,8 +9,8 @@ evaluator, and keep the best by the contest score's change against the unbiased 
 
   python3 gr/timing_loop.py DESIGN_DIR WORK_DIR [--out OUT.route] [--classes both|routed|input]
       [--refine N] [--reuse EARLIER_WORK_DIR] [--router PATH] [--lean] [--resume] [--k3 a,b,c] [--elmore K1,K2,...|0]
-      [--endpoints N|measured] [--patience P] [--two-sessions] [--tree]
-      [--session OPENROAD] | --selftest
+      [--endpoints N|measured] [--patience P] [--two-sessions] [--rows]
+      [--session OPENROAD | --no-session] | --selftest
 
 The ISPD 2025 standard flow (2026-10-16). Without OpenROAD, `@standard25.env` is the one-route fallback.
 
@@ -45,10 +45,13 @@ kept as before (blind mempool_tile_wrap 0.4879 -> 0.1768 at K 70, ariane 1.4605 
 `--reuse EARLIER_WORK_DIR` (Part 188) refines an earlier loop's best instead of rerunning stages 0-2, then runs the
 Elmore stage from the class file that best was routed with; `--reuse ... --refine 0` (Part 215) runs only the Elmore
 stage (before 2026-11-21 it still ran one refinement round).
-`--tree` (Part 227, an experiment, not the standard): the Elmore stage also writes `elmore_rows.py --tree`'s file
-and routes with `PD39ROUTE_TIMING_TREE` beside the rows -- path-aware weights per tree edge; its candidates are tagged
-`...eKt`.
-`--session OPENROAD` (Part 227, #2, an experiment, not the standard): one long-lived session of OPENROAD -- the contest
+The path-aware tree (Part 227; the user, 2026-12-01: standard): the Elmore stage also writes `elmore_rows.py --tree`'s
+file and routes with `PD39ROUTE_TIMING_TREE` beside the rows -- path-aware weights per tree edge, candidates tagged
+`...eKt` -- at ELMORE_LADDER 35 / 50 / 70 / 100 / 140 (best against best never worse than the rows on the six blind
+designs: mempool_group -0.188, mempool_cluster -0.0137, ariane and mempool_tile_wrap -0.0115, bsg_chip -0.0007, NVDLA 0).
+`--rows` gives the rows-only stage at 35 / 70 / 140 back (the standard until 2026-12-01; `--tree` is still accepted).
+The long-lived session (Part 227, #2; the user, 2026-12-01: standard; `--session OPENROAD` names another binary,
+`--no-session` gives the old fresh sessions back): one session of OPENROAD_INC -- the contest
 fork patched with `openroad/grt_replace_segments.bsd3.patch` (replace_global_route_segments) -- measures every slack
 (and scores every candidate scored alone) through `gr/timing_server.tcl`: the design is loaded once, and each new route
 replaces only the nets that differ from the route loaded before (`gr/route_diff.py`). The session runs with
@@ -89,8 +92,14 @@ ELMORE_LADDER = [35, 70, 140]
 # designs at 180 or below do not (blind mempool_group: K 140 1.0946, K 280 1.2214; blind bsg_chip indifferent)
 ELMORE_HIGH, ELMORE_HIGH_K3 = [280, 560], 540
 ELMORE_GIVEN = False  # --elmore K1,K2,... given: exactly those
-TREE = False  # --tree (Part 227): the Elmore stage adds PD39ROUTE_TIMING_TREE
-SESSION_BIN, SESSION = None, None  # --session OPENROAD (Part 227, #2): the patched binary, and its running session
+# Part 227 (the user, 2026-12-01: standard): the tree's strengths -- its best K was 35 on blind bsg_chip and mempool_cluster,
+# 50 on ariane, 85 on mempool_tile_wrap (70 / 100 within 0.002), 100 on mempool_group
+ELMORE_LADDER_TREE = [35, 50, 70, 100, 140]
+TREE = True  # Part 227 (the user, 2026-12-01: standard): the Elmore stage adds PD39ROUTE_TIMING_TREE (--rows: off)
+# Part 227, #2 (the user, 2026-12-01: standard): the patched fork (replace_global_route_segments, GR_POWER_CACHE,
+# GR_TNS_RESUM) built in its own tree; `--no-session` gives the fresh sessions back
+OPENROAD_INC = os.path.expanduser('~/Code/OpenROAD_ISPD25_inc/build/src/openroad')
+SESSION_BIN, SESSION = None, None  # the long-lived session's binary (None: fresh sessions), and its running session
 # Part 215 (the user, 2026-11-23: test; 2026-11-24: standard): refinement's rounds without a new best before it stops
 # (--patience P; 0: the first such round stops it, the standard until 2026-11-24). Visible mempool_tile_wrap's classic
 # refinement stopped at m8 after m7 -1.1423; three more rounds were needed for a new best (m11 -1.1897). Nine designs at
@@ -943,7 +952,8 @@ def selftest():
 # router's own settings check under the flow's settings files, and stops with every problem before anything runs.
 OPTIONS = {'--out': 'value', '--classes': 'value', '--refine': 'value', '--reuse': 'value', '--router': 'value',
            '--lean': None, '--resume': None, '--k3': 'value', '--elmore': 'value', '--endpoints': 'value',
-           '--patience': 'value', '--two-sessions': None, '--tree': None, '--session': 'value'}
+           '--patience': 'value', '--two-sessions': None, '--tree': None, '--rows': None, '--session': 'value',
+           '--no-session': None}
 
 
 def check_run(argv):
@@ -988,8 +998,13 @@ def check_run(argv):
         if not any(os.path.exists(os.path.join(opts['--reuse'], f)) for f in ('loop.tsv', 'refine.tsv')):
             p.add(f"--reuse {opts['--reuse']} holds no loop.tsv or refine.tsv")
     router = os.path.abspath(opts['--router']) if '--router' in opts else ROUTER
-    if '--session' in opts:
-        p.need_exe(opts['--session'], '--session: the patched OpenROAD')
+    if '--tree' in opts and '--rows' in opts:
+        p.add('--tree and --rows contradict each other (the tree is the standard; --rows turns it off)')
+    if '--session' in opts and '--no-session' in opts:
+        p.add('--session and --no-session contradict each other')
+    if '--no-session' not in opts:
+        p.need_exe(opts.get('--session', OPENROAD_INC), 'the patched OpenROAD for the long-lived session (Part 227; '
+                   'openroad/README.md; --no-session runs without it)')
         p.need_file(SERVER_TCL, 'the session script')
         p.need_file(os.path.join(GR, 'route_diff.py'), 'the route diff')
     p.need_exe(OPENROAD, 'OpenROAD')
@@ -1050,10 +1065,11 @@ def main():
     # 2026-11-21: on by default at ELMORE_LADDER; --elmore 0 turns it off; blind mempool_tile_wrap 0.4879 -> 0.1768 at
     # K 70, blind ariane 1.4605 -> 1.4368 at K 35, blind mempool_group 1.2959 -> 1.0946 at K 140)
     global ELMORE_GIVEN, TREE, SESSION_BIN
-    SESSION_BIN = os.path.abspath(opts['--session']) if '--session' in opts else None
+    SESSION_BIN = None if '--no-session' in opts else os.path.abspath(opts.get('--session', OPENROAD_INC))
     ELMORE_GIVEN = '--elmore' in opts
-    TREE = '--tree' in opts
-    ks = [float(v) for v in opts['--elmore'].split(',')] if ELMORE_GIVEN else list(ELMORE_LADDER)
+    TREE = '--rows' not in opts
+    ks = [float(v) for v in opts['--elmore'].split(',')] if ELMORE_GIVEN else \
+        list(ELMORE_LADDER_TREE if TREE else ELMORE_LADDER)
     if ks == [0.0]:
         ks = []
     global N_ENDPOINTS  # Part 215 (the user, 2026-11-21: standard): the contest's endpoint count for a blind design
@@ -1064,7 +1080,8 @@ def main():
     print(f"{name}: endpoints for ranking: " + (f"{N_ENDPOINTS} (contest)" if N_ENDPOINTS else "OpenROAD's count")
           + f"; Elmore stage: {'K ' + ','.join(f'{k:g}' for k in ks) if ks else 'off'}"
           + (f" (+ {','.join(f'{k:g}' for k in ELMORE_HIGH)} at timing strength {ELMORE_HIGH_K3})"
-             if ks and not ELMORE_GIVEN else ''), flush=True)
+             if ks and not ELMORE_GIVEN else '') + (', tree' if ks and TREE else ', rows only' if ks else '')
+          + f"; session: {SESSION_BIN or 'off (fresh sessions)'}", flush=True)
     if '--reuse' in opts:
         # Part 215: --refine 0 with --reuse skips refinement (it ran one round before), so only the Elmore stage runs
         top = reuse(d, name, work, os.path.abspath(opts['--reuse']), rounds, t0, ks)

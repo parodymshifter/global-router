@@ -185,6 +185,8 @@ python3 gr/timing_loop.py gr/bench/ispd25/ISPD2025_benchmarks/blind/ariane ~/wor
 - `DESIGN_DIR` holds `<name>.cap`, `.net`, `.def` and `.sdc`, and the folder is named after the design.
 - `WORK_DIR` must not contain a space, because OpenROAD reads its scripts unquoted.
 - The contest's OpenROAD at `~/Code/OpenROAD_ISPD25/build/src/openroad`.
+- The patched copy for the long-lived session at `~/Code/OpenROAD_ISPD25_inc/build/src/openroad` (`openroad/README.md`;
+  `--no-session` runs without it).
 - The evaluator and NanGate45 in `~/Code/GlobalRouterRuns/ispd25eval`.
 
 `timing_loop.py` checks all of these, and its own options, before it starts.
@@ -194,9 +196,11 @@ python3 gr/timing_loop.py gr/bench/ispd25/ISPD2025_benchmarks/blind/ariane ~/wor
 2. Routes the ladder: three timing strengths, with two class sources (routed slack and input slack).
 3. Tries the power term at the best strength.
 4. Refines: OpenROAD's measured slack re-classes the nets, and the design is rerouted, round after round.
-5. Reroutes the best with per-net Elmore delay rows.
+5. Reroutes the best with per-net Elmore delay rows plus path-aware weights per tree edge (since 2026-12-01).
 
-Every candidate is scored by the contest evaluator and OpenROAD, and the best by the contest score is kept.
+Every candidate is scored by the contest evaluator and OpenROAD, and the best by the contest score is kept. Since
+2026-12-01 one long-lived OpenROAD session measures the slack and scores each candidate scored alone, replacing only
+the nets that changed; the final answer is re-scored by a fresh session, and those numbers are the recorded ones.
 
 | Option | Default | Effect |
 |---|---|---|
@@ -205,7 +209,9 @@ Every candidate is scored by the contest evaluator and OpenROAD, and the best by
 | `--k3 a,b,c` | `20,180,540` | the ladder's top-class timing strengths (classes get k3/4, k3/2, k3) |
 | `--refine N` | `48` | most refinement rounds; it stops sooner when rounds stop gaining (`0` = off) |
 | `--patience P` | `3` | refinement stops after P + 1 rounds in a row without a new best (`0` = the old first-miss rule) |
-| `--elmore K1,K2,...\|0` | `35,70,140` (and `280,560` when the best's strength is 540) | the Elmore stage's strengths (`0` = off) |
+| `--elmore K1,K2,...\|0` | `35,50,70,100,140` (`35,70,140` with `--rows`; and `280,560` when the best's strength is 540) | the Elmore stage's strengths (`0` = off) |
+| `--rows` | off | the Elmore stage without the path-aware tree weights (the standard until 2026-12-01) |
+| `--session PATH` / `--no-session` | `~/Code/OpenROAD_ISPD25_inc/build/src/openroad` | the binary for the long-lived session / fresh sessions instead (the standard until 2026-12-01) |
 | `--endpoints N\|measured` | the contest's published count for blind designs, OpenROAD's count otherwise | the endpoint count the TNS term is divided by when candidates are ranked |
 | `--reuse DIR` | none | refine an earlier loop's best instead of rerunning stages 1-3 (`--refine 0`: only the Elmore stage) |
 | `--resume` | off | restart a stopped loop in the same `WORK_DIR`. It reruns nothing already measured (`scores.jsonl`). |

@@ -407,6 +407,16 @@ classes that fade back (`--decay`, Part 216: 0.95 net 0.041 worse, 0.8 ~0.31 wor
 classes at 1:1:1 0.396 worse, 1/16:1/4:1 0.857 worse, never better on any design -- the standard's k3/4, k3/2, k3 stays).
 During long `--lean` runs a Time Machine local snapshot pins the routes `--lean` compresses (Part 217: ~8 GB, free disk
 down to 13 GB at a session's peak); watch `tmutil listlocalsnapshots /`.
+**2026-12-01 (the user): the path-aware tree and the long-lived session are the standard** (Part 227). The Elmore stage
+also routes with `PD39ROUTE_TIMING_TREE` (path-aware weights per tree edge, `elmore_rows.py --tree`) at K 35 / 50 / 70 /
+100 / 140: best against best on the six blind designs it never lost -- mempool_group -0.188 (from a refine-2 parent),
+mempool_cluster -0.0137 (blind 1.4509 -> **1.4372**), ariane and mempool_tile_wrap -0.0115, bsg_chip -0.0007, NVDLA 0;
+**blind six 5.6707 -> 5.6333** (derived from per-design scores). `--rows` gives the rows-only stage at 35 / 70 / 140
+back. One long-lived session of the patched fork (`~/Code/OpenROAD_ISPD25_inc`, `openroad/README.md`) measures slack
+and scores candidates scored alone, replacing only changed nets (`gr/timing_server.tcl`, `gr/route_diff.py`): the same
+decisions and best route on blind ariane and mempool_tile_wrap, refinement rounds 47 s -> 14 s; the answer is re-scored
+by a fresh session of the original binary. `--no-session` gives fresh sessions back. Untested in the long-lived session:
+the mempool_group and mempool_cluster designs (its route copy, `session.route`, adds ~12 GB of disk on mempool_cluster).
 Since 2026-11-09 (Part 189) all twelve 2025 designs are scored: mempool_cluster visible -0.6993, blind -1.3643,
 **twelve designs -27.17**. On a 24 GB Mac its OpenROAD sessions peak at 80-113 GB of footprint on swap, so it runs
 with `--lean` (compress every route that can no longer win), `SLACK_BANDS=16` (walk the failing paths in slack

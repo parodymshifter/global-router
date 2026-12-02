@@ -17493,3 +17493,24 @@ against the unbiased route, lower is better):
   the same best (k180rp1m8e70, -3.2048), the best route byte-identical; refinement's TNS within 4e-7 (m1 -1540.29956055
   against -1540.30004883). **A refinement round (route + slack session) 47 s -> 14 s** (rounds 1-8: 48 / 48 / 49 / 44 /
   47 / 44 / 44 s against 16 / 14 / 14 / 15 / 14 / 14 / 13 s); the loop 774 s -> 505 s (-35%).
+
+### Adopted (2026-12-01 23:40, the user: "do all 3")
+
+The three decisions asked at 18:25:
+1. **The path-aware tree is the standard** (`timing_loop.py`): `TREE` on by default, the Elmore stage's ladder 35 / 50 /
+   70 / 100 / 140 (`ELMORE_LADDER_TREE`; every best of step 5 lies on it -- 35, 50, 100, and mempool_tile_wrap's 85
+   between 70 and 100, which the tree measured at -3.2033 / -3.2069 against 85's -3.2163). The 280 / 560 extension at
+   timing strength 540 is unchanged; the tree has not been measured there. `--rows` gives the rows-only stage at 35 /
+   70 / 140 back; `--tree` is still accepted; both together are refused.
+2. **The long-lived session is the standard**: the session binary defaults to `~/Code/OpenROAD_ISPD25_inc/build/src/openroad`
+   (byte-identical to `p227/openroad.inc`, `cmp`), checked before any work; `--session PATH` names another, `--no-session`
+   runs fresh sessions, both together are refused. Documented in `openroad/README.md`, `USAGE.md`, CLAUDE.md.
+   Untested in the session: the mempool_group and mempool_cluster designs; its route copy (`session.route`, a full copy,
+   `shutil.copyfile`) adds ~12 GB of disk on mempool_cluster.
+3. **mempool_cluster's work folders deleted** (19 + 25 GB): both best routes kept as `.xz` in `GlobalRouterRuns/p227/four/`
+   (the tree's checked with `xz -t` first). Free disk 56 GB after.
+
+Checks: `timing_loop.py --selftest` pass; the option checks refuse `--tree --rows`, `--session --no-session` and a missing
+session binary before any work (each tried). End-to-end: the new standard from scratch on blind NV_NVDLA_partition_c
+(`GlobalRouterRuns/p227/std1201/nvdla.log`), started 23:43; expected its record, k20r -1.4391 (neither Elmore stage beats
+k20r there).

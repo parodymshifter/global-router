@@ -34,6 +34,19 @@ bash ~/Code/OpenROAD_ISPD25/logs/build.sh
 **Not checked:** a rebuild from these files on another machine. The patch, the OpenSTA edit and the build script
 are each checked against this machine's tree, as described above.
 
+## The patched copy for the long-lived session (standard since 2026-12-01)
+
+`timing_loop.py` keeps one OpenROAD session open through a loop and replaces only the nets that changed between routes
+(`HISTORY_COST_SWEEP.md` Part 227, #2). That needs a second build, at `~/Code/OpenROAD_ISPD25_inc` (an APFS clone of
+the tree above), with two more changes:
+- `grt_replace_segments.bsd3.patch` (here; BSD 3-Clause): the `replace_global_route_segments FILE` command.
+- An OpenSTA patch (GPL v3, so not in this repository; kept at `~/Code/GlobalRouterRuns/p227/s2/sta_power_tns.gpl3.patch`):
+  `GR_POWER_CACHE=1` and `GR_TNS_RESUM=1`. Both are off unless set, so the binary otherwise behaves as the original.
+
+`timing_loop.py` expects that binary at `~/Code/OpenROAD_ISPD25_inc/build/src/openroad`; `--session PATH` names
+another, and `--no-session` runs every measurement in a fresh session of the original binary instead. Either way the
+loop's answer is re-scored by a fresh session of the original binary, and those are the recorded numbers.
+
 ## The other 2025 evaluation pieces (not in this repository)
 
 - **The contest's congestion evaluator:** `evaluation/evaluator.cpp` from
