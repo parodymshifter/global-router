@@ -17597,6 +17597,11 @@ it -- the first design where the tree loses best against best.
 **Disk, 01:00-01:04:** free disk fell 50 -> 28 GB; a Time Machine local snapshot from 2026-12-01 16:08 still held
 mempool_cluster's 44 GB of work folders (deleted at 23:41). The user approved deleting it: free disk 28 -> **76 GB**.
 
+**Disk, 14:10-18:49:** blind mempool_group's `--lean` loop (refinement rounds m29-m39 at k3 180) took free disk 43 ->
+22 GB; the run's own folder is 14 GB, the rest held by seven Time Machine local snapshots from today (02:05-17:30)
+keeping the routes `--lean` compresses. The user approved deleting the five oldest (02:05, 06:04, 08:45, 09:46, 13:11):
+free disk 22 -> **53 GB**; 16:48 and 17:30 kept.
+
 **The standard, changed (01:05, the user: "use rows at 280/560, tree below").** `timing_loop.py`'s `elmore_plan`: the tree
 at ELMORE_LADDER_TREE's 35-140, the rows at the 280 / 560 added at timing strength 540 (on visible ariane the adopted
 standard would have given -4.2603 instead of -4.2695). Strengths given by `--elmore` keep the tree, so Part 229's own tree
