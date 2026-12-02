@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Global Router Recaps</title>
+<meta name="description" content="Recaps, reviews and replays of a research global router measured on the ISPD 2008, 2024 and 2025 contest benchmarks.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* The site's front page: the recaps' own palette and type, one reading column, newest first. */
+:root {
+  --paper: #f6f7f5; --sheet: #ffffff; --ink: #1b2124; --ink-soft: #4d585c; --rule: #d9dedc;
+  --trace: #0b6e72; --trace-soft: #d7ecec;
+  --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #121617; --sheet: #191e20; --ink: #e5eae9; --ink-soft: #a3aeb0; --rule: #2e3739;
+    --trace: #5cc3c5; --trace-soft: #173638; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #121617; --sheet: #191e20; --ink: #e5eae9; --ink-soft: #a3aeb0; --rule: #2e3739;
+  --trace: #5cc3c5; --trace-soft: #173638; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font-body); font-size: 16px;
+  line-height: 1.6; padding-inline: 16px; padding-block: 0 64px; }
+.wrap { max-width: 880px; margin: 0 auto; }
+header { padding-block: 44px 26px; border-bottom: 2px solid var(--ink); }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(30px, 5vw, 44px); line-height: 1.1;
+  margin: 0 0 12px; text-wrap: balance; }
+h2 { font-family: var(--font-display); font-weight: 600; font-size: 22px; margin: 0 0 12px; }
+p { margin: 0 0 12px; max-width: 70ch; }
+.lede { color: var(--ink-soft); font-size: 17px; }
+a { color: var(--trace); }
+a:focus-visible { outline: 2px solid var(--trace); outline-offset: 2px; }
+section { padding-block: 30px 6px; border-bottom: 1px solid var(--rule); }
+section:last-of-type { border-bottom: 0; }
+.results { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-top: 18px; }
+.res { background: var(--sheet); border: 1px solid var(--rule); padding: 14px 16px; min-width: 0; }
+.res b { display: block; font-family: var(--font-display); font-size: 15px; margin-bottom: 4px; }
+.res span { font-size: 14px; color: var(--ink-soft); }
+ol.list, ul.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.list li { background: var(--sheet); border: 1px solid var(--rule); padding: 12px 16px; display: grid;
+  grid-template-columns: 9.5em minmax(0, 1fr); gap: 4px 16px; align-items: baseline; }
+.list .when { font-family: var(--font-mono); font-size: 13px; color: var(--ink-soft); white-space: nowrap;
+  font-variant-numeric: tabular-nums; }
+.list a { font-weight: 600; text-decoration: none; }
+.list a:hover { text-decoration: underline; }
+.list .what { grid-column: 2; font-size: 14px; color: var(--ink-soft); }
+.newest { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 3px;
+  color: var(--trace); background: var(--trace-soft); margin-left: 8px; }
+footer { padding-block: 26px 0; font-size: 14px; color: var(--ink-soft); }
+@media (max-width: 560px) {
+  .list li { grid-template-columns: minmax(0, 1fr); }
+  .list .what { grid-column: 1; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Global Router Recaps</h1>
+  <p class="lede">A research global router for integrated circuits, measured on the ISPD 2008, 2024 and 2025 contest
+  benchmarks and checked by each contest's own evaluator. These pages summarize its progress, newest first. Every
+  number in them comes from <a href="https://github.com/parodymshifter/global-router/blob/main/HISTORY_COST_SWEEP.md">the
+  experiment record</a>, which is numbered by Part.</p>
+  <div class="results">
+    <div class="res"><b>ISPD 2008</b><span>12 of 16 designs at zero overflow; newblue7 at 56, where at least 54 is provably unavoidable</span></div>
+    <div class="res"><b>ISPD 2024</b><span>all six hidden designs below the contest's best raw score</span></div>
+    <div class="res"><b>ISPD 2025</b><span>blind six contest score 5.6333, against 8.0604 for first place (lower is better)</span></div>
+  </div>
+</header>
+
+<section>
+  <h2>Recaps</h2>
+  <ol class="list">
+    <li><span class="when">1 Dec 2026</span><a href="recaps/recap-2026-12-01.html">Recap 10</a><span class="newest">newest</span>
+      <span class="what">Parts 216-227: path-aware delay weights and a long-lived OpenROAD session become the 2025 standard; the router as a whole, and how it is evaluated against competing routers</span></li>
+    <li><span class="when">24 Nov 2026</span><a href="recaps/recap-2026-11-24.html">Recap 9</a>
+      <span class="what">Part 215: the Elmore delay stage, higher strengths, and refinement's stop rule</span></li>
+    <li><span class="when">20 Nov 2026</span><a href="recaps/recap-2026-11-20.html">Recap 8</a>
+      <span class="what">Parts 190-215: a two-ended search made the ISPD 2008 suite three times faster, and a rule audit</span></li>
+    <li><span class="when">9 Nov 2026</span><a href="recaps/recap-2026-11-09.html">Recap 7</a>
+      <span class="what">Parts 150-189</span></li>
+    <li><span class="when">23 Oct 2026</span><a href="recaps/recap-2026-10-23.html">Recap 6</a>
+      <span class="what">Parts 137-149</span></li>
+    <li><span class="when">9 Oct 2026</span><a href="recaps/recap-2026-10-09.html">Recap 5</a>
+      <span class="what">Parts 115-120</span></li>
+    <li><span class="when">7 Oct 2026</span><a href="recaps/recap-2026-10-07.html">Recap 4</a>
+      <span class="what">Parts 102-114</span></li>
+    <li><span class="when">6 Oct 2026</span><a href="recaps/recap-2026-10-06.html">Recap 3</a>
+      <span class="what">Snapshot compared with 3 October</span></li>
+    <li><span class="when">3 Oct 2026</span><a href="recaps/recap-2026-10-03.html">Recap 2</a>
+      <span class="what">Snapshot compared with 1 October</span></li>
+    <li><span class="when">1 Oct 2026</span><a href="recaps/recap-2026-10-01.html">Recap 1</a>
+      <span class="what">The first snapshot</span></li>
+  </ol>
+</section>
+
+<section>
+  <h2>Reviews and research</h2>
+  <ul class="list">
+    <li><span class="when">26 Nov 2026</span><a href="https://github.com/parodymshifter/global-router/blob/main/recaps/unexplored-2026-11-26.md">Unexplored ideas</a>
+      <span class="what">A numbered list of untried methods, several taken up in Parts 218-227 (on GitHub)</span></li>
+    <li><span class="when">24 Nov 2026</span><a href="recaps/review-2026-11-24.html">Code and model review</a>
+      <span class="what">Findings, refactoring options, and where the models leave room</span></li>
+    <li><span class="when">10 Oct 2026</span><a href="recaps/steiner-research-2026-10-10.html">Steiner research roadmap</a>
+      <span class="what">Literature since 2024</span></li>
+    <li><span class="when">9 Oct 2026</span><a href="recaps/speed-theory-2026-10-09.html">Speed and theory, second look</a>
+      <span class="what">Why the router took 16.9 hours on mempool_cluster_ranking, and what brought it down; Parts 115-120</span></li>
+    <li><span class="when">8 Oct 2026</span><a href="recaps/speed-theory-v1-2026-10-08.html">Speed and theory, first look</a>
+      <span class="what">ISPD 2024</span></li>
+    <li><span class="when">reference</span><a href="recaps/difficulty-atlas.html">Routing difficulty atlas</a>
+      <span class="what">Pre-routing measures of every contest design, and how well each predicts routing outcomes</span></li>
+  </ul>
+</section>
+
+<section>
+  <h2>Replays</h2>
+  <ul class="list">
+    <li><span class="when">ISPD 2024</span><a href="recaps/router-replay.html">Router replay</a>
+      <span class="what">A video trace of bsg_chip_rank, a hidden design: 14.5 s on 8 threads</span></li>
+    <li><span class="when">ISPD 2024</span><a href="recaps/cluster-replay.html">Cluster replay</a>
+      <span class="what">A video trace of mempool_cluster, 9.6 million nets: 610 s on 8 threads</span></li>
+  </ul>
+</section>
+
+<footer>
+  <p>Source code: <a href="https://github.com/parodymshifter/global-router">github.com/parodymshifter/global-router</a>
+  (Apache-2.0). These pages are CC BY 4.0: please credit "Robert Boyd, Global Router project" with a link to the
+  repository.</p>
+</footer>
+</div>
+</body>
+</html>

@@ -10,7 +10,7 @@ licensed under the Apache License, Version 2.0. See LICENSE.
 
 Documents -- the Markdown files at the top level (CLAUDE.md,
 HISTORY_COST_SWEEP.md and the plans and notes) and the pages and images
-under recaps/ -- are licensed under the Creative Commons Attribution 4.0
+under recaps/, and the site's front page index.html -- are licensed under the Creative Commons Attribution 4.0
 International license (CC BY 4.0). See LICENSE-DOCS. Please credit them as
 "Robert Boyd, Global Router project", with a link to this repository.
 
