@@ -17587,3 +17587,12 @@ identical: a CMake -O3 build then); pd39route has kept the backend hook (`GR_PAT
   speed08`), each as the standard g++ build (twice), the GPU build with `GR_GPU=cpu`, and with `GR_GPU=metal` (twice);
   routes compared byte for byte, pattern-stage time from the stage report; Instruments on one standard and one Metal run.
   Mempool_group's loop (Part 229) runs beside it for the whole check, so times carry that load.
+
+**Visible ariane (00:45-00:58):** the loop reproduces its record exactly -- best k540rm3e560, -4.2695, 21 candidates,
+590 s (with the long-lived session). Tree from k540rm3 (-4.0584), K 140 / 200 / 280 / 400 / 560 / 800 = -3.9525 / -4.1406 /
+-4.2341 / -4.2577 / **-4.2603** / -4.2381: **the tree does not beat the rows here** (best -4.2603 at K 560 against the rows'
+-4.2695 at K 560, +0.0092). At timing strength 540 the tree's curve peaks at the same K as the rows' and lies just above
+it -- the first design where the tree loses best against best.
+
+**Disk, 01:00-01:04:** free disk fell 50 -> 28 GB; a Time Machine local snapshot from 2026-12-01 16:08 still held
+mempool_cluster's 44 GB of work folders (deleted at 23:41). The user approved deleting it: free disk 28 -> **76 GB**.
