@@ -17557,3 +17557,18 @@ argument lists), nothing beyond idioms in the top matches.
 is not on this machine; K-token windows miss copies shorter than K tokens (20 exact, 30 normalized) and copies rewritten
 statement by statement. A rewritten-in-new-words implementation of the same method is by design not detected: that is
 what this project did (Parts 44, 59, 213).
+
+## Part 229 -- the tree from blind mempool_group's record path, and at timing strength 540 (in progress)
+
+**2026-12-02 00:44 (the user: "run 1 and 3"; items of the 00:40 list).** Driver `GlobalRouterRuns/p229/run.sh`, started
+00:45, three queues (CLAUDE.md's cap of 3). Each runs the 2025 standard loop with `--rows` (the record's path: rows-only
+Elmore stage at 35 / 70 / 140, plus 280 / 560 at timing strength 540), then the tree's Elmore stage from the same parent
+(`--reuse ... --refine 0`).
+- **1. blind mempool_group** (`--lean --no-session`; the long-lived session is untested on this design -- item 2, not
+  chosen): the record is 0.8467 (contest score; Part 217: m41, rows K 140 -1.8462 by the contest's count). Part 227's tree
+  gain (-0.188) was measured from a refine-2 parent; this asks whether it holds from the record's. Tree K 35 / 50 / 70 /
+  100 / 140. Estimate ~21 h (Part 217's loop 18.7 h).
+- **3. visible ariane and bsg_chip** (best timing strength 540; standard session): records -4.2695 and -2.2297, both rows
+  K 560. The tree has never run at these strengths: K 140 / 200 / 280 / 400 / 560 / 800 (the x1.43 steps through 280 /
+  560, one above).
+- Not committed, as the user decided: `GPU_RUNNER_SETUP.md` stays out of the repository.
