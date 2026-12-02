@@ -270,10 +270,12 @@ img.px { image-rendering: pixelated; }
 
 <section id="unusual">
   <h2>What is unusual about this router</h2>
-  <p>Most of the router's algorithms are borrowed, and the project says so: the present-demand cost and keep-every-reroute
-  rule, the two-pin rip-up granularity, the refinement phase and the layer-assignment model come from NTHU-Route 2.0.
-  Virtual capacity comes from FastRoute 3.0. Multi-source multi-sink maze growth is what FastRoute and NTHU-Route use.
-  What stands out is less any single algorithm than how they are combined, checked and chosen. Claims about other
+  <p>Many of the router's methods are adapted from published routers, and the project says so: the present-demand cost
+  and keep-every-reroute rule, the two-pin rip-up granularity, the refinement phase and the layer-assignment model follow
+  NTHU-Route 2.0. Virtual capacity follows FastRoute 3.0. Multi-source multi-sink maze growth is what FastRoute and
+  NTHU-Route use. The methods were taken from papers and, for NTHU-Route, by reading a GPL port's source for the method;
+  all the code is this project's own, written here (Parts 44, 59, 213). What stands out is less any single method than
+  how they are combined, checked and chosen. Claims about other
   routers below come from their papers and the measurements recorded here; where something is an inference, it says so.</p>
   <div class="findings">
     <div class="finding"><h3>1. One program for three contests with different objectives</h3>
