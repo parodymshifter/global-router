@@ -17558,7 +17558,7 @@ is not on this machine; K-token windows miss copies shorter than K tokens (20 ex
 statement by statement. A rewritten-in-new-words implementation of the same method is by design not detected: that is
 what this project did (Parts 44, 59, 213).
 
-## Part 229 -- the tree from blind mempool_group's record path, and at timing strength 540 (in progress)
+## Part 229 -- the tree from blind mempool_group's record path, and at timing strength 540
 
 **2026-12-02 00:44 (the user: "run 1 and 3"; items of the 00:40 list).** Driver `GlobalRouterRuns/p229/run.sh`, started
 00:45, three queues (CLAUDE.md's cap of 3). Each runs the 2025 standard loop with `--rows` (the record's path: rows-only
@@ -17573,7 +17573,7 @@ Elmore stage at 35 / 70 / 140, plus 280 / 560 at timing strength 540), then the 
   560, one above).
 - Not committed, as the user decided: `GPU_RUNNER_SETUP.md` stays out of the repository.
 
-## Part 230 -- what the Metal backend buys pd39route's pattern stage (in progress)
+## Part 230 -- what the Metal backend buys pd39route's pattern stage
 
 **2026-12-02 00:48 (the user: "run the Metal timing check when a slot frees").** Asked before any CUDA scoping (phase C /
 D of `GPU_BACKEND_PLAN.md`): how much faster is the pattern stage on the Mac's GPU, at identical routes? The only
@@ -17634,3 +17634,17 @@ whole pipeline -- and **slower**. Pattern stage / whole run, wall seconds (stage
 **-2.2236** / -2.2179: **the tree loses here too** (+0.0061 against the rows' -2.2297, both peaking at K 560). Both designs
 at timing strength 540 agree, so the 01:05 rule (rows at the added 280 / 560) stands as measured on every design it
 affects. Item 3 is done; blind mempool_group (item 1) is still in its loop.
+
+**Blind mempool_group (00:45-22:52, `--lean --no-session`, `GlobalRouterRuns/p229/bmg.*`):** the loop reproduces its
+record exactly -- refinement best k180rm41 (-1.5906), patience stops it at m45 (m42-m45 -1.5903 / -1.5897 / -1.5900 /
+-1.5899), rows K 70 / 140 = -1.7793 / **-1.8462** (k180rm41e140, the record), 57 candidates, 74003 s. Tree from k180rm41,
+K 35 / 50 / 70 / 100 / 140 = -1.8341 / -1.9304 / -2.0056 / **-2.0416** / -2.0270 (5657 s): **the tree gains -0.1954**
+from the record's own parent -- the same size as Part 227's -0.1879 from a refine-2 parent, so that gain was not an
+artefact of the weaker parent. The tree's best has no opens and less overflow cost (53.61M against the rows' 55.27M), the
+same WNS (-0.3743 against -0.3761 ns), TNS 0.2% worse (-27537 against -27492) and power 0.5% lower (8.162 against 8.205).
+Contest score 0.8467 -> **0.6513** (derived: Part 217 measured the delta here by the contest's endpoint count, and its
+contest-score change equalled the delta change, -0.0388 both). **Blind six 5.6333 -> 5.4379** (derived from the
+per-design scores; 1st place 8.0604). The twelve-design sum (OpenROAD's count) is not updated: this run scores blind
+designs by the contest's count. Routes: `bmg.bmg.std.best.route.xz` (rows, the record) and `bmg.bmg.tree.best.route.xz`.
+The 2025 standard (tree at 35-140 when the best timing strength is below 540) already gives this design the tree, so
+nothing in the flow changes. Part 229 is done.

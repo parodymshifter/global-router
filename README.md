@@ -11,7 +11,7 @@ and shared resources carry prices that rise with use (CLAUDE.md, "What this is")
 |---|---|
 | ISPD 2008 | 12 of 16 designs at zero overflow (Part 212); newblue7 56 against at least 54 proven unavoidable; newblue3, newblue4 and bigblue4 above zero |
 | ISPD 2024 | all six hidden designs below the contest's best raw score, 12-38x faster |
-| ISPD 2025 | blind six contest score 5.6333, against 8.0604 for 1st place (lower is better; Part 227) |
+| ISPD 2025 | blind six contest score 5.4379, against 8.0604 for 1st place (lower is better; Part 229) |
 
 | Start here | For |
 |---|---|
