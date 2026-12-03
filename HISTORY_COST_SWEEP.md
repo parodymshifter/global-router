@@ -17648,3 +17648,30 @@ per-design scores; 1st place 8.0604). The twelve-design sum (OpenROAD's count) i
 designs by the contest's count. Routes: `bmg.bmg.std.best.route.xz` (rows, the record) and `bmg.bmg.tree.best.route.xz`.
 The 2025 standard (tree at 35-140 when the best timing strength is below 540) already gives this design the tree, so
 nothing in the flow changes. Part 229 is done.
+
+## Part 231 -- the twelve-design sum with blind mempool_group's tree, and the standard on the visible mempool designs (in progress)
+
+**2026-12-03 00:07 (the user: "run C and add the GPU status line, after those A and B together").**
+
+**C: the twelve-design sum.** Part 229's tree gain on blind mempool_group was measured by the contest's endpoint count
+(347869); the twelve-design sum is kept by OpenROAD's (438269, saved in the run's `scores.jsonl`). No new session was
+needed: `timing_loop.py`'s own `delta()` and `weights()` (the design's `.cap`: -0.5 / -5.0 / 3.0 / 4e-08), applied to
+the saved measurements, reproduce the loop's logged scores exactly by the contest's count (k180rm41 -1.5906, rows
+k180rm41e140 -1.8462, tree k180rm41e100t -2.0416), and by OpenROAD's give -1.4980 / **-1.7537** / **-1.9493** (Part
+217 recorded -1.7537 for the rows' route by that count). The tree gains -0.1956 there: **twelve designs -31.35 ->
+-31.55** (OpenROAD's count). The sum was last updated in Part 217; Part 227's tree gains on the other blind designs
+(mempool_cluster -0.0137, ariane and mempool_tile_wrap -0.0115, bsg_chip -0.0007, by the contest's count) are still
+not in it.
+
+**GPU status line.** `GPU_BACKEND_PLAN.md` now opens with Part 230's result: on hold, phases C / D not to be started
+as written, a redesign measured against the CPU path first.
+
+**A and B: the standard on visible mempool_group and mempool_cluster** (`GlobalRouterRuns/p231/run.sh`, one design at
+a time). Neither has run with the tree's Elmore stage (A) or the long-lived session (B), both defaults since Part 227.
+- **vmg, visible mempool_group:** the full standard with `--lean`. Record -9.1049 (rows, a fixed point at m2; Part
+  217's rerun under the standard reproduced it exactly, 18897 s with fresh sessions).
+- **vmc, visible mempool_cluster:** its record's path, `--k3 20 --refine 2 --patience 0 --lean`, `SLACK_BANDS=16`
+  (k20im2 -0.6993, then rows K 70 -0.7967; Parts 189 / 215), tree at K 35 / 50 / 70 (Part 227's blind strengths).
+- **B's measure:** `p231/mem.txt` logs the OpenROAD processes' resident size, swap in use and free disk every 30 s.
+  Fresh sessions on these designs took ~30 GB of footprint (blind mempool_group, Part 217) and 80-113 GB on swap
+  (mempool_cluster, Part 189).

@@ -1,5 +1,13 @@
 # GPU backend plan: batched pattern routing on Metal (local) and CUDA (cloud CI)
 
+> **Status (2026-12-03): on hold; do not start phases C / D as written.** `HISTORY_COST_SWEEP.md` Part 230 built
+> pd39route with this plan's Metal backend: byte-identical routes on ISPD 2024 mempool_tile_rank, ariane133_68 and
+> ISPD 2008 adaptec1, but a slower pattern stage on all three (0.7 -> 2.5 s, 0.6 -> 7.3 s, 4.0 -> 77-96 s). The
+> kernel is 5.4x faster than the CPU alone, but the stage's cost is the CPU's tree building (`exactSteinerTree`, 53%),
+> which loses its threads around the GPU dispatches. A CUDA port of the same kernel would not pay; GPU work restarts
+> only from a redesign (GPU tree building and whole-round batching, or maze routing for the slow tier), measured
+> against the CPU path first. The plan below is kept as written, for the record.
+
 Status (2026-09-28): **phase B's kernel library is built and verified**
 (`gr/gpu/`): contract `pattern_kernel.h` (canonical candidate order,
 fixed-point costs, CPU reference backend), Metal backend `pattern_metal.mm`
