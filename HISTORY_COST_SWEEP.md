@@ -17710,3 +17710,7 @@ At 06:57 (the user: "delete the blind mempool_cluster inputs too") the unzipped 
 deleted: free 45 -> 62 GB.
 At 07:51 (the user: "delete the mempool_group inputs too") the unzipped blind and visible mempool_group `.def` / `.net`
 (8.4 GB; their `gr/bench` links now dangle) were deleted.
+At 07:53 (the user: "delete p227 and p230 too") `GlobalRouterTemp/p227` (3.8 GB: intermediate routes, a copy of the
+session binary; results in `GlobalRouterRuns/p227`) and `GlobalRouterTemp/p230` (1.2 GB: the Metal check's route and
+solution files, all byte-identical by Part 230; logs and Instruments reports in `GlobalRouterRuns/p230`) were deleted.
+Swap was 68 GB at 07:51, rising ~2 GB a minute.
