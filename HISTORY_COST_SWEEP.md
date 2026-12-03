@@ -17699,3 +17699,9 @@ a time). Neither has run with the tree's Elmore stage (A) or the long-lived sess
 **vmc did not start at 04:46**: its `.def` / `.net` had been deleted on 2026-11-22 (Part 215's cleanup), so
 `timing_loop.py` stopped before any work, naming both. `p231/run_vmc.sh` unzips them again from the contest zip
 (17.9 GB) into `GlobalRouterTemp/ispd25` and then runs vmc alone, as planned (started 04:46, free disk 61 GB).
+
+**Disk during vmc (04:47-06:51).** Free disk fell from 44 GB at vmc's start to 19 GB at 05:13 and to 4 GB at 06:41
+(swap 3.8 -> 35 GB while the session read the design). On the user's choice (06:51): `GlobalRouterTemp/p229` (29 GB:
+bmg.tree, vbsg.std / .tree, vari.std / .tree; their best routes, score tables and logs are in `GlobalRouterRuns/p229`)
+and `GlobalRouterTemp/p231/vmg` (11 GB; kept in `GlobalRouterRuns/p231`) deleted -- free 7 -> 47 GB, no local
+snapshots. The run was not interrupted.
