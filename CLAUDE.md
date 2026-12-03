@@ -415,7 +415,9 @@ mempool_cluster -0.0137 (blind 1.4509 -> **1.4372**), ariane and mempool_tile_wr
 back. Since 2026-12-02 (the user, Part 229) the 280 / 560 added at timing strength 540 stay rows: there visible ariane's
 tree peaked at -4.2603 against the rows' -4.2695 (both K 560). From blind mempool_group's record parent (m41) the tree
 gains -0.1954 (Part 229: rows K 140 -1.8462, tree K 100 -2.0416): blind mempool_group 0.8467 -> **0.6513**, **blind six
-5.6333 -> 5.4379** (derived). One long-lived session of the patched fork (`~/Code/OpenROAD_ISPD25_inc`, `openroad/README.md`) measures slack
+5.6333 -> 5.4379** (derived). Visible mempool_group under the full standard (Part 231, 16538 s with the session): refinement repeats its record
+(m2 -7.5202), the tree peaks at K 70 -9.4040 (rows -9.1049) -- twelve designs -31.35 -> **-31.85** (OpenROAD's count, with
+blind mempool_group's tree). One long-lived session of the patched fork (`~/Code/OpenROAD_ISPD25_inc`, `openroad/README.md`) measures slack
 and scores candidates scored alone, replacing only changed nets (`gr/timing_server.tcl`, `gr/route_diff.py`): the same
 decisions and best route on blind ariane and mempool_tile_wrap, refinement rounds 47 s -> 14 s; the answer is re-scored
 by a fresh session of the original binary. `--no-session` gives fresh sessions back. Untested in the long-lived session:

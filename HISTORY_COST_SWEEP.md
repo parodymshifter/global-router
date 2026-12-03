@@ -17675,3 +17675,27 @@ a time). Neither has run with the tree's Elmore stage (A) or the long-lived sess
 - **B's measure:** `p231/mem.txt` logs the OpenROAD processes' resident size, swap in use and free disk every 30 s.
   Fresh sessions on these designs took ~30 GB of footprint (blind mempool_group, Part 217) and 80-113 GB on swap
   (mempool_cluster, Part 189).
+
+**vmg, visible mempool_group: the tree gains -0.2991 -- -9.1049 -> -9.4040 (00:09-04:45, 16538 s).**
+- Stages 0-2 chose the record's k180ip4 (-7.4778); refinement repeated the record exactly -- m1 -7.5169, m2 -7.5202, m3
+  -7.5202 (no gain; a fixed point at m2, as in Part 217).
+- Elmore stage from m2, tree: K 35 -9.3269, K 50 -9.3848, **K 70 -9.4040**, K 100 -9.3760, K 140 -9.3005 -- every
+  strength beats the record's rows (K 35 -9.0670, K 70 -9.1049, K 140 -8.8945; Part 217), and the peak sits at the
+  same K 70.
+- Best route k180ip4m2e70t against the record's k180ip4m2e70: overflow cost 135.10M vs 136.90M, WNS -0.2704 vs -0.2651,
+  TNS -18212.6 vs -18283.1, power 7.2939 vs 7.3063, 0 opens. Re-scored by a fresh session of the original binary:
+  WNS and power identical, TNS -18212.5547 -> -18212.5566 (the same score to four places). Kept as
+  `p231/vmg.best.route.xz`; loop table `p231/vmg.scores.jsonl`, log `p231/vmg.log`.
+- **Twelve designs -31.55 -> -31.85** (OpenROAD's count, which visible designs always use).
+- Time: 16538 s against Part 217's 18897 s with fresh sessions (-12.5%), with five Elmore routes instead of three.
+  Refinement rounds 2 and 3 took ~15 min each (Part 217: 1.6 h for three rounds); the five tree routes 48 min (Part
+  217: 1.0 h for three rows routes); the closing fresh re-score 17 min. Session time 5904 s.
+- B, memory: the OpenROAD processes' resident size peaked at 12.1 GB (04:00, one process; two at once at 02:13, 11.5 GB
+  together). Swap in use rose from 3.5 GB at the start to 31.3 GB at the end, and free disk fell from 72 GB to 36 GB
+  (the work dir holds 11 GB). Resident size leaves out what is swapped, so it does not compare directly with Part
+  217's ~30 GB of footprint; what this run shows is that one long-lived session beside the scoring sessions fitted in
+  24 GB of memory plus ~28 GB of swap growth, with no stop.
+
+**vmc did not start at 04:46**: its `.def` / `.net` had been deleted on 2026-11-22 (Part 215's cleanup), so
+`timing_loop.py` stopped before any work, naming both. `p231/run_vmc.sh` unzips them again from the contest zip
+(17.9 GB) into `GlobalRouterTemp/ispd25` and then runs vmc alone, as planned (started 04:46, free disk 61 GB).
