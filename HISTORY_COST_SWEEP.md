@@ -17708,3 +17708,5 @@ snapshots. The run was not interrupted.
 At 06:57 (the user: "delete the blind mempool_cluster inputs too") the unzipped blind mempool_cluster `.def` / `.net`
 (18.1 GB, not used by vmc; `gr/bench`'s links to them now dangle -- unzip again from the contest zip if needed) were
 deleted: free 45 -> 62 GB.
+At 07:51 (the user: "delete the mempool_group inputs too") the unzipped blind and visible mempool_group `.def` / `.net`
+(8.4 GB; their `gr/bench` links now dangle) were deleted.
