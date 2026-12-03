@@ -17705,3 +17705,6 @@ a time). Neither has run with the tree's Elmore stage (A) or the long-lived sess
 bmg.tree, vbsg.std / .tree, vari.std / .tree; their best routes, score tables and logs are in `GlobalRouterRuns/p229`)
 and `GlobalRouterTemp/p231/vmg` (11 GB; kept in `GlobalRouterRuns/p231`) deleted -- free 7 -> 47 GB, no local
 snapshots. The run was not interrupted.
+At 06:57 (the user: "delete the blind mempool_cluster inputs too") the unzipped blind mempool_cluster `.def` / `.net`
+(18.1 GB, not used by vmc; `gr/bench`'s links to them now dangle -- unzip again from the contest zip if needed) were
+deleted: free 45 -> 62 GB.
