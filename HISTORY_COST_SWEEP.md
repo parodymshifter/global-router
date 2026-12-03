@@ -17718,3 +17718,20 @@ At 09:40 free disk reached 14 GB again: the session was writing its changed-net 
 2.1 GB at 09:38) beside an 11 GB `session.route`, two 11 GB candidate routes and ~81 GB of swap. On the user's choice
 the 08:19 Time Machine local snapshot was deleted at 10:21: free 36 -> 47 GB (it had held 11 GB). By 10:21 vmc had
 scored base and k20r (by the session) and routed k20i; swap 53 GB.
+
+**vmc, 11:43-17:30: the record's first five routes repeated exactly; the long-lived session did not fit; stopped.**
+k20ip1 and k20ip4 were scored by 14:28. With the record's base: k20r -0.6258, **k20i -0.6989** (the best), k20ip1
+-0.6046, k20ip4 +0.5816, the same as Part 189. The session measured k20i's slack from 14:47 to 17:03 (760887 nets, 0
+skipped, 0 unmatched). Round 1's k20im1 was routed in 6 min (17:03-17:09): overflow cost 208028296, the record's exactly.
+At 17:27:51 macOS's out-of-memory killer ended the OpenROAD session (`JetsamEvent-2026-12-03-172751.ips`, cause
+low-swap, largest process `openroad`). The session held 9479818 pages of 16 KB (~155 GB footprint). The loop's Python
+held 2979842 pages (~49 GB) while `route_diff.py` compared k20im1 with the session's copy, two 11.2 GB routes. Swap was
+90 GB and free disk 12 GB. **B's answer for mempool_cluster: the long-lived session does not fit on a 24 GB Mac.** Its
+footprint (~155 GB) is above what fresh sessions reached in Part 189 (scoring 76.9 GB, slack 107.1 GB), and
+`route_diff.py` loads both whole routes into memory beside it. Measured swap peaks on the way: 84.5 GB twice (k20r /
+k20i), 89-90 GB at the kill.
+At 17:30 the user needed the computer ("I need memory freed up"). The loop (its next step would have written to the dead
+session and stopped), its driver and the memory poller were stopped. Swap fell to 5.7 GB. Nothing scored is lost:
+`GlobalRouterTemp/p231/vmc` keeps `scores.jsonl`, k20i's slack, `merged1.slack` and k20im1's route.
+`GlobalRouterRuns/p231/run_vmc_resume.sh` continues the same loop with fresh sessions (`--resume --no-session`). It
+starts with k20im1's scoring and slack, then round 2, then the tree stage at K 35 / 50 / 70.
