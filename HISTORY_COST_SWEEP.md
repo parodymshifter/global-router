@@ -17714,3 +17714,7 @@ At 07:53 (the user: "delete p227 and p230 too") `GlobalRouterTemp/p227` (3.8 GB:
 session binary; results in `GlobalRouterRuns/p227`) and `GlobalRouterTemp/p230` (1.2 GB: the Metal check's route and
 solution files, all byte-identical by Part 230; logs and Instruments reports in `GlobalRouterRuns/p230`) were deleted.
 Swap was 68 GB at 07:51, rising ~2 GB a minute.
+At 09:40 free disk reached 14 GB again: the session was writing its changed-net file for k20i (`session.diff.route`,
+2.1 GB at 09:38) beside an 11 GB `session.route`, two 11 GB candidate routes and ~81 GB of swap. On the user's choice
+the 08:19 Time Machine local snapshot was deleted at 10:21: free 36 -> 47 GB (it had held 11 GB). By 10:21 vmc had
+scored base and k20r (by the session) and routed k20i; swap 53 GB.
