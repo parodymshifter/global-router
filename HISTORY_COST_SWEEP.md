@@ -17765,3 +17765,7 @@ session's log `vmc.session-killed.log`).
 **B, the answer.** The long-lived session fits visible mempool_group (peak RSS 12.1 GB, swap 31 GB, 12.5% faster than
 fresh sessions) but not visible mempool_cluster on this 24 GB Mac, where fresh sessions finish (swap peak 43 GB).
 CLAUDE.md now says to run mempool_cluster with `--no-session`. Part 231 is closed.
+At 16:07 on 2026-12-04 (the user: "go ahead and delete both since they are temporary") `GlobalRouterTemp/p231/vmc`
+(39 GB: intermediate routes; best route, scores and logs in `GlobalRouterRuns/p231`) and `GlobalRouterTemp/ispd25`
+(17 GB: visible mempool_cluster's unzipped `.def` / `.net`; the `gr/bench` links now dangle) were deleted. No space came
+back yet: seven Time Machine local snapshots (2026-12-03 17:16 through 2026-12-04 15:12) still hold the files; free 38 GB.
