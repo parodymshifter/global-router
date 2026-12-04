@@ -17649,7 +17649,7 @@ designs by the contest's count. Routes: `bmg.bmg.std.best.route.xz` (rows, the r
 The 2025 standard (tree at 35-140 when the best timing strength is below 540) already gives this design the tree, so
 nothing in the flow changes. Part 229 is done.
 
-## Part 231 -- the twelve-design sum with blind mempool_group's tree, and the standard on the visible mempool designs (in progress)
+## Part 231 -- the twelve-design sum with blind mempool_group's tree, and the standard on the visible mempool designs
 
 **2026-12-03 00:07 (the user: "run C and add the GPU status line, after those A and B together").**
 
@@ -17735,3 +17735,33 @@ session and stopped), its driver and the memory poller were stopped. Swap fell t
 `GlobalRouterTemp/p231/vmc` keeps `scores.jsonl`, k20i's slack, `merged1.slack` and k20im1's route.
 `GlobalRouterRuns/p231/run_vmc_resume.sh` continues the same loop with fresh sessions (`--resume --no-session`). It
 starts with k20im1's scoring and slack, then round 2, then the tree stage at K 35 / 50 / 70.
+
+**vmc resumed with fresh sessions (2026-12-04 00:00-08:38, the user: "resume vmc with fresh sessions after 24:00").**
+`run_vmc_resume.sh` ran the same loop with `--resume --no-session`. It redid nothing that was saved: six scored
+candidates, two slack files and k20im1's route. Every score below comes from a fresh session of the original binary, so
+no closing re-score was needed. The loop ran 31092 s.
+
+| candidate | WNS | TNS | power | overflow cost | change | record (Parts 189 / 215) |
+|---|---|---|---|---|---|---|
+| k20im1 (refine 1) | -0.2802 | -62975 | 23.4687 | 208028296 | -0.6991 | -0.6991 |
+| k20im2 (refine 2) | -0.2802 | -62923 | 23.4686 | 208064082 | -0.6993 | -0.6993 |
+| k20im2e35t (tree K 35) | -0.2779 | -60756 | 23.4702 | 189944328 | -0.8067 | rows K 35 -0.7899 |
+| **k20im2e50t (tree K 50)** | -0.2721 | -59433 | 23.4137 | 194464676 | **-0.8160** | -- |
+| k20im2e70t (tree K 70) | -0.2697 | -58227 | 23.3653 | 200242387 | -0.8124 | rows K 70 -0.7967 |
+
+The two refinement rounds repeat the record exactly (route, slack, timing). Each round's scoring and slack walk took one
+fresh session, 1 h 56 min and 1 h 49 min. The tree beats rows at both strengths where both were run: K 35 -0.8067 vs
+-0.7899, K 70 -0.8124 vs -0.7967.
+The best, tree K 50, splits against the unbiased route as WNS -0.6568, TNS -0.1626, power -0.0759, overflow +0.0793. It
+gains over the record (rows K 70) on overflow cost (194.5M vs 200.3M, -0.0290). It is slightly worse on WNS (-0.2721 vs
+-0.2715), TNS (-59433 vs -59160) and power (23.414 vs 23.389), together +0.0097.
+**Visible mempool_cluster -0.7967 -> -0.8160 (-0.0193); twelve designs -31.85 -> -31.87** (OpenROAD's count).
+Memory in the resumed run: tree routes' peak RSS 14.2-16.5 GB (footprint 21.3-22.4 GB); OpenROAD resident at most
+10.9 GB; swap peak 42.9 GB (01:51, k20im1's slack walk); free disk never below 35 GB. These are well inside what killed
+the long-lived session.
+Best route: `GlobalRouterRuns/p231/vmc.best.route.xz`; scores in `vmc.scores.jsonl`, log `vmc.log` (the killed
+session's log `vmc.session-killed.log`).
+
+**B, the answer.** The long-lived session fits visible mempool_group (peak RSS 12.1 GB, swap 31 GB, 12.5% faster than
+fresh sessions) but not visible mempool_cluster on this 24 GB Mac, where fresh sessions finish (swap peak 43 GB).
+CLAUDE.md now says to run mempool_cluster with `--no-session`. Part 231 is closed.
