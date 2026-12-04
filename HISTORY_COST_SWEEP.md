@@ -17769,3 +17769,4 @@ At 16:07 on 2026-12-04 (the user: "go ahead and delete both since they are tempo
 (39 GB: intermediate routes; best route, scores and logs in `GlobalRouterRuns/p231`) and `GlobalRouterTemp/ispd25`
 (17 GB: visible mempool_cluster's unzipped `.def` / `.net`; the `gr/bench` links now dangle) were deleted. No space came
 back yet: seven Time Machine local snapshots (2026-12-03 17:16 through 2026-12-04 15:12) still hold the files; free 38 GB.
+At 16:10 (the user's choice) all seven local snapshots were deleted: free 38 -> 152 GB.
