@@ -17937,3 +17937,12 @@ rounding beats all 64 random samples** (30322 against 30360). The repaired start
 4 nets joined outside; legal, gr_verify and eval2008.pl agree): **31248**, max 416, wirelength 10700443 (refinement
 31250 -> 31248). **newblue3's record 31366 -> 31248** (Part 214's 31402: -154, -0.49%); the best published 31024 is
 0.72% below. Route: `p233/p233_full.route.gz`. Cost: 2 h 12 min of cgbound plus 147 s of late stages.
+
+**Iterated one-round re-solves** (`p233/iterate.sh`, `iterate.log`, `loop*.out`; 02:45-02:50): each pass seeds cgbound
+with the previous merged route, one master round, 16 samples, the lower of the best sample and the repaired seed merged
+back. Window: 30320 (the 31248 route) -> 30288 -> 30286 -> 30286 (passes 2-4; the repaired seed reached 30292, 30288,
+30286 -- the samples add 0-4 per pass). Flat at pass 4, so the loop was stopped there (planned 11 passes). Restart
+from pass 4's merged route (`p233/restart3.jobs`, `p233_iter.*`; legal, gr_verify and eval2008.pl agree): **31214**, max
+416, wirelength 10699521 -- **newblue3's record 31248 -> 31214** (Part 214's 31402: -188, -0.60%; 0.61% above the
+best published 31024). Route: `p233/p233_iter.route.gz`. A one-round master adds few new trees; the long master is
+where the first -152 came from.
