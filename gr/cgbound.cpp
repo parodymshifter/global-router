@@ -35,7 +35,11 @@
 //
 // Usage: cgbound <benchmark.gr> <x0> <y0> <x1> <y1> [--rounds N] [--time S] [--exact K] [--threads T]
 //                [--solver ipm|simplex] [--seed ROUTE] [--export FILE] [--smooth A] [--age N]
-//                [--sample N --sample-out PREFIX] [--repair-passes P]
+//                [--sample N --sample-out PREFIX] [--repair-passes P] [--fix-outside 0|1]
+//                [--mip SECONDS [--mip-pool mix|all]]
+//                (Part 233, idea #7's exact choice: --mip chooses one tree per net exactly among the mix's trees (or
+//                 with --mip-pool all, every tree in the last master) and every start's repaired tree, by HiGHS
+//                 branch and bound from the best start, then repairs once more; PREFIX.mip, log PREFIX.mip.log);
 //                (Part 233, idea #7: after the last master, N trees-per-net samples drawn by weight plus each net's
 //                 heaviest tree, each repaired by best-response descent, against the seed's own trees repaired the
 //                 same way; PREFIX.sample = the best rounded start, PREFIX.base = the repaired seed);
@@ -641,6 +645,7 @@ struct Result {
   std::vector<std::vector<int>> heaviest; // per net, the edges of its heaviest column in the last solved master
   std::vector<std::vector<std::vector<int>>> trees; // Part 233: per net, its trees above 1e-6 in the last solved master
   std::vector<std::vector<double>> weight;          // Part 233: and their weights
+  std::vector<std::vector<std::vector<int>>> pool;  // Part 233: per net, every tree in the last solved master (--mip)
   long long aged = 0;      // Part 224: trees removed by --age
   int mispriced = 0;       // Part 224: smoothed rounds re-priced at the master's lengths
 };
@@ -673,6 +678,7 @@ Result solve(const Graph &G, const std::vector<NetTerms> &nets, const Settings &
   res.heaviest.assign(K, {});
   res.trees.assign(K, {});
   res.weight.assign(K, {});
+  res.pool.assign(K, {});
   auto ensureRow = [&](int e) {
     if (edgeRow[e] >= 0)
       return;
@@ -745,6 +751,7 @@ Result solve(const Graph &G, const std::vector<NetTerms> &nets, const Settings &
         if (sol.col_value[colIndex[k][j]] > sol.col_value[colIndex[k][bj]])
           bj = j;
       res.heaviest[k] = cols[k][bj];
+      res.pool[k] = cols[k]; // Part 233: the whole pool, for --mip all
       res.trees[k].clear(); // Part 233: the mix, for --sample
       res.weight[k].clear();
       for (size_t j = 0; j < colIndex[k].size(); ++j)
@@ -1075,6 +1082,172 @@ void writePick(const std::string &path, const Region &r, const Graph &G, const s
     for (int e : p.tree[k])
       f << G.edgeXY[e][0] << " " << G.edgeXY[e][1] << " " << (G.edgeXY[e][2] == 0 ? 'H' : 'V') << "\n";
   }
+}
+
+// Part 233, idea #7's exact choice (--mip): one tree per net chosen exactly among candidate trees -- an integer
+// program, min sum_e o_e + kWire x wire, sum_j x_kj = 1 per net, sum_kj d_k [e in S_kj] x_kj - o_e <= c_e, x binary,
+// o >= 0 -- solved by HiGHS's branch and bound from the given start (an incumbent, so the answer is never worse than
+// it). Nets with one candidate are constants. The MIP's dual bound is a bound over these candidates only, not on the
+// window: a tree outside the pool can beat it.
+struct MipStats {
+  double start = 0, bound = 0, overflow = 0, secs = 0;
+  size_t freeNets = 0, cols = 0, rows = 0;
+  std::string status;
+};
+
+MipStats mipChoose(const Graph &G, const std::vector<NetTerms> &nets,
+                   const std::vector<std::vector<std::vector<int>>> &cand, double timeLimit, const std::string &logPath,
+                   Pick &p) {
+  auto t0 = std::chrono::steady_clock::now();
+  const size_t E = G.edges.size(), K = nets.size();
+  // candidates per net, edges sorted, duplicates dropped; the start's tree is always one of them
+  std::vector<std::vector<std::vector<int>>> c(K);
+  std::vector<int> startJ(K, -1);
+  for (size_t k = 0; k < K; ++k) {
+    if (p.tree[k].empty())
+      continue;
+    std::vector<int> st = p.tree[k];
+    std::sort(st.begin(), st.end());
+    c[k].push_back(st);
+    for (const auto &t0k : cand[k]) {
+      std::vector<int> t = t0k;
+      std::sort(t.begin(), t.end());
+      if (std::find(c[k].begin(), c[k].end(), t) == c[k].end())
+        c[k].push_back(std::move(t));
+    }
+    startJ[k] = 0;
+  }
+  std::vector<double> fixedLoad(E, 0.0), startLoad(E, 0.0);
+  std::vector<char> touched(E, 0);
+  MipStats ms;
+  for (size_t k = 0; k < K; ++k) {
+    if (c[k].empty())
+      continue;
+    for (int e : c[k][0])
+      startLoad[e] += nets[k].demand;
+    if (c[k].size() == 1) {
+      for (int e : c[k][0])
+        fixedLoad[e] += nets[k].demand;
+    } else {
+      ++ms.freeNets;
+      for (const auto &t : c[k])
+        for (int e : t)
+          touched[e] = 1;
+    }
+  }
+  ms.start = regionOverflow(G, startLoad);
+  // columns: x_kj for free nets, then o_e for touched edges; rows: one per free net, then one per touched edge
+  std::vector<int> edgeRow(E, -1);
+  HighsLp lp;
+  int nRows = 0;
+  std::vector<std::pair<size_t, int>> colOf; // column -> (net, candidate)
+  std::vector<int> netRow(K, -1);
+  for (size_t k = 0; k < K; ++k)
+    if (c[k].size() > 1)
+      netRow[k] = nRows++;
+  for (size_t e = 0; e < E; ++e)
+    if (touched[e])
+      edgeRow[e] = nRows++;
+  lp.num_row_ = nRows;
+  lp.row_lower_.assign(static_cast<size_t>(nRows), -kHighsInf);
+  lp.row_upper_.assign(static_cast<size_t>(nRows), 0.0);
+  for (size_t k = 0; k < K; ++k)
+    if (netRow[k] >= 0)
+      lp.row_lower_[netRow[k]] = lp.row_upper_[netRow[k]] = 1.0;
+  double constant = 0;
+  for (size_t e = 0; e < E; ++e) {
+    if (edgeRow[e] >= 0)
+      lp.row_upper_[edgeRow[e]] = G.edges[e].cap - fixedLoad[e];
+    else
+      constant += std::max(0.0, fixedLoad[e] - G.edges[e].cap);
+  }
+  lp.a_matrix_.format_ = MatrixFormat::kColwise;
+  lp.a_matrix_.start_.assign(1, 0); // HighsSparseMatrix starts with start_ = {0}: one more push_back would shift every column
+  HighsSolution start;
+  for (size_t k = 0; k < K; ++k) {
+    if (netRow[k] < 0)
+      continue;
+    for (size_t j = 0; j < c[k].size(); ++j) {
+      lp.col_cost_.push_back(kWire * static_cast<double>(c[k][j].size()));
+      lp.col_lower_.push_back(0.0);
+      lp.col_upper_.push_back(1.0);
+      lp.integrality_.push_back(HighsVarType::kInteger);
+      lp.a_matrix_.index_.push_back(netRow[k]);
+      lp.a_matrix_.value_.push_back(1.0);
+      for (int e : c[k][j]) {
+        lp.a_matrix_.index_.push_back(edgeRow[e]);
+        lp.a_matrix_.value_.push_back(nets[k].demand);
+      }
+      lp.a_matrix_.start_.push_back(static_cast<HighsInt>(lp.a_matrix_.index_.size()));
+      start.col_value.push_back(static_cast<int>(j) == startJ[k] ? 1.0 : 0.0);
+      colOf.emplace_back(k, static_cast<int>(j));
+    }
+  }
+  const size_t nx = colOf.size();
+  for (size_t e = 0; e < E; ++e) {
+    if (edgeRow[e] < 0)
+      continue;
+    lp.col_cost_.push_back(1.0);
+    lp.col_lower_.push_back(0.0);
+    lp.col_upper_.push_back(kHighsInf);
+    lp.integrality_.push_back(HighsVarType::kContinuous);
+    lp.a_matrix_.index_.push_back(edgeRow[e]);
+    lp.a_matrix_.value_.push_back(-1.0);
+    lp.a_matrix_.start_.push_back(static_cast<HighsInt>(lp.a_matrix_.index_.size()));
+    start.col_value.push_back(std::max(0.0, startLoad[e] - G.edges[e].cap));
+  }
+  lp.num_col_ = static_cast<HighsInt>(lp.col_cost_.size());
+  lp.a_matrix_.num_col_ = lp.num_col_;
+  lp.a_matrix_.num_row_ = nRows;
+  lp.offset_ = constant;
+  ms.cols = nx;
+  ms.rows = static_cast<size_t>(nRows);
+  Pick out = p;
+  if (nx > 0) {
+    Highs h;
+    h.setOptionValue("output_flag", !logPath.empty());
+    if (!logPath.empty()) {
+      h.setOptionValue("log_to_console", false);
+      h.setOptionValue("log_file", logPath);
+    }
+    h.setOptionValue("time_limit", timeLimit);
+    h.setOptionValue("mip_rel_gap", 0.0);
+    h.setOptionValue("mip_abs_gap", kWire / 2);
+    if (h.passModel(std::move(lp)) == HighsStatus::kError) {
+      std::cerr << "mip: HiGHS refused the model\n";
+      ms.status = "model refused";
+      ms.overflow = ms.start;
+      return ms;
+    }
+    h.setSolution(start);
+    h.run();
+    ms.status = h.modelStatusToString(h.getModelStatus());
+    ms.bound = h.getInfo().mip_dual_bound;
+    const HighsSolution &sol = h.getSolution();
+    if (sol.value_valid && sol.col_value.size() >= nx) {
+      std::vector<double> best(K, -1.0);
+      for (size_t i = 0; i < nx; ++i) {
+        auto [k, j] = colOf[i];
+        if (sol.col_value[i] > best[k]) {
+          best[k] = sol.col_value[i];
+          out.tree[k] = c[k][static_cast<size_t>(j)];
+        }
+      }
+    }
+  } else {
+    ms.status = "no free net";
+  }
+  std::vector<double> load(E, 0.0);
+  for (size_t k = 0; k < K; ++k)
+    for (int e : out.tree[k])
+      load[e] += nets[k].demand;
+  ms.overflow = regionOverflow(G, load);
+  if (ms.overflow <= ms.start + 1e-9) // the incumbent guards this already; never hand back a worse choice
+    p = std::move(out);
+  else
+    ms.overflow = ms.start;
+  ms.secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+  return ms;
 }
 
 // ---------------------------------------------------------------------------
@@ -1409,6 +1582,84 @@ void testRounding() {
         "two nets on one track: repair moves one over the top (4 -> 0, one move, a 4-edge detour)");
 }
 
+void testMip() {
+  // Part 233: the exact choice equals brute force over the same candidates, and never ends above its start
+  unsigned seed = 7;
+  auto rnd = [&](int m) {
+    seed = seed * 1103515245u + 12345u;
+    return static_cast<int>((seed >> 16) % static_cast<unsigned>(m));
+  };
+  bool exact = true, noWorse = true, chose = false;
+  for (int trial = 0; trial < 8; ++trial) {
+    std::string gr = "grid 4 4 2\nvertical capacity 0 2\nhorizontal capacity 2 0\nminimum width 1 1\n"
+                     "minimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\nnum net 5\n";
+    for (int k = 0; k < 5; ++k) {
+      gr += "n" + std::to_string(k) + " " + std::to_string(k) + " 2 1\n";
+      for (int q = 0; q < 2; ++q)
+        gr += std::to_string(5 + 10 * rnd(4)) + " " + std::to_string(5 + 10 * rnd(4)) + " 1\n";
+    }
+    gr += "0\n";
+    Design d = parseText("cgbound_selftest_mip.gr", gr);
+    Region r{0, 0, 3, 3};
+    Graph G = buildGraph(d.grid, r);
+    std::vector<NetTerms> nets = buildNets(d, r, G.nNodes - 1);
+    Settings st;
+    st.trace = false;
+    st.threads = 1;
+    Result res = solve(G, nets, st);
+    const size_t K = nets.size();
+    std::vector<std::vector<std::vector<int>>> cand(K);
+    for (size_t k = 0; k < K; ++k) {
+      for (size_t j = 0; j < res.pool[k].size() && j < 3; ++j) {
+        std::vector<int> t = res.pool[k][j];
+        std::sort(t.begin(), t.end());
+        if (std::find(cand[k].begin(), cand[k].end(), t) == cand[k].end())
+          cand[k].push_back(t);
+      }
+    }
+    // brute force: overflow + kWire x wire over every combination of candidates
+    auto value = [&](const std::vector<std::vector<int>> &tr) {
+      std::vector<double> load(G.edges.size(), 0.0);
+      size_t w = 0;
+      for (size_t k = 0; k < K; ++k) {
+        w += tr[k].size();
+        for (int e : tr[k])
+          load[e] += nets[k].demand;
+      }
+      return regionOverflow(G, load) + kWire * static_cast<double>(w);
+    };
+    double brute = kInf;
+    std::vector<size_t> ix(K, 0);
+    for (;;) {
+      std::vector<std::vector<int>> tr(K);
+      for (size_t k = 0; k < K; ++k)
+        if (!cand[k].empty())
+          tr[k] = cand[k][ix[k]];
+      brute = std::min(brute, value(tr));
+      size_t k = 0;
+      while (k < K && (cand[k].empty() || ++ix[k] == cand[k].size())) {
+        ix[k] = 0;
+        ++k;
+      }
+      if (k == K)
+        break;
+    }
+    Pick p;
+    p.tree.resize(K);
+    for (size_t k = 0; k < K; ++k)
+      if (!cand[k].empty())
+        p.tree[k] = cand[k].back(); // start from the last candidate: usually not the best
+    double startV = value(p.tree);
+    MipStats ms = mipChoose(G, nets, cand, 60, "", p);
+    exact = exact && std::fabs(value(p.tree) - brute) < 1e-7;
+    noWorse = noWorse && ms.overflow <= ms.start + 1e-9 && value(p.tree) <= startV + 1e-9;
+    chose = chose || ms.freeNets > 0;
+  }
+  check(exact, "the exact choice equals brute force over the same candidate trees (overflow, then wire)");
+  check(noWorse, "the exact choice never ends above its start");
+  check(chose, "the instances give some net more than one candidate");
+}
+
 } // namespace
 
 // Part 225 (the push reviewer): options are numbers in full -- '0,7' or 'abc' is an error, not a silent 0.
@@ -1442,18 +1693,21 @@ int main(int argc, char **argv) {
     testRandomTight();
     testStabilized();
     testRounding();
+    testMip();
     std::cout << "\n" << (failures == 0 ? "SELF TEST PASS" : "SELF TEST FAIL") << "\n";
     return failures == 0 ? 0 : 1;
   }
   if (argc < 6) {
     std::cerr << "usage: " << argv[0]
-              << " <benchmark.gr> <x0> <y0> <x1> <y1> [--rounds N] [--time S] [--exact K] [--threads T] [--solver ipm|simplex] [--seed ROUTE] [--export FILE] [--smooth A] [--age N] [--sample N --sample-out PREFIX] [--repair-passes P]\n"
+              << " <benchmark.gr> <x0> <y0> <x1> <y1> [--rounds N] [--time S] [--exact K] [--threads T] [--solver ipm|simplex] [--seed ROUTE] [--export FILE] [--smooth A] [--age N] [--sample N --sample-out PREFIX] [--repair-passes P] [--fix-outside 0|1] [--mip S [--mip-pool mix|all]]\n"
               << "       " << argv[0] << " --selftest\n";
     return 2;
   }
   Settings st;
   std::string seedPath, exportPath, sampleOut;
   int samples = -1, repairPasses = 100; // Part 233
+  double mipTime = -1;                   // Part 233: --mip SECONDS (exact choice among the trees; needs --sample)
+  bool mipAll = false;                   // --mip-pool all: every tree in the last master, not only the mix
   bool fixOutside = false;
   if ((argc - 6) % 2 != 0) {
     std::cerr << "option " << argv[argc - 1] << " has no value\n";
@@ -1484,6 +1738,10 @@ int main(int argc, char **argv) {
       sampleOut = argv[i + 1];
     else if (a == "--repair-passes")
       ok = parseInt(argv[i + 1], repairPasses);
+    else if (a == "--mip")
+      ok = parseReal(argv[i + 1], mipTime);
+    else if (a == "--mip-pool" && (std::string(argv[i + 1]) == "mix" || std::string(argv[i + 1]) == "all"))
+      mipAll = std::string(argv[i + 1]) == "all";
     else if (a == "--fix-outside" && (std::string(argv[i + 1]) == "0" || std::string(argv[i + 1]) == "1"))
       fixOutside = std::string(argv[i + 1]) == "1";
     else if (a == "--solver" && (std::string(argv[i + 1]) == "ipm" || std::string(argv[i + 1]) == "simplex"))
@@ -1504,8 +1762,10 @@ int main(int argc, char **argv) {
     std::cerr << "--exact must be 2-12, --threads and --rounds at least 1, --smooth in [0, 1), --age 0 or at least 3\n";
     return 2;
   }
-  if ((samples >= 0) != !sampleOut.empty() || repairPasses < 0) {
-    std::cerr << "--sample N and --sample-out PREFIX go together (N >= 0); --repair-passes at least 0 (0: no repair)\n";
+  if ((samples >= 0) != !sampleOut.empty() || repairPasses < 0 || (mipTime >= 0 && samples < 0) ||
+      (mipTime < 0 && mipTime != -1)) {
+    std::cerr << "--sample N and --sample-out PREFIX go together (N >= 0); --repair-passes at least 0 (0: no repair); "
+                 "--mip SECONDS (>= 0) needs --sample\n";
     return 2;
   }
   Design d = readGr(argv[1]);
@@ -1632,6 +1892,29 @@ int main(int argc, char **argv) {
       writePick(sampleOut + ".base", r, G, nets, jobs[0].p, "Part 233 repaired seed: " + std::to_string(jobs[0].rs.before) +
                 " -> " + std::to_string(jobs[0].rs.after));
       std::cout << "repaired seed: " << jobs[0].rs.after << "\n";
+    }
+    if (mipTime >= 0) {
+      // Part 233: the exact choice among the trees -- the mix (or with --mip-pool all, the whole last master) plus
+      // every start's repaired tree -- from the best start as the incumbent, then repaired once more (a fresh tree
+      // can still beat the pool); PREFIX.mip
+      std::vector<std::vector<std::vector<int>>> cand = mipAll ? res.pool : res.trees;
+      for (const Job &j : jobs)
+        for (size_t k = 0; k < nets.size(); ++k)
+          if (!j.p.tree[k].empty())
+            cand[k].push_back(j.p.tree[k]);
+      size_t from = best;
+      if (!seed.empty() && jobs[0].rs.after < jobs[best].rs.after - 1e-9)
+        from = 0;
+      Pick p = jobs[from].p;
+      MipStats ms = mipChoose(G, nets, cand, mipTime, sampleOut + ".mip.log", p);
+      RepairStats rs = repair(G, nets, res.trees, st.exact, repairPasses, p);
+      std::cout << "mip (" << (mipAll ? "all" : "mix") << " pool, from " << jobs[from].name << "): " << ms.freeNets
+                << " nets with a choice, " << ms.cols << " trees, " << ms.rows << " rows; start " << ms.start
+                << ", chosen " << ms.overflow << ", dual bound over the pool " << ms.bound << ", " << ms.status
+                << ", " << ms.secs << " s; repaired " << rs.after << " (" << rs.moves << " moves, wire " << rs.wire
+                << ")\n";
+      writePick(sampleOut + ".mip", r, G, nets, p, "Part 233 exact choice: start " + std::to_string(ms.start) +
+                ", chosen " + std::to_string(ms.overflow) + ", repaired " + std::to_string(rs.after));
     }
   }
   return 0;

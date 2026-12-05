@@ -17964,3 +17964,19 @@ agree): **31178**, max 418, wirelength 10700343 -- **newblue3's record 31214 -> 
 -0.71%; 0.50% above the best published 31024). Route: `p233/p233_long2.route.gz`. Per 2 h master the gain shrinks:
 -152 (first), -36 (second, after the one-round loop's -34); the window's fractional master (30105) sits 157 below the
 rounded 30262, so rounding, not the master, now holds most of the remaining window gap.
+
+**The exact tree choice** (2026-12-05, the user: "try the exact tree choice with HiGHS"). The gap after the second
+master is in rounding: the window's fractional master is 30105, the best rounded and repaired choice 30262. New in
+`gr/cgbound.cpp`: `--mip SECONDS [--mip-pool mix|all]` -- after the starts are repaired, one tree per net is chosen
+exactly among candidate trees by HiGHS branch and bound (binary x per net and tree, one per net, o_e >= load - c_e,
+min sum o_e + 1e-4 x wire), the best repaired start given as the incumbent (so it never ends worse), nets with one
+candidate held as constants; candidates are the last master's mix (`mix`, trees above 1e-6) or every tree in it
+(`all`), plus every start's repaired tree; then one more repair (a fresh tree can still beat the pool); `PREFIX.mip`,
+HiGHS's log in `PREFIX.mip.log`. The MIP's dual bound is over the candidates only, not a bound on the window.
+Self-test `testMip`: on eight 4 x 4 instances the choice equals brute force over the same candidates and never ends
+above its start -- its first run failed (HiGHS's column-start array already holds its leading 0; a second one shifted
+every column by one), fixed. Self-test PASS, warning-clean.
+
+Run (09:11, `p233/mip.sh`, `mip_mix.log`, `mip_all.log`): two processes from the 31178 route (window 30250 after
+its refinement), each 12 master rounds (deterministic, the same master), 16 samples, `--mip 3600`, pools `mix` and
+`all`, 6 threads each; each chained to cg_merge and the late-stage restart. Results below when they end.
