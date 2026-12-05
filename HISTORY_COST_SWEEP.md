@@ -17980,3 +17980,24 @@ every column by one), fixed. Self-test PASS, warning-clean.
 Run (09:11, `p233/mip.sh`, `mip_mix.log`, `mip_all.log`): two processes from the 31178 route (window 30250 after
 its refinement), each 12 master rounds (deterministic, the same master), 16 samples, `--mip 3600`, pools `mix` and
 `all`, 6 threads each; each chained to cg_merge and the late-stage restart. Results below when they end.
+
+**Exact choice, results** (09:11-11:35, `p233/mip_mix.log`, `mip_all.log`, `nb3m_*.out`, `.err`, `.mip.log`; 8451 s
+and 8475 s, peak RSS 2.52 / 2.41 GB, both processes at once). The 12-round master: 30250 -> **30099.6**. Starts,
+repaired: the seed (the 31178 route's own trees) 30250 -> 30238, each net's heaviest tree 31886 -> **30236**, 16
+samples no better (e.g. sample 16 33292 -> 30332). The exact choice, from the heaviest start:
+
+| pool | nets with a choice | trees | rows | dual bound over the pool | chosen | time |
+|---|---|---|---|---|---|---|
+| mix (trees above 1e-6) | 6543 | 32209 | 14107 | 29932.1 | 30236 (= start) | 3600 s, time limit |
+| all (the last master) | 11443 | 71185 | 19007 | 29913.6 | 30236 (= start) | 3600 s, time limit |
+
+**HiGHS found no better choice in an hour on either pool.** It never left the root (0 nodes): the root LP took 803 s
+(mix) and 2054 s (all), and the rest went to its primal heuristics (8 sub-MIPs, 2.8 M and 0.4 M heuristic LP
+iterations) without a new incumbent. The pool's dual bound (29932 / 29914) leaves up to ~300 units of window
+overflow among these trees, but plain branch and bound at this size does not reach it. Final repair: 0 moves.
+
+Merged (0 nets joined, 9 edges pruned; 2D 31164, 30236 in the window) and restarted -- the two routes are
+byte-identical (`p233_mip_mix`, `p233_mip_all`; legal, gr_verify and eval2008.pl agree): **31160**, max 418,
+wirelength 10701430 -- **newblue3's record 31178 -> 31160 (-18)**, 0.44% above the best published 31024; Part 214's
+31402: -242, -0.77%. Route: `p233/p233_mip_mix.route.gz`. The gain is the third master's and the heaviest-tree
+rounding's (window 30250 -> 30236), **not the exact choice's**: the MIP returned its start.
