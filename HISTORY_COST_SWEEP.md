@@ -17909,3 +17909,11 @@ moves the number.
   PD5ROUTE_REGION=0`, Part 191's recipe: refinement and layer assignment from the start, region stage off):
   `p233_ctl` from the record route itself (does a restart alone move 31402?) and `p233_probe` from the probe's best
   sample (2D 31366).
+
+**Restarts** (00:22-00:25, `p233/p233_ctl.*`, `p233_probe.*`; both legal, gr_verify and eval2008.pl agree):
+- `p233_ctl` (the record's own 2D routes): **31402**, max 420, wirelength 10699320 (the record's 10701357 -2037 from
+  layer assignment's rerun) -- the restart alone moves nothing; route not kept.
+- `p233_probe` (the best of two samples after one master round, 2D 31366): **31366**, max 420, wirelength 10697667 --
+  **newblue3's new record, 31402 -> 31366 (-36)**, from our own pipeline (the router's routes, a window of them
+  re-chosen among trees cgbound generated, then the router's refinement and layer assignment). Route kept:
+  `p233/p233_probe.route.gz`. 160 s for the restart, ~50 s for the one-round master and repair.
