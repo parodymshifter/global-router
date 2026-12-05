@@ -418,7 +418,12 @@ gains -0.1954 (Part 229: rows K 140 -1.8462, tree K 100 -2.0416): blind mempool_
 5.6333 -> 5.4379** (derived). Visible mempool_group under the full standard (Part 231, 16538 s with the session): refinement repeats its record
 (m2 -7.5202), the tree peaks at K 70 -9.4040 (rows -9.1049) -- twelve designs -31.35 -> **-31.85** (OpenROAD's count, with
 blind mempool_group's tree). Visible mempool_cluster (Part 231, fresh sessions -- see below): refinement repeats its record
-(m2 -0.6993), the tree peaks at K 50 -0.8160 (rows K 70 -0.7967) -- twelve designs -31.85 -> **-31.87**. One long-lived session of the patched fork (`~/Code/OpenROAD_ISPD25_inc`, `openroad/README.md`) measures slack
+(m2 -0.6993), the tree peaks at K 50 -0.8160 (rows K 70 -0.7967) -- twelve designs -31.85 -> **-31.87**. Visible mempool_tile_wrap
+under the standard (Part 232, first run of the tree there): -1.6738 -> **-1.7228** (K 70) -- twelve designs **-31.92**.
+Part 232 also measured, and did not adopt, refinement after the tree stage (classes already converged: 0 / 0 / -0.0071
+on blind ariane / blind and visible mempool_tile_wrap) and shallow-light trees (`gr/tree_depth.py`: in the Elmore model
+the driver's resistance times total capacitance is ~99% of the critical multi-sink nets' delay, so shorter paths have
+0.1-0.6% to gain and added wire costs more). One long-lived session of the patched fork (`~/Code/OpenROAD_ISPD25_inc`, `openroad/README.md`) measures slack
 and scores candidates scored alone, replacing only changed nets (`gr/timing_server.tcl`, `gr/route_diff.py`): the same
 decisions and best route on blind ariane and mempool_tile_wrap, refinement rounds 47 s -> 14 s; the answer is re-scored
 by a fresh session of the original binary. `--no-session` gives fresh sessions back. On a 24 GB Mac the session fits

@@ -17771,7 +17771,7 @@ At 16:07 on 2026-12-04 (the user: "go ahead and delete both since they are tempo
 back yet: seven Time Machine local snapshots (2026-12-03 17:16 through 2026-12-04 15:12) still hold the files; free 38 GB.
 At 16:10 (the user's choice) all seven local snapshots were deleted: free 38 -> 152 GB.
 
-## Part 232 -- refinement after the tree stage (item 2) and room for shallow-light trees (item 1) (in progress)
+## Part 232 -- refinement after the tree stage (item 2) and room for shallow-light trees (item 1)
 
 **2026-12-04 22:00 (the user: "start item 2 and 1").** Ideas as numbered in the 21:55 answer (item 1: timing-driven
 tree shapes, `recaps/unexplored-2026-11-26.md` idea #4, SALT; item 2: refinement after the tree Elmore stage). Files:
@@ -17817,3 +17817,40 @@ it back to added wire. **Item 1 is not built.** The lever this points to is the 
 capacitance, through layer choice (C per layer differs ~4x between metal9-10 and metal4-8). Scope: two blind designs,
 our Elmore model, not OpenROAD's measured delays (slew effects are not in it); larger designs (mempool_group,
 mempool_cluster) not checked.
+
+### Item 2: refinement after the tree stage -- at most -0.007, not adopted
+
+**Step A (22:01-22:20; `p232/run_std.sh`, logs and tables `p232/{bar,bmtw,vmtw}.*`):** today's 2025 standard (tree
+Elmore stage, long-lived session, patience 3, cap 48) on the three small designs where refinement acts, three at once,
+work folders kept:
+
+| design | standard's best | record before | |
+|---|---|---|---|
+| blind ariane | k180im1e50t **-0.2903** (1072 s) | -0.2903 (Part 227) | exactly the record |
+| blind mempool_tile_wrap | k180rp1m8e100t **-3.2069** (541 s) | -3.2163 (Part 227, tree K 85) | K 85 is off the standard's ladder (35 / 50 / 70 / 100 / 140); K 100 is Part 227's -3.2069 exactly |
+| visible mempool_tile_wrap | k180rp1m32e70t **-1.7228** (1121 s, 50 candidates) | -1.6738 (Part 216, rows K 35 from m32) | **first run of the tree here: -0.0490** |
+
+Visible mempool_tile_wrap's refinement repeats its record's path to m32 (-1.3109); the tree then gives K 35 / 50 / 70 /
+100 / 140 ending -1.7149 (K 50) / **-1.7228** (K 70) / -1.6580 / -1.5620 (only K 50-140 shown in the log tail; full
+table `p232/vmtw.loop.tsv`). Note on the blind six (5.4379, Part 229): it carries blind mempool_tile_wrap's K 85
+(-3.2163), a strength the standard does not run; the standard itself gives -3.2069 there (+0.0094).
+
+**Step B (22:20-22:25; `p232/ert.py`, `run_ert.sh`, tables `p232/ert.*.tsv`):** from each loop's tree best, rebuilt from
+the classes it was routed with (round 0 reproduced all three: overflow cost and score exactly), each round merging the
+route's own failing-path slack into its classes and re-routing with rows and tree at the same K (patience 3, cap 24),
+then the ladder's neighbours of K on the best's classes; fresh sessions of the original OpenROAD:
+
+| design | start | rounds | refined | neighbours | gain |
+|---|---|---|---|---|---|
+| blind ariane | -0.2903 (K 50) | 1 (the same route), classes fixed at round 2 | -0.2903 | K 35 -0.2823, K 70 (not better) | 0 |
+| blind mempool_tile_wrap | -3.2069 (K 100) | -3.2049, -3.2033, -3.2033; fixed at round 4 | -3.2069 | K 70 -3.2033, K 140 -3.1566 | 0 |
+| visible mempool_tile_wrap | -1.7228 (K 70) | **-1.7284, -1.7299**, -1.7299; fixed at round 4 | **-1.7299** | K 50 -1.7189, K 100 -1.6591 | **-0.0071** |
+
+The classes reach a fixed point in 1-3 rounds on all three: the standard's patience refinement (Part 216) has already
+converged them, which Part 215's large gains from refining after the Elmore stage (mempool_tile_wrap -0.243) predate --
+there, classic refinement had stopped at its first bad round. So refining after the tree buys at most -0.0071 on these
+designs, for one slack session per round. **Not adopted** (the standard is the user's to change). Visible
+mempool_tile_wrap on record: -1.7299 (off the flow; the standard's -1.7228). Twelve designs (OpenROAD's count): the
+standard -31.87 -> **-31.92**; on record (with -1.7299) -31.93. Not run: blind mempool_group, where the rows' version of
+this gained nine rounds before patience existed (Part 215); its inputs are deleted and a round there is ~40 min.
+Part 232 is closed.
