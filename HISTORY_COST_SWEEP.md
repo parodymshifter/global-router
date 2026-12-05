@@ -17854,3 +17854,58 @@ mempool_tile_wrap on record: -1.7299 (off the flow; the standard's -1.7228). Twe
 standard -31.87 -> **-31.92**; on record (with -1.7299) -31.93. Not run: blind mempool_group, where the rows' version of
 this gained nine rounds before patience existed (Part 215); its inputs are deleted and a round there is ~40 min.
 Part 232 is closed.
+
+## Part 233 -- idea #7 on newblue3: randomized rounding of the hotspot's fractional routing, each sample repaired (in progress)
+
+The user's request (2026-12-05 00:08): try idea #7 of `recaps/unexplored-2026-11-26.md` on newblue3 -- BonnRoute's
+method (fractional resource sharing, randomized rounding, local repair): "64 rounded samples of the fractional
+solution, each repaired; the best kept". Record: **31402** (Part 214, spread 60, `p214/newblue3/newblue3_sp60.route.xz`);
+best published 31024. Window: x 457-517, y 638-698 (Parts 213, 224), which holds 30474 of the record's 31402.
+
+**Built** (`gr/cgbound.cpp`, self-test passes, warning-clean):
+- `--sample N --sample-out PREFIX`: after the last master, each net's trees above weight 1e-6 are kept; starts are the
+  seed's own trees (the control), each net's heaviest tree, and N samples (tree j with probability its weight, one
+  generator per sample, so a sample is the same at any thread count). Each start is repaired by best-response descent
+  on the window's own objective, sum_e max(0, load_e - cap_e): every net on an over-capacity edge is taken out and put
+  back on the cheapest of its master trees, its current tree and a new tree (exact Steiner for up to 7 pin nodes, else
+  the shortest-path heuristic) under each edge's marginal overflow plus 1e-4 per edge (wirelength tie-break); a move
+  is taken only if it lowers that net's marginal overflow, so the objective never rises. `PREFIX.sample` gets the best
+  non-seed start, `PREFIX.base` the repaired seed, both in `--export`'s format for `gr/cg_merge.py`.
+  `--repair-passes P` (default 100; 0 = no repair).
+- `--fix-outside 1` (needs `--seed`): **the window re-solved with the seed's outside wire held fixed.** cgbound's
+  bound model merges every outside tile into one free node O (right for a bound: it only lowers it). For rounding it
+  is wrong, measured: with O free, repair moves where nets leave the window, and the merge must then join 1010 nets'
+  pieces with paths through the hotspot. Under `--fix-outside`, each net's outside wire (both ends outside) is split
+  into connected pieces; each piece that reaches the window is the net's own node, joined only by the chip edges the
+  seed crosses there; pieces holding a pin are terminals beside the inside pin tiles (`readFixed`, `viewOf`: one
+  graph per net, same edge indices, so loads and lengths stay per chip edge). Nets left with fewer than two
+  terminals would be background load (none on newblue3: all 14760 nets with window wire keep two or more).
+- Self-test (new checks, all pass): on random 5 x 5 instances solved to the fractional optimum, repair never raises
+  the objective and reports what its trees give; no repaired sample ends below the fractional optimum; a sample drawn
+  twice is the same; two nets on one track -- repair moves one over the top (4 -> 0, one move, a 4-edge detour).
+
+**Checks before the run** (`~/Code/GlobalRouterTemp/p233/`, the record route as seed, one master round):
+
+| model | start | window overflow before -> after repair | merged into the record route (2D) |
+|---|---|---|---|
+| free O (cgbound's bound model) | seed, no repair | 30474 | 31402 (30474 in the window) -- the merge is exact |
+| free O | seed, repaired | 30474 -> 30260 | **42496** (37682 in the window; 1010 nets joined, 1197 paths) |
+| free O | best of 2 samples | 30862 -> 30274 | not merged |
+| fixed outside | seed, no repair | 30474 | 31402 (30474) -- exact, no joins |
+| fixed outside | seed, repaired (the control) | 30474 -> **30466** | 31394 (30466; 2 nets joined, outside) |
+| fixed outside | heaviest trees, repaired | 30496 -> 30440 | -- |
+| fixed outside | best of 2 samples, repaired | 30636 -> **30438** | **31366** (30438) |
+
+Readings: (1) the free-O model's repair gain (-214) was all exit-point moves that the merge pays back 40 times over --
+Part 213's rough rounding (61166 from a 31270 master) probably had the same cause (unverified: not re-run). (2) With the
+outside fixed, the merge is exact (every window number above carries into the full route unchanged). (3) Repair from
+the record route alone gains 8; two samples of a one-round master already gain 36 -- the rounding, not the repair,
+moves the number.
+
+**Runs** (00:22):
+- `cgbound --fix-outside 1 --seed <record> --smooth 0.5 --age 5 --time 7200 --threads 8 --sample 64 --sample-out nb3f`
+  (`p233/nb3f.*`): 2 h of column generation in the fixed model, then 64 samples.
+- Late-stage restarts (`p233/restart1.jobs`; `PD3ROUTE_LA_FROM=<2D start> PD19ROUTE_RECLAIM_FALLBACK=0
+  PD5ROUTE_REGION=0`, Part 191's recipe: refinement and layer assignment from the start, region stage off):
+  `p233_ctl` from the record route itself (does a restart alone move 31402?) and `p233_probe` from the probe's best
+  sample (2D 31366).
