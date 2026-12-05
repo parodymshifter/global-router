@@ -17917,3 +17917,23 @@ moves the number.
   **newblue3's new record, 31402 -> 31366 (-36)**, from our own pipeline (the router's routes, a window of them
   re-chosen among trees cgbound generated, then the router's refinement and layer assignment). Route kept:
   `p233/p233_probe.route.gz`. 160 s for the restart, ~50 s for the one-round master and repair.
+
+**The full run** (00:22-02:35, `p233/nb3f.out`, `.err`; 7920 s, peak RSS 4.18 GB): 16 master rounds in the fixed
+model, master 30472 -> **30150** (certificate 0: the subset bounds of the 739 large nets and this model's per-net
+outside pieces leave the dual bound below zero; the master is still an upper bound on the window's fractional optimum,
+not converged). Then 66 starts, each repaired:
+
+| start | window overflow before -> after repair | wire (window edges) |
+|---|---|---|
+| seed (the record's own trees; the control) | 30474 -> 30466 | 251007 |
+| each net's heaviest tree | 32942 -> **30322** | 257043 |
+| 64 samples (by weight) | mean 34568 -> mean 30404.5 (best 30360, sample 13; worst 30490) | ~260600-262000 |
+
+Readings: after 16 rounds the mix is far more fractional than after one (samples start ~4100 above the seed, against
+~150 after one round), and repair brings every sample back below the seed, but **the deterministic heaviest-tree
+rounding beats all 64 random samples** (30322 against 30360). The repaired starts pay ~2.4% more window wire.
+
+**Restart from the heaviest-tree start** (`p233/restart2.jobs`, `p233_full.*`; merged 2D 31250 = 30322 in the window,
+4 nets joined outside; legal, gr_verify and eval2008.pl agree): **31248**, max 416, wirelength 10700443 (refinement
+31250 -> 31248). **newblue3's record 31366 -> 31248** (Part 214's 31402: -154, -0.49%); the best published 31024 is
+0.72% below. Route: `p233/p233_full.route.gz`. Cost: 2 h 12 min of cgbound plus 147 s of late stages.
