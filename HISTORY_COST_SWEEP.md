@@ -17831,8 +17831,8 @@ work folders kept:
 | visible mempool_tile_wrap | k180rp1m32e70t **-1.7228** (1121 s, 50 candidates) | -1.6738 (Part 216, rows K 35 from m32) | **first run of the tree here: -0.0490** |
 
 Visible mempool_tile_wrap's refinement repeats its record's path to m32 (-1.3109); the tree then gives K 35 / 50 / 70 /
-100 / 140 ending -1.7149 (K 50) / **-1.7228** (K 70) / -1.6580 / -1.5620 (only K 50-140 shown in the log tail; full
-table `p232/vmtw.loop.tsv`). Note on the blind six (5.4379, Part 229): it carries blind mempool_tile_wrap's K 85
+100 / 140 = -1.6872 / -1.7149 / **-1.7228** / -1.6580 / -1.5620 (`p232/vmtw.loop.tsv`; at K 35 the tree also beats the
+rows' record -1.6738). Note on the blind six (5.4379, Part 229): it carries blind mempool_tile_wrap's K 85
 (-3.2163), a strength the standard does not run; the standard itself gives -3.2069 there (+0.0094).
 
 **Step B (22:20-22:25; `p232/ert.py`, `run_ert.sh`, tables `p232/ert.*.tsv`):** from each loop's tree best, rebuilt from
