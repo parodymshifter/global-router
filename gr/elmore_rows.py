@@ -129,6 +129,24 @@ def nets(net_path):
                 pins.append((nm.strip().replace('\\', ''), float(sl), (int(m.group(2)), int(m.group(3)))))
 
 
+def nets_layers(net_path):
+    """Yield (net index, [layer of each pin's first access point]) in the .net's order (Part 232, gr/tree_depth.py)."""
+    i, pins = -1, None
+    for line in open(net_path):
+        s = line.strip()
+        if s == '(':
+            i += 1
+            pins = []
+        elif s == ')':
+            if pins is not None:
+                yield i, pins
+            pins = None
+        elif pins is not None and ',' in s and '[' in s:
+            m = re.search(r'\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)', s.split(',', 1)[1])
+            if m:
+                pins.append(int(m.group(1)))
+
+
 def classes(slack):
     """The router's classes from per-net slack (TimingLayerModel::classify, reference: the worst)."""
     neg = [v for v in slack.values() if v < 0]

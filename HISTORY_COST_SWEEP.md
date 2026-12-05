@@ -17770,3 +17770,50 @@ At 16:07 on 2026-12-04 (the user: "go ahead and delete both since they are tempo
 (17 GB: visible mempool_cluster's unzipped `.def` / `.net`; the `gr/bench` links now dangle) were deleted. No space came
 back yet: seven Time Machine local snapshots (2026-12-03 17:16 through 2026-12-04 15:12) still hold the files; free 38 GB.
 At 16:10 (the user's choice) all seven local snapshots were deleted: free 38 -> 152 GB.
+
+## Part 232 -- refinement after the tree stage (item 2) and room for shallow-light trees (item 1) (in progress)
+
+**2026-12-04 22:00 (the user: "start item 2 and 1").** Ideas as numbered in the 21:55 answer (item 1: timing-driven
+tree shapes, `recaps/unexplored-2026-11-26.md` idea #4, SALT; item 2: refinement after the tree Elmore stage). Files:
+`~/Code/GlobalRouterRuns/p232/`, work folders in `~/Code/GlobalRouterTemp/p232/`.
+
+### Item 1: is there room for a shallow-light tree? Measured before building: no, by our delay model
+
+**Licence.** SALT (`github.com/chengengjie/salt`, checked with `gh api` on 2026-12-04) is MIT. It builds its starting
+tree with a bundled FLUTE, whose licence (an attribution-assurance licence, `src/salt/base/flute/license.txt`) asks for
+a banner naming the author on every launch of a program that uses it and notice before commercial use -- terms beyond
+Apache-2.0's. SALT's own step (`salt.cpp`: a depth-first pass that reconnects a sink to the source when its path
+exceeds (1 + eps) x its shortest, then RSA and local refinement) takes any starting tree, so FLUTE could be left out.
+
+**The measurement** (`gr/tree_depth.py`, new; `--selftest` passes, including a hand-computed Elmore line and a
+detour). A shallow-light tree can only shorten the driver-to-sink paths, so before building one: on the tree stage's
+best routes from Part 227 (blind ariane k180im1e50t, classes `p215/temp_records/elmore/ariane/merged1.slack` min;
+blind mempool_tile_wrap k180rp1m8e85t, `p215/temp_records/tile_elm/merged8.slack` replace), for every classed net,
+each sink's routed path from the driver (the route projected to 2D) against the Manhattan distance, weighed by the
+sink's criticality as `elmore_rows.py --tree` weighs it.
+
+| | classed nets | no detour | 1-sink nets' detour | 2+-sink nets | their criticality-weighted detour |
+|---|---|---|---|---|---|
+| blind ariane | 1962 | 96% | 0 (1568 nets) | 394 | +33.9% (class 3: +42.8%) |
+| blind mempool_tile_wrap | 9834 | 90% | 0 (8137 nets) | 1697 | +10.0% (class 3: +12.5%) |
+
+Every critical single-sink net is already routed at its Manhattan length. The detour is all topology, in nets with 2+
+sinks (on ariane mostly scoreboard nets with ~350 sinks: one class-3 net's critical sinks sit 180 GCells from the
+driver along the tree against 23 by Manhattan distance). So the path lengths SALT targets are there. But do they cost
+delay? The same routes under the Elmore model `elmore_rows.py` uses (per-layer R and C from `standard25.env`, the
+driver's resistance and the sinks' pin capacitance from NanGate45's Liberty, vias free; `tree_depth.py --elmore`),
+criticality-weighted over the 2+-sink classed nets:
+
+| | driver term (R_drv x C_total) | wire path term | path share | the most a Manhattan-length path removes |
+|---|---|---|---|---|
+| blind ariane, 394 nets | 52.1 ps per net | 0.6 ps | 1.1% | 0.6% of the delay (class 3: 0.1%) |
+| blind mempool_tile_wrap, 1697 nets | 37.4 ps | 0.3 ps | 0.8% | 0.1% (class 3: 0.1%) |
+
+The driver term is ~99% of these nets' delay, and it grows with total capacitance -- which a shallow-light tree raises
+(more wire). Of that capacitance, wire is 13-22% and sink pins the rest, and the routed trees are already 2-3% shorter
+than a rectilinear minimum spanning tree (ariane 2+ sinks 19970 vs 20594 GCells; mempool_tile_wrap 77920 vs 79619). So by
+this model a shallow-light tree can gain at most ~0.1-0.6% of these nets' delay from path length and would lose some of
+it back to added wire. **Item 1 is not built.** The lever this points to is the one already in use: total wire
+capacitance, through layer choice (C per layer differs ~4x between metal9-10 and metal4-8). Scope: two blind designs,
+our Elmore model, not OpenROAD's measured delays (slew effects are not in it); larger designs (mempool_group,
+mempool_cluster) not checked.
