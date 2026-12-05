@@ -36,7 +36,10 @@
 // Usage: cgbound <benchmark.gr> <x0> <y0> <x1> <y1> [--rounds N] [--time S] [--exact K] [--threads T]
 //                [--solver ipm|simplex] [--seed ROUTE] [--export FILE] [--smooth A] [--age N]
 //                [--sample N --sample-out PREFIX] [--repair-passes P] [--fix-outside 0|1]
-//                [--mip SECONDS [--mip-pool mix|all]]
+//                [--mip SECONDS [--mip-pool mix|all]] [--lns SECONDS [--lns-nets N] [--lns-piece-time S]]
+//                (Part 233, the piecewise exact choice: --lns frees N nets at a time around an over-capacity edge and
+//                 chooses their trees exactly, every other net fixed, keeping only pieces that gain; after --mip if
+//                 both are given; the answer also goes to PREFIX.mip);
 //                (Part 233, idea #7's exact choice: --mip chooses one tree per net exactly among the mix's trees (or
 //                 with --mip-pool all, every tree in the last master) and every start's repaired tree, by HiGHS
 //                 branch and bound from the best start, then repairs once more; PREFIX.mip, log PREFIX.mip.log);
@@ -1250,6 +1253,115 @@ MipStats mipChoose(const Graph &G, const std::vector<NetTerms> &nets,
   return ms;
 }
 
+// Part 233, the piecewise exact choice (--lns): a large-neighbourhood search over the window. Each piece starts at an
+// over-capacity edge (largest overflow first) and gathers nets breadth first -- the nets whose current tree crosses
+// the edge, then the full or over-capacity edges those trees use, and so on -- up to N nets; those nets choose
+// exactly among their candidate trees plus a fresh tree under the current marginal costs (mipChoose, the current
+// choice as the incumbent, every other net fixed). A piece is kept only if it lowers overflow + kWire x wire, so the
+// objective never rises. Passes repeat over the over-capacity edges until one gains nothing or time runs out.
+struct LnsStats {
+  double start = 0, end = 0, secs = 0;
+  int pieces = 0, improved = 0, passes = 0;
+};
+
+LnsStats lnsChoose(const Graph &G, const std::vector<NetTerms> &nets,
+                   const std::vector<std::vector<std::vector<int>>> &cand, int exact, double timeLimit,
+                   size_t pieceNets, double pieceTime, Pick &p, bool trace) {
+  auto t0 = std::chrono::steady_clock::now();
+  auto elapsed = [&]() { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
+  const size_t E = G.edges.size(), K = nets.size();
+  std::vector<double> load(E, 0.0), len(E);
+  auto reload = [&]() {
+    std::fill(load.begin(), load.end(), 0.0);
+    for (size_t k = 0; k < K; ++k)
+      for (int e : p.tree[k])
+        load[e] += nets[k].demand;
+  };
+  reload();
+  LnsStats ls;
+  ls.start = regionOverflow(G, load);
+  Scratch sc;
+  Graph vb;
+  std::vector<int> fresh;
+  bool timeUp = false;
+  while (!timeUp) {
+    ++ls.passes;
+    std::vector<int> seeds;
+    for (size_t e = 0; e < E; ++e)
+      if (load[e] > G.edges[e].cap + 1e-9)
+        seeds.push_back(static_cast<int>(e));
+    std::stable_sort(seeds.begin(), seeds.end(), [&](int a, int b) {
+      return load[a] - G.edges[a].cap > load[b] - G.edges[b].cap;
+    });
+    bool gained = false;
+    for (int seedEdge : seeds) {
+      if (elapsed() >= timeLimit) {
+        timeUp = true;
+        break;
+      }
+      if (load[seedEdge] <= G.edges[seedEdge].cap + 1e-9)
+        continue; // an earlier piece cleared it
+      std::vector<std::vector<int>> onEdge(E);
+      for (size_t k = 0; k < K; ++k)
+        for (int e : p.tree[k])
+          onEdge[e].push_back(static_cast<int>(k));
+      std::vector<char> seenE(E, 0), inPiece(K, 0);
+      std::vector<int> piece, queue{seedEdge};
+      seenE[seedEdge] = 1;
+      for (size_t qi = 0; qi < queue.size() && piece.size() < pieceNets; ++qi)
+        for (int k : onEdge[queue[qi]]) {
+          if (inPiece[k] || piece.size() >= pieceNets)
+            continue;
+          inPiece[k] = 1;
+          piece.push_back(k);
+          for (int e2 : p.tree[k])
+            if (!seenE[e2] && load[e2] >= G.edges[e2].cap - 1e-9) {
+              seenE[e2] = 1;
+              queue.push_back(e2);
+            }
+        }
+      std::vector<std::vector<std::vector<int>>> c2(K);
+      size_t trees = 0;
+      for (int k : piece) {
+        c2[k] = cand[k];
+        const double d = nets[k].demand;
+        for (int e : p.tree[k])
+          load[e] -= d;
+        for (size_t e = 0; e < E; ++e)
+          len[e] = std::max(0.0, load[e] + d - G.edges[e].cap) - std::max(0.0, load[e] - G.edges[e].cap) + kWire;
+        for (int e : p.tree[k])
+          load[e] += d;
+        const Graph &V = viewOf(G, nets[k], vb);
+        if (static_cast<int>(nets[k].terms.size()) <= exact)
+          dreyfusWagner(V, len, nets[k].terms, sc, &fresh);
+        else
+          shortestPathTree(V, len, nets[k].terms, sc, fresh);
+        std::sort(fresh.begin(), fresh.end());
+        c2[k].push_back(fresh);
+        trees += c2[k].size();
+      }
+      const double before = regionOverflow(G, load);
+      MipStats ms = mipChoose(G, nets, c2, std::min(pieceTime, std::max(1.0, timeLimit - elapsed())), "", p);
+      reload();
+      const double after = regionOverflow(G, load);
+      ++ls.pieces;
+      if (after < before - 1e-9) {
+        ++ls.improved;
+        gained = true;
+      }
+      if (trace)
+        std::cerr << "lns pass " << ls.passes << " piece " << ls.pieces << ": seed edge " << seedEdge << ", "
+                  << piece.size() << " nets (" << ms.freeNets << " with a choice), " << trees << " trees: " << before
+                  << " -> " << after << ", " << ms.status << ", " << ms.secs << " s, at " << elapsed() << " s\n";
+    }
+    if (!gained)
+      break;
+  }
+  ls.end = regionOverflow(G, load);
+  ls.secs = elapsed();
+  return ls;
+}
+
 // ---------------------------------------------------------------------------
 // Self test
 // ---------------------------------------------------------------------------
@@ -1660,6 +1772,61 @@ void testMip() {
   check(chose, "the instances give some net more than one candidate");
 }
 
+void testLns() {
+  // Part 233: the piecewise choice never raises the overflow, reports what its trees give, and with one piece
+  // holding every net ends no higher than the whole-window exact choice over the same candidates
+  unsigned seed = 11;
+  auto rnd = [&](int m) {
+    seed = seed * 1103515245u + 12345u;
+    return static_cast<int>((seed >> 16) % static_cast<unsigned>(m));
+  };
+  bool monotone = true, whole = true, gained = false;
+  for (int trial = 0; trial < 6; ++trial) {
+    std::string gr = "grid 5 5 2\nvertical capacity 0 4\nhorizontal capacity 4 0\nminimum width 1 1\n"
+                     "minimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\nnum net 16\n";
+    for (int k = 0; k < 16; ++k) {
+      int np = 2 + rnd(3);
+      gr += "n" + std::to_string(k) + " " + std::to_string(k) + " " + std::to_string(np) + " 1\n";
+      for (int q = 0; q < np; ++q)
+        gr += std::to_string(5 + 10 * rnd(5)) + " " + std::to_string(5 + 10 * rnd(5)) + " 1\n";
+    }
+    gr += "0\n";
+    Design d = parseText("cgbound_selftest_lns.gr", gr);
+    Region r{0, 0, 4, 4};
+    Graph G = buildGraph(d.grid, r);
+    std::vector<NetTerms> nets = buildNets(d, r, G.nNodes - 1);
+    Settings st;
+    st.trace = false;
+    st.threads = 1;
+    st.rounds = 2; // a short master: a fractional mix, so the heaviest trees leave something to gain
+    Result res = solve(G, nets, st);
+    const size_t K = nets.size();
+    for (size_t pieceNets : {size_t(3), K}) {
+      Pick p = sampleMix(res, K, 0), q = p;
+      std::vector<double> load(G.edges.size(), 0.0);
+      for (size_t k = 0; k < K; ++k)
+        for (int e : p.tree[k])
+          load[e] += nets[k].demand;
+      const double start = regionOverflow(G, load);
+      LnsStats ls = lnsChoose(G, nets, res.pool, st.exact, 60, pieceNets, 30, p, false);
+      std::fill(load.begin(), load.end(), 0.0);
+      for (size_t k = 0; k < K; ++k)
+        for (int e : p.tree[k])
+          load[e] += nets[k].demand;
+      monotone = monotone && ls.end <= start + 1e-9 && std::fabs(regionOverflow(G, load) - ls.end) < 1e-9 &&
+                 std::fabs(ls.start - start) < 1e-9;
+      gained = gained || ls.end < start - 1e-9;
+      if (pieceNets == K) {
+        MipStats ms = mipChoose(G, nets, res.pool, 60, "", q);
+        whole = whole && ls.end <= ms.overflow + 1e-9;
+      }
+    }
+  }
+  check(monotone, "the piecewise choice never raises the overflow and reports what its trees give");
+  check(whole, "one piece holding every net ends no higher than the whole-window exact choice");
+  check(gained, "the instances give the piecewise choice something to gain");
+}
+
 } // namespace
 
 // Part 225 (the push reviewer): options are numbers in full -- '0,7' or 'abc' is an error, not a silent 0.
@@ -1694,12 +1861,13 @@ int main(int argc, char **argv) {
     testStabilized();
     testRounding();
     testMip();
+    testLns();
     std::cout << "\n" << (failures == 0 ? "SELF TEST PASS" : "SELF TEST FAIL") << "\n";
     return failures == 0 ? 0 : 1;
   }
   if (argc < 6) {
     std::cerr << "usage: " << argv[0]
-              << " <benchmark.gr> <x0> <y0> <x1> <y1> [--rounds N] [--time S] [--exact K] [--threads T] [--solver ipm|simplex] [--seed ROUTE] [--export FILE] [--smooth A] [--age N] [--sample N --sample-out PREFIX] [--repair-passes P] [--fix-outside 0|1] [--mip S [--mip-pool mix|all]]\n"
+              << " <benchmark.gr> <x0> <y0> <x1> <y1> [--rounds N] [--time S] [--exact K] [--threads T] [--solver ipm|simplex] [--seed ROUTE] [--export FILE] [--smooth A] [--age N] [--sample N --sample-out PREFIX] [--repair-passes P] [--fix-outside 0|1] [--mip S [--mip-pool mix|all]] [--lns S [--lns-nets N] [--lns-piece-time S]]\n"
               << "       " << argv[0] << " --selftest\n";
     return 2;
   }
@@ -1708,6 +1876,8 @@ int main(int argc, char **argv) {
   int samples = -1, repairPasses = 100; // Part 233
   double mipTime = -1;                   // Part 233: --mip SECONDS (exact choice among the trees; needs --sample)
   bool mipAll = false;                   // --mip-pool all: every tree in the last master, not only the mix
+  double lnsTime = -1, lnsPieceTime = 30; // Part 233: --lns SECONDS (piecewise exact choice; needs --sample)
+  int lnsNets = 300;                      // --lns-nets N per piece, --lns-piece-time S per piece
   bool fixOutside = false;
   if ((argc - 6) % 2 != 0) {
     std::cerr << "option " << argv[argc - 1] << " has no value\n";
@@ -1740,6 +1910,12 @@ int main(int argc, char **argv) {
       ok = parseInt(argv[i + 1], repairPasses);
     else if (a == "--mip")
       ok = parseReal(argv[i + 1], mipTime);
+    else if (a == "--lns")
+      ok = parseReal(argv[i + 1], lnsTime);
+    else if (a == "--lns-nets")
+      ok = parseInt(argv[i + 1], lnsNets);
+    else if (a == "--lns-piece-time")
+      ok = parseReal(argv[i + 1], lnsPieceTime);
     else if (a == "--mip-pool" && (std::string(argv[i + 1]) == "mix" || std::string(argv[i + 1]) == "all"))
       mipAll = std::string(argv[i + 1]) == "all";
     else if (a == "--fix-outside" && (std::string(argv[i + 1]) == "0" || std::string(argv[i + 1]) == "1"))
@@ -1763,9 +1939,10 @@ int main(int argc, char **argv) {
     return 2;
   }
   if ((samples >= 0) != !sampleOut.empty() || repairPasses < 0 || (mipTime >= 0 && samples < 0) ||
-      (mipTime < 0 && mipTime != -1)) {
+      (mipTime < 0 && mipTime != -1) || (lnsTime >= 0 && samples < 0) || (lnsTime < 0 && lnsTime != -1) ||
+      lnsNets < 1 || !(lnsPieceTime > 0)) {
     std::cerr << "--sample N and --sample-out PREFIX go together (N >= 0); --repair-passes at least 0 (0: no repair); "
-                 "--mip SECONDS (>= 0) needs --sample\n";
+                 "--mip SECONDS and --lns SECONDS (>= 0) need --sample; --lns-nets at least 1, --lns-piece-time above 0\n";
     return 2;
   }
   Design d = readGr(argv[1]);
@@ -1893,7 +2070,7 @@ int main(int argc, char **argv) {
                 " -> " + std::to_string(jobs[0].rs.after));
       std::cout << "repaired seed: " << jobs[0].rs.after << "\n";
     }
-    if (mipTime >= 0) {
+    if (mipTime >= 0 || lnsTime >= 0) {
       // Part 233: the exact choice among the trees -- the mix (or with --mip-pool all, the whole last master) plus
       // every start's repaired tree -- from the best start as the incumbent, then repaired once more (a fresh tree
       // can still beat the pool); PREFIX.mip
@@ -1906,15 +2083,25 @@ int main(int argc, char **argv) {
       if (!seed.empty() && jobs[0].rs.after < jobs[best].rs.after - 1e-9)
         from = 0;
       Pick p = jobs[from].p;
-      MipStats ms = mipChoose(G, nets, cand, mipTime, sampleOut + ".mip.log", p);
+      std::string what = "Part 233 from " + jobs[from].name;
+      if (mipTime >= 0) {
+        MipStats ms = mipChoose(G, nets, cand, mipTime, sampleOut + ".mip.log", p);
+        std::cout << "mip (" << (mipAll ? "all" : "mix") << " pool, from " << jobs[from].name << "): " << ms.freeNets
+                  << " nets with a choice, " << ms.cols << " trees, " << ms.rows << " rows; start " << ms.start
+                  << ", chosen " << ms.overflow << ", dual bound over the pool " << ms.bound << ", " << ms.status
+                  << ", " << ms.secs << " s\n";
+        what += ", exact choice " + std::to_string(ms.start) + " -> " + std::to_string(ms.overflow);
+      }
+      if (lnsTime >= 0) {
+        LnsStats ls = lnsChoose(G, nets, cand, st.exact, lnsTime, static_cast<size_t>(lnsNets), lnsPieceTime, p, true);
+        std::cout << "lns (" << (mipAll ? "all" : "mix") << " pool, " << lnsNets << " nets per piece, "
+                  << lnsPieceTime << " s each): " << ls.start << " -> " << ls.end << ", " << ls.pieces << " pieces ("
+                  << ls.improved << " improved), " << ls.passes << " passes, " << ls.secs << " s\n";
+        what += ", piecewise " + std::to_string(ls.start) + " -> " + std::to_string(ls.end);
+      }
       RepairStats rs = repair(G, nets, res.trees, st.exact, repairPasses, p);
-      std::cout << "mip (" << (mipAll ? "all" : "mix") << " pool, from " << jobs[from].name << "): " << ms.freeNets
-                << " nets with a choice, " << ms.cols << " trees, " << ms.rows << " rows; start " << ms.start
-                << ", chosen " << ms.overflow << ", dual bound over the pool " << ms.bound << ", " << ms.status
-                << ", " << ms.secs << " s; repaired " << rs.after << " (" << rs.moves << " moves, wire " << rs.wire
-                << ")\n";
-      writePick(sampleOut + ".mip", r, G, nets, p, "Part 233 exact choice: start " + std::to_string(ms.start) +
-                ", chosen " + std::to_string(ms.overflow) + ", repaired " + std::to_string(rs.after));
+      std::cout << "repaired " << rs.after << " (" << rs.moves << " moves, wire " << rs.wire << ")\n";
+      writePick(sampleOut + ".mip", r, G, nets, p, what + ", repaired " + std::to_string(rs.after));
     }
   }
   return 0;

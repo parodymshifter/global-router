@@ -18001,3 +18001,18 @@ byte-identical (`p233_mip_mix`, `p233_mip_all`; legal, gr_verify and eval2008.pl
 wirelength 10701430 -- **newblue3's record 31178 -> 31160 (-18)**, 0.44% above the best published 31024; Part 214's
 31402: -242, -0.77%. Route: `p233/p233_mip_mix.route.gz`. The gain is the third master's and the heaviest-tree
 rounding's (window 30250 -> 30236), **not the exact choice's**: the MIP returned its start.
+
+**The piecewise exact choice** (2026-12-05, the user: "try the piecewise exact choice on newblue3"). New in
+`gr/cgbound.cpp`: `--lns SECONDS [--lns-nets N] [--lns-piece-time S]`, a large-neighbourhood search. Each piece
+starts at an over-capacity edge (largest overflow first) and gathers nets breadth first -- the nets whose current tree
+crosses it, then the full or over-capacity edges their trees use -- up to N nets; those choose exactly among their
+candidate trees plus one fresh tree under the current marginal costs (`mipChoose`, the current choice as the
+incumbent), every other net fixed; a piece is kept only if it lowers overflow + 1e-4 x wire. Passes repeat over the
+over-capacity edges until one gains nothing or time runs out; the answer goes to `PREFIX.mip`. Self-test `testLns`:
+on six 5 x 5 instances after a 2-round master it never raises the overflow, reports what its trees give, gains on
+some instance, and with one piece holding every net ends no higher than the whole-window exact choice. PASS,
+warning-clean.
+
+Run (16:19, `p233/lns.sh`, `lns_300.log`, `lns_1000.log`): two processes from the 31160 route, each 12 master
+rounds, 16 samples, `--lns 7200` on the mix pool from the best start -- 300 nets per piece at 30 s each, and 1000
+nets at 120 s each; 6 threads each; each chained to cg_merge and the late-stage restart.
