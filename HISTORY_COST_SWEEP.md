@@ -17946,3 +17946,21 @@ from pass 4's merged route (`p233/restart3.jobs`, `p233_iter.*`; legal, gr_verif
 416, wirelength 10699521 -- **newblue3's record 31248 -> 31214** (Part 214's 31402: -188, -0.60%; 0.61% above the
 best published 31024). Route: `p233/p233_iter.route.gz`. A one-round master adds few new trees; the long master is
 where the first -152 came from.
+
+**A second long master** (`p233/long2.sh`, `long2.log`, `nb3g.out`, `.err`; 02:57-05:10; 7821 s, peak RSS 3.85 GB):
+the fixed model seeded with pass 4's merged route (window 30286), 2 h, 64 samples. 24 master rounds, master 30286 ->
+30112 (round 12) -> **30105.4** (round 23): flat in its second hour, not converged (certificate 0, as before). Starts,
+each repaired:
+
+| start | window overflow before -> after repair | wire (window edges) |
+|---|---|---|
+| seed (pass 4's trees; the control) | 30286 -> 30286 | 253231 |
+| each net's heaviest tree | 32028 -> **30262** (6 passes, 742 moves) | 256395 |
+| 64 samples (by weight) | mean 33506 -> mean 30359 (best 30294, worst 30454) | -- |
+
+The heaviest-tree start wins again, now against all 64 samples by 32. Merged (1 net joined outside, 20 edges pruned):
+2D 31190, 30262 inside the window. Restart (`p233/restart4.jobs`, `p233_long2.*`; legal, gr_verify and eval2008.pl
+agree): **31178**, max 418, wirelength 10700343 -- **newblue3's record 31214 -> 31178** (Part 214's 31402: -224,
+-0.71%; 0.50% above the best published 31024). Route: `p233/p233_long2.route.gz`. Per 2 h master the gain shrinks:
+-152 (first), -36 (second, after the one-round loop's -34); the window's fractional master (30105) sits 157 below the
+rounded 30262, so rounding, not the master, now holds most of the remaining window gap.
