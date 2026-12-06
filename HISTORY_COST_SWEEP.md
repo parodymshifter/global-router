@@ -17855,7 +17855,7 @@ standard -31.87 -> **-31.92**; on record (with -1.7299) -31.93. Not run: blind m
 this gained nine rounds before patience existed (Part 215); its inputs are deleted and a round there is ~40 min.
 Part 232 is closed.
 
-## Part 233 -- idea #7 on newblue3: randomized rounding of the hotspot's fractional routing, each sample repaired (in progress)
+## Part 233 -- idea #7 on newblue3: randomized rounding of the hotspot's fractional routing, each sample repaired
 
 The user's request (2026-12-05 00:08): try idea #7 of `recaps/unexplored-2026-11-26.md` on newblue3 -- BonnRoute's
 method (fractional resource sharing, randomized rounding, local repair): "64 rounded samples of the fractional
@@ -18072,3 +18072,5 @@ real, peak footprint 3.5 GB. **newblue3 30924 -> 30914 (-10), 110 below the best
 neighbourhood search with a fresh master has now converged: three master-and-search rounds gave -206, -30, -10, and
 this one ended at a local optimum for 1000-net pieces with half its budget unused. Further gains need a different
 neighbourhood (pieces gathered differently, more fresh trees per net) or a different start, not more time.
+
+**Idea #7 closed** (2026-12-06, the user: "idea #7 is done"). newblue3's record is 30914 (`p233/p233_lns3.route.gz`), recorded in CLAUDE.md and in row 7 of `recaps/unexplored-2026-11-26.md`.
