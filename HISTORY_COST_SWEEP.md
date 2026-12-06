@@ -18041,3 +18041,10 @@ nets) from 30026, and a new master on the 30954 route so its pool and prices sta
 6 threads), then the piecewise exact choice from the best start -- 1000 nets per piece at 120 s each for up to
 7200 s (the new master alone, against the 30954 run), and 3000 nets per piece at 600 s each for up to 14400 s
 (larger pieces, on the same new master); each chained to cg_merge and the late-stage restart.
+
+The new master, 1000-net pieces (ended 04:31; legal, `gr_verify` and `eval2008.pl` agree; route
+`p233/p233_lns2_1000.route.gz`): the master's start was the seed itself (30026; heaviest-tree rounding 31428 -> 30092
+repaired), the search 30026 -> **29996** in 516 pieces (14 improved) over 2 passes, stopped by its 7200 s budget in
+pass 2. Restart **30924**, max 418, wirelength 10694697 (the merged route's 2D overflow again): **newblue3 30954 ->
+30924 (-30), 100 below the best published (31024)**. The 3000-net run continues (19 pieces at 7372 s, window 30026 ->
+30018; most of its pieces stop at their 600 s limit).
