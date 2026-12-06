@@ -18035,3 +18035,9 @@ the merged route's 2D overflow, 30974 and 30954; 928 of it outside the window). 
 lowest of Part 233's routes. Against the whole-window MIP (nothing found in 1 h): the same exact solver, cut into
 pieces it can finish, with one fresh tree per net per piece, moved the window 212 units. Open: larger pieces (3000
 nets) from 30026, and a new master on the 30954 route so its pool and prices start from the better choice.
+
+**Both follow-ups** (2026-12-06 01:06, the user: "try both follow-ups on newblue3"; `p233/lns2.sh`, `lns2_1000.log`,
+`lns2_3000.log`): two processes seeded from the 30954 route, each with a new 12-round master on it (16 samples,
+6 threads), then the piecewise exact choice from the best start -- 1000 nets per piece at 120 s each for up to
+7200 s (the new master alone, against the 30954 run), and 3000 nets per piece at 600 s each for up to 14400 s
+(larger pieces, on the same new master); each chained to cg_merge and the late-stage restart.
