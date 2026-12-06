@@ -18063,3 +18063,12 @@ out); larger pieces do not, at this solver speed. newblue3's record is **30924**
 `p233/lns3.sh`, `lns3.log`): a fresh 12-round master on the 30924 route, then 1000-net pieces at 120 s each for up to
 21600 s (three times the last budget; the search still stops by itself after a pass without gain), chained to
 cg_merge and the late-stage restart.
+
+Result (ended 15:12; legal, `gr_verify` and `eval2008.pl` agree; route `p233/p233_lns3.route.gz`): the master's start
+was the seed (29996; heaviest-tree rounding 31364 -> 30038 repaired). The search stopped by itself after pass 4
+gained nothing, at 10578 s of its 21600: 1134 pieces, 5 improved, window 29996 -> **29986** (per pass -6, -2, -2, 0;
+71 pieces stopped at their 120 s limit). Restart **30914**, max 420 (418 before), wirelength 10693492; cgbound 15601 s
+real, peak footprint 3.5 GB. **newblue3 30924 -> 30914 (-10), 110 below the best published (31024).** The
+neighbourhood search with a fresh master has now converged: three master-and-search rounds gave -206, -30, -10, and
+this one ended at a local optimum for 1000-net pieces with half its budget unused. Further gains need a different
+neighbourhood (pieces gathered differently, more fresh trees per net) or a different start, not more time.
