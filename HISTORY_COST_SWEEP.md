@@ -18016,3 +18016,22 @@ warning-clean.
 Run (16:19, `p233/lns.sh`, `lns_300.log`, `lns_1000.log`): two processes from the 31160 route, each 12 master
 rounds, 16 samples, `--lns 7200` on the mix pool from the best start -- 300 nets per piece at 30 s each, and 1000
 nets at 120 s each; 6 threads each; each chained to cg_merge and the late-stage restart.
+
+Results (ended 17:30 and 19:01; both legal, `gr_verify` and `eval2008.pl` agree on every figure; routes
+`GlobalRouterRuns/p233/p233_lns_300.route.gz`, `p233_lns_1000.route.gz`). Both masters gave the same start: seed
+30232, heaviest-tree rounding 31800 -> 30206 repaired.
+
+| pieces of | piece time | passes | pieces (improved) | window | search time | cgbound real / peak footprint | restart: overflow / max / wirelength |
+|---|---|---|---|---|---|---|---|
+| 300 nets | 30 s | 4 | 1213 (40) | 30206 -> 30046 | 649 s | 3794 s / 3.4 GB | 30974 / 418 / 10697267 |
+| 1000 nets | 120 s | 2 | 587 (39) | 30206 -> **30026** | 6142 s | 9328 s / 11.2 GB | **30954** / 418 / 10696279 |
+
+Per pass (window gain, pieces improved): 300 nets -144 (32), -6 (3), -10 (5), 0; 1000 nets -180 (39), 0. Every
+piece was solved to optimality (300 nets: 0.03-0.3 s; 1000 nets: ~1-7 s, at most 736 nets with a choice and ~20000
+trees), so the stop is a true local optimum of each neighbourhood size: the 300-net search stalls 20 units above
+where one pass of 1000-net pieces lands. The late-stage restart changed nothing in either run (restart overflow =
+the merged route's 2D overflow, 30974 and 30954; 928 of it outside the window). **newblue3 31160 -> 30954 (-206,
+-0.66%), now 70 below the best published (31024)** and 856 below NTHU-Route 2.0 (31810). Wirelength 10696279, the
+lowest of Part 233's routes. Against the whole-window MIP (nothing found in 1 h): the same exact solver, cut into
+pieces it can finish, with one fresh tree per net per piece, moved the window 212 units. Open: larger pieces (3000
+nets) from 30026, and a new master on the 30954 route so its pool and prices start from the better choice.
