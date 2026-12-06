@@ -18058,3 +18058,8 @@ HiGHS mostly cannot finish a piece, so the 4 h budget covered 34 pieces against 
 both follow-ups**: the new master helps (30954 -> 30924 with 1000-net pieces, still gaining when its 2 h budget ran
 out); larger pieces do not, at this solver speed. newblue3's record is **30924**, 100 below the best published
 (31024).
+
+**The longer 1000-net search** (2026-12-06 10:50, the user: "try the longer 1000-net search with a fresh master";
+`p233/lns3.sh`, `lns3.log`): a fresh 12-round master on the 30924 route, then 1000-net pieces at 120 s each for up to
+21600 s (three times the last budget; the search still stops by itself after a pass without gain), chained to
+cg_merge and the late-stage restart.
