@@ -334,6 +334,19 @@ Part 63b) reverted half of them -- NTHU -7550, ours -308. Our own pipeline with 
 adaptec1 score exactly as before. The user's rule since 2026-11-18: a result counts only from our own pipeline --
 other routers' routes (NTHU-Route's port is GPL v3) are diagnostics.
 
+**2026-12-06: newblue3's record is 30914, 110 below the best published (31024)** (Part 233, idea #7 of
+`recaps/unexplored-2026-11-26.md`; off the standard flow). Starting from our own record route (Part 214's 31402), the
+hotspot window (x 457-517, y 638-698, ~30000 of the overflow) is re-solved by `gr/cgbound.cpp` with every net outside
+it fixed (`--fix-outside 1`): a column-generation master LP (HiGHS, interior point), heaviest-tree rounding repaired by
+best-response descent, then the piecewise exact tree choice (`--lns`): pieces of 1000 nets gathered breadth first from
+each over-capacity edge choose exactly among their candidate trees plus one fresh tree (HiGHS MIP), every other net
+fixed. `gr/cg_merge.py` puts the window back and the late-stage restart (`PD3ROUTE_LA_FROM=...
+PD19ROUTE_RECLAIM_FALLBACK=0 PD5ROUTE_REGION=0` on the 2008 standard) finishes it; legal, `eval2008.pl`-cross-checked:
+max 420, wirelength 10693492 (`GlobalRouterRuns/p233/p233_lns3.route.gz`). Path: 31402 -> 31160 (master and
+rounding) -> 30954 -> 30924 -> 30914 (three master-and-search rounds, each seeded from the last). The exact choice over
+the whole window found nothing in 1 h; 3000-net pieces mostly hit their time limit and did worse (30938); the last
+round stopped by itself at a local optimum, so further gains need a different neighbourhood or start, not more time.
+
 **2026-10-14: the ISPD 2025 standard is `./pd39route @standard.env @standard24.env @fast24.env
 @standard25.env`** (Part 133). `gr/standard25.env` adds timing plus capacitance to the 2024
 standard: nets with negative input pin slack pay resistance-weighted wirelength by class, every net
