@@ -18048,3 +18048,13 @@ repaired), the search 30026 -> **29996** in 516 pieces (14 improved) over 2 pass
 pass 2. Restart **30924**, max 418, wirelength 10694697 (the merged route's 2D overflow again): **newblue3 30954 ->
 30924 (-30), 100 below the best published (31024)**. The 3000-net run continues (19 pieces at 7372 s, window 30026 ->
 30018; most of its pieces stop at their 600 s limit).
+
+The new master, 3000-net pieces (ended 06:36; legal, `gr_verify` and `eval2008.pl` agree; route
+`p233/p233_lns2_3000.route.gz`): the same master and start (30026), the search 30026 -> 30018 in 34 pieces (3
+improved), all in pass 1 -- most pieces (up to 1856 nets with a choice, ~61000 trees) stopped at their 600 s limit
+without beating the incumbent -- then the final repair 30010. Restart **30938**, max 418, wirelength 10695568;
+cgbound 19399 s real, peak footprint 4.8 GB. Worse than the 1000-net pieces on the same master (30924): at 3000 nets
+HiGHS mostly cannot finish a piece, so the 4 h budget covered 34 pieces against the 1000-net run's 516. **Outcome of
+both follow-ups**: the new master helps (30954 -> 30924 with 1000-net pieces, still gaining when its 2 h budget ran
+out); larger pieces do not, at this solver speed. newblue3's record is **30924**, 100 below the best published
+(31024).
