@@ -18392,3 +18392,44 @@ congestion cost. Scope and limits:
 Topology has nothing left at the 10% bar. Together with Parts 232 and 238: path term 0.2-1.1%, Steiner gap 0.5-1.0%,
 and the routes are already 1.5-2.5% below the MST. Critical-net delay in this model is set by layer choice and
 congestion, not tree shape.
+
+## Part 240 -- idea #10 on the cloud machine: 16 threads 13% faster than 8, routes byte-identical; two cloud-script fixes (2026-12-07)
+
+The first cloud run (Part 238's plan) on an Oracle Cloud machine: VM.Standard.E5.Flex, 16 OCPUs (32 vCPUs, AMD EPYC
+9J14), 320 GB (314 GB visible), Ubuntu 22.04.5, resized in place from 8 OCPUs / 200 GB after setup
+(`oci_launch.sh resize`, commit 32d8d4b). Router e4d99a9, pd39route sha256 ac45f0dc... Raw numbers:
+`~/Code/GlobalRouterRuns/p240/` (`la_threads_summary.tsv`, `la_threads_verdict_plan.txt`).
+
+### #10: `cloud/la_threads.sh`, mempool_cluster_ranking, 2024 standard, 8 / 10 / 12 / 16 threads, twice each, interleaved
+
+| threads | wall s (run 1, run 2) | CPU s | layer assignment round 0 s | peak RSS | swap |
+|---|---|---|---|---|---|
+| 8 | 723.2, 726.7 | 2890-2903 | 198.9, 199.5 | 26.7 GB | none |
+| 10 | 684.5, 686.5 | 2985-2993 | 184.6, 185.4 | 27.2 GB | none |
+| 12 | 654.6, 655.9 | 3049-3051 | 174.1, 175.7 | 27.6 GB | none |
+| 16 | 627.2, 629.5 | 3222-3226 | 164.1, 164.5 | 28.9 GB | none |
+
+All eight runs: score 1771989596, routes byte-identical at every thread count and equal to the Mac's Part 224 route
+(sha256 45ba6ed3...); no run swapped (`/proc/vmstat` pswpin / pswpout deltas 0). Repeats agree within 0.5%, so the
+order is not drift. **16 threads against 8: wall -13.4% (725 -> 628 s), layer assignment round 0 -17.6% (199 -> 164 s),
+CPU +11%.** Layer assignment accounts for 35 s of the 97 s; the rest comes from the other threaded stages (the slow
+tier's batches and the pattern stage share `PD37ROUTE_THREADS`). This settles Part 224's question for a machine with
+memory headroom: more threads do pay, by over the 10% bar on this job. Scope: one design, this 32-vCPU machine; whether
+the Mac (fewer cores, 24 GB) gains anything at 10-16 is **unverified** (Part 224 found paging swamped it). Not adopted:
+`fast24.env` keeps `PD37ROUTE_THREADS=8` until the user decides.
+
+### Two cloud-script bugs, each found on the machine and fixed before it cost a run
+
+1. **`gr-logged` leaked its own settings into the router** (fe15c66). The first attempt's eight runs all stopped in 26 s
+   with "unknown setting GR_CGROUP" (and GR_OUT, GR_DESC, GR_SAMPLE): pd39route refuses any `GR_` name its settings table
+   lacks (Part 216), and the wrapper passed its own on. It now unsets them before running the command; tested on the
+   instance (the command's environment has none; `pd39route --settings`: "0 set in this environment"; cgroup CPU, memory
+   peak and sampler still recorded). The failed attempt's results are kept in `~/runs/la_threads.failed-gr-env-20261207`
+   on the instance. The timing loop runs through the same wrapper and would have failed the same way.
+2. **`gr-run.sh start` with no timing_loop options wrote `EXTRA=('' )`** (418ddec): bash's `printf %q` with no arguments
+   prints `''`, so the loop would have passed timing_loop.py an empty argument ("3 arguments given; 2 expected") and,
+   on failing, shut the machine down (`AUTO_STOP=1`). The loop was stopped during its input check, the runner
+   reinstalled (`remote_setup.sh step runner`), and the loop restarted at 18:41 UTC with `EXTRA=()`.
+
+The visible mempool_cluster timing loop (the full 2025 standard flow with the long-lived OpenROAD session, `--lean`,
+`SLACK_BANDS=16`) started at 2026-12-07 18:41 UTC; results go in a later Part.
