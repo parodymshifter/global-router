@@ -18454,6 +18454,17 @@ The visible mempool_cluster timing loop runs the full 2025 standard flow, with t
 `--lean` and `SLACK_BANDS=16`. It started at 2026-12-07 19:01 UTC with the repository at 149a399 (pd39route
 unchanged). Results go in a later Part.
 
+**The long-lived session crashed (2026-12-07 21:38 UTC).** It loaded the design and the base route in about 2 h 18
+min (19:20-21:38), wrote the base score (tns -82910.21, wns -0.929, power 23.67 W) at 21:38:38, and five seconds into
+the failing-path walk (`SLACK_BANDS=16`) died on signal 11 in `sta::getProperty(sta::PathEnd*, ...)`. Four checks show
+it was not out of memory: `session.err`'s stack trace; the loop's accounting (`oom kills 0`, swap 0, largest process 98 GB,
+cgroup peak 159 GB of 314 GB); and no out-of-memory lines in the previous boot's kernel log. The patched fork
+(`OpenROAD_ISPD25_inc`) had never walked mempool_cluster's paths before: on the Mac the session ran out of memory first
+(Part 231). The original fork's fresh sessions did walk them (Part 189). The exact fault is **unverified**; a stale
+path-end pointer is an inference. Evidence: `~/Code/GlobalRouterRuns/p240/visible_fail1/`. The watch stopped the
+machine; 8b9bcc9 makes it also save the work folder's error logs and the kernel's out-of-memory lines before a stop.
+At the user's word the loop was rerun at 22:15 UTC with `--no-session --resume` (the base route and score kept).
+
 ## Part 241 -- OpenROAD's thread count on the timing loop's slack session: 3-7% faster at 8 threads, identical results (2026-12-07)
 
 The question (the user, 2026-12-07): is the OpenROAD part of the timing loop single-threaded? On the OCI machine, the
