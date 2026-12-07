@@ -4,22 +4,31 @@
 #
 # Run from the Mac, in this order:
 #   cloud/aws_spot.sh launch [TYPE]          start a persistent spot instance (default r7i.8xlarge, 256 GB, 32 vCPU)
-#   cloud/aws_spot.sh push                   copy the mempool_cluster designs, NanGate45 and the GPL OpenSTA patch
-#   cloud/aws_spot.sh setup                  clone this repo at HEAD, build pd39route, both OpenROAD trees, the
-#                                            evaluator (in the background on the instance; ~1-2 h; log: setup.log)
+#   cloud/aws_spot.sh push                   send the contest's ISPD2025_benchmarks.zip and the GPL OpenSTA patch with
+#                                            the Mac's SHA-256 of both and of every input file the Mac has; the
+#                                            instance checks the transfer (cloud/common.sh)
+#   cloud/aws_spot.sh setup                  patch the instance fully (apt full-upgrade, reboot if an update needs
+#                                            it, unattended security upgrades without automatic reboots), then build
+#                                            in the background as the unit gr-setup: unzip and check the inputs,
+#                                            clone this repo at HEAD, build pd39route, both OpenROAD trees, the
+#                                            evaluator (~1-2 h; log: setup.log; ends with SETUP OK)
 #   cloud/aws_spot.sh run visible|blind [timing_loop options]
-#                                            start the loop (SLACK_BANDS=16, --lean; --resume once its work dir
-#                                            exists). It restarts by itself after a spot interruption, and the
-#                                            instance stops itself when the loop ends (AUTO_STOP=0 to keep it up)
-#   cloud/aws_spot.sh status                 loop log tail, memory, disk
-#   cloud/aws_spot.sh pull visible|blind DEST    copy the work dir to ~/Code/GlobalRouterRuns/DEST
+#                                            patch again, then start the loop (SLACK_BANDS=16, --lean; --resume once
+#                                            its work dir exists; inputs checked against their manifest first). It
+#                                            restarts by itself after a spot interruption, and the instance stops
+#                                            itself when the loop ends (AUTO_STOP=0 to keep it up). PATCH=0 skips
+#                                            patching in setup and run
+#   cloud/aws_spot.sh status                 patch status, unit states, log tails, memory, disk
+#   cloud/aws_spot.sh pull visible|blind DEST    copy runs/SET and the instance's logs to ~/Code/GlobalRouterRuns/DEST
+#                                            (as DEST/runs/..., DEST/logs/...) and check every file's SHA-256
 #   cloud/aws_spot.sh stop | start | ssh | ip
 #   cloud/aws_spot.sh terminate              cancel the spot request, terminate the instance, delete its disk
 #
 # Needs: the AWS command-line tool (`brew install awscli`) configured with your own credentials (`aws configure`;
 # this script never reads, asks for or stores them), and an SSH key pair (SSH_PUBKEY, default ~/.ssh/id_ed25519.pub
 # or ~/.ssh/id_rsa.pub). Settings: AWS_REGION (default us-east-2), DISK_GB (300), GR_SPOT_NAME (gr-spot).
-# State (instance id) lives in ~/.gr-spot, outside the repository.
+# State (instance id) and the local command log (commands.log) live in ~/.gr-spot, outside the repository. Every command
+# run on the instance is logged there with time stamps, wall clock and CPU time (~/logs; cloud/remote_log.sh).
 #
 # Billing: a running instance is billed by the second at the spot price (at most the on-demand price, ~2.1 USD/h for
 # r7i.8xlarge in us-east -- unverified, a third-party tracker's figure); a stopped one costs only its disk (~0.08
@@ -102,5 +111,5 @@ case "${1:-}" in
   start) need_aws; $AWS ec2 start-instances --instance-ids "$(iid)" >/dev/null
          $AWS ec2 wait instance-running --instance-ids "$(iid)"; echo "running at $(host_ip)" ;;
   terminate) cmd_terminate ;;
-  *) sed -n '2,30p' "$0"; exit 2 ;;
+  *) sed -n '2,36p' "$0"; exit 2 ;;
 esac

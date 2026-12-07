@@ -9,13 +9,20 @@
 #   cloud/oci_launch.sh launch               an on-demand VM.Standard.E5.Flex, 8 OCPUs (16 vCPUs), 256 GB, 300 GB disk
 #                                            (OCPUS=, MEM_GB=, DISK_GB= to change; PREEMPTIBLE=1 for the half-price
 #                                            reclaimable kind -- see below)
-#   cloud/oci_launch.sh push                 copy the mempool_cluster designs, NanGate45 and the GPL OpenSTA patch
-#   cloud/oci_launch.sh setup                clone this repo at HEAD and build everything (~1-2 h; log: setup.log)
+#   cloud/oci_launch.sh push                 send the contest's ISPD2025_benchmarks.zip and the GPL OpenSTA patch with
+#                                            the Mac's SHA-256 of both and of every input file the Mac has; the
+#                                            instance checks the transfer (cloud/common.sh)
+#   cloud/oci_launch.sh setup                patch the instance fully (apt full-upgrade, reboot if an update needs
+#                                            it, unattended security upgrades without automatic reboots), then
+#                                            clone this repo at HEAD and build everything as the unit gr-setup
+#                                            (~1-2 h; log: setup.log; ends with SETUP OK)
 #   cloud/oci_launch.sh run visible|blind [timing_loop options]
-#                                            start the loop; the instance stops itself when it ends (AUTO_STOP=0 keeps
-#                                            it up). It resumes by itself after a reboot.
-#   cloud/oci_launch.sh status | ssh | ip
-#   cloud/oci_launch.sh pull visible|blind DEST    copy the work dir to ~/Code/GlobalRouterRuns/DEST
+#                                            patch again, then start the loop (inputs checked against their manifest
+#                                            first); the instance stops itself when it ends (AUTO_STOP=0 keeps it
+#                                            up). It resumes by itself after a reboot. PATCH=0 skips patching
+#   cloud/oci_launch.sh status | ssh | ip    status: patch status, unit states, log tails, memory, disk
+#   cloud/oci_launch.sh pull visible|blind DEST    copy runs/SET and the instance's logs to ~/Code/GlobalRouterRuns/DEST
+#                                            (as DEST/runs/..., DEST/logs/...) and check every file's SHA-256
 #   cloud/oci_launch.sh stop | start         a stopped E5 instance is billed for its disk only
 #   cloud/oci_launch.sh terminate            terminate the instance and delete its boot volume (asks first)
 #   cloud/oci_launch.sh allow-ssh            re-allow SSH after this Mac's public address changed
@@ -23,7 +30,9 @@
 # Needs: the OCI command-line tool (`brew install oci-cli`) set up with your own API key (`oci setup config`; this
 # script never reads, asks for or stores credentials -- it reads only the tenancy id from ~/.oci/config, as the default
 # compartment; OCI_COMPARTMENT= to use another), and an SSH key pair (SSH_PUBKEY, default ~/.ssh/id_ed25519.pub or
-# ~/.ssh/id_rsa.pub). OCI_PROFILE= picks a profile of the config. State (OCIDs) lives in ~/.gr-oci.
+# ~/.ssh/id_rsa.pub). OCI_PROFILE= picks a profile of the config. State (OCIDs) and the local command log (commands.log) live in ~/.gr-oci;
+# every command run on the instance is logged there with time stamps, wall clock and CPU time (~/logs;
+# cloud/remote_log.sh).
 #
 # Billing (unverified: third-party trackers, Dec 2026): E5 Flex ~0.03 USD per OCPU-hour + ~0.002 USD per GB-hour,
 # so ~0.75 USD/h at 8 OCPUs and 256 GB; preemptible half that. Boot volumes are billed while they exist, running or not.
@@ -189,5 +198,5 @@ case "${1:-}" in
   start) need_oci; $OCI compute instance action --instance-id "$(get instance)" --action START \
            --wait-for-state RUNNING >/dev/null; echo "running at $(host_ip)" ;;
   terminate) cmd_terminate ;;
-  *) sed -n '2,42p' "$0"; exit 2 ;;
+  *) sed -n '2,54p' "$0"; exit 2 ;;
 esac

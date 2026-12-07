@@ -18220,3 +18220,61 @@ parallelism exclude each other here; the inexact batched stage (Part 157: 3.7-7.
 spread order) is the only parallel form, and its price is quality. Not measured: the residue designs (newblue3/4/7,
 bigblue4); Part 157's box chains there were the whole round as well, so a better result there is unlikely
 (unverified).
+
+## Part 237 -- the cloud runner: patching, integrity checks, and time-stamped, timed logging
+
+The user's request (2026-12-07 01:40): "add the patching steps and the checksum manifest, and make sure that any commands
+on the remote instance and results are time stamped and logged, and actual wall clock time and cpu time are tracked using
+the time tool or something better". Scripts only (`cloud/`, for the mempool_cluster loop on a high-memory machine); none
+has been run against AWS or OCI yet, and nothing in the router changed.
+
+**A bug found first.** On this Mac both mempool_cluster designs' `.def` and `.net` are links into
+`~/Code/GlobalRouterTemp/ispd25/`, which no longer exists (checked: `ls -la` of both design folders and of the target
+folder). The old `push` (`rsync -a`) would have copied four dangling links, and the instance could not have read either
+design. `push` now sends the contest's `ISPD2025_benchmarks.zip` (3.27 GB; the four files are 8.2-9.8 GB each unpacked,
+36 GB together) and the instance unpacks what it needs.
+
+**Patching** (`remote_setup.sh patch`, run by `setup` and again by every `run`; `PATCH=0` skips it): wait for cloud-init,
+apt `full-upgrade` (non-interactive, changed config files kept), install the build's tools, unattended security upgrades
+on with automatic reboots off, and a needrestart rule that never restarts `gr-loop` or `gr-setup`. When an update needs a
+reboot, the launcher reboots the instance, waits for SSH, and patches again; a running loop blocks `setup` and `run`, so
+nothing reboots under it. `status` prints a PATCH STATUS line: pending upgrades (security among them), reboot required and
+for which packages, running vs newest installed kernel, the unattended-upgrades state.
+
+**Integrity.**
+
+| manifest | written by | checked |
+|---|---|---|
+| `MANIFEST.sha256`: the zip and the GPL patch | the Mac (`shasum -a 256`) | on the instance after `push`, and again before the build uses them |
+| `mac-inputs.sha256`: the 58 input files this Mac has, in the zip's layout (dangling links skipped) | the Mac | against the unpacked files (unzip also checks each member's CRC-32) |
+| `~/logs/inputs-MANIFEST.sha256`: every installed input file | the instance, after unpacking | before every loop start; a mismatch stops the loop |
+| `logs/pull-SET.sha256`: every result and log file | the instance, at `pull` | on the Mac after copying |
+
+The repository and the OpenROAD fork are checked out at full commit hashes and checked clean. `~/logs/provenance.txt`
+records the OS, compilers, both commits and the SHA-256 of every built binary.
+
+**Logging and time.** Every command run on the instance goes through `~/bin/gr-logged` (`cloud/remote_log.sh`): START /
+END lines in `~/logs/commands.log`, one line per command in `~/logs/runs.tsv`, and its output with every line
+time-stamped (ISO 8601 with offset). On the Mac, `~/.gr-oci/commands.log` (or `~/.gr-spot/`) logs every launcher call and
+every local command (wall clock time from `/usr/bin/time -p`). Three measures, since each misses something:
+- **GNU `time -v`** gives wall clock time, plus user and system CPU of every descendant the command waited for. Its memory
+  figure is the peak resident set of the single largest process, not the sum.
+- **The control group.** The build runs as the transient systemd unit `gr-setup` and the loop as `gr-loop`, so each
+  group holds nothing else. This gives the CPU of every process in it, including any not waited for (`cpu.stat`), the
+  group's combined memory peak (`memory.peak`) and its out-of-memory kills. For the loop this is the measure that
+  matters: the OpenROAD session and `route_diff.py` run side by side, and on the Mac the two together passed 200 GB
+  (Part 231).
+- **A 30-second sampler** of memory, swap and load. It is poll-based, so a spike between samples is missed.
+Interactive shells keep time-stamped history and log each typed command to `~/logs/interactive.log`.
+
+Checked here (2026-12-07): the logger on both of its paths (GNU `time` through a stand-in printing its `-v` fields, and
+the bash fallback). Output was time-stamped, exit status passed through, and CPU counted in the right shell: a first draft
+read `times` in a subshell, which starts from zero. Remote commands were quoted from the Mac's bash 3.2 to bash 5 exactly
+(spaces, `$`, apostrophes, newlines). The manifests ran on the real zip (9 s). A simulated `pull` through a stand-in `ssh`
+verified 7 of 7 files and caught one tampered file. These tests found two more bugs, both fixed: a failed remote hash
+step had still reported success, and under `pipefail`, `find` failed on result paths that did not exist yet.
+`shellcheck` reports nothing for the two new remote scripts.
+
+**Unverified** (needs a real Ubuntu 22.04 instance): `systemd-run`'s options as written. Whether the image's kernel has
+`memory.peak` (5.19 or later; 22.04's original kernel is 5.15, in which case that field stays blank and the sampler's
+peak stands in). The needrestart override syntax, and unattended-upgrades honouring the no-reboot setting.

@@ -1,95 +1,223 @@
 #!/bin/bash
-# remote_setup.sh REPO_URL COMMIT -- runs on the EC2 instance (Ubuntu 22.04, user ubuntu), started by
-# `cloud/aws_spot.sh setup` after `push` has put the designs, the evaluator source, NanGate45 and the GPL OpenSTA patch
-# in ~/stage. It rebuilds the Mac's layout, which gr/timing_loop.py's paths assume:
+# remote_setup.sh -- runs on the cloud instance (Ubuntu 22.04, user ubuntu), driven from the Mac by cloud/common.sh
+# (`<launcher> setup`, `run`, `status`). Three entry points:
+#
+#   remote_setup.sh patch            bring the instance fully up to date and keep it there: wait for cloud-init, apt
+#                                    full-upgrade (non-interactive, keeping changed config files), install the tools
+#                                    the build needs, turn on unattended security upgrades with automatic reboots OFF
+#                                    (the launcher reboots when the patch step reports one is needed, never mid-loop)
+#                                    and keep needrestart from restarting the loop's units; ends with a PATCH STATUS line
+#   remote_setup.sh patch-status     that line alone (patch-status-quick: without waiting for a busy apt): pending upgrades (security among them), reboot required and for
+#                                    which packages, running vs newest installed kernel, unattended-upgrades state
+#   remote_setup.sh build URL COMMIT the build, as steps (`step NAME`), each run by ~/bin/gr-logged, so each gets START /
+#                                    END lines, wall clock and CPU time in ~/logs (cloud/remote_log.sh). The launcher
+#                                    runs it as the transient systemd unit gr-setup, whose control group holds only
+#                                    the build, so each step's cgroup CPU is exact.
+#
+# The build rebuilds the Mac's layout, which gr/timing_loop.py's paths assume:
 #   ~/Code/Global Router                      this repository at COMMIT; gr/pd39route built and self-tested
-#   ~/Code/GlobalRouterRuns/ispd25eval        NanGate45 and the contest's evaluator (built as its makefile builds it)
+#   ~/Code/GlobalRouterRuns/ispd25eval        the contest's evaluator, and NanGate45 (a link, as on the Mac)
 #   ~/Code/OpenROAD_ISPD25                    the contest's OpenROAD fork, openroad/setup.sh's commit and patches
 #   ~/Code/OpenROAD_ISPD25_inc                the same plus the session patches (openroad/README.md)
-# and installs ~/gr-run.sh with a systemd unit that restarts the loop after a spot interruption.
+# and installs ~/gr-run.sh with the systemd unit gr-loop that restarts the loop after an interruption.
+#
+# Integrity (the launcher's `push` put these in ~/stage):
+#   MANIFEST.sha256       the Mac's SHA-256 of ISPD2025_benchmarks.zip and the GPL OpenSTA patch, checked by `push`
+#                         and again here before anything is used
+#   mac-inputs.sha256     the Mac's SHA-256 of every mempool_cluster / NanGate45 / evaluation file the Mac has
+#                         (paths inside the zip's ISPD2025_benchmarks/); checked against the files unzipped here, so
+#                         the instance routes exactly the inputs the Mac does. Unzip itself checks each member's CRC-32.
+#   ~/logs/inputs-MANIFEST.sha256   written here from the installed inputs; gr-run.sh checks it before every loop
+#                         start and stops the loop on any mismatch
+# The repository and the fork are checked out at full commit hashes and checked clean after checkout.
+# ~/logs/provenance.txt records the OS, compilers, commits and the SHA-256 of every built binary.
 #
 # Unverified (openroad/README.md: "a rebuild from these files on another machine" was never checked): the fork's own
 # dependency installer (etc/DependencyInstaller.sh -base / -common -local) and build script (etc/Build.sh) are
 # OpenROAD's documented Linux path, and the Mac patch (made against 2026 Homebrew) is assumed to apply and build on
 # Ubuntu too. SKIP_FORK_PATCH=1 builds without it if it does not.
 set -eu
-URL=$1
-COMMIT=$2
+SELF=$(readlink -f "$0")
 FORK_COMMIT=1a29dadda2c06e2cb2f5b09b8f7425778dd88b47
 REPO="$HOME/Code/Global Router"
 EVAL="$HOME/Code/GlobalRouterRuns/ispd25eval"
 OR="$HOME/Code/OpenROAD_ISPD25"
 ORI="$HOME/Code/OpenROAD_ISPD25_inc"
-NPROC=$(nproc)
-step() { echo; echo "== $* ($(date))"; }
-
-step "packages"
-sudo apt-get update -q
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq git build-essential python3 xz-utils rsync
-
-step "repository at $COMMIT"
-mkdir -p "$HOME/Code"
-[ -d "$REPO/.git" ] || git clone -q "$URL" "$REPO"
-git -C "$REPO" fetch -q origin
-git -C "$REPO" checkout -q "$COMMIT"
 B="$REPO/gr/bench/ispd25/ISPD2025_benchmarks"
-mkdir -p "$B/visible" "$B/blind" "$EVAL"
-[ -d "$HOME/stage/visible/mempool_cluster" ] && rm -rf "$B/visible/mempool_cluster" && mv "$HOME/stage/visible/mempool_cluster" "$B/visible/"
-[ -d "$HOME/stage/blind/mempool_cluster" ] && rm -rf "$B/blind/mempool_cluster" && mv "$HOME/stage/blind/mempool_cluster" "$B/blind/"
-[ -d "$HOME/stage/evaluation" ] && rm -rf "$B/evaluation" && mv "$HOME/stage/evaluation" "$B/"
-[ -d "$HOME/stage/NanGate45" ] && rm -rf "$EVAL/NanGate45" && mv "$HOME/stage/NanGate45" "$EVAL/"
+ST="$HOME/stage"
+UNZ="$ST/unz/ISPD2025_benchmarks"
+LOGD="$HOME/logs"
+GL="$HOME/bin/gr-logged"
+NPROC=$(nproc)
+APT_ENV="DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l"   # l: needrestart lists, never restarts, during our apt
+APT_OPT="-yq -o DPkg::Lock::Timeout=900 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
+mkdir -p "$LOGD"
+die() { echo "remote_setup.sh: $*" >&2; exit 1; }
+L() { local label=$1; shift; "$GL" "$label" "$@"; }
+apt_() { sudo env $APT_ENV apt-get $APT_OPT "$@"; }
 
-step "pd39route"
-cd "$REPO/gr"
-rm -f pd39route   # a fresh file, never copied over (CLAUDE.md)
-g++ -std=c++17 -O2 -Wall -Wextra -ffp-contract=off -pthread -o pd39route pd39route.cpp
-./pd39route --selftest | tail -n 3
+# ---- patching -------------------------------------------------------------------------------------------------------
+patch_status() {   # $1: seconds to wait for apt's lock (0: if apt is busy, count from the last package list update)
+  local up sec rr kr kn uu last fresh=fresh
+  sudo apt-get update -q -o DPkg::Lock::Timeout="${1:-900}" > /dev/null 2>&1 || fresh="not refreshed (apt busy)"
+  up=$(apt list --upgradable 2> /dev/null | grep -c '\[upgradable' || true)
+  sec=$(apt list --upgradable 2> /dev/null | grep '\[upgradable' | grep -c -- '-security' || true)
+  rr=no
+  [ -f /var/run/reboot-required ] && rr="yes ($(tr '\n' ' ' < /var/run/reboot-required.pkgs 2> /dev/null | sed 's/ $//'))"
+  kr=$(uname -r)
+  kn=$(ls -1 /boot/vmlinuz-* 2> /dev/null | sed 's|^/boot/vmlinuz-||' | sort -V | tail -n 1)
+  uu="$(systemctl is-active unattended-upgrades 2> /dev/null || true), timer $(systemctl is-active apt-daily-upgrade.timer 2> /dev/null || true)"
+  last=$(sudo -n tail -n 1 /var/log/unattended-upgrades/unattended-upgrades.log 2> /dev/null | cut -c1-19 || true)
+  printf '%(%Y-%m-%dT%H:%M:%S%z)T PATCH STATUS (package lists %s): %s upgradable (%s security), reboot required: %s, kernel running %s, newest installed %s, unattended-upgrades %s (last log line %s)\n' \
+    -1 "$fresh" "$up" "$sec" "$rr" "$kr" "${kn:-?}" "${uu:-?}" "${last:-none}" | tee -a "$LOGD/patch-status.log"
+}
 
-step "the contest's evaluator"
-(cd "$B/evaluation" && rm -f evaluator && g++ -o evaluator evaluator.cpp)   # its makefile's line: assertions on
-cp "$B/evaluation/evaluator" "$EVAL/evaluator"
+s_cloudinit() { command -v cloud-init > /dev/null && cloud-init status --wait > /dev/null || true; }
+s_update() { sudo apt-get update -q -o DPkg::Lock::Timeout=900; }
+s_upgrade() { apt_ full-upgrade; }
+s_tools() { apt_ install time unattended-upgrades git build-essential python3 xz-utils unzip rsync; }
+s_autoremove() { apt_ autoremove --purge; }
+s_unattended() {
+  sudo tee /etc/apt/apt.conf.d/20auto-upgrades > /dev/null <<'EOF'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+EOF
+  sudo tee /etc/apt/apt.conf.d/52gr-unattended > /dev/null <<'EOF'
+// cloud/remote_setup.sh: security updates install by themselves, but the instance never reboots by itself (a reboot
+// mid-loop costs the loop its current step); `<launcher> status` shows when one is pending and `run` applies it.
+Unattended-Upgrade::Automatic-Reboot "false";
+EOF
+  sudo mkdir -p /etc/needrestart/conf.d
+  sudo tee /etc/needrestart/conf.d/gr.conf > /dev/null <<'EOF'
+# cloud/remote_setup.sh: never restart the timing loop or the build after an upgrade
+$nrconf{override_rc}{qr(^gr-loop\.service$)} = 0;
+$nrconf{override_rc}{qr(^gr-setup\.service$)} = 0;
+EOF
+  sudo systemctl enable --now unattended-upgrades
+}
 
-step "OpenROAD fork: clone, pin, patch"
-if [ ! -d "$OR/.git" ]; then
+do_patch() {
+  [ -x "$GL" ] || die "$GL is missing (the launcher installs it before calling patch)"
+  local s
+  for s in cloudinit update upgrade tools autoremove unattended; do L "patch-$s" "$SELF" step "$s"; done
+  patch_status
+}
+
+# ---- build ----------------------------------------------------------------------------------------------------------
+s_verify_stage() {
+  [ -f "$ST/MANIFEST.sha256" ] || die "no $ST/MANIFEST.sha256: run the launcher's push first"
+  (cd "$ST" && sha256sum --strict -c MANIFEST.sha256)
+  cp "$ST/MANIFEST.sha256" "$LOGD/stage-MANIFEST.sha256"
+  [ -f "$ST/mac-inputs.sha256" ] && cp "$ST/mac-inputs.sha256" "$LOGD/mac-inputs.sha256"
+  echo "transfer verified: $(wc -l < "$ST/MANIFEST.sha256") files match the Mac's SHA-256"
+}
+
+s_inputs() {
+  if [ -d "$B/visible/mempool_cluster" ] && [ -f "$LOGD/inputs-MANIFEST.sha256" ] && [ "${REUNZIP:-0}" != 1 ]; then
+    echo "inputs already installed (REUNZIP=1 to unpack again); checking them"
+    sha256sum --strict --quiet -c "$LOGD/inputs-MANIFEST.sha256"
+    echo "installed inputs verified ($(wc -l < "$LOGD/inputs-MANIFEST.sha256") files)"
+    return
+  fi
+  rm -rf "$ST/unz"
+  mkdir -p "$ST/unz"
+  # unzip checks every member's CRC-32 and exits non-zero on a mismatch
+  unzip -q "$ST/ISPD2025_benchmarks.zip" 'ISPD2025_benchmarks/visible/mempool_cluster/*' \
+    'ISPD2025_benchmarks/blind/mempool_cluster/*' 'ISPD2025_benchmarks/evaluation/*' \
+    'ISPD2025_benchmarks/NanGate45/*' -d "$ST/unz"
+  if [ -f "$ST/mac-inputs.sha256" ]; then
+    (cd "$UNZ" && sha256sum --strict --quiet -c "$ST/mac-inputs.sha256")
+    echo "unzipped inputs match the Mac's copies: $(wc -l < "$ST/mac-inputs.sha256") files"
+  fi
+  mkdir -p "$B/visible" "$B/blind" "$EVAL"
+  rm -rf "$B/visible/mempool_cluster" "$B/blind/mempool_cluster" "$B/evaluation" "$B/NanGate45"
+  mv "$UNZ/visible/mempool_cluster" "$B/visible/"
+  mv "$UNZ/blind/mempool_cluster" "$B/blind/"
+  mv "$UNZ/evaluation" "$UNZ/NanGate45" "$B/"
+  rm -rf "$EVAL/NanGate45" "$ST/unz"
+  ln -s "$B/NanGate45" "$EVAL/NanGate45"   # as on the Mac
+  find "$B/visible/mempool_cluster" "$B/blind/mempool_cluster" "$B/evaluation" "$B/NanGate45" -type f -print0 |
+    sort -z | xargs -0 sha256sum > "$LOGD/inputs-MANIFEST.sha256"
+  echo "installed inputs: $(wc -l < "$LOGD/inputs-MANIFEST.sha256") files, manifest $LOGD/inputs-MANIFEST.sha256"
+}
+
+s_repo() {
+  mkdir -p "$HOME/Code"
+  [ -d "$REPO/.git" ] || git clone -q "$URL" "$REPO"
+  git -C "$REPO" fetch -q origin
+  git -C "$REPO" checkout -q "$COMMIT"
+  [ "$(git -C "$REPO" rev-parse HEAD)" = "$COMMIT" ] || die "repository is not at $COMMIT"
+  [ -z "$(git -C "$REPO" status --porcelain --untracked-files=no)" ] || die "repository has local changes"
+  echo "repository at $COMMIT, clean"
+}
+
+s_pd39route() {
+  cd "$REPO/gr"
+  rm -f pd39route   # a fresh file, never copied over (CLAUDE.md)
+  g++ -std=c++17 -O2 -Wall -Wextra -ffp-contract=off -pthread -o pd39route pd39route.cpp
+  ./pd39route --selftest | tail -n 3
+}
+
+s_evaluator() {
+  (cd "$B/evaluation" && rm -f evaluator && g++ -o evaluator evaluator.cpp)   # its makefile's line: assertions on
+  rm -f "$EVAL/evaluator"
+  cp "$B/evaluation/evaluator" "$EVAL/evaluator"
+}
+
+s_fork() {
+  if [ -d "$OR/.git" ]; then
+    [ "$(git -C "$OR" rev-parse HEAD)" = "$FORK_COMMIT" ] || die "$OR is not at $FORK_COMMIT"
+    echo "fork already cloned and patched at $FORK_COMMIT"
+    return
+  fi
   git clone -q --recursive https://github.com/liangrj2014/OpenROAD_ISPD25.git "$OR"
   cd "$OR"
   git checkout -q "$FORK_COMMIT"
   git submodule update -q --init --recursive
+  [ "$(git rev-parse HEAD)" = "$FORK_COMMIT" ] || die "fork is not at $FORK_COMMIT"
+  [ -z "$(git status --porcelain --untracked-files=no)" ] || die "fork checkout is not clean"
   if [ "${SKIP_FORK_PATCH:-0}" != 1 ]; then
     git apply "$REPO/openroad/ispd25_fork_bsd3.patch"
   fi
   # OpenSTA is GPL v3: its one-line change is applied here, as openroad/setup.sh does (GNU sed on Linux).
   sed -i 's/try { \$function }/try { $action }/' src/sta/tcl/Exception.i
-  grep -q 'try { \$action }' src/sta/tcl/Exception.i || { echo "the OpenSTA change did not apply"; exit 1; }
+  grep -q 'try { \$action }' src/sta/tcl/Exception.i || die "the OpenSTA change did not apply"
   # the session copy: two more patches (openroad/README.md); patch(1), since src/sta is a submodule
   rm -rf "$ORI"
   cp -a "$OR" "$ORI"
   (cd "$ORI" && patch -p1 < "$REPO/openroad/grt_replace_segments.bsd3.patch" &&
-   patch -p1 < "$HOME/stage/sta_power_tns.gpl3.patch")
-fi
+   patch -p1 < "$ST/sta_power_tns.gpl3.patch")
+}
 
-step "OpenROAD dependencies"
-cd "$OR"
-sudo ./etc/DependencyInstaller.sh -base
-./etc/DependencyInstaller.sh -common -local
+s_deps() {
+  cd "$OR"
+  sudo ./etc/DependencyInstaller.sh -base
+  ./etc/DependencyInstaller.sh -common -local
+}
 
-for T in "$OR" "$ORI"; do
-  step "OpenROAD build in $T"
-  cd "$T"
+build_or() {
+  cd "$1"
   [ -x build/src/openroad ] || ./etc/Build.sh -no-gui -threads="$NPROC" -cmake="-DBUILD_PYTHON=OFF -DENABLE_TESTS=OFF"
   ls -la build/src/openroad
-done
+}
+s_openroad() { build_or "$OR"; }
+s_openroad_inc() { build_or "$ORI"; }
 
-step "the loop runner and its restart unit"
-cat > "$HOME/gr-run.sh" <<'EOF'
+s_runner() {
+  cat > "$HOME/gr-run.sh" <<'EOF'
 #!/bin/bash
 # gr-run.sh start SET [timing_loop options] | loop -- the mempool_cluster loop under systemd (gr-loop.service).
 # start records the run in ~/runs/current and starts the unit; the unit (also run at every boot, so a loop cut off by
-# a spot interruption resumes) runs the recorded loop in the foreground, adding --resume once its work dir exists.
-# When the loop ends, the instance shuts down if AUTO_STOP was 1 (disk kept; `aws_spot.sh start` brings it back).
+# an interruption resumes) checks the installed inputs against ~/logs/inputs-MANIFEST.sha256, then runs the recorded
+# loop through gr-logged (its output, every line time-stamped, appended to ~/runs/SET.log; START / END with wall
+# clock, CPU and the unit's memory peak and out-of-memory kills in ~/logs/commands.log and ~/logs/runs.tsv; memory
+# sampled every 30 s), adding --resume once its work dir exists.
+# When the loop ends, the instance shuts down if AUTO_STOP was 1 (disk kept; the launcher's `start` brings it back).
 set -u
 R="$HOME/runs"
+GL="$HOME/bin/gr-logged"
 mkdir -p "$R"
+ts() { printf '%(%Y-%m-%dT%H:%M:%S%z)T' -1; }
 case "${1:-}" in
   start)
     shift
@@ -98,41 +226,109 @@ case "${1:-}" in
     { echo "SET=$SET"; echo "AUTO_STOP=${AUTO_STOP:-1}"; printf 'EXTRA=('; printf "%q " "$@"; echo ')'; } > "$R/current"
     rm -f "$R/$SET.done" "$R/$SET.failed"
     sudo systemctl start gr-loop.service
-    echo "started the $SET loop (log ~/runs/$SET.log)" ;;
+    echo "$(ts) started the $SET loop (log ~/runs/$SET.log)" ;;
   loop)
     [ -f "$R/current" ] || exit 0
     . "$R/current"
     W="$R/$SET"
     RES=(); [ -d "$W" ] && RES=(--resume)
     cd "$HOME/Code/Global Router"
-    echo "== $(date) loop start: $SET ${RES[*]:-} ${EXTRA[*]:-}" >> "$R/$SET.log"
-    SLACK_BANDS=16 python3 gr/timing_loop.py "gr/bench/ispd25/ISPD2025_benchmarks/$SET/mempool_cluster" "$W" \
-      --out "$W/mempool_cluster.route" --lean "${RES[@]}" "${EXTRA[@]}" >> "$R/$SET.log" 2>&1
+    echo "$(ts) == loop start: $SET ${RES[*]:-} ${EXTRA[*]:-}" >> "$R/$SET.log"
+    if ! GR_OUT="$R/$SET.log" "$GL" "verify-inputs-$SET" sha256sum --strict --quiet -c "$HOME/logs/inputs-MANIFEST.sha256"; then
+      echo "$(ts) == the installed inputs do not match ~/logs/inputs-MANIFEST.sha256; loop not started" >> "$R/$SET.log"
+      touch "$R/$SET.failed"; rm -f "$R/current"; exit 1
+    fi
+    GR_OUT="$R/$SET.log" GR_CGROUP=1 GR_SAMPLE=30 \
+      GR_DESC="SLACK_BANDS=16 timing_loop.py $SET --lean ${RES[*]:-} ${EXTRA[*]:-}" \
+      "$GL" "loop-$SET" env SLACK_BANDS=16 python3 gr/timing_loop.py \
+      "gr/bench/ispd25/ISPD2025_benchmarks/$SET/mempool_cluster" "$W" \
+      --out "$W/mempool_cluster.route" --lean "${RES[@]}" "${EXTRA[@]}"
     rc=$?
-    echo "== $(date) loop end: exit $rc" >> "$R/$SET.log"
+    echo "$(ts) == loop end: exit $rc" >> "$R/$SET.log"
     if [ $rc -eq 0 ]; then touch "$R/$SET.done"; else touch "$R/$SET.failed"; fi
     rm -f "$R/current"
     [ "${AUTO_STOP:-1}" = 1 ] && sudo shutdown -h +1 "gr-run: loop ended (exit $rc)" ;;
   *) echo "usage: $0 start SET [options] | loop"; exit 2 ;;
 esac
 EOF
-chmod +x "$HOME/gr-run.sh"
-sudo tee /etc/systemd/system/gr-loop.service > /dev/null <<EOF
+  chmod +x "$HOME/gr-run.sh"
+  sudo tee /etc/systemd/system/gr-loop.service > /dev/null <<EOF
 [Unit]
-Description=mempool_cluster timing loop (resumes after a spot interruption)
+Description=mempool_cluster timing loop (resumes after an interruption)
 After=network-online.target
 Wants=network-online.target
 [Service]
 Type=simple
 User=ubuntu
 ExecStart=$HOME/gr-run.sh loop
+CPUAccounting=yes
+MemoryAccounting=yes
 [Install]
 WantedBy=multi-user.target
 EOF
-sudo systemctl daemon-reload
-sudo systemctl enable gr-loop.service
+  sudo systemctl daemon-reload
+  sudo systemctl enable gr-loop.service
+}
 
-step "checks"
-cd "$REPO"
-python3 gr/timing_loop.py --selftest | tail -n 3
-echo "SETUP OK"
+s_shell() {
+  # interactive shells: time-stamped history, and every command typed appended to ~/logs/interactive.log
+  grep -q '# gr: time-stamped history' "$HOME/.bashrc" 2> /dev/null && return
+  cat >> "$HOME/.bashrc" <<'EOF'
+# gr: time-stamped history and a log of interactive commands (cloud/remote_setup.sh)
+export HISTTIMEFORMAT='%Y-%m-%dT%H:%M:%S%z '
+HISTSIZE=100000; HISTFILESIZE=-1; shopt -s histappend
+_gr_cmdlog() {
+  local c; c=$(HISTTIMEFORMAT= history 1); c=${c#*[0-9]  }
+  [ -n "$c" ] && [ "$c" != "${_gr_last:-}" ] && printf '%(%Y-%m-%dT%H:%M:%S%z)T %s\n' -1 "$c" >> ~/logs/interactive.log
+  _gr_last=$c; history -a
+}
+PROMPT_COMMAND="_gr_cmdlog${PROMPT_COMMAND:+; $PROMPT_COMMAND}"
+EOF
+}
+
+s_provenance() {
+  {
+    printf '== %(%Y-%m-%dT%H:%M:%S%z)T build of %s\n' -1 "$COMMIT"
+    grep PRETTY_NAME /etc/os-release
+    uname -a
+    echo "cpus $(nproc); $(grep -m1 'model name' /proc/cpuinfo)"
+    free -g | head -2
+    g++ --version | head -n 1
+    python3 --version
+    cmake --version 2> /dev/null | head -n 1 || true
+    echo "repository $(git -C "$REPO" rev-parse HEAD)"
+    echo "fork $(git -C "$OR" rev-parse HEAD); $(git -C "$OR" diff --shortstat)"
+    sha256sum "$REPO/gr/pd39route" "$EVAL/evaluator" "$OR/build/src/openroad" "$ORI/build/src/openroad" \
+      "$ST/sta_power_tns.gpl3.patch" "$REPO/openroad/ispd25_fork_bsd3.patch" "$REPO/openroad/grt_replace_segments.bsd3.patch"
+    echo "inputs manifest $(sha256sum "$LOGD/inputs-MANIFEST.sha256" | cut -c1-64) ($(wc -l < "$LOGD/inputs-MANIFEST.sha256") files)"
+  } | tee -a "$LOGD/provenance.txt"
+}
+
+s_checks() {
+  cd "$REPO"
+  python3 gr/timing_loop.py --selftest | tail -n 3
+}
+
+do_build() {
+  [ $# -eq 2 ] || die "usage: remote_setup.sh build REPO_URL COMMIT"
+  export URL=$1 COMMIT=$2
+  [ -x "$GL" ] || die "$GL is missing (the launcher installs it before calling build)"
+  local s
+  for s in verify_stage repo inputs pd39route evaluator fork deps openroad openroad_inc runner shell provenance checks; do
+    L "setup-$s" "$SELF" step "$s"
+  done
+  echo
+  echo "step times (wall s, cpu s = user + sys of waited-for processes, cgroup cpu s):"
+  awk -F'\t' 'NR > 1 && $3 ~ /^setup-/ {printf "  %-20s exit %s  wall %8s  cpu %9.1f  cgroup %9s\n", $3, $4, $5, $6 + $7, $9}' \
+    "$LOGD/runs.tsv" | tail -n 13
+  printf '%(%Y-%m-%dT%H:%M:%S%z)T SETUP OK\n' -1
+}
+
+case "${1:-}" in
+  patch) do_patch ;;
+  patch-status) patch_status 900 ;;
+  patch-status-quick) patch_status 0 ;;
+  build) shift; do_build "$@" ;;
+  step) "s_$2" ;;
+  *) sed -n '2,20p' "$0"; exit 2 ;;
+esac
