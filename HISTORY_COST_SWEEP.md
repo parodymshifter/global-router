@@ -18418,7 +18418,7 @@ memory headroom: more threads do pay, by over the 10% bar on this job. Scope: on
 the Mac (fewer cores, 24 GB) gains anything at 10-16 is **unverified** (Part 224 found paging swamped it). Not adopted:
 `fast24.env` keeps `PD37ROUTE_THREADS=8` until the user decides.
 
-### Two cloud-script bugs, each found on the machine and fixed before it cost a run
+### Five cloud problems, each found on the machine
 
 1. **`gr-logged` leaked its own settings into the router** (fe15c66). The first attempt's eight runs all stopped in 26 s
    with "unknown setting GR_CGROUP" (and GR_OUT, GR_DESC, GR_SAMPLE): pd39route refuses any `GR_` name its settings table
@@ -18431,5 +18431,25 @@ the Mac (fewer cores, 24 GB) gains anything at 10-16 is **unverified** (Part 224
    on failing, shut the machine down (`AUTO_STOP=1`). The loop was stopped during its input check, the runner
    reinstalled (`remote_setup.sh step runner`), and the loop restarted at 18:41 UTC with `EXTRA=()`.
 
-The visible mempool_cluster timing loop (the full 2025 standard flow with the long-lived OpenROAD session, `--lean`,
-`SLACK_BANDS=16`) started at 2026-12-07 18:41 UTC; results go in a later Part.
+3. **The runner put `--out` in a work folder that did not exist yet** (0f96658): timing_loop.py checks `--out`'s folder
+   before it makes WORK_DIR, so the 18:41 UTC start stopped at once ("its folder /home/ubuntu/runs/visible does not
+   exist", exit 2). The runner now makes the folder and chooses `--resume` by `scores.jsonl`, not by the folder.
+4. **timing_loop.py ran the routers under `/usr/bin/time -l`** (149a399), which only macOS has (GNU time on the
+   instance: `-l` exits 125, `-v` exits 0). The 18:55 UTC start passed every check and stopped at its first route.
+   `TIME_CMD` now picks the flag by platform, and the start-up check runs it once before any work.
+5. **A power-off from inside the machine does not stop Oracle's billing.** After the guest powered itself off (the
+   loop's AUTO_STOP, 18:46 UTC), Oracle listed the instance as RUNNING for 7+ minutes, checked every 20 s. Its docs
+   say the same: stop it through the Console or API. It was brought back with the RESET action. `oci_launch.sh watch
+   SET` (5657aaa) now runs on the Mac and is started by `run`: when the loop ends it cancels any guest power-off,
+   copies the log, and stops the instance through the API. On OCI the guest no longer powers itself off. Tested with
+   stand-in ssh/oci in four cases: loop done, loop failed later, unreachable, already stopped. It then did its job for
+   real on failure 4 (stopped at 19:00:43 UTC).
+
+Following the user's rule from the same afternoon (scripts check what they need and fix what they easily can), the
+runner's preflight checks disk, router and OpenROAD before a loop starts. It also refuses to rewrite itself under a
+running loop. la_threads.sh retries failed runs and sets a failed attempt aside on its own. `run` syncs the instance's
+repository to the pushed HEAD and rebuilds pd39route only when its sources changed.
+
+The visible mempool_cluster timing loop runs the full 2025 standard flow, with the long-lived OpenROAD session,
+`--lean` and `SLACK_BANDS=16`. It started at 2026-12-07 19:01 UTC with the repository at 149a399 (pd39route
+unchanged). Results go in a later Part.
