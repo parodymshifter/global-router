@@ -206,12 +206,21 @@ s_fork() {
 s_deps() {
   cd "$OR"
   sudo ./etc/DependencyInstaller.sh -base
+  # the root pass writes etc/openroad_deps_prefixes.txt as root; the -local pass, run as this user, rewrites it with
+  # the ~/.local package roots, so give it back (2026-12-07: the -local pass stopped on "Permission denied" there)
+  [ ! -e etc/openroad_deps_prefixes.txt ] || sudo chown "$(id -u):$(id -g)" etc/openroad_deps_prefixes.txt
   ./etc/DependencyInstaller.sh -common -local
+  [ -s etc/openroad_deps_prefixes.txt ] || die "the dependency installer wrote no etc/openroad_deps_prefixes.txt"
+  echo "package roots for CMake: $(cat etc/openroad_deps_prefixes.txt)"
 }
 
 build_or() {
   cd "$1"
-  [ -x build/src/openroad ] || ./etc/Build.sh -no-gui -threads="$NPROC" -cmake="-DBUILD_PYTHON=OFF -DENABLE_TESTS=OFF"
+  # both trees take the package roots the dependency step wrote in $OR: the session copy ($ORI) was copied before
+  # that step, and Build.sh otherwise looks only in its own etc/ (then /etc)
+  [ -s "$OR/etc/openroad_deps_prefixes.txt" ] || die "no $OR/etc/openroad_deps_prefixes.txt (run the deps step first)"
+  [ -x build/src/openroad ] || ./etc/Build.sh -no-gui -threads="$NPROC" -cmake="-DBUILD_PYTHON=OFF -DENABLE_TESTS=OFF" \
+    -deps-prefixes-file="$OR/etc/openroad_deps_prefixes.txt"
   ls -la build/src/openroad
 }
 s_openroad() { build_or "$OR"; }
