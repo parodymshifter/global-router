@@ -18,6 +18,10 @@
 #                                            restarts by itself after a spot interruption, and the instance stops
 #                                            itself when the loop ends (AUTO_STOP=0 to keep it up). PATCH=0 skips
 #                                            patching in setup and run
+#   cloud/aws_spot.sh la-threads             idea #10 (cloud/la_threads.sh): layer assignment on mempool_cluster_ranking
+#                                            at 8 / 10 / 12 / 16 threads (THREADS=, those <= nproc), twice each
+#                                            (REPEAT=), as the unit gr-la, never beside the loop; run it after setup
+#                                            and before the first loop (~1.5 h). Results: pull la_threads DEST
 #   cloud/aws_spot.sh status                 patch status, unit states, log tails, memory, disk
 #   cloud/aws_spot.sh pull visible|blind DEST    copy runs/SET and the instance's logs to ~/Code/GlobalRouterRuns/DEST
 #                                            (as DEST/runs/..., DEST/logs/...) and check every file's SHA-256
@@ -111,5 +115,5 @@ case "${1:-}" in
   start) need_aws; $AWS ec2 start-instances --instance-ids "$(iid)" >/dev/null
          $AWS ec2 wait instance-running --instance-ids "$(iid)"; echo "running at $(host_ip)" ;;
   terminate) cmd_terminate ;;
-  *) sed -n '2,36p' "$0"; exit 2 ;;
+  *) sed -n '2,40p' "$0"; exit 2 ;;
 esac

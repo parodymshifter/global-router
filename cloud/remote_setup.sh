@@ -141,6 +141,20 @@ s_inputs() {
   echo "installed inputs: $(wc -l < "$LOGD/inputs-MANIFEST.sha256") files, manifest $LOGD/inputs-MANIFEST.sha256"
 }
 
+s_inputs24() {   # idea #10's design (cloud/la_threads.sh), when push sent it
+  local f
+  if ls "$ST"/ispd24/*.cap > /dev/null 2>&1; then
+    mkdir -p "$REPO/gr/bench/ispd24"
+    # linked, not moved: the stage manifest (checked on every setup) keeps finding them in ~/stage
+    for f in "$ST"/ispd24/*; do ln -sfn "$f" "$REPO/gr/bench/ispd24/$(basename "$f")"; done
+    grep ' ispd24/' "$ST/MANIFEST.sha256" | sed "s|  ispd24/|  $REPO/gr/bench/ispd24/|" > "$LOGD/inputs24-MANIFEST.sha256"
+    sha256sum --strict --quiet -c "$LOGD/inputs24-MANIFEST.sha256"
+    echo "installed the 2024 design (the Mac's SHA-256 checked again at its installed path)"
+  else
+    echo "no 2024 design staged (push with PUSH_LA=0 skips it)"
+  fi
+}
+
 s_repo() {
   mkdir -p "$HOME/Code"
   [ -d "$REPO/.git" ] || git clone -q "$URL" "$REPO"
@@ -314,13 +328,13 @@ do_build() {
   export URL=$1 COMMIT=$2
   [ -x "$GL" ] || die "$GL is missing (the launcher installs it before calling build)"
   local s
-  for s in verify_stage repo inputs pd39route evaluator fork deps openroad openroad_inc runner shell provenance checks; do
+  for s in verify_stage repo inputs inputs24 pd39route evaluator fork deps openroad openroad_inc runner shell provenance checks; do
     L "setup-$s" "$SELF" step "$s"
   done
   echo
   echo "step times (wall s, cpu s = user + sys of waited-for processes, cgroup cpu s):"
   awk -F'\t' 'NR > 1 && $3 ~ /^setup-/ {printf "  %-20s exit %s  wall %8s  cpu %9.1f  cgroup %9s\n", $3, $4, $5, $6 + $7, $9}' \
-    "$LOGD/runs.tsv" | tail -n 13
+    "$LOGD/runs.tsv" | tail -n 14
   printf '%(%Y-%m-%dT%H:%M:%S%z)T SETUP OK\n' -1
 }
 

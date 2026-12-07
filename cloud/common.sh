@@ -23,6 +23,7 @@ SSHO="-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=$STATE/known_hos
 BENCH="$REPO/gr/bench/ispd25/ISPD2025_benchmarks"
 ZIP="$REPO/gr/bench/ispd25/ISPD2025_benchmarks.zip"
 GPL_PATCH=$HOME/Code/GlobalRouterRuns/p227/s2/sta_power_tns.gpl3.patch
+LA24="$REPO/gr/bench/ispd24"   # idea #10's design, mempool_cluster_ranking (cloud/la_threads.sh); PUSH_LA=0 skips it
 LLOG="$STATE/commands.log"
 ADDR=""
 SUBCMD=${1:-}
@@ -82,12 +83,20 @@ my_ip() { curl -fsS https://checkip.amazonaws.com | tr -d '[:space:]'; }
 # copy remote_setup.sh and the logger (as ~/bin/gr-logged) to the instance; every later remote command uses them
 install_scripts() {
   need_addr
-  run_local scripts-copy scp -q $SSHO "$REPO/cloud/remote_setup.sh" "$REPO/cloud/remote_log.sh" "ubuntu@$ADDR:"
-  run_local scripts-install ssh $SSHO "ubuntu@$ADDR" 'mkdir -p ~/bin ~/logs && install -m 755 ~/remote_log.sh ~/bin/gr-logged &&
-    chmod +x ~/remote_setup.sh && printf "%(%Y-%m-%dT%H:%M:%S%z)T installed ~/bin/gr-logged and ~/remote_setup.sh from the Mac\n" -1 >> ~/logs/commands.log'
+  run_local scripts-copy scp -q $SSHO "$REPO/cloud/remote_setup.sh" "$REPO/cloud/remote_log.sh" "$REPO/cloud/la_threads.sh" \
+    "ubuntu@$ADDR:"
+  run_local scripts-install ssh $SSHO "ubuntu@$ADDR" 'mkdir -p ~/bin ~/logs ~/runs && install -m 755 ~/remote_log.sh ~/bin/gr-logged &&
+    chmod +x ~/remote_setup.sh ~/la_threads.sh &&
+    printf "%(%Y-%m-%dT%H:%M:%S%z)T installed ~/bin/gr-logged, ~/remote_setup.sh and ~/la_threads.sh from the Mac\n" -1 >> ~/logs/commands.log'
 }
 
 loop_running() { rsh 'pgrep -f gr/timing_loop.py > /dev/null'; }
+# what is running that nothing else may run beside (mempool designs run alone); prints it, or nothing
+instance_busy() {
+  rsh 'pgrep -f gr/timing_loop.py > /dev/null && echo "the mempool_cluster loop";
+       systemctl is-active --quiet gr-la && echo "the layer assignment thread test (gr-la)";
+       systemctl is-active --quiet gr-setup && echo "the build (gr-setup)"; true'
+}
 
 wait_ssh() {
   local i=0
@@ -125,6 +134,10 @@ make_manifests() {
   (cd "$BENCH" && find -L visible/mempool_cluster blind/mempool_cluster evaluation NanGate45 -type f | sort |
     comm -12 - "$zl" | tr '\n' '\0' | xargs -0 shasum -a 256) > "$STATE/mac-inputs.sha256" || return 1
   rm -f "$zl"
+  if [ "${PUSH_LA:-1}" = 1 ]; then
+    (cd "$LA24/.." && shasum -a 256 ispd24/mempool_cluster_ranking.cap ispd24/mempool_cluster_ranking.net) \
+      >> "$STATE/MANIFEST.sha256" || return 1
+  fi
   (cd "$BENCH" && find visible/mempool_cluster blind/mempool_cluster -type l) | while read -r l; do
     [ -e "$BENCH/$l" ] || say "note: $l is a dangling link on this Mac; the instance takes it from the zip alone"
   done
@@ -134,18 +147,23 @@ make_manifests() {
 cmd_push() {
   [ -f "$ZIP" ] || die "missing $ZIP (the contest's benchmark release, USAGE.md)"
   [ -f "$GPL_PATCH" ] || die "missing $GPL_PATCH (the session build's OpenSTA patch)"
+  [ "${PUSH_LA:-1}" != 1 ] || [ -f "$LA24/mempool_cluster_ranking.net" ] || die "missing $LA24/mempool_cluster_ranking.* (PUSH_LA=0 skips it)"
   need_addr
   install_scripts
   log_fn push-manifests make_manifests || die "could not hash the inputs"
-  rsh_logged push-mkdir 'mkdir -p ~/stage'
+  rsh_logged push-mkdir 'mkdir -p ~/stage/ispd24'
   run_local push-zip rsync -aL --partial -e "ssh $SSHO" "$ZIP" "ubuntu@$ADDR:stage/"
+  if [ "${PUSH_LA:-1}" = 1 ]; then   # 2.6 GB of text: compressed on the wire
+    run_local push-la24 rsync -azL --partial -e "ssh $SSHO" "$LA24/mempool_cluster_ranking.cap" \
+      "$LA24/mempool_cluster_ranking.net" "ubuntu@$ADDR:stage/ispd24/"
+  fi
   run_local push-patch rsync -aL -e "ssh $SSHO" "$GPL_PATCH" "$STATE/MANIFEST.sha256" "$STATE/mac-inputs.sha256" "ubuntu@$ADDR:stage/"
   rsh_logged push-verify 'cd ~/stage && sha256sum --strict -c MANIFEST.sha256'
   say "pushed and verified. Next: $PROG setup"
 }
 
 cmd_setup() {
-  local url commit
+  local url commit b
   url=$(git -C "$REPO" remote get-url origin)
   commit=$(git -C "$REPO" rev-parse HEAD)
   git -C "$REPO" fetch -q origin 2> /dev/null || true
@@ -153,7 +171,7 @@ cmd_setup() {
     die "HEAD $commit is not pushed; the instance clones from $url"
   need_addr
   install_scripts
-  loop_running && die "a loop is running on the instance; setup would patch (and maybe reboot) under it"
+  b=$(instance_busy); [ -z "$b" ] || die "busy: $b; setup would patch (and maybe reboot) under it"
   ensure_patched
   rsh_logged setup-start "sudo systemd-run --unit=gr-setup --collect --uid=ubuntu --gid=ubuntu \
     -p WorkingDirectory=/home/ubuntu -p CPUAccounting=yes -p MemoryAccounting=yes \
@@ -164,20 +182,35 @@ cmd_setup() {
 }
 
 cmd_run() {
-  local set=${1:-} extra="" a
+  local set=${1:-} extra="" a b
   [ "$set" = visible ] || [ "$set" = blind ] || die "usage: $PROG run visible|blind [timing_loop options]"
   shift
   for a in "$@"; do extra="$extra '$a'"; done
   need_addr
-  loop_running && die "a loop is already running on the instance"
+  b=$(instance_busy); [ -z "$b" ] || die "busy: $b (mempool designs run alone)"
   install_scripts
   ensure_patched
   rsh_logged "run-$set" "AUTO_STOP=${AUTO_STOP:-1} ~/gr-run.sh start $set $extra"
 }
 
+# idea #10 (cloud/la_threads.sh): layer assignment's thread counts on mempool_cluster_ranking, without paging
+cmd_la_threads() {
+  local b
+  need_addr
+  b=$(instance_busy); [ -z "$b" ] || die "busy: $b (mempool designs run alone)"
+  install_scripts
+  ensure_patched
+  rsh_logged la-threads-start "sudo systemd-run --unit=gr-la --collect --uid=ubuntu --gid=ubuntu \
+    -p WorkingDirectory=/home/ubuntu -p CPUAccounting=yes -p MemoryAccounting=yes \
+    -p StandardOutput=append:/home/ubuntu/runs/la_threads.log -p StandardError=append:/home/ubuntu/runs/la_threads.log \
+    --setenv=THREADS='${THREADS:-}' --setenv=REPEAT=${REPEAT:-2} /home/ubuntu/la_threads.sh"
+  say "started the thread test as the unit gr-la (log ~/runs/la_threads.log; results ~/runs/la_threads/summary.tsv and verdict.txt; '$PROG pull la_threads DEST' copies them)"
+}
+
 cmd_status() {
   rsh_logged status 'date; ~/remote_setup.sh patch-status-quick; echo;
-    for u in gr-setup gr-loop; do echo "$u: $(systemctl is-active $u 2> /dev/null)"; done;
+    for u in gr-setup gr-la gr-loop; do echo "$u: $(systemctl is-active $u 2> /dev/null)"; done;
+    [ -f ~/runs/la_threads/summary.tsv ] && { echo "== ~/runs/la_threads/summary.tsv"; tail -n 4 ~/runs/la_threads/summary.tsv; };
     for f in ~/setup.log ~/runs/*.log; do [ -f "$f" ] && { echo "== $f"; tail -n 8 "$f"; }; done;
     echo "== ~/logs/commands.log"; tail -n 6 ~/logs/commands.log 2> /dev/null;
     echo; free -g | head -2; df -h / | tail -1; pgrep -fa "timing_loop|openroad|pd39route" | cut -c1-150 || true'
@@ -199,7 +232,7 @@ EOF
 
 cmd_pull() {
   local set=${1:-} dest=${2:-} d p fails n
-  [ -n "$set" ] && [ -n "$dest" ] || die "usage: $PROG pull visible|blind DEST (under ~/Code/GlobalRouterRuns)"
+  [ -n "$set" ] && [ -n "$dest" ] || die "usage: $PROG pull visible|blind|la_threads DEST (under ~/Code/GlobalRouterRuns)"
   d="$HOME/Code/GlobalRouterRuns/$dest"
   mkdir -p "$d"
   need_addr
@@ -225,6 +258,7 @@ cmd_pull() {
 common_dispatch() {
   case "${1:-}" in
     push | setup | status) "cmd_$1"; exit $? ;;
+    la-threads) cmd_la_threads; exit $? ;;
     run | pull) local c=$1; shift; "cmd_$c" "$@"; exit $? ;;
     ssh) shift
          if [ $# -eq 0 ]; then log_fn ssh-interactive rsh; else rsh_logged ssh "$*"; fi

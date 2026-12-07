@@ -20,6 +20,10 @@
 #                                            patch again, then start the loop (inputs checked against their manifest
 #                                            first); the instance stops itself when it ends (AUTO_STOP=0 keeps it
 #                                            up). It resumes by itself after a reboot. PATCH=0 skips patching
+#   cloud/oci_launch.sh la-threads           idea #10 (cloud/la_threads.sh): layer assignment on mempool_cluster_ranking
+#                                            at 8 / 10 / 12 / 16 threads (THREADS=, those <= nproc), twice each
+#                                            (REPEAT=), as the unit gr-la, never beside the loop; run it after setup
+#                                            and before the first loop (~1.5 h). Results: pull la_threads DEST
 #   cloud/oci_launch.sh status | ssh | ip    status: patch status, unit states, log tails, memory, disk
 #   cloud/oci_launch.sh pull visible|blind DEST    copy runs/SET and the instance's logs to ~/Code/GlobalRouterRuns/DEST
 #                                            (as DEST/runs/..., DEST/logs/...) and check every file's SHA-256
@@ -198,5 +202,5 @@ case "${1:-}" in
   start) need_oci; $OCI compute instance action --instance-id "$(get instance)" --action START \
            --wait-for-state RUNNING >/dev/null; echo "running at $(host_ip)" ;;
   terminate) cmd_terminate ;;
-  *) sed -n '2,54p' "$0"; exit 2 ;;
+  *) sed -n '2,58p' "$0"; exit 2 ;;
 esac
