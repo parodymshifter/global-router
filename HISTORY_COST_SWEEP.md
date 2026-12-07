@@ -18484,3 +18484,37 @@ not a lever through threads. A lever would have to cut what the session does (fe
 long-lived session already did (Part 227). Scope: two designs on the Mac, fresh sessions; the cloud loop's long-lived
 session (incremental updates) and mempool_cluster were not measured. Whether threads help their incremental timing
 updates more is **unverified**.
+
+## Part 242 -- OpenROAD's memory allocator on the slack session: mimalloc and jemalloc within 1-2%, identical results (2026-12-07)
+
+The question (from the user's question about Oracle Cloud's tools for multicore machines, 2026-12-07): would a faster
+allocator than the platform's own `malloc` speed the timing loop's OpenROAD session, or shrink its memory? Two
+allocators, installed with Homebrew at the user's go-ahead: mimalloc 3.7.2 and jemalloc 5.4.0. Each is put in front of
+the unchanged fork binary with `DYLD_INSERT_LIBRARIES`. That works because the binary is ad-hoc signed without hardened
+runtime. Before the runs, each was checked to be live inside OpenROAD: with `MIMALLOC_SHOW_STATS=1` mimalloc printed
+its heap statistics, and with `MALLOC_CONF=stats_print:true` jemalloc printed its own.
+
+The harness is Part 241's (`gr/timing_slack.tcl` on Part 238's one-route runs, `-threads 1`): system, mimalloc and
+jemalloc, twice each, interleaved. Script and table: `~/Code/GlobalRouterRuns/p242/` (`alloc_test.sh`,
+`alloc_test.tsv`).
+
+| design | allocator | wall s (runs 1, 2) | mean | user s | peak RSS | peak footprint | slack file | tns / wns / power |
+|---|---|---|---|---|---|---|---|---|
+| visible ariane | system | 37.09, 35.30 | 36.2 | 34.7-36.1 | 1.19-1.29 GB | 1684-1686 MB | 08d05068... (10182 nets) | -943.42010498 / -0.37355909 / 0.645997465 |
+| visible ariane | mimalloc | 35.76, 35.44 | 35.6 | 34.8-35.1 | 1.26-1.41 GB | 1684-1686 MB | identical | identical |
+| visible ariane | jemalloc | 35.17, 35.10 | 35.1 | 34.6 | 1.36-1.41 GB | 1679-1680 MB | identical | identical |
+| visible bsg_chip | system | 243.09, 238.92 | 241.0 | 234.1-237.2 | 4.20-4.23 GB | 9059-9061 MB | d972f79a... (53832 nets) | -6948.96630859 / -0.38199124 / 3.04865336 |
+| visible bsg_chip | mimalloc | 243.98, 240.61 | 242.3 | 235.2-236.6 | 3.79-3.82 GB | 9105-9112 MB | identical | identical |
+| visible bsg_chip | jemalloc | 241.49, 235.50 | 238.5 | 231.6-236.1 | 4.92-5.21 GB | 9093-9104 MB | identical | identical |
+
+**Against the system allocator, mean wall time: ariane mimalloc -1.7%, jemalloc -3.0%; bsg_chip mimalloc +0.5%,
+jemalloc -1.0%.** Every output is byte-identical: the slack file's SHA-256, and tns, wns and power to every printed
+digit. The system allocator's own two runs differ by 1.7-4.8%, so the allocators can't be told apart by speed. Peak
+footprint, the figure macOS's out-of-memory killer counts (Part 231), is within 0.6%. Peak resident memory (RSS) moves
+the most: on bsg_chip mimalloc is -10% and jemalloc +16 to +23%. Since footprint stays flat, those moves show when each
+allocator returns pages, not how much the session needs. **Under the 10% bar: not proposed**, and nothing changed.
+This fits Part 241's reading: the session's time is single-threaded compute, not allocation.
+
+Scope: fresh sessions of two designs, on the Mac only. Three things were not measured, so the gain there is
+**unverified**: Linux's glibc allocator (which the cloud loop uses, and which these allocators may beat by a different
+margin), the long-lived session's incremental updates, and mempool_cluster.
