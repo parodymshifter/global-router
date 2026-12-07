@@ -211,6 +211,16 @@ s_deps() {
   [ ! -e etc/openroad_deps_prefixes.txt ] || sudo chown "$(id -u):$(id -g)" etc/openroad_deps_prefixes.txt
   ./etc/DependencyInstaller.sh -common -local
   [ -s etc/openroad_deps_prefixes.txt ] || die "the dependency installer wrote no etc/openroad_deps_prefixes.txt"
+  # fmt: openroad/ispd25_fork_bsd3.patch adds #include <fmt/ranges.h> to src/gpl/src/mbff.cpp (fmt::join moved there in
+  # fmt 11, Homebrew's on the Mac). On Ubuntu the installer provides fmt only as spdlog's bundled copy (7.0.3, where
+  # ranges.h includes format.h, which has fmt::join), so expose that copy as ~/.local/include/fmt -- the same version
+  # spdlog uses, never a second one (2026-12-07: "fatal error: fmt/ranges.h: No such file or directory")
+  if [ ! -e "$HOME/.local/include/fmt" ]; then
+    [ -f "$HOME/.local/include/spdlog/fmt/bundled/ranges.h" ] || die "no spdlog bundled fmt to expose as fmt/"
+    ln -s spdlog/fmt/bundled "$HOME/.local/include/fmt"
+  fi
+  [ -f "$HOME/.local/include/fmt/ranges.h" ] || die "~/.local/include/fmt/ranges.h is missing"
+  echo "fmt for <fmt/...>: $(readlink "$HOME/.local/include/fmt" || echo "$HOME/.local/include/fmt"), $(grep -m1 'define FMT_VERSION' "$HOME/.local/include/fmt/core.h")"
   echo "package roots for CMake: $(cat etc/openroad_deps_prefixes.txt)"
 }
 
