@@ -18453,3 +18453,34 @@ repository to the pushed HEAD and rebuilds pd39route only when its sources chang
 The visible mempool_cluster timing loop runs the full 2025 standard flow, with the long-lived OpenROAD session,
 `--lean` and `SLACK_BANDS=16`. It started at 2026-12-07 19:01 UTC with the repository at 149a399 (pd39route
 unchanged). Results go in a later Part.
+
+## Part 241 -- OpenROAD's thread count on the timing loop's slack session: 3-7% faster at 8 threads, identical results (2026-12-07)
+
+The question (the user, 2026-12-07): is the OpenROAD part of the timing loop single-threaded? On the OCI machine, the
+visible mempool_cluster loop's long-lived session showed 2 threads at 99.9% CPU (one core) with the machine 96.5% idle.
+Our scripts (`gr/timing_server.tcl`, `timing_slack.tcl`, `timing_loop.tcl`) never call `set_thread_count`. The fork
+supports it: `src/OpenRoad.tcl:263`, passed to OpenSTA (`sta_->setThreadCount`, `src/OpenRoad.cc:618`), whose
+levelized search can visit vertices in parallel (`src/sta/search/Bfs.cc`). It is also on the command line
+(`openroad -threads N`).
+
+Measured on the Mac (M4 Pro, 14 cores), with no script change. The loop's fresh slack session (`gr/timing_slack.tcl`,
+the original fork binary) ran on Part 238's one-route runs: it reads the design and route, estimates parasitics,
+reports tns, wns and power, and writes failing-path slack. Runs at `-threads 1` and `-threads 8`, twice each,
+interleaved. Script and table: `~/Code/GlobalRouterRuns/p241/` (`sta_threads.sh`, `sta_threads.tsv`).
+
+| design | threads | wall s (runs 1, 2) | user s | sys s | peak RSS | slack file | tns / wns / power |
+|---|---|---|---|---|---|---|---|
+| visible ariane | 1 | 35.5, 36.1 | 34.8-35.4 | 0.5 | 1.2-1.3 GB | 08d05068... (10182 nets) | -943.42010498 / -0.37355909 / 0.645997465 |
+| visible ariane | 8 | 33.5, 33.8 | 38.1-38.2 | 7.3-7.9 | 1.3 GB | identical | identical |
+| visible bsg_chip | 1 | 240.9, 241.5 | 234.8-235.3 | 4.8-5.1 | 4.5 GB | d972f79a... (53832 nets) | -6948.96630859 / -0.38199124 / 3.04865336 |
+| visible bsg_chip | 8 | 232.5, 234.0 | 250.5-255.3 | 48.6-60.5 | 3.9 GB | identical | identical |
+
+**8 threads against 1: ariane -6.5%, bsg_chip -3.3%. Every output is byte-identical:** the slack file's SHA-256, and
+tns, wns and power to every printed digit. Repeats agree within 1.6%. Extra threads add CPU time (user +8%, system
+10x) for almost no wall-time gain, so nearly all of the session's time is in single-threaded work. That work is
+inferred to be reading the design and the route and estimating parasitics; the session's per-step split was not
+measured. Under the 10% bar: **not proposed for adoption**, and nothing changed. The OpenROAD session's run time is
+not a lever through threads. A lever would have to cut what the session does (fewer or cheaper re-reads), as the
+long-lived session already did (Part 227). Scope: two designs on the Mac, fresh sessions; the cloud loop's long-lived
+session (incremental updates) and mempool_cluster were not measured. Whether threads help their incremental timing
+updates more is **unverified**.
