@@ -18121,3 +18121,39 @@ stopped: the second master-and-search round found no piece that lowers overflow 
 9 pieces of 1000 nets around the same few edges, and the masters' fractional 82 is not reached by any whole-tree
 choice among the candidates plus one fresh tree per net. Heaviest-tree rounding is far off here (142-160 repaired, vs
 the seed's 88), unlike newblue3 where it gave the best starts.
+
+## Part 235 -- idea #11's first test: could a one-detour tier have produced the maze search's routes?
+
+The user's request (2026-12-07 00:42): "try #11" (`recaps/unexplored-2026-11-26.md`: EDGE / CUGR 2.0's detours over a
+routing DAG as a tier between the pattern stage and the maze search; first test: count the maze-searched nets whose
+final route a one-detour tier could reach). New tool `gr/detour_reach.py` (self-test: shapes, a tree, a cycle): per net
+with maze seconds > 0 in `PD39ROUTE_NET_TIMES` (Part 131), the final route projected to 2D and cut at pin tiles and
+branch tiles into paths, each classed **pattern** (monotone, <= 2 bends: the pattern stage's own menu,
+`gr/gpu/pattern_kernel.h`), **one-detour** (two pattern routes joined at one tile, anywhere), **monotone** (a staircase
+with more bends), or **other**; a net takes its worst path. An upper bound: it reuses the final tree and ignores whether
+a cheaper tier, under its prices, would pick that route. Net times leave out the nets `PD39ROUTE_SKIP_GIANT` drops (the
+tool skips them too).
+
+Runs (00:45-00:57, `GlobalRouterRuns/p235/`, the 2008 standard with `@speed08.env`, `PD39ROUTE_NET_TIMES` added; all
+legal, `gr_verify` and `eval2008.pl` agree, the same overflow and wirelength as Parts 212-213's runs: adaptec2 0 /
+5225738, newblue1 0 / 4673330, adaptec1 0 / 5393807):
+
+| design | wall s | slow tier share of wall | nets escalated | nets maze-searched | maze s | pattern | one-detour | monotone | other |
+|---|---|---|---|---|---|---|---|---|---|
+| adaptec1 | 695 | 73.5% | 111575 | 169743 | 3503 | 93.9% of nets / **16.4%** of maze time | 3.8% / **26.6%** | 1.0% / 17.4% | 1.4% / 39.6% |
+| adaptec2 | 186 | 31.5% | 69247 | 184957 | 242 | 96.9% / **53.4%** | 2.8% / **38.6%** | 0.1% / 1.0% | 0.2% / 7.0% |
+| newblue1 | 209 | 44.9% | 95668 | 257168 | 411 | 98.6% / **34.9%** | 1.1% / **30.2%** | 0.1% / 5.1% | 0.3% / 29.7% |
+
+- **Most maze-searched nets end as plain L / Z routes** (94-99%), carrying 16-53% of the maze time: the slow tier keeps
+  escalated nets on the maze search for good (CLAUDE.md), and the search often re-finds a pattern route.
+- **Pattern plus one-detour routes carry 43% / 92% / 65% of the maze time**; with staircases, 60% / 93% / 70%. Times
+  the slow tier's share of wall time, a free tier that always found those routes would bound the gain at roughly 44% /
+  29% / 31% of wall time (inferred: maze time is not all in the slow tier, and the tier itself would cost time).
+- adaptec1's costliest nets (n870xx, 10-16 s each) are staircases and weaves with 0.2-4% extra wire -- not detours.
+- **Verdict on the first test: not killed.** The bound exceeds the recap's 25% bar on all three, so a one-detour tier
+  is not ruled out; whether it pays is not shown. This count cannot say how often such a tier would return a route as
+  cheap as the maze's under the same prices. Not measured here: the residue designs (newblue3/4/7, bigblue4), whose run
+  time is mostly the region stage.
+- **Next test, if continued:** in pd39route's slow tier, before each search, evaluate the pattern menu plus one-detour
+  candidates under the same costs, trace only (routes unchanged), and count how often one is as cheap as the maze's
+  route, and what the evaluation costs.
