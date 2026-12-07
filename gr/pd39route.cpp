@@ -3503,6 +3503,20 @@ struct MSMVResult {
 // region stage's work-gated plateau stop counts (never read by routing).
 // pd22route: per thread, so each fallback path counts only its own work.
 thread_local long long gSearchPops = 0;
+// Part 236 (trace only): PD39ROUTE_REGION_SPEC. While non-null, every node a search pops appends its tile (y * nx + x)
+// here, and rerouteNetPieces appends each attempted piece's bounding box (pattern-first reads its L / Z edges) -- what
+// a reroute read, for the speculative-exact ceiling.
+thread_local std::vector<int> *gReadTiles = nullptr;
+thread_local int gReadNx = 0;
+std::map<int, std::pair<double, double>> gRegionSpecTotal; // Part 236: per B, pops and time units summed
+std::mutex gRegionSpecMutex; // portfolio variants run region stages on other threads
+std::vector<int> gRegionSpec; // Part 236: PD39ROUTE_REGION_SPEC window sizes (empty: off)
+struct SpecWindow { // one window size's tally, per round
+  int B = 0;
+  long long win = 0, inWin = 0, nets = 0, conflicts = 0;
+  double pops = 0, conflictPops = 0, units = 0, winSum = 0, winMax = 0;
+  std::vector<long long> stamp; // per tile: 1 + the window that last wrote it
+};
 // Part 138: set when a search's box may have limited it (MSMVResult::boxLimited, or the no-path retry);
 // a caller clears it before a reroute and reads it after. Never read by routing itself.
 thread_local bool gBoxLimited = false;
@@ -3816,6 +3830,8 @@ bool bidirMSMV(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp, 
     ++gSearchPops;
     int x, y;
     region.coordsOf2D(i, x, y);
+    if (gReadTiles)
+      gReadTiles->push_back(y * gReadNx + x); // Part 236
     const double d = fwd ? region.distAt(i) : region.distAtB(i);
     if (fwd) {
       ++nf;
@@ -4031,6 +4047,8 @@ MSMVResult multiSourceDijkstra(const RoutingGrid &g, const Prices &prices, const
       int x, y;
       const int l = 0;
       region.coordsOf2D(i, x, y);
+      if (gReadTiles)
+        gReadTiles->push_back(y * gReadNx + x); // Part 236
       if (const int sk = region.sinkAt(i); sk >= 0) {
         foundIdx = i;
         result.sinkIndex = sk;
@@ -4741,6 +4759,193 @@ struct PieceStats {
   int pieces = 0, reverted = 0;
   int patterned = 0; // pd10route: pieces rerouted by an L/Z shape, no maze search
 };
+
+// Part 235 (idea #11, trace only): PD39ROUTE_DETOUR_PROBE=N. For 1 in N of the piece reroutes that reach the maze
+// search (no L/Z fits), chosen by a hash of the piece's ends, the probe prices every one-detour route between the
+// piece's two ends -- an L from end A to a detour tile d, then an L from d to end B, d anywhere in the ends' bounding
+// box grown by the search margin -- on the same costs the maze search saw, under pattern-first's rules (every tile
+// edge has room for the net; no tile but the two ends already on the net's tree; the path visits no tile twice), and
+// compares the cheapest with the maze's route. Z legs are not tried. Nothing it computes reaches the route.
+int gDetourProbe = 0;
+struct DetourProbeStats {
+  std::atomic<long long> sampled{0}, fit{0}, tie{0}, cheaper{0}, within1{0}, within5{0}, mazeFits{0}, cells{0};
+  std::atomic<long long> mazeNs{0}, probeNs{0};
+};
+DetourProbeStats gDetourStats;
+inline bool detourProbeSample(long long endA, long long endB) {
+  if (gDetourProbe <= 0)
+    return false;
+  unsigned long long h = static_cast<unsigned long long>(endA) * 0x9E3779B97F4A7C15ULL ^
+                         (static_cast<unsigned long long>(endB) + 0x632BE59BD9B4E019ULL);
+  h ^= h >> 31;
+  h *= 0xBF58476D1CE4E5B9ULL;
+  h ^= h >> 29;
+  return h % static_cast<unsigned long long>(gDetourProbe) == 0;
+}
+double wireCostH(const Prices &pr, size_t e, int amount);
+double wireCostV(const Prices &pr, size_t e, int amount);
+// mazeEdges: the maze route's unit tile edges as (horizontal, x, y), (x,y)-(x+1,y) or (x,y)-(x,y+1).
+void detourProbe(const RoutingGrid &g, const Usage &usage, const Prices &prices, int amount, Point a, Point b,
+                 int margin, const std::set<long long> &tree, const std::vector<std::array<int, 3>> &mazeEdges,
+                 long long mazeNs) {
+  auto t0 = std::chrono::steady_clock::now();
+  auto key = [](int x, int y) { return (static_cast<long long>(x) << 32) | static_cast<unsigned>(y); };
+  auto roomH = [&](int x, int y) { size_t i = g.hIndex(x, y, 0); return usage.capH[i] - usage.h[i]; };
+  auto roomV = [&](int x, int y) { size_t i = g.vIndex(x, y, 0); return usage.capV[i] - usage.v[i]; };
+  double mazeCost = 0;
+  bool mazeFits = true;
+  for (const auto &e : mazeEdges) {
+    if (e[0]) {
+      mazeCost += wireCostH(prices, g.hIndex(e[1], e[2], 0), amount);
+      mazeFits = mazeFits && roomH(e[1], e[2]) >= amount;
+    } else {
+      mazeCost += wireCostV(prices, g.vIndex(e[1], e[2], 0), amount);
+      mazeFits = mazeFits && roomV(e[1], e[2]) >= amount;
+    }
+  }
+  const int x0 = std::max(0, std::min(a.x, b.x) - margin), x1 = std::min(g.nx - 1, std::max(a.x, b.x) + margin);
+  const int y0 = std::max(0, std::min(a.y, b.y) - margin), y1 = std::min(g.ny - 1, std::max(a.y, b.y) + margin);
+  const int W = x1 - x0 + 1, H = y1 - y0 + 1;
+  // prefix sums along each row (H edges) and each column (V edges) of the box: cost and blocked-edge count
+  std::vector<double> ph(static_cast<size_t>(W) * H), pv(static_cast<size_t>(W) * H);
+  std::vector<int> bh(static_cast<size_t>(W) * H), bv(static_cast<size_t>(W) * H);
+  for (int y = y0; y <= y1; ++y) {
+    size_t r = static_cast<size_t>(y - y0) * W;
+    ph[r] = 0;
+    bh[r] = 0;
+    for (int x = x0; x < x1; ++x) {
+      size_t i = g.hIndex(x, y, 0);
+      ph[r + (x - x0) + 1] = ph[r + (x - x0)] + wireCostH(prices, i, amount);
+      bh[r + (x - x0) + 1] = bh[r + (x - x0)] + (usage.capH[i] - usage.h[i] < amount ? 1 : 0);
+    }
+  }
+  for (int x = x0; x <= x1; ++x) {
+    size_t c = static_cast<size_t>(x - x0) * H;
+    pv[c] = 0;
+    bv[c] = 0;
+    for (int y = y0; y < y1; ++y) {
+      size_t i = g.vIndex(x, y, 0);
+      pv[c + (y - y0) + 1] = pv[c + (y - y0)] + wireCostV(prices, i, amount);
+      bv[c + (y - y0) + 1] = bv[c + (y - y0)] + (usage.capV[i] - usage.v[i] < amount ? 1 : 0);
+    }
+  }
+  auto rowC = [&](int y, int xa, int xb) {
+    size_t r = static_cast<size_t>(y - y0) * W;
+    return std::fabs(ph[r + (xb - x0)] - ph[r + (xa - x0)]);
+  };
+  auto rowB = [&](int y, int xa, int xb) {
+    size_t r = static_cast<size_t>(y - y0) * W;
+    return std::abs(bh[r + (xb - x0)] - bh[r + (xa - x0)]);
+  };
+  auto colC = [&](int x, int ya, int yb) {
+    size_t c = static_cast<size_t>(x - x0) * H;
+    return std::fabs(pv[c + (yb - y0)] - pv[c + (ya - y0)]);
+  };
+  auto colB = [&](int x, int ya, int yb) {
+    size_t c = static_cast<size_t>(x - x0) * H;
+    return std::abs(bv[c + (yb - y0)] - bv[c + (ya - y0)]);
+  };
+  // an L from p to q, horizontal first (corner (q.x, p.y)) or vertical first (corner (p.x, q.y))
+  auto lCost = [&](Point p, Point q, bool hFirst, double &cost) {
+    if (hFirst) {
+      cost += rowC(p.y, p.x, q.x) + colC(q.x, p.y, q.y);
+      return rowB(p.y, p.x, q.x) + colB(q.x, p.y, q.y);
+    }
+    cost += colC(p.x, p.y, q.y) + rowC(q.y, p.x, q.x);
+    return colB(p.x, p.y, q.y) + rowB(q.y, p.x, q.x);
+  };
+  struct Cand {
+    double cost;
+    int dx, dy;
+    bool h1, h2;
+    bool operator<(const Cand &o) const { return cost < o.cost; }
+  };
+  std::priority_queue<Cand> keep; // the 64 cheapest that fit, largest on top
+  for (int dy = y0; dy <= y1; ++dy)
+    for (int dx = x0; dx <= x1; ++dx)
+      for (int k = 0; k < 4; ++k) {
+        double c = 0;
+        Point d{dx, dy};
+        if (lCost(a, d, k & 1, c) + lCost(d, b, k & 2, c) != 0)
+          continue;
+        if (keep.size() < 64)
+          keep.push({c, dx, dy, (k & 1) != 0, (k & 2) != 0});
+        else if (c < keep.top().cost) {
+          keep.pop();
+          keep.push({c, dx, dy, (k & 1) != 0, (k & 2) != 0});
+        }
+      }
+  std::vector<Cand> cands;
+  while (!keep.empty()) {
+    cands.push_back(keep.top());
+    keep.pop();
+  }
+  std::sort(cands.begin(), cands.end());
+  double best = std::numeric_limits<double>::infinity();
+  const long long ka = key(a.x, a.y), kb = key(b.x, b.y);
+  for (const Cand &cd : cands) {
+    // walk the path's tiles: no repeats, no tree tile but the two ends
+    std::vector<long long> tiles;
+    Point cur = a;
+    tiles.push_back(ka);
+    auto run = [&](Point to) {
+      while (cur.x != to.x || cur.y != to.y) {
+        if (cur.x != to.x)
+          cur.x += to.x > cur.x ? 1 : -1;
+        else
+          cur.y += to.y > cur.y ? 1 : -1;
+        tiles.push_back(key(cur.x, cur.y));
+      }
+    };
+    Point d{cd.dx, cd.dy};
+    run(cd.h1 ? Point{d.x, a.y} : Point{a.x, d.y});
+    run(d);
+    run(cd.h2 ? Point{b.x, d.y} : Point{d.x, b.y});
+    run(b);
+    bool ok = true;
+    for (size_t i = 1; i + 1 < tiles.size() && ok; ++i)
+      ok = !tree.count(tiles[i]) && tiles[i] != ka && tiles[i] != kb;
+    if (ok) {
+      std::vector<long long> s = tiles;
+      std::sort(s.begin(), s.end());
+      ok = std::adjacent_find(s.begin(), s.end()) == s.end();
+    }
+    if (ok) {
+      best = cd.cost;
+      break;
+    }
+  }
+  DetourProbeStats &st = gDetourStats;
+  st.sampled++;
+  st.cells += static_cast<long long>(W) * H;
+  st.mazeNs += mazeNs;
+  if (mazeFits)
+    st.mazeFits++;
+  if (best < std::numeric_limits<double>::infinity()) {
+    st.fit++;
+    const double tol = 1e-9 * std::max(1.0, std::fabs(mazeCost));
+    if (best <= mazeCost + tol)
+      st.tie++;
+    if (best < mazeCost - tol)
+      st.cheaper++;
+    if (best <= mazeCost * 1.01 + tol)
+      st.within1++;
+    if (best <= mazeCost * 1.05 + tol)
+      st.within5++;
+  }
+  st.probeNs += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
+}
+void reportDetourProbe(std::ostream &os) {
+  const DetourProbeStats &st = gDetourStats;
+  auto pct = [&](long long v) { return st.sampled ? 100.0 * static_cast<double>(v) / static_cast<double>(st.sampled) : 0.0; };
+  os << std::fixed << std::setprecision(1) << "detour probe: 1 in " << gDetourProbe << ", " << st.sampled.load()
+     << " maze piece reroutes sampled; a one-detour route fits " << pct(st.fit) << "%, as cheap as the maze's "
+     << pct(st.tie) << "% (cheaper " << pct(st.cheaper) << "%), within 1% " << pct(st.within1) << "%, within 5% "
+     << pct(st.within5) << "%; the maze's own route fits " << pct(st.mazeFits) << "%; maze "
+     << std::setprecision(3) << 1e-9 * static_cast<double>(st.mazeNs.load()) << " s, probe "
+     << 1e-9 * static_cast<double>(st.probeNs.load()) << " s, " << st.cells.load() << " box tiles\n"
+     << std::defaultfloat;
+}
 
 // pd10route: PD10ROUTE_PATTERN_FIRST (set once in main()).
 bool patternFirst = false;
@@ -5888,6 +6093,22 @@ RegionReport regionNegotiateOnce(const Design &d, std::vector<RoutedNet> &nets, 
     if (batched && (rs.evidenceStep > 0 || rs.cooldown > 0 || rs.damp > 0 || wallOn))
       fail("PD39ROUTE_REGION_BATCH: a batched region stage cannot run with evidence boxes, cooldown, damping or the "
            "wall bound (a portfolio variant asked for one)");
+    // Part 236 (trace only): the speculative-exact ceiling of the sequential round, per window size
+    const bool spec = !gRegionSpec.empty() && !batched && !a1Seq;
+    std::vector<SpecWindow> specW;
+    if (spec)
+      for (int B : gRegionSpec) {
+        SpecWindow w;
+        w.B = B;
+        w.stamp.assign(static_cast<size_t>(g.nx) * g.ny, 0);
+        specW.push_back(std::move(w));
+      }
+    std::vector<int> specRead;
+    auto specTiles = [&](const std::vector<ChargeRecord> &cs, const std::function<void(int)> &f) {
+      for (const ChargeRecord &ch : cs)
+        for (int t = ch.a; t <= ch.b; ++t)
+          f((ch.horizontal ? ch.cross : t) * g.nx + (ch.horizontal ? t : ch.cross));
+    };
     RegionBatchStats bstats;
     if (batched) {
       std::vector<size_t> list; // the round's nets: overflowed at its start (every member in round 0)
@@ -5946,6 +6167,14 @@ RegionReport regionNegotiateOnce(const Design &d, std::vector<RoutedNet> &nets, 
       }
       if (wallOn) // Part 150: what the net's own rip-up will make cheaper
         wallLower(wall, g, prices, usage, rn.charges);
+      std::vector<ChargeRecord> specOld;
+      if (spec) { // Part 236: the reroute's reads start with its own route (its overflow test reads it)
+        specRead.clear();
+        specOld = rn.charges;
+        specTiles(specOld, [&](int t) { specRead.push_back(t); });
+        gReadNx = g.nx;
+        gReadTiles = &specRead;
+      }
       gSearchDumpHere = true; // Part 153 (trace only)
       const int haloNow = dump ? netHalo(g, usage, rn, haloH, haloV) : 0;
       const long long popsBefore = gSearchPops;
@@ -5966,6 +6195,37 @@ RegionReport regionNegotiateOnce(const Design &d, std::vector<RoutedNet> &nets, 
         ++rerouted;
       }
       gSearchDumpHere = false; // Part 153
+      if (spec) { // Part 236: did an earlier reroute of this window write a tile this one read?
+        gReadTiles = nullptr;
+        const double p = static_cast<double>(gSearchPops - popsBefore);
+        const double T = std::max(1, gThreads);
+        for (SpecWindow &w : specW) {
+          if (w.inWin == w.B) { // the window closes: its parallel phase
+            w.units += std::max(w.winSum / T, w.winMax);
+            ++w.win;
+            w.inWin = 0;
+            w.winSum = w.winMax = 0;
+          }
+          bool conflict = false;
+          for (int t : specRead)
+            if (w.stamp[static_cast<size_t>(t)] == w.win + 1) {
+              conflict = true;
+              break;
+            }
+          ++w.nets;
+          ++w.inWin;
+          w.pops += p;
+          w.winSum += p; // every net is searched speculatively
+          w.winMax = std::max(w.winMax, p);
+          if (conflict) { // and searched again, in order, at commit
+            ++w.conflicts;
+            w.conflictPops += p;
+            w.units += p;
+          }
+          specTiles(specOld, [&](int t) { w.stamp[static_cast<size_t>(t)] = w.win + 1; });
+          specTiles(rn.charges, [&](int t) { w.stamp[static_cast<size_t>(t)] = w.win + 1; });
+        }
+      }
       if (a1Seq) { // Part 157: the net's writes -- every tile of its old and new routes -- carry its chain on
         const long long p = gSearchPops - popsBefore;
         const int c = a1In + 1;
@@ -6008,6 +6268,21 @@ RegionReport regionNegotiateOnce(const Design &d, std::vector<RoutedNet> &nets, 
                 << (a1MaxChain > 0 ? double(a1Nets) / a1MaxChain : 0.0) << "x), work-weighted critical path "
                 << a1MaxWeight << " pops (ceiling " << (a1MaxWeight > 0 ? double(a1Pops) / a1MaxWeight : 0.0)
                 << "x)\n";
+    }
+    if (spec && !specW.empty() && specW[0].nets > 0) { // Part 236
+      std::cerr << "region spec round " << r << ": " << specW[0].nets << " reroutes, pops " << std::fixed
+                << std::setprecision(0) << specW[0].pops << std::setprecision(1);
+      for (SpecWindow &w : specW) {
+        w.units += std::max(w.winSum / std::max(1, gThreads), w.winMax);
+        std::cerr << "; B " << w.B << ": replayed " << w.conflicts << " (" << 100.0 * w.conflicts / w.nets
+                  << "% of reroutes, " << (w.pops > 0 ? 100.0 * w.conflictPops / w.pops : 0.0) << "% of pops), ceiling "
+                  << std::setprecision(2) << (w.units > 0 ? w.pops / w.units : 0.0) << "x on " << gThreads
+                  << " threads" << std::setprecision(1);
+        std::lock_guard<std::mutex> lock(gRegionSpecMutex);
+        gRegionSpecTotal[w.B].first += w.pops;
+        gRegionSpecTotal[w.B].second += w.units;
+      }
+      std::cerr << std::defaultfloat << std::setprecision(6) << "\n";
     }
     rep.evLimited += roundLimited;
     rep.evGrew += roundGrew;
@@ -12704,6 +12979,10 @@ PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Prices &pr
     if (patternFirst) {
       Point pa{static_cast<int>(endA >> 32), static_cast<int>(static_cast<unsigned>(endA & 0xffffffffLL))};
       Point pb{static_cast<int>(endB >> 32), static_cast<int>(static_cast<unsigned>(endB & 0xffffffffLL))};
+      if (gReadTiles) // Part 236: the L / Z candidates lie in the ends' bounding box
+        for (int y = std::min(pa.y, pb.y); y <= std::max(pa.y, pb.y); ++y)
+          for (int x = std::min(pa.x, pb.x); x <= std::max(pa.x, pb.x); ++x)
+            gReadTiles->push_back(y * gReadNx + x);
       double bestCost = std::numeric_limits<double>::infinity();
       std::vector<UE> best;
       for (const Candidate &cand : generateCandidates(pa, pb)) {
@@ -12746,6 +13025,8 @@ PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Prices &pr
       }
     }
     if (!patterned) {
+      const bool probe = detourProbeSample(std::min(endA, endB), std::max(endA, endB)); // Part 235, trace only
+      const auto tm0 = std::chrono::steady_clock::now();
       MSMVResult r = routeStepMSMV(g, prices, lp, region, sources, sinks, rn.net->minWidth, margin, true);
       if (!r.found) {
         for (const ChargeRecord &c : oldCh)
@@ -12755,6 +13036,16 @@ PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Prices &pr
       for (size_t k = 1; k < r.path.size(); ++k) {
         const PathNode &p = r.path[k - 1], &q = r.path[k];
         fresh.push_back(p.y == q.y ? UE{true, std::min(p.x, q.x), p.y} : UE{false, p.x, std::min(p.y, q.y)});
+      }
+      if (probe) {
+        const long long ns =
+            std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - tm0).count();
+        std::vector<std::array<int, 3>> me;
+        for (const UE &u : fresh)
+          me.push_back({u.h ? 1 : 0, u.x, u.y});
+        Point pa{static_cast<int>(endA >> 32), static_cast<int>(static_cast<unsigned>(endA & 0xffffffffLL))};
+        Point pb{static_cast<int>(endB >> 32), static_cast<int>(static_cast<unsigned>(endB & 0xffffffffLL))};
+        detourProbe(g, usage, prices, amount, pa, pb, margin, seenT, me, ns);
       }
     }
     if (!gA1Dry)

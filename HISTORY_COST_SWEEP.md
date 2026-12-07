@@ -18157,3 +18157,66 @@ legal, `gr_verify` and `eval2008.pl` agree, the same overflow and wirelength as 
 - **Next test, if continued:** in pd39route's slow tier, before each search, evaluate the pattern menu plus one-detour
   candidates under the same costs, trace only (routes unchanged), and count how often one is as cheap as the maze's
   route, and what the evaluation costs.
+
+**The real test (01:10-01:25, the user's request "do the real test next as you described"):** a trace-only probe in
+pd39route, `PD39ROUTE_DETOUR_PROBE=N` (in `gr/pd39_settings.h`; end-to-end check: a sampled count and the same route
+with it on). The standard already tries L / Z first on every piece reroute (`PD10ROUTE_PATTERN_FIRST`, pd10route:
+the cheapest L / Z with room on every edge and no tile on the net's tree) -- 18-35% of piece reroutes on these three
+designs end there. For 1 in N of the rest (the ones that run the maze search), chosen by a hash of the piece's ends,
+the probe prices every one-detour route between the ends -- an L to a detour tile d and an L on to the other end, d
+anywhere in the ends' box grown by the search margin -- on the costs the maze saw, under pattern-first's rules (room
+on every edge, no tile on the tree but the ends, no tile twice), and compares the cheapest with the maze's route.
+Z legs are not tried. Runs at N = 50 (`GlobalRouterRuns/p235/p235_probe_*`; routes byte-identical to the runs above):
+
+| design | maze reroutes sampled | a one-detour route fits | as cheap as the maze's | within 1% | within 5% | the maze's own route fits | maze s / probe s (sampled) |
+|---|---|---|---|---|---|---|---|
+| adaptec2 | 29317 | 22.7% | **0.4%** | 0.7% | 1.5% | 4.3% | 3.3 / 25.9 |
+| newblue1 | 42675 | 15.2% | **0.2%** | 0.3% | 1.0% | 3.2% | 8.6 / 50.1 |
+| adaptec1 | 97307 | 17.3% | **0.1%** | 0.2% | 0.9% | 2.2% | 80.2 / 95.0 |
+
+**Idea #11 fails.** A one-detour route is as cheap as the maze's in 0.1-0.4% of the searches the maze runs, within 5%
+in about 1%. The maze's routes are cheaper because they cross edges already at capacity (only 2-4% of them have room
+on every edge), which pattern-first's rule forbids; a tier that took any fitting detour would replace 15-23% of
+searches with costlier routes -- a change to the negotiation, not a shortcut. The searches themselves are cheap (0.11
+ms, 0.20 ms and 0.82 ms per piece). The first count's "pattern" and "one-detour" shares were shapes, not costs: the
+maze reaches those shapes through full edges that a pattern tier's rule would not take.
+
+## Part 236 -- idea #9 on newblue1: the speculative-exact region stage's ceiling, measured
+
+The user's request (2026-12-07 01:21): "try #9 on newblue1" (`recaps/unexplored-2026-11-26.md`: a parallel region
+stage, speculative with conflict repair). Since Part 212 newblue1 ends at zero and, with `speed08.env`, its region
+stage already runs batched (Parts 163-167) -- inexact: conflicting nets are carried to the next batch and the batches
+run in spread order, and a batched round ends 10-26% above the sequential one (Part 157). What #9 adds is exactness:
+search a window of B consecutive reroutes in parallel against the window's start, commit in the sequential order,
+and search again (in order) every reroute whose search read a tile an earlier reroute of the window wrote -- routes
+byte-identical to the sequential stage. Part 157's exact test was coarser (anything touching a net's box plus margin:
+chain = the whole round); this one uses what each search actually read.
+
+Instrument (trace only): `PD39ROUTE_REGION_SPEC=B1,B2,...` (in `gr/pd39_settings.h`; end-to-end check: its round line
+and the same route). In the sequential region stage, each reroute's reads are recorded -- every tile its searches pop
+(thread-local hook at the pop sites), its own route (its overflow test), and each attempted piece's bounding box
+(pattern-first's L / Z candidates) -- and its writes are the tiles of its old and new routes. A reroute is replayed if
+any tile it read was written earlier in its window (exact: an execution that reads no changed value is identical).
+Time units per window: max(window pops / threads, largest pops) for the parallel phase plus the replayed reroutes'
+pops; ceiling = pops / units.
+
+Run (01:25-01:35, `GlobalRouterRuns/p236/`; the 2008 standard without `speed08.env`, so the region stage is
+sequential; 8 threads): `PD39ROUTE_REGION_SPEC=64,256` and a baseline without it -- both legal, `gr_verify` and
+`eval2008.pl` agree, 0 / 4676662, **routes byte-identical**. 578 region rounds (paths A and B), 4.49e9 pops:
+
+| round | reroutes | replayed at B 64 | share of pops replayed | ceiling, 8 threads |
+|---|---|---|---|---|
+| 0 | 15590 | 88.8% | 97.0% | 0.84x |
+| 1 | 7834 | 92.8% | 96.8% | 0.88x |
+| 35 | 1136 | 96.5% | 98.7% | 0.89x |
+| 149 | 410 | 97.8% | 97.9% | 0.90x |
+| 389 | 28 | 96.4% | 90.1% | 0.97x |
+| **all 578** | | | | **0.90x** (B 256 the same) |
+
+**#9's exact form fails on newblue1: its ceiling is below 1x.** Nearly every reroute (89-98%) reads something an
+earlier reroute of its window wrote -- consecutive nets in the stage's order sit in the same hotspot, and their
+searches flood the region around it -- so a speculative window would search almost everything twice. Exactness and
+parallelism exclude each other here; the inexact batched stage (Part 157: 3.7-7.4x per round, carried 4-13% in
+spread order) is the only parallel form, and its price is quality. Not measured: the residue designs (newblue3/4/7,
+bigblue4); Part 157's box chains there were the whole round as well, so a better result there is unlikely
+(unverified).

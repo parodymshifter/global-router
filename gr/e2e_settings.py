@@ -263,6 +263,24 @@ def main():
           re.search(r'^skip giant nets: 1 nets with more than 1000 pins', b, re.M) is not None and 'gbig' in ha and
           'gbig' not in hb and len(hb) == len(ha) - 1, f'route blocks {len(hb)} vs {len(ha)}; gbig written: '
           f'{"gbig" in hb} vs {"gbig" in ha}')
+    # Part 235: PD39ROUTE_DETOUR_PROBE=1 (trace only) -- its own report line counts sampled maze piece reroutes, and
+    # the route is byte for byte the route without it.
+    a = run('hard', {**off}, 'probeoff')
+    b = run('hard', {**off, 'PD39ROUTE_DETOUR_PROBE': '1'}, 'probe1')
+    m = re.search(r'^detour probe: 1 in 1, (\d+) maze piece reroutes sampled', b, re.M)
+    same = open(os.path.join(work, 'hard.probeoff.route')).read() == open(os.path.join(work, 'hard.probe1.route')).read()
+    check('PD39ROUTE_DETOUR_PROBE prices sampled maze reroutes and leaves the route unchanged',
+          m is not None and int(m.group(1)) > 0 and same and 'detour probe:' not in a,
+          f'sampled {m.group(1) if m else None}; route identical: {same}')
+    # Part 236: PD39ROUTE_REGION_SPEC=8 (trace only) -- the sequential region stage writes its per-round ceiling line,
+    # and the route is byte for byte the route without it.
+    b = run('residue', {**off, 'PD39ROUTE_REGION_SPEC': '8'}, 'spec8')
+    a = run('residue', {**off}, 'base')
+    m = re.search(r'^region spec round \d+: (\d+) reroutes, .*; B 8: replayed \d+ ', b, re.M)
+    same = open(os.path.join(work, 'residue.base.route')).read() == open(os.path.join(work, 'residue.spec8.route')).read()
+    check('PD39ROUTE_REGION_SPEC tallies the region stage and leaves the route unchanged',
+          m is not None and int(m.group(1)) > 0 and same and 'region spec' not in a,
+          f'first round reroutes {m.group(1) if m else None}; route identical: {same}')
     # Part 213: PD39ROUTE_REFINE_KEEP_ABOVE -- refinement's own line when it starts: with N = 1 every refinement
     # entered with overflow keeps every reroute (no reverts in its iteration lines); with N far above, the configured
     # revert stays (the same refinement lines as without the setting).

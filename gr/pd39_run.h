@@ -914,6 +914,26 @@ void RouterRun::readSettings() {
       patternFirst = sv == "1";
     }
   });
+  step([&] { // Part 236: trace only -- routes unchanged
+    if (const char *v = settings::get("PD39ROUTE_REGION_SPEC"); v) {
+      std::stringstream ss(v);
+      std::string item;
+      while (std::getline(ss, item, ',')) {
+        char *end = nullptr;
+        const long b = std::strtol(item.c_str(), &end, 10);
+        if (item.empty() || *end != '\0' || b < 1 || b > 1000000)
+          fail("PD39ROUTE_REGION_SPEC must be window sizes, comma-separated, each 1 or more (got '" + std::string(v) + "')");
+        gRegionSpec.push_back(static_cast<int>(b));
+      }
+    }
+  });
+  step([&] { // Part 235: trace only -- routes unchanged
+    if (const char *v = settings::get("PD39ROUTE_DETOUR_PROBE"); v) {
+      gDetourProbe = settings::intValue("PD39ROUTE_DETOUR_PROBE", v);
+      if (gDetourProbe < 0)
+        fail("PD39ROUTE_DETOUR_PROBE must be 0 (off) or a positive sampling interval (got '" + std::string(v) + "')");
+    }
+  });
   // pd9route's own mechanisms: search-stage piece reroutes and a threshold stop.
   step([&] {
     if (const char *v = settings::get("PD9ROUTE_SLOW_PIECES"); v) {
@@ -2051,6 +2071,13 @@ int RouterRun::work() {
               << " blockers moved, +" << refRep.evictWire << " wire)\n";
  if (piecesTotal > 0)
     std::cerr << "piece reroutes: " << piecesTotal << ", by L/Z pattern (no maze): " << patternedTotal << "\n";
+  if (gDetourProbe > 0) // Part 235
+    reportDetourProbe(std::cerr);
+  for (const auto &kv : gRegionSpecTotal) // Part 236
+    std::cerr << "region spec total: B " << kv.first << ": pops " << std::fixed << std::setprecision(0) << kv.second.first
+              << ", ceiling " << std::setprecision(2) << (kv.second.second > 0 ? kv.second.first / kv.second.second : 0.0)
+              << "x on " << gThreads << " threads (sequential region rounds, speculative-exact)\n"
+              << std::defaultfloat << std::setprecision(6);
   if (!twoDOnly) {
     std::cerr << "real (wire+via) overflow: " << viaRep.bestOverflow << " (best at round "
               << viaRep.bestRound << " of " << viaRep.roundsRun << " run)\n";
