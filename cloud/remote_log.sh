@@ -82,8 +82,13 @@ printf '%s START %s on %s: %s\n' "$START" "$LABEL" "$HOST" "$CMDTEXT" >> "$L/com
 SIG=0
 trap 'SIG=1' TERM INT HUP   # let the command end and the END line be written
 TIMEBIN=${GR_TIME:-/usr/bin/time}   # GR_TIME: for the self-test only
+TOFILE=${GR_OUT:+1}
+# The wrapper's own settings stop here: the command must not inherit them. pd39route stops at start-up on any GR_
+# variable its settings table lacks (gr/pd39_settings.h; 2026-12-07, all eight la_threads runs ended there with
+# "unknown setting GR_CGROUP", GR_OUT, GR_DESC, GR_SAMPLE), and the timing loop's routers would do the same.
+unset GR_OUT GR_DESC GR_CGROUP GR_SAMPLE GR_TIME
 if [ -x "$TIMEBIN" ]; then
-  if [ -n "${GR_OUT:-}" ]; then
+  if [ -n "$TOFILE" ]; then
     "$TIMEBIN" -v -o "$TF" "$@" 2>&1 | stamp >> "$OUT"; RC=${PIPESTATUS[0]}
   else
     "$TIMEBIN" -v -o "$TF" "$@" 2>&1 | stamp | tee -a "$OUT"; RC=${PIPESTATUS[0]}
@@ -94,7 +99,7 @@ if [ -x "$TIMEBIN" ]; then
   RSS=$(awk -F': ' '/Maximum resident set size/ {print $2}' "$TF")
 else
   times > "$TF.t0"   # in this shell: a subshell's `times` starts from zero
-  if [ -n "${GR_OUT:-}" ]; then
+  if [ -n "$TOFILE" ]; then
     "$@" 2>&1 | stamp >> "$OUT"; RC=${PIPESTATUS[0]}
   else
     "$@" 2>&1 | stamp | tee -a "$OUT"; RC=${PIPESTATUS[0]}
