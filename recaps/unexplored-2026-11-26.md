@@ -46,7 +46,8 @@ test pays off, weighed against what it would gain and cost. Written after Parts 
   visible mempool_group (Part 217).
 - **2008:** twelve of sixteen designs are at zero overflow (newblue1 since Part 212; this line first said eleven). The residues sit close to proven bounds: newblue7 56
   against at least 54 forced; newblue4 is limited by pin placement. Only newblue3 (31434; at least 26264 forced; best
-  published 31024) leaves room.
+  published 31024) leaves room. Since then (off the standard flow, idea #7's method): newblue3 30914, 110 below the best
+  published (Part 233), and bigblue4 90 -> 88, published 160 (Part 234).
 
 ## Ranked list
 
