@@ -18529,3 +18529,73 @@ This fits Part 241's reading: the session's time is single-threaded compute, not
 Scope: fresh sessions of two designs, on the Mac only. Three things were not measured, so the gain there is
 **unverified**: Linux's glibc allocator (which the cloud loop uses, and which these allocators may beat by a different
 margin), the long-lived session's incremental updates, and mempool_cluster.
+
+## Part 243 -- the cloud session's crash found and fixed: a use-after-free set off by our own session script (2026-12-07)
+
+The user (2026-12-07 17:28): debug the OpenROAD build; crashes waste money on runs that fail, and long runs should not
+start with buggy code. The crash was Part 240's: the visible mempool_cluster loop's long-lived session died on signal 11
+in `sta::getProperty(sta::PathEnd*, ...)`, five seconds into its first failing-path walk, after 2.5 hours. Raw files:
+`~/Code/GlobalRouterRuns/p243/` (scripts `repro.sh`, `repro_linux.sh`, `v_*.tcl`, `w_*.tcl`) and, on the instance,
+`~/p243/`.
+
+**Reproduced small.** The same patched build, script and walk (`SLACK_BANDS=16`), driven over stdin as the loop
+drives it (LOAD, SCORE, SLACK), on visible ariane and Part 238's route:
+
+| where | session script, `SLACK_BANDS=16` | result |
+|---|---|---|
+| Mac (M4 Pro) | patched build | passes: ariane, bsg_chip; Part 231's Mac session also walked mempool_cluster's base this way |
+| Linux (the OCI machine) | patched build | **signal 11 in 72 s** |
+| Linux | the original build | **signal 11** -- the patches are not the cause |
+| Linux | patched build, no `SLACK_BANDS` | passes |
+| Linux | fresh script (`timing_slack.tcl`), either build | passes (what the `--no-session` rerun uses) |
+
+**Narrowed to one line** (Linux, original build; the session's procs, the route loaded, then one variant before the
+walk): no reports -- pass; `report_tns; report_wns; report_power` called directly -- pass; the same inside
+`with_output_to_variable` (the session's SCORE) -- crash; inside it one at a time: tns pass, wns pass, **power crash**;
+`puts` alone inside it -- pass.
+
+**Root cause, from AddressSanitizer** (the original fork rebuilt on the instance, RelWithDebInfo with
+`-fsanitize=address`, 6.5 min at 24 threads): *heap-use-after-free*, a write of 28 bytes by `strcpy` in
+`tmpStringCopy` <- `dbNetwork::name(Net)` <- `getProperty(Net)` (the walk's `get_full_name` of a net), into a 256-byte
+block freed by `stringPrintTmp` <- `dbStaReport::redirectStringEnd` (the end of `with_output_to_variable`). OpenSTA's
+temporary strings are a ring of 256 slots. `stringPrintTmp` takes a slot, and when the text is longer than the slot
+(report_power's ~1 KB) it deletes the slot's buffer, makes a larger one *in the next slot*, and leaves the first slot
+pointing at the freed buffer with its old length. 256 temporary strings later the ring hands that slot out again and
+the next string is written into freed memory. The banded walk makes thousands of temporary strings, so it reaches the
+slot; on macOS the freed block happened to be harmless, on Linux it corrupts the heap. The bug is in OpenSTA's
+`StringUtil.cc` (GPL v3); our session script is what set it off.
+
+**Fix, in our own code** (`gr/timing_server.tcl`, fdd9a57): SCORE writes its reports through the report's file
+redirect (`sta::redirect_file_begin` / `redirect_file_end`), never `with_output_to_variable`. The contest's binary is
+unchanged. Checked:
+- Linux, ariane, `SLACK_BANDS=16`: the patched build, the original build, and the original under AddressSanitizer all
+  pass, with **0 sanitizer errors** and the slack file 08d05068... as fresh sessions give.
+- Mac: the score file is byte-identical to the one `with_output_to_variable` wrote.
+- `timing_loop.py --selftest` now rejects `with_output_to_variable` in the session script (checked on a broken copy).
+- The fresh-session script under AddressSanitizer: 0 errors. It never used `with_output_to_variable`
+  (`grep` over `gr/*.tcl`).
+- A short ariane loop with the patched build under AddressSanitizer as its session (LOAD, nine REPLACE / SCORE / SLACK
+  rounds through the k3 ladder and one refinement round): no sanitizer error. Its Elmore stage stopped on a missing
+  library in the sandbox copy (my setup: the copy lacked `bench/`), and was resumed.
+
+**Prevention: `gr/session_smoke.py`** (d7ff0be, e1a7028). It routes visible ariane twice with the loop's own `route()`
+(unbiased, then the power term kp 1) and measures both routes two ways:
+- in the long-lived session: LOAD, SCORE, SLACK, then REPLACE, SCORE, SLACK;
+- in fresh sessions.
+
+It fails on any crash or disagreement: different failing nets, a slack beyond its printed digit (1.5e-6 ns), TNS / WNS
+beyond 1e-6 relative, power beyond 1e-4. The tolerance on slack is needed: after REPLACE, 44 of ariane's 12529
+failing nets differ by 1e-6 ns, from incremental timing's rounding (Part 227 saw the same in TNS).
+
+Results:
+- Linux, the old session script: **fails within minutes** (the crash).
+- Linux, the fixed script: passes in 165 s.
+- Mac: passes.
+
+The cloud runner's loop step now runs it before the loop, with the loop's `SLACK_BANDS` and session mode. It unpacks
+ariane from the pushed zip the first time; `SMOKE=0` skips it. A failure leaves the loop unstarted, with the reason in
+the loop's log. The block was tested in a sandbox on the instance; that test found and fixed a missing folder.
+
+Not done: the OpenSTA bug itself is not patched (GPL v3, outside this repository; avoiding the trigger is enough for
+our scripts). Whether other OpenSTA commands we call print more than 256 bytes through a temporary string is
+**unverified** beyond the sanitizer runs above (every command the loop runs on ariane).
