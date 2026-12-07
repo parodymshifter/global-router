@@ -18574,8 +18574,9 @@ unchanged. Checked:
 - `timing_loop.py --selftest` now rejects `with_output_to_variable` in the session script (checked on a broken copy).
 - The fresh-session script under AddressSanitizer: 0 errors. It never used `with_output_to_variable`
   (`grep` over `gr/*.tcl`).
-- A short ariane loop with the patched build under AddressSanitizer as its session (LOAD, nine REPLACE / SCORE / SLACK
-  rounds through the k3 ladder and one refinement round): no sanitizer error. Its Elmore stage stopped on a missing
+- A short ariane loop with the patched build under AddressSanitizer as its session: the session measured three routes
+  (base by LOAD; k540r and k540rm1 by REPLACE, each with SCORE and SLACK -- the ladder and power term were scored in
+  groups by fresh sessions, as the loop does), with no sanitizer error. Its Elmore stage stopped on a missing
   library in the sandbox copy (my setup: the copy lacked `bench/`), and was resumed.
 
 **Prevention: `gr/session_smoke.py`** (d7ff0be, e1a7028). It routes visible ariane twice with the loop's own `route()`
