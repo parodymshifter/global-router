@@ -249,6 +249,12 @@ cmd_watch() {
         rsh 'sudo shutdown -c 2> /dev/null; true' > /dev/null 2>&1 || true
         scp -q $SSHO "ubuntu@$ADDR:runs/$set.log" "$W/$set.log" 2> /dev/null || say "could not copy ~/runs/$set.log"
         rsh "tail -n 60 ~/runs/$set.log; ls -la ~/runs/$set 2> /dev/null | tail -n 20" > "$W/tail.txt" 2>&1 || true
+        # the evidence for a failure, before the stop makes it unreachable: the work folder's small files (error logs,
+        # scores; never routes) and the kernel's out-of-memory lines
+        rsh "cd ~/runs/$set 2> /dev/null && find . -maxdepth 1 -type f -size -2M \( -name '*.err' -o -name '*.score' -o -name '*.jsonl' -o -name '*.out' \) -print0 | tar -czf - --null -T -" \
+          > "$W/small-files.tgz" 2> /dev/null || say "could not copy the work folder's small files"
+        rsh "sudo dmesg -T 2> /dev/null | grep -iE 'out of memory|oom|killed process' | tail -n 20; free -g; df -h ~ | tail -n 1" \
+          > "$W/system.txt" 2>&1 || true
         say "the $set loop ended (${mark:-no marker}); log in $W; stopping the instance"
         stop_instance; return 0
       fi
