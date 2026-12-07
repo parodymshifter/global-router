@@ -18074,3 +18074,19 @@ this one ended at a local optimum for 1000-net pieces with half its budget unuse
 neighbourhood (pieces gathered differently, more fresh trees per net) or a different start, not more time.
 
 **Idea #7 closed** (2026-12-06, the user: "idea #7 is done"). newblue3's record is 30914 (`p233/p233_lns3.route.gz`), recorded in CLAUDE.md and in row 7 of `recaps/unexplored-2026-11-26.md`.
+
+
+## Part 234 -- Part 233's method on bigblue4
+
+The user's request (2026-12-06 19:33): "try Part 233's method on bigblue4". Record: **90**, max 8, wirelength 24740030
+(Part 212's hotspot flow, `p212/flow/bigblue4/bigblue4_late_repair.route.xz`; published 160). Correction: the reply
+that proposed this said bigblue4's record was 130 -- that is the reorderings portfolio's (Part 212), and the hotspot
+flow had already taken it to 90. `hotspot_cg.py` on the 90 route (`--margin 10 --union`, first line only): all 90 units
+are 2D overflow on 15 edges, window x 194-221 y 122-157 (overflow on x 204-211, y 132-147), none outside.
+
+Run (19:36, `p234/bb4.sh`, `w40.log`, `w60.log`; `gr/cgbound.cpp` as of e30b64b): two windows around that hotspot,
+40 x 40 (x 188-227, y 120-159) and 60 x 60 (x 178-237, y 110-169, 31506 nets with wire in it), each seeded from the
+90 route with every other net fixed (`--fix-outside 1`) -- Part 233's setting exactly: 12 master rounds, `--smooth 0.5
+--age 5`, 16 samples, then `--lns 7200 --lns-nets 1000 --lns-piece-time 120`; each chained to cg_merge and the
+late-stage restart (`PD3ROUTE_LA_FROM=... PD19ROUTE_RECLAIM_FALLBACK=0 PD5ROUTE_REGION=0` on the 2008 standard).
+First rounds: the masters at 89.8 (60 x 60, round 0) and 82.2 (40 x 40, round 4), against the route's 90.
