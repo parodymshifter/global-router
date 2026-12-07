@@ -347,6 +347,15 @@ rounding) -> 30954 -> 30924 -> 30914 (three master-and-search rounds, each seede
 the whole window found nothing in 1 h; 3000-net pieces mostly hit their time limit and did worse (30938); the last
 round stopped by itself at a local optimum, so further gains need a different neighbourhood or start, not more time.
 
+**2026-12-06: bigblue4's record is 88, 72 below the best published (160)** (Part 234; off the standard flow). The record
+before it was 90 (max 8, wirelength 24740030), from Part 212's hotspot flow
+(`GlobalRouterRuns/p212/flow/bigblue4/bigblue4_late_repair.route.xz`), not the reorderings portfolio's 130. Part 233's
+method, unchanged, on windows of 40 x 40 and 60 x 60 tiles around its only hotspot (all 90 units on 15 edges, x 204-211,
+y 132-147): 90 -> 88 in the first round; a second round seeded from the 88 found no piece that gains in either window.
+Best route `GlobalRouterRuns/p234/p234_r2w60.route.gz`: 88, max 8, wirelength 24710892 (-0.12%), legal,
+`eval2008.pl`-cross-checked. It gained far less than on newblue3 (-488) because the neighbourhood is small: ~8
+over-capacity edges, so a pass is 9 pieces around the same spot, and heaviest-tree rounding repaired only to 142-160.
+
 **2026-10-14: the ISPD 2025 standard is `./pd39route @standard.env @standard24.env @fast24.env
 @standard25.env`** (Part 133). `gr/standard25.env` adds timing plus capacitance to the 2024
 standard: nets with negative input pin slack pay resistance-weighted wirelength by class, every net
