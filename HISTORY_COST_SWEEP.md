@@ -18576,7 +18576,10 @@ unchanged. Checked:
   (`grep` over `gr/*.tcl`).
 - A short ariane loop with the patched build under AddressSanitizer as its session: the session measured three routes
   (base by LOAD; k540r and k540rm1 by REPLACE, each with SCORE and SLACK -- the ladder and power term were scored in
-  groups by fresh sessions, as the loop does), with no sanitizer error. Its Elmore stage stopped on a missing
+  groups by fresh sessions, as the loop does), with no sanitizer error. Resumed with the libraries in place, it ran
+  the Elmore stage and confirm_fresh() (session and fresh agree: TNS -878.10162354 vs -878.10174561, WNS and power
+  exact) and ended normally: best k540rm1, delta -3.9413, 11 candidates, no sanitizer error in any log.
+- The grouped scoring script (`timing_loop.tcl`, two routes) under AddressSanitizer: 0 errors. Its Elmore stage stopped on a missing
   library in the sandbox copy (my setup: the copy lacked `bench/`), and was resumed.
 
 **Prevention: `gr/session_smoke.py`** (d7ff0be, e1a7028). It routes visible ariane twice with the loop's own `route()`
