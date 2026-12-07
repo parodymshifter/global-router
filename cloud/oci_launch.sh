@@ -27,6 +27,8 @@
 #   cloud/oci_launch.sh status | ssh | ip    status: patch status, unit states, log tails, memory, disk
 #   cloud/oci_launch.sh pull visible|blind DEST    copy runs/SET and the instance's logs to ~/Code/GlobalRouterRuns/DEST
 #                                            (as DEST/runs/..., DEST/logs/...) and check every file's SHA-256
+#   cloud/oci_launch.sh resize OCPUS MEM_GB  change the machine's size in place (Oracle reboots it; files stay); refused
+#                                            while setup, la-threads or a loop runs
 #   cloud/oci_launch.sh stop | start         a stopped E5 instance is billed for its disk only
 #   cloud/oci_launch.sh terminate            terminate the instance and delete its boot volume (asks first)
 #   cloud/oci_launch.sh allow-ssh            re-allow SSH after this Mac's public address changed
@@ -191,6 +193,24 @@ cmd_terminate() {
   echo "terminated $id. The network (free) stays; its OCIDs are in $STATE."
 }
 
+cmd_resize() { # OCPUS MEM_GB: change the running machine's size in place (Oracle reboots it; disk and files stay)
+  need_oci
+  local o=${1:-} m=${2:-} id b
+  case "$o" in '' | *[!0-9]*) o=x ;; esac
+  case "$m" in '' | *[!0-9]*) o=x ;; esac
+  case "$o" in x) die "usage: $0 resize OCPUS MEM_GB (whole numbers, e.g. resize 16 320)" ;; esac
+  [ "$o" -ge 1 ] && [ "$m" -ge "$o" ] && [ "$m" -le $((o * 64)) ] || die "E5 Flex takes 1-64 GB per OCPU: $m GB on $o OCPUs is outside that"
+  id=$(get instance)
+  b=$(instance_busy); [ -z "$b" ] || die "busy: $b; resizing reboots the machine under it"
+  say "resizing to $o OCPUs and $m GB; the machine reboots (oci compute instance update help: a running instance is rebooted when its shape changes)"
+  $OCI compute instance update --instance-id "$id" --shape-config "{\"ocpus\":$o,\"memoryInGBs\":$m}" --force \
+    --wait-for-state RUNNING >/dev/null
+  need_addr
+  wait_ssh || die "no SSH answer 10 min after the resize; check: $0 status"
+  rsh 'echo "cpus $(nproc), memory $(free -g | awk '"'"'/^Mem:/ {print $2}'"'"') GB visible, kernel $(uname -r)"'
+  say "resized; next steps are unchanged"
+}
+
 common_dispatch "$@"
 case "${1:-}" in
   network) cmd_network ;;
@@ -202,5 +222,6 @@ case "${1:-}" in
   start) need_oci; $OCI compute instance action --instance-id "$(get instance)" --action START \
            --wait-for-state RUNNING >/dev/null; echo "running at $(host_ip)" ;;
   terminate) cmd_terminate ;;
-  *) sed -n '2,58p' "$0"; exit 2 ;;
+  resize) shift; cmd_resize "$@" ;;
+  *) sed -n '2,60p' "$0"; exit 2 ;;
 esac
