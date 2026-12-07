@@ -18278,3 +18278,56 @@ step had still reported success, and under `pipefail`, `find` failed on result p
 **Unverified** (needs a real Ubuntu 22.04 instance): `systemd-run`'s options as written. Whether the image's kernel has
 `memory.peak` (5.19 or later; 22.04's original kernel is 5.15, in which case that field stays blank and the sampler's
 peak stands in). The needrestart override syntax, and unattended-upgrades honouring the no-reboot setting.
+
+## Part 238 -- idea #10 added to the cloud run plan; idea #5 (cost-distance trees) scoped: not built
+
+The user's request (2026-12-07 01:58): "add #10 to the cloud run plan, and scope #5. If it looks practical to run on this
+mac build it, test it on 1 or 2 quick examples from the benchmarks. once it passes those verifications run it on the most
+demanding benchmark items." Ideas numbered as in `recaps/unexplored-2026-11-26.md`. Files: `~/Code/GlobalRouterRuns/p238/`.
+
+### #10 in the cloud run plan (commit 3b81c36)
+
+Part 224 left #10 at "needs a machine with memory headroom": on the 24 GB Mac every mempool_cluster_ranking run peaked at
+22.9-27.4 GB, and paging moved wall time by +-15% at a fixed thread count. The cloud machine for the mempool_cluster loop
+(256 GB) removes that. `cloud/la_threads.sh` (`<launcher> la-threads`, run as the systemd unit `gr-la`) runs Part 224's
+job -- mempool_cluster_ranking, the 2024 standard, `PD37ROUTE_BATCH_TRACE=1` -- at 8 / 10 / 12 / 16 threads (those within
+`nproc`), twice each, interleaved. Every run goes through `gr-logged` (wall clock, CPU, cgroup CPU, peak memory). It
+records layer assignment's round 0 from the stage report, swap-in / swap-out pages during the run (`/proc/vmstat`), and
+the solution's SHA-256. The verdict checks that the routes are byte-identical at every thread count, that no run swapped,
+and whether the routes equal the Mac's Part 224 route (45ba6ed3...; a mismatch is reported, not fatal, since the source
+has moved on since 36ae00e). `push` now also sends the design (2.6 GB, compressed on the wire, in the SHA-256 manifest),
+and `setup` installs it. Nothing else may run beside the test: `setup`, `run` and `la-threads` each refuse while the loop,
+the test or the build runs. Planned order on the instance: setup, then la-threads (~1.5 h), then the loops. The parsing
+was checked on Part 224's own output: layer assignment 267.1 s and score 1771989596, as its stage report reads.
+
+### #5 scoped: its distinguishing term has at most 0.6% of the critical nets' delay to give
+
+A cost-distance tree minimizes congestion cost plus sum over sinks of criticality x delay(driver -> sink) (Held and
+Perner; BonnRoute). Under the delay model this contest's flow implies -- unbuffered nets, Elmore -- delay(driver -> s) =
+R_drv x C_total + (the wire resistance along the path to s x the capacitance below it). The first term is the same for
+every sink of a net. Summed with criticality weights, it becomes (sum of the weights) x R_drv x total wire capacitance:
+criticality-weighted wire capacitance, which the 2025 standard already prices (`standard25.env`'s rows by class) and
+which layer assignment's path-aware tree weights refine (#1, Part 227). What a cost-distance tree adds is only the
+second, path-dependent term. Part 232 measured it on two blind designs. Here it is measured again on three more
+(`gr/tree_depth.py --elmore`): visible mempool_tile_wrap's best route, with its own classes (`p232/vmtw/k180rp1m32e70t`,
+`merged32.slack` replace). And one-route runs of visible ariane, bsg_chip and NV_NVDLA_partition_c, made today with the
+2025 one-route standard (`@standard.env @standard24.env @fast24.env @standard25.env`; pd39route built from 3b81c36,
+`--selftest` PASS; 4-15 s each), classed from the contest's own pin slacks in the `.net` (mode `none min`):
+
+| design (route) | 2+-sink classed nets | driver term per net | path term | path share | the most a Manhattan path removes | classed nets with no detour |
+|---|---|---|---|---|---|---|
+| blind ariane (Part 232) | 394 | 52.1 ps | 0.6 ps | 1.1% | 0.6% | 96% |
+| blind mempool_tile_wrap (Part 232) | 1697 | 37.4 ps | 0.3 ps | 0.8% | 0.1% | 90% |
+| visible mempool_tile_wrap (best, its classes) | 4052 | 28.3 ps | 0.3 ps | 1.1% | 0.2% | 90% |
+| visible ariane (one route, .net slack) | 16645 | 14.9 ps | 0.1 ps | 0.4% | 0.0% | 94% |
+| visible bsg_chip (one route, .net slack) | 34147 | 15.5 ps | 0.0 ps | 0.2% | 0.0% | 93% |
+
+(NV_NVDLA_partition_c's `.net` has negative slack on 2 nets only, one of them multi-sink: path share 1.0%, bound 0.5% --
+too few nets to count.) On all five designs the path term is 0.2-1.1% of these nets' delay, and a perfect fix -- every
+critical sink at its Manhattan distance -- removes at most 0.0-0.6%, before the extra wire it costs (which raises the
+driver term). **#5 is not built**: weeks of work for under 1% of the critical nets' delay by our model. Scope: our Elmore
+model, not OpenROAD's measured delays (slew is not in it); mempool_group and mempool_cluster not checked (their visible
+`.net` files are dangling links to removed temporaries, like mempool_cluster's in Part 237). The only lever this leaves
+in the tree is total wire on critical multi-sink nets. The routed trees there are 2-3% below a rectilinear minimum
+spanning tree (Part 232); how far above a Steiner minimum they sit is **unverified**, and wire is 13-22% of these nets'
+capacitance, so even a 10% shorter tree would move their delay ~1-2%.
