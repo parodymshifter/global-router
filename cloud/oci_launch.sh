@@ -1,0 +1,182 @@
+#!/bin/bash
+# oci_launch.sh -- run the ISPD 2025 mempool_cluster timing loop on an Oracle Cloud (OCI) machine with enough memory
+# for the long-lived OpenROAD session (on a 24 GB Mac it was killed at ~155 GB of footprint, CLAUDE.md / Part 231).
+# The OCI counterpart of cloud/aws_spot.sh; both share cloud/common.sh and cloud/remote_setup.sh.
+#
+# Run from the Mac, in this order:
+#   cloud/oci_launch.sh network              once: a VCN, internet gateway, route rule, a security list that lets in
+#                                            SSH from this Mac's current address only, and a public subnet
+#   cloud/oci_launch.sh launch               an on-demand VM.Standard.E5.Flex, 8 OCPUs (16 vCPUs), 256 GB, 300 GB disk
+#                                            (OCPUS=, MEM_GB=, DISK_GB= to change; PREEMPTIBLE=1 for the half-price
+#                                            reclaimable kind -- see below)
+#   cloud/oci_launch.sh push                 copy the mempool_cluster designs, NanGate45 and the GPL OpenSTA patch
+#   cloud/oci_launch.sh setup                clone this repo at HEAD and build everything (~1-2 h; log: setup.log)
+#   cloud/oci_launch.sh run visible|blind [timing_loop options]
+#                                            start the loop; the instance stops itself when it ends (AUTO_STOP=0 keeps
+#                                            it up). It resumes by itself after a reboot.
+#   cloud/oci_launch.sh status | ssh | ip
+#   cloud/oci_launch.sh pull visible|blind DEST    copy the work dir to ~/Code/GlobalRouterRuns/DEST
+#   cloud/oci_launch.sh stop | start         a stopped E5 instance is billed for its disk only
+#   cloud/oci_launch.sh terminate            terminate the instance and delete its boot volume (asks first)
+#   cloud/oci_launch.sh allow-ssh            re-allow SSH after this Mac's public address changed
+#
+# Needs: the OCI command-line tool (`brew install oci-cli`) set up with your own API key (`oci setup config`; this
+# script never reads, asks for or stores credentials -- it reads only the tenancy id from ~/.oci/config, as the default
+# compartment; OCI_COMPARTMENT= to use another), and an SSH key pair (SSH_PUBKEY, default ~/.ssh/id_ed25519.pub or
+# ~/.ssh/id_rsa.pub). OCI_PROFILE= picks a profile of the config. State (OCIDs) lives in ~/.gr-oci.
+#
+# Billing (unverified: third-party trackers, Dec 2026): E5 Flex ~0.03 USD per OCPU-hour + ~0.002 USD per GB-hour,
+# so ~0.75 USD/h at 8 OCPUs and 256 GB; preemptible half that. Boot volumes are billed while they exist, running or not.
+# A new account's service limits may allow fewer E5 OCPUs or less memory than this shape asks for; the launch error
+# then names the limit (raise it in the console: Governance -> Limits, Quotas and Usage). Unverified: whether a free
+# trial account's credit covers this shape.
+#
+# PREEMPTIBLE=1: OCI reclaims such an instance by terminating it (not stopping it). This script keeps the boot volume
+# (preserveBootVolume), and `relaunch` starts a new instance from it, after which `run` with the same set resumes the
+# loop (--resume reads ~/runs/<set>/scores.jsonl). Untested.
+# Plain bash 3.2 (macOS /bin/bash).
+set -eu
+HERE=$(cd "$(dirname "$0")" && pwd)
+REPO=$(cd "$HERE/.." && pwd)
+NAME=${GR_OCI_NAME:-gr-oci}
+OCPUS=${OCPUS:-8}
+MEM_GB=${MEM_GB:-256}
+DISK_GB=${DISK_GB:-300}
+SHAPE=${SHAPE:-VM.Standard.E5.Flex}
+STATE=$HOME/.gr-oci
+PROG=oci_launch.sh
+OCI="oci"
+[ -n "${OCI_PROFILE:-}" ] && OCI="oci --profile $OCI_PROFILE"
+
+need_oci() {
+  command -v oci >/dev/null || die "the OCI command-line tool is not installed (brew install oci-cli; then oci setup config)"
+}
+compartment() {
+  if [ -n "${OCI_COMPARTMENT:-}" ]; then echo "$OCI_COMPARTMENT"; return; fi
+  local prof=${OCI_PROFILE:-DEFAULT} t
+  t=$(awk -v p="[$prof]" '$0==p{on=1;next} /^\[/{on=0} on && /^tenancy[ ]*=/{sub(/^tenancy[ ]*=[ ]*/,"");print;exit}' \
+      "$HOME/.oci/config" 2>/dev/null)
+  [ -n "$t" ] || die "no tenancy in ~/.oci/config for profile $prof; set OCI_COMPARTMENT"
+  echo "$t"
+}
+get() { [ -s "$STATE/$1" ] || die "no $1 recorded in $STATE (run ${2:-launch} first)"; cat "$STATE/$1"; }
+host_ip() {
+  local a
+  a=$($OCI compute instance list-vnics --instance-id "$(get instance)" --query 'data[0]."public-ip"' --raw-output)
+  [ -n "$a" ] && [ "$a" != null ] || die "the instance has no public address (stopped? run: $0 start)"
+  echo "$a"
+}
+. "$HERE/common.sh"
+
+sl_rules() { # ingress: SSH from one address; egress: everything
+  echo "--ingress-security-rules"
+  echo "[{\"source\":\"$1/32\",\"protocol\":\"6\",\"isStateless\":false,\"tcpOptions\":{\"destinationPortRange\":{\"min\":22,\"max\":22}}}]"
+  echo "--egress-security-rules"
+  echo '[{"destination":"0.0.0.0/0","protocol":"all","isStateless":false}]'
+}
+
+cmd_network() {
+  need_oci
+  [ ! -s "$STATE/subnet" ] || die "a network is already recorded (subnet $(cat "$STATE/subnet"))"
+  local c vcn igw rt sl sub me
+  c=$(compartment)
+  me=$(my_ip)
+  vcn=$($OCI network vcn create --compartment-id "$c" --cidr-blocks '["10.0.0.0/16"]' --display-name "$NAME-vcn" \
+        --wait-for-state AVAILABLE --query 'data.id' --raw-output)
+  echo "$vcn" > "$STATE/vcn"
+  igw=$($OCI network internet-gateway create --compartment-id "$c" --vcn-id "$vcn" --is-enabled true \
+        --display-name "$NAME-igw" --wait-for-state AVAILABLE --query 'data.id' --raw-output)
+  echo "$igw" > "$STATE/igw"
+  rt=$($OCI network vcn get --vcn-id "$vcn" --query 'data."default-route-table-id"' --raw-output)
+  $OCI network route-table update --rt-id "$rt" --force \
+    --route-rules "[{\"destination\":\"0.0.0.0/0\",\"destinationType\":\"CIDR_BLOCK\",\"networkEntityId\":\"$igw\"}]" >/dev/null
+  sl=$($OCI network security-list create --compartment-id "$c" --vcn-id "$vcn" --display-name "$NAME-ssh" \
+       $(sl_rules "$me") --wait-for-state AVAILABLE --query 'data.id' --raw-output)
+  echo "$sl" > "$STATE/seclist"
+  sub=$($OCI network subnet create --compartment-id "$c" --vcn-id "$vcn" --cidr-block 10.0.0.0/24 \
+        --display-name "$NAME-subnet" --route-table-id "$rt" --security-list-ids "[\"$sl\"]" \
+        --wait-for-state AVAILABLE --query 'data.id' --raw-output)
+  echo "$sub" > "$STATE/subnet"
+  echo "network ready (SSH allowed from $me only). Next: $0 launch"
+}
+
+cmd_allow_ssh() {
+  need_oci
+  local me
+  me=$(my_ip)
+  $OCI network security-list update --security-list-id "$(get seclist network)" --force $(sl_rules "$me") >/dev/null
+  echo "SSH now allowed from $me only"
+}
+
+launch_from() { # $1: --image-id IMAGE, or --source-boot-volume BOOTVOL
+  local c ad key pre="" id src
+  c=$(compartment)
+  ad=$($OCI iam availability-domain list --compartment-id "$c" --query 'data[0].name' --raw-output)
+  key=$(pubkey)
+  if [ "$1" = image ]; then
+    src="--image-id $2"
+  else
+    src="--source-details {\"sourceType\":\"bootVolume\",\"bootVolumeId\":\"$2\"}"
+  fi
+  [ "${PREEMPTIBLE:-0}" = 1 ] &&
+    pre='--preemptible-instance-config {"preemptionAction":{"type":"TERMINATE","preserveBootVolume":true}}'
+  local boot=""
+  [ "$1" = image ] && boot="--boot-volume-size-in-gbs $DISK_GB"
+  id=$($OCI compute instance launch --compartment-id "$c" --availability-domain "$ad" --shape "$SHAPE" \
+       --shape-config "{\"ocpus\":$OCPUS,\"memoryInGBs\":$MEM_GB}" $src $boot \
+       --subnet-id "$(get subnet network)" --assign-public-ip true --ssh-authorized-keys-file "$key" \
+       --display-name "$NAME" $pre --wait-for-state RUNNING --query 'data.id' --raw-output)
+  echo "$id" > "$STATE/instance"
+  $OCI compute boot-volume-attachment list --compartment-id "$c" --availability-domain "$ad" --instance-id "$id" \
+    --query 'data[0]."boot-volume-id"' --raw-output > "$STATE/bootvol"
+  echo "running: $id ($SHAPE, $OCPUS OCPUs, $MEM_GB GB$([ "${PREEMPTIBLE:-0}" = 1 ] && echo ', preemptible')) at $(host_ip)"
+}
+
+cmd_launch() {
+  need_oci
+  [ ! -s "$STATE/instance" ] || die "an instance is already recorded ($(cat "$STATE/instance")); terminate it first"
+  local img
+  img=$($OCI compute image list --compartment-id "$(compartment)" --operating-system "Canonical Ubuntu" \
+        --operating-system-version "22.04" --shape "$SHAPE" --sort-by TIMECREATED --sort-order DESC \
+        --query 'data[0].id' --raw-output)
+  [ -n "$img" ] && [ "$img" != null ] || die "no Ubuntu 22.04 image for $SHAPE in this region"
+  launch_from image "$img"
+  echo "Next: $0 push"
+}
+
+cmd_relaunch() { # after a preemptible instance was reclaimed: a new instance on the kept boot volume
+  need_oci
+  local bv st
+  bv=$(get bootvol)
+  st=$($OCI compute instance get --instance-id "$(get instance)" --query 'data."lifecycle-state"' --raw-output 2>/dev/null || echo gone)
+  [ "$st" = TERMINATED ] || [ "$st" = gone ] || die "the recorded instance is $st, not terminated"
+  launch_from bootvol "$bv"
+  echo "Next: $0 run <the same set>   (resumes from its scores)"
+}
+
+cmd_terminate() {
+  need_oci
+  local id
+  id=$(get instance)
+  printf 'Terminate %s and delete its boot volume (every file on it, including unpulled runs)? Type yes: ' "$id"
+  read -r ans
+  [ "$ans" = yes ] || die "not terminated"
+  $OCI compute instance terminate --instance-id "$id" --preserve-boot-volume false --force \
+    --wait-for-state TERMINATED >/dev/null
+  rm -f "$STATE/instance" "$STATE/bootvol"
+  echo "terminated $id. The network (free) stays; its OCIDs are in $STATE."
+}
+
+common_dispatch "$@"
+case "${1:-}" in
+  network) cmd_network ;;
+  allow-ssh) cmd_allow_ssh ;;
+  launch) cmd_launch ;;
+  relaunch) cmd_relaunch ;;
+  stop) need_oci; $OCI compute instance action --instance-id "$(get instance)" --action SOFTSTOP \
+          --wait-for-state STOPPED >/dev/null; echo "stopped" ;;
+  start) need_oci; $OCI compute instance action --instance-id "$(get instance)" --action START \
+           --wait-for-state RUNNING >/dev/null; echo "running at $(host_ip)" ;;
+  terminate) cmd_terminate ;;
+  *) sed -n '2,42p' "$0"; exit 2 ;;
+esac
