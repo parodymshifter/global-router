@@ -213,7 +213,7 @@ cmd_status() {
     [ -f ~/runs/la_threads/summary.tsv ] && { echo "== ~/runs/la_threads/summary.tsv"; tail -n 4 ~/runs/la_threads/summary.tsv; };
     for f in ~/setup.log ~/runs/*.log; do [ -f "$f" ] && { echo "== $f"; tail -n 8 "$f"; }; done;
     echo "== ~/logs/commands.log"; tail -n 6 ~/logs/commands.log 2> /dev/null;
-    echo; free -g | head -2; df -h / | tail -1; pgrep -fa "timing_loop|openroad|pd39route" | cut -c1-150 || true'
+    echo; free -g | head -2; df -h / | tail -1; pgrep -fa "[t]iming_loop|[o]penroad|[p]d39route" | cut -c1-150 || true'
 }
 
 # run on the instance by `pull` (S = the set): hash every result file, leaving out the files the logging itself
