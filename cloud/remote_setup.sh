@@ -270,7 +270,10 @@ case "${1:-}" in
     [ -f "$R/current" ] || exit 0
     . "$R/current"
     W="$R/$SET"
-    RES=(); [ -d "$W" ] && RES=(--resume)
+    # --resume needs the earlier run's scores, not just its folder; the folder is made here because --out lies in it
+    # and timing_loop.py checks --out's folder before it makes WORK_DIR (2026-12-07: "its folder ... does not exist")
+    RES=(); [ -f "$W/scores.jsonl" ] && RES=(--resume)
+    mkdir -p "$W"
     cd "$HOME/Code/Global Router"
     echo "$(ts) == loop start: $SET ${RES[*]:-} ${EXTRA[*]:-}" >> "$R/$SET.log"
     if ! GR_OUT="$R/$SET.log" "$GL" "verify-inputs-$SET" sha256sum --strict --quiet -c "$HOME/logs/inputs-MANIFEST.sha256"; then
@@ -286,7 +289,9 @@ case "${1:-}" in
     echo "$(ts) == loop end: exit $rc" >> "$R/$SET.log"
     if [ $rc -eq 0 ]; then touch "$R/$SET.done"; else touch "$R/$SET.failed"; fi
     rm -f "$R/current"
-    [ "${AUTO_STOP:-1}" = 1 ] && sudo shutdown -h +1 "gr-run: loop ended (exit $rc)" ;;
+    # only a finished loop powers the machine off: a failed one stays up so its log can be read (2026-12-07). The power
+    # off is the guest's own; Oracle went on listing the instance as RUNNING after it (see the launcher's stop)
+    [ "${AUTO_STOP:-1}" = 1 ] && [ $rc -eq 0 ] && sudo shutdown -h +1 "gr-run: loop ended (exit $rc)" ;;
   *) echo "usage: $0 start SET [options] | loop"; exit 2 ;;
 esac
 EOF
