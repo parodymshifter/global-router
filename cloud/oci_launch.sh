@@ -62,6 +62,7 @@ compartment() {
 get() { [ -s "$STATE/$1" ] || die "no $1 recorded in $STATE (run ${2:-launch} first)"; cat "$STATE/$1"; }
 host_ip() {
   local a
+  need_oci
   a=$($OCI compute instance list-vnics --instance-id "$(get instance)" --query 'data[0]."public-ip"' --raw-output)
   [ -n "$a" ] && [ "$a" != null ] || die "the instance has no public address (stopped? run: $0 start)"
   echo "$a"
