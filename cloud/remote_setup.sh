@@ -216,6 +216,11 @@ s_deps() {
 
 build_or() {
   cd "$1"
+  # the dependency installer's -local pass puts cmake 3.24 and swig in ~/.local/bin, which a systemd unit's PATH
+  # lacks (2026-12-07: Build.sh stopped on "cmake: command not found")
+  export PATH="$HOME/.local/bin:$PATH"
+  command -v cmake > /dev/null || die "no cmake on PATH, not even in ~/.local/bin (rerun the deps step)"
+  echo "cmake: $(command -v cmake) ($(cmake --version | head -n 1))"
   # both trees take the package roots the dependency step wrote in $OR: the session copy ($ORI) was copied before
   # that step, and Build.sh otherwise looks only in its own etc/ (then /etc)
   [ -s "$OR/etc/openroad_deps_prefixes.txt" ] || die "no $OR/etc/openroad_deps_prefixes.txt (run the deps step first)"
