@@ -18331,3 +18331,64 @@ model, not OpenROAD's measured delays (slew is not in it); mempool_group and mem
 in the tree is total wire on critical multi-sink nets. The routed trees there are 2-3% below a rectilinear minimum
 spanning tree (Part 232); how far above a Steiner minimum they sit is **unverified**, and wire is 13-22% of these nets'
 capacitance, so even a 10% shorter tree would move their delay ~1-2%.
+
+## Part 239: how far critical trees sit above the Steiner minimum -- 0.5-1.0%, a diagnostic (2026-12-07)
+
+Part 238 left one number unverified: how far above a rectilinear Steiner minimum tree (RSMT) the routed trees of the
+critical nets sit. Under the user's new 10% bar (2026-12-07) arithmetic already capped what closing that gap could buy
+(wire is 13-22% of these nets' capacitance, and Hwang's bound puts the RSMT at no less than 2/3 of the MST), so the user
+asked for it as a diagnostic.
+
+**The tools.** `gr/steiner_min.cpp` (new, standard library; `--selftest` PASS) gives each net's RSMT length over its
+distinct pin GCells by one of three methods:
+- exact Dreyfus-Wagner over the Hanan grid, up to 10 points (E);
+- iterated 1-Steiner, 11-30 points (H);
+- batched iterated 1-Steiner, 31-400 points (B).
+
+The self-test checks:
+- hand cases: a three-point star 6 / 8, a plus sign 4 / 6, a 3 x 3 lattice 8;
+- exact against brute force on 400 random 4- and 5-point nets;
+- the chain hpwl <= exact <= 1-Steiner <= MST and 3 exact >= 2 MST on 8-point nets;
+- that adding a point to the MST (`mst_with`) matches a full MST;
+- batched within 0.1% of 1-Steiner on 30 random nets of 20-40 points (7199 / 7192).
+
+`gr/steiner_gap.py` (new; `--selftest` PASS) takes the nets `tree_depth.py` classes. For each it compares:
+- the route projected to 2D, counted as unique GCell steps, against the RSMT;
+- what shrinking the wire to the RSMT would cut from the driver term R_drv x C_total, which is about 99% of these nets'
+  delay (Part 232). This is an upper bound: wire capacitance is scaled by RSMT / routed steps, against wire plus sink
+  pin capacitance, weighted by R_drv.
+
+Any route connects its pins, so routed >= exact. H and B are upper bounds on the minimum, so on those nets the gap shown
+is a lower bound on the true gap. Runs: `GlobalRouterRuns/p239/` (`run_gap.sh`, `batch.sh`, one `.txt` and `.tsv` per
+design); 3-25 s and 0.2-2.9 GB each. Routes and classes are Part 238's.
+
+| design (route, classes) | classed nets | routed 2D GCells | Steiner | gap | MST | class 3 gap | driver term cut, at most |
+|---|---|---|---|---|---|---|---|
+| blind ariane (p232 k180im1e50t, merged1 min) | 1962 | 22491 | 22268 | +1.00% | 23119 | +1.04% | 0.13% |
+| blind mempool_tile_wrap (p232 k180rp1m8e100t, merged8 replace) | 9834 | 110490 | 109772 | +0.65% | 112196 | +0.80% | 0.09% |
+| visible mempool_tile_wrap (p232 k180rp1m32e70t, merged32 replace) | 16438 | 254644 | 253419 | +0.48% | 258341 | +0.66% | 0.08% |
+| visible ariane (p238 one route, .net slack) | 50021 | 501628 | 499038 | +0.52% | 510646 | +0.85% | 0.03% |
+| visible bsg_chip (p238 one route, .net slack) | 135626 | 1604074 | 1595822 | +0.52% | 1630930 | +0.47% | 0.04% |
+
+By pin count, the same on every design:
+- 2-pin and 3-4-pin nets sit at the exact minimum (+0.00 to +0.06%).
+- 5-10 pins: +0.2 to +0.6%.
+- 11-30 pins: +1.0 to +1.6%.
+- Over 30 pins: +1.0 to +1.7%.
+- About half the nets with 11 or more pins sit above their Steiner length at all.
+
+NV_NVDLA_partition_c has 2 classed nets. One of them has more than 400 pins, so it was not computed, and its gap against
+max(hpwl, 2 MST / 3), +46%, says nothing.
+
+**Reading.** The critical trees are 0.5-1.0% above the Steiner minimum overall, and at most 1.7% in the largest pin
+bucket. A perfect Steiner tree for every classed net would cut their driver term by at most 0.03-0.13%, before any
+congestion cost. Scope and limits:
+- On nets of 11+ pins the gap is measured against heuristics, so the true gap may be somewhat larger. How much larger
+  is **unverified**: batched is within 0.1% of 1-Steiner here, but 1-Steiner's distance from the optimum was not
+  measured.
+- This is our Elmore model, not OpenROAD's delays.
+- mempool_group and mempool_cluster were not checked (their visible `.net` files are gone, Part 238).
+
+Topology has nothing left at the 10% bar. Together with Parts 232 and 238: path term 0.2-1.1%, Steiner gap 0.5-1.0%,
+and the routes are already 1.5-2.5% below the MST. Critical-net delay in this model is set by layer choice and
+congestion, not tree shape.
