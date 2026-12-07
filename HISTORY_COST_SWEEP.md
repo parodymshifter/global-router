@@ -18108,3 +18108,16 @@ Results (20:22-20:30; both legal, `gr_verify` and `eval2008.pl` agree on every f
 
 Second round (20:31, `r2w40.log`, `r2w60.log`; Part 233 repeated master-and-search rounds, each seeded from the last):
 both windows again, seeded from the 88 route.
+
+Second round (ended 20:41 and 20:52; both legal, `gr_verify` and `eval2008.pl` agree): masters 81.99 (40 x 40) and
+82.44 (60 x 60) after 12 rounds; heaviest starts 698 -> 160 and 882 -> 142 repaired, so both searches started from the
+seed (88); one pass of 9 pieces each, no piece gained (two of the 60 x 60's hit their 120 s limit). Restarts: 40 x 40
+**88** / 8 / 24711909, 60 x 60 **88** / 8 / **24710892** (route `p234/p234_r2w60.route.gz`, the best by the contest's
+order: overflow, max, wirelength). cgbound 306 s / 943 s real, peak footprint 3.0 GB each.
+
+**Outcome.** bigblue4 **90 -> 88** (max 8, wirelength 24740030 -> 24710892, -0.12%); published 160. The method then
+stopped: the second master-and-search round found no piece that lowers overflow in either window. Against newblue3
+(-488), the difference is the size of the neighbourhood: bigblue4's 88 sits on ~8 over-capacity edges, so a pass is
+9 pieces of 1000 nets around the same few edges, and the masters' fractional 82 is not reached by any whole-tree
+choice among the candidates plus one fresh tree per net. Heaviest-tree rounding is far off here (142-160 repaired, vs
+the seed's 88), unlike newblue3 where it gave the best starts.
