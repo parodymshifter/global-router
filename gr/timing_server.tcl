@@ -128,11 +128,6 @@ proc slack_walk {slack_out out} {
   puts $f [join $lines "\n"]
   close $f
 }
-proc write_file {path text} {
-  set f [open $path w]
-  puts -nonewline $f $text
-  close $f
-}
 set loaded 0
 puts "READY"
 flush stdout
@@ -154,8 +149,15 @@ while {[gets stdin line] >= 0} {
       }
       SCORE {
         if {!$loaded} { error "no route loaded: LOAD first" }
-        with_output_to_variable txt { report_tns; report_wns; report_power }
-        write_file [lindex $arg 0] $txt
+        # Part 243: written through the report's file redirect, never with_output_to_variable. That one ends in
+        # dbStaReport::redirectStringEnd -> stringPrintTmp, which for a string longer than its temporary-string slot
+        # (report_power's ~1 KB) frees the slot's buffer but leaves the slot pointing at it; the ring of 256 slots
+        # hands it out again later and the next temporary string (a net name, in the slack walk) is written into
+        # freed memory. AddressSanitizer: heap-use-after-free. Linux crashed on it (signal 11); macOS happened not to.
+        sta::redirect_file_begin [lindex $arg 0]
+        set rerr [catch { report_tns; report_wns; report_power } rmsg]
+        sta::redirect_file_end
+        if {$rerr} { error $rmsg }
       }
       SLACK {
         if {!$loaded} { error "no route loaded: LOAD first" }

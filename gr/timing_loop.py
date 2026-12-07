@@ -855,6 +855,10 @@ def selftest_session_script():
                 'if {![dict exists $worst $nm] || $s < [dict get $worst $nm]} { dict set worst $nm $s }',
                 'lappend edges [expr {$wns_ui / pow(2.0, $k)}]'):
         ok &= key in srv and key in slk
+    # Part 243: with_output_to_variable around report_power frees a temporary-string slot OpenSTA hands out again
+    # (heap-use-after-free; the cloud session crashed on it), so the session writes its reports through the file redirect
+    code = '\n'.join(l.split('#')[0] for l in srv.split('\n'))
+    ok &= 'with_output_to_variable' not in code and 'sta::redirect_file_begin' in code
     print('timing_loop session script:', 'pass' if ok else 'FAIL')
     return ok
 
