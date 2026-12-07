@@ -61,6 +61,10 @@ patch_status() {   # $1: seconds to wait for apt's lock (0: if apt is busy, coun
   local up sec rr kr kn uu last fresh=fresh
   sudo apt-get update -q -o DPkg::Lock::Timeout="${1:-900}" > /dev/null 2>&1 || fresh="not refreshed (apt busy)"
   up=$(apt list --upgradable 2> /dev/null | grep -c '\[upgradable' || true)
+  local sn
+  # held snaps (oracle-cloud-agent: its own updater; the store may even offer an older revision) are not counted
+  sn=$(sudo -n snap refresh --list 2> /dev/null | awk -v h=" $(snap list 2> /dev/null | awk '$NF ~ /held/ {printf "%s ", $1}')" \
+       'NR > 1 && index(h, " " $1 " ") == 0' | wc -l || true)
   sec=$(apt list --upgradable 2> /dev/null | grep '\[upgradable' | grep -c -- '-security' || true)
   rr=no
   [ -f /var/run/reboot-required ] && rr="yes ($(tr '\n' ' ' < /var/run/reboot-required.pkgs 2> /dev/null | sed 's/ $//'))"
@@ -68,8 +72,8 @@ patch_status() {   # $1: seconds to wait for apt's lock (0: if apt is busy, coun
   kn=$(ls -1 /boot/vmlinuz-* 2> /dev/null | sed 's|^/boot/vmlinuz-||' | sort -V | tail -n 1)
   uu="$(systemctl is-active unattended-upgrades 2> /dev/null || true), timer $(systemctl is-active apt-daily-upgrade.timer 2> /dev/null || true)"
   last=$(sudo -n tail -n 1 /var/log/unattended-upgrades/unattended-upgrades.log 2> /dev/null | cut -c1-19 || true)
-  printf '%(%Y-%m-%dT%H:%M:%S%z)T PATCH STATUS (package lists %s): %s upgradable (%s security), reboot required: %s, kernel running %s, newest installed %s, unattended-upgrades %s (last log line %s)\n' \
-    -1 "$fresh" "$up" "$sec" "$rr" "$kr" "${kn:-?}" "${uu:-?}" "${last:-none}" | tee -a "$LOGD/patch-status.log"
+  printf '%(%Y-%m-%dT%H:%M:%S%z)T PATCH STATUS (package lists %s): %s upgradable (%s security), %s snaps to refresh, reboot required: %s, kernel running %s, newest installed %s, unattended-upgrades %s (last log line %s)\n' \
+    -1 "$fresh" "$up" "$sec" "${sn:-?}" "$rr" "$kr" "${kn:-?}" "${uu:-?}" "${last:-none}" | tee -a "$LOGD/patch-status.log"
 }
 
 s_cloudinit() { command -v cloud-init > /dev/null && cloud-init status --wait > /dev/null || true; }
@@ -77,6 +81,14 @@ s_update() { sudo apt-get update -q -o DPkg::Lock::Timeout=900; }
 s_upgrade() { apt_ full-upgrade; }
 s_tools() { apt_ install time unattended-upgrades git build-essential python3 xz-utils unzip rsync; }
 s_autoremove() { apt_ autoremove --purge; }
+# the resident snaps (2026-12-07, the user: patch system and resident packages daily before new work). A held snap
+# is left to its own updater: oracle-cloud-agent is held by Oracle's image and updated by its agent-updater service
+s_snaps() {
+  command -v snap > /dev/null || { echo "no snapd; nothing to refresh"; return 0; }
+  echo "pending before: $(sudo snap refresh --list 2>&1 | tr '\n' ';')"
+  sudo snap refresh
+  echo "pending after: $(sudo snap refresh --list 2>&1 | tr '\n' ';')"
+}
 s_unattended() {
   sudo tee /etc/apt/apt.conf.d/20auto-upgrades > /dev/null <<'EOF'
 APT::Periodic::Update-Package-Lists "1";
@@ -99,7 +111,8 @@ EOF
 do_patch() {
   [ -x "$GL" ] || die "$GL is missing (the launcher installs it before calling patch)"
   local s
-  for s in cloudinit update upgrade tools autoremove unattended; do L "patch-$s" "$SELF" step "$s"; done
+  for s in cloudinit update upgrade tools autoremove unattended snaps; do L "patch-$s" "$SELF" step "$s"; done
+  date -u +%s > "$LOGD/last-patch"   # the launcher's daily rule reads this (ensure_patched)
   patch_status
 }
 

@@ -19,7 +19,8 @@
 #   cloud/oci_launch.sh run visible|blind [timing_loop options]
 #                                            patch again, then start the loop (inputs checked against their manifest
 #                                            first) and, on this Mac, `watch SET` in the background (WATCH=0 skips
-#                                            it). It resumes by itself after a reboot. PATCH=0 skips patching
+#                                            it). It resumes by itself after a reboot. PATCH=0 skips patching only within 24 h of the last
+#                                            full patch (apt packages, kernel, the resident snaps): the daily rule
 #   cloud/oci_launch.sh watch visible|blind  stop the instance through Oracle's API when the loop ends, after copying
 #                                            its log to ~/.gr-oci/watch-SET/. A power-off from inside the machine does
 #                                            not stop billing: Oracle keeps it RUNNING (Stopping an Instance, Oracle's
@@ -292,5 +293,5 @@ case "${1:-}" in
   terminate) cmd_terminate ;;
   resize) shift; cmd_resize "$@" ;;
   watch) shift; cmd_watch "$@" ;;
-  *) sed -n '2,68p' "$0"; exit 2 ;;
+  *) sed -n '2,69p' "$0"; exit 2 ;;
 esac

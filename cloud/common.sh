@@ -108,9 +108,18 @@ wait_ssh() {
 }
 
 # patch the instance; reboot and patch again when an update needs a reboot. PATCH=0 skips.
+# The user's rule (2026-12-07): patch the system and its resident packages each day before new work. Every start
+# patches; PATCH=0 skips only when the last full patch on the instance is under 24 h old.
 ensure_patched() {
-  [ "${PATCH:-1}" = 1 ] || { say "PATCH=0: patching skipped"; return 0; }
   need_addr
+  if [ "${PATCH:-1}" != 1 ]; then
+    local last age
+    last=$(rsh 'cat ~/logs/last-patch 2> /dev/null' 2> /dev/null || true)
+    age=$(( $(date -u +%s) - ${last:-0} ))
+    if [ -n "$last" ] && [ "$age" -lt 86400 ]; then say "PATCH=0: patching skipped (last patch $((age / 3600)) h ago)"; return 0; fi
+    if [ -n "$last" ]; then say "PATCH=0 overridden: the last patch is $((age / 3600)) h old (the daily rule)"
+    else say "PATCH=0 overridden: no patch recorded on the instance (the daily rule)"; fi
+  fi
   rsh_logged patch '~/remote_setup.sh patch'
   if rsh 'test -f /var/run/reboot-required'; then
     say "an update needs a reboot ($(rsh 'tr "\n" " " < /var/run/reboot-required.pkgs 2> /dev/null')); rebooting"
