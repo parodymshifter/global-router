@@ -236,7 +236,7 @@ case "${1:-}" in
   start)
     shift
     SET=$1; shift
-    pgrep -f gr/timing_loop.py >/dev/null && { echo "a loop is already running"; exit 1; }
+    pgrep -f "gr/[t]iming_loop.py" >/dev/null && { echo "a loop is already running"; exit 1; }
     { echo "SET=$SET"; echo "AUTO_STOP=${AUTO_STOP:-1}"; printf 'EXTRA=('; printf "%q " "$@"; echo ')'; } > "$R/current"
     rm -f "$R/$SET.done" "$R/$SET.failed"
     sudo systemctl start gr-loop.service

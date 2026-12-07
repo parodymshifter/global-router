@@ -90,10 +90,10 @@ install_scripts() {
     printf "%(%Y-%m-%dT%H:%M:%S%z)T installed ~/bin/gr-logged, ~/remote_setup.sh and ~/la_threads.sh from the Mac\n" -1 >> ~/logs/commands.log'
 }
 
-loop_running() { rsh 'pgrep -f gr/timing_loop.py > /dev/null'; }
+loop_running() { rsh 'pgrep -f "gr/[t]iming_loop.py" > /dev/null'; }
 # what is running that nothing else may run beside (mempool designs run alone); prints it, or nothing
 instance_busy() {
-  rsh 'pgrep -f gr/timing_loop.py > /dev/null && echo "the mempool_cluster loop";
+  rsh 'pgrep -f "gr/[t]iming_loop.py" > /dev/null && echo "the mempool_cluster loop";
        systemctl is-active --quiet gr-la && echo "the layer assignment thread test (gr-la)";
        systemctl is-active --quiet gr-setup && echo "the build (gr-setup)"; true'
 }
