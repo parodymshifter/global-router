@@ -125,7 +125,7 @@ instance, and the loop poller's memory samples):
 |---|---|---|---|---|
 | push, network, patch | ~1 | small | minutes | the smallest that launches |
 | setup: inputs, pd39route, fork, deps | 1-2 | 1 GB; 53 GB counted with the page cache, which is reclaimable | ~10 min | as for the builds |
-| setup: the two OpenROAD builds | ~14 (3400 CPU s in 240 s each) | 1.7 GB; 13-14 GB whole stage | ~4 min each at 32 vCPUs | 8 OCPUs (16 vCPUs) / 32 GB |
+| setup: the two OpenROAD builds | ~14 (3400 CPU s in 240 s each) | 1.7 GB; 13-14 GB whole stage | ~4 min each at 16 vCPUs (setup ran at 8 OCPUs) | 8 OCPUs (16 vCPUs) / 32 GB |
 | la-threads (idea #10) | up to 16 threads | 29 GB | 1.5 h | 8-16 OCPUs / 48 GB |
 | timing loop, mempool_cluster | router 8 threads for ~10 min per route; OpenROAD 1 core for hours (Part 241) | 66 GB at the first slack session, still rising (the Mac's runs suggest 150-200+ GB, unverified on Linux) | 20-30 h | 8 OCPUs / the measured peak + ~20% |
 
