@@ -261,8 +261,9 @@ case "${1:-}" in
     shift
     SET=$1; shift
     pgrep -f "gr/[t]iming_loop.py" >/dev/null && { echo "a loop is already running"; exit 1; }
-    { echo "SET=$SET"; echo "AUTO_STOP=${AUTO_STOP:-1}"; printf 'EXTRA=('; printf "%q " "$@"; echo ')'; } > "$R/current"
+    { echo "SET=$SET"; echo "AUTO_STOP=${AUTO_STOP:-1}"; printf 'EXTRA=('; [ $# -eq 0 ] || printf "%q " "$@"; echo ')'; } > "$R/current"
     rm -f "$R/$SET.done" "$R/$SET.failed"
+    # 2026-12-07: with no options, bash's printf %q wrote EXTRA=('' ), an empty argument timing_loop.py refuses
     sudo systemctl start gr-loop.service
     echo "$(ts) started the $SET loop (log ~/runs/$SET.log)" ;;
   loop)
