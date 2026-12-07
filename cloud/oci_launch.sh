@@ -31,6 +31,14 @@
 # then names the limit (raise it in the console: Governance -> Limits, Quotas and Usage). Unverified: whether a free
 # trial account's credit covers this shape.
 #
+# Checked against Oracle's CLI command reference (v3.97.0, 2026-12-07): every command and option used here exists;
+# --boot-volume-size-in-gbs is passed only with --image-id (it cannot be combined with --source-details). Not checked
+# (the reference pages show no output or JSON schemas; this script has not been run against OCI): the output keys read
+# with --query ("public-ip", "lifecycle-state", "default-route-table-id", "boot-volume-id"), the JSON keys of
+# --shape-config / --source-details / --preemptible-instance-config (`oci compute instance launch
+# --generate-param-json-input <name>` prints them), the egress protocol value "all", and the image's operating system
+# name "Canonical Ubuntu".
+#
 # PREEMPTIBLE=1: OCI reclaims such an instance by terminating it (not stopping it). This script keeps the boot volume
 # (preserveBootVolume), and `relaunch` starts a new instance from it, after which `run` with the same set resumes the
 # loop (--resume reads ~/runs/<set>/scores.jsonl). Untested.
@@ -90,7 +98,7 @@ cmd_network() {
   echo "$igw" > "$STATE/igw"
   rt=$($OCI network vcn get --vcn-id "$vcn" --query 'data."default-route-table-id"' --raw-output)
   $OCI network route-table update --rt-id "$rt" --force \
-    --route-rules "[{\"destination\":\"0.0.0.0/0\",\"destinationType\":\"CIDR_BLOCK\",\"networkEntityId\":\"$igw\"}]" >/dev/null
+    --route-rules "[{\"cidrBlock\":\"0.0.0.0/0\",\"networkEntityId\":\"$igw\"}]" >/dev/null
   sl=$($OCI network security-list create --compartment-id "$c" --vcn-id "$vcn" --display-name "$NAME-ssh" \
        $(sl_rules "$me") --wait-for-state AVAILABLE --query 'data.id' --raw-output)
   echo "$sl" > "$STATE/seclist"
@@ -162,8 +170,10 @@ cmd_terminate() {
   printf 'Terminate %s and delete its boot volume (every file on it, including unpulled runs)? Type yes: ' "$id"
   read -r ans
   [ "$ans" = yes ] || die "not terminated"
+  # terminate's --wait-for-state takes the work request's states (ACCEPTED, FAILED, IN_PROGRESS, SUCCEEDED), not
+  # the instance's (Oracle CLI reference, compute/instance/terminate)
   $OCI compute instance terminate --instance-id "$id" --preserve-boot-volume false --force \
-    --wait-for-state TERMINATED >/dev/null
+    --wait-for-state SUCCEEDED >/dev/null
   rm -f "$STATE/instance" "$STATE/bootvol"
   echo "terminated $id. The network (free) stays; its OCIDs are in $STATE."
 }
