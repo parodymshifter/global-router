@@ -172,8 +172,13 @@ def weights(cap):
         return [float(x) for x in f.readline().split()[-4:]]
 
 
+# the routers run under /usr/bin/time: -l (resource use) on macOS, -v (verbose) on Linux's GNU time -- `-l` stopped
+# the first cloud loop (2026-12-07, Ubuntu 22.04: GNU time has no -l); main() checks the flag works before any work
+TIME_CMD = ['/usr/bin/time', '-l' if sys.platform == 'darwin' else '-v']
+
+
 def wait_slot():
-    while int(subprocess.run("pgrep -f '^/usr/bin/time -l ' | wc -l", shell=True, capture_output=True,
+    while int(subprocess.run(f"pgrep -f '^{' '.join(TIME_CMD)} ' | wc -l", shell=True, capture_output=True,
                              text=True).stdout.strip() or 0) >= 3:
         time.sleep(5)
 
@@ -210,7 +215,7 @@ def route(d, name, work, tag, k3, kp, slack_file=None, slack_mode='replace', ext
     else:
         wait_slot()
         with open(os.path.join(work, f'{tag}.err'), 'w') as err:
-            subprocess.run(['/usr/bin/time', '-l', ROUTER, os.path.join(d, name + '.cap'),
+            subprocess.run(TIME_CMD + [ROUTER, os.path.join(d, name + '.cap'),
                             os.path.join(d, name + '.net'), sol], env={**os.environ, **base}, stdout=subprocess.DEVNULL,
                            stderr=err, check=True)
     ev = subprocess.run([EVALUATOR, os.path.join(d, name + '.cap'), os.path.join(d, name + '.net'), sol],
@@ -1050,6 +1055,11 @@ def check_run(argv):
                 p.add('the router refuses its settings: ' + line[len('problem: '):])
         if r.returncode != 0:
             p.add(f'{router} --settings exited {r.returncode}: ' + (r.stderr.strip().splitlines() or [''])[-1])
+    if p.need_exe(TIME_CMD[0], 'the time command (the routers run under it)'):
+        r = subprocess.run(TIME_CMD + ['true'], capture_output=True, text=True)
+        if r.returncode != 0:
+            p.add(f"{' '.join(TIME_CMD)} does not run here (exit {r.returncode}: "
+                  + (r.stderr.strip().splitlines() or [''])[-1] + ')')
     p.stop_if_any('usage:\n' + next(b for b in __doc__.split('\n\n') if 'python3 gr/timing_loop.py DESIGN_DIR' in b))
     return d, work, opts
 

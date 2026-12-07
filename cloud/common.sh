@@ -188,8 +188,15 @@ cmd_run() {
   for a in "$@"; do extra="$extra '$a'"; done
   need_addr
   b=$(instance_busy); [ -z "$b" ] || die "busy: $b (mempool designs run alone)"
+  local url commit
+  url=$(git -C "$REPO" remote get-url origin)
+  commit=$(git -C "$REPO" rev-parse HEAD)
+  git -C "$REPO" fetch -q origin 2> /dev/null || true
+  git -C "$REPO" merge-base --is-ancestor "$commit" '@{u}' 2> /dev/null ||
+    die "HEAD $commit is not pushed; the instance syncs to it from $url"
   install_scripts
   ensure_patched
+  rsh_logged "sync-$set" "~/remote_setup.sh sync '$url' '$commit'"   # the instance's repository to this HEAD
   rsh_logged "run-$set" "AUTO_STOP=${AUTO_STOP:-1} ~/gr-run.sh start $set $extra" || return $?
   if declare -F after_run > /dev/null; then after_run "$set"; fi
 }

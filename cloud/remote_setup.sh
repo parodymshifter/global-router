@@ -383,8 +383,27 @@ do_build() {
   printf '%(%Y-%m-%dT%H:%M:%S%z)T SETUP OK\n' -1
 }
 
+# sync URL COMMIT: bring the built repository to the Mac's pushed HEAD before a run (2026-12-07: a flow-script fix
+# pushed after setup never reached the instance); rebuild pd39route only when its sources changed, and the runner
+do_sync() {
+  [ $# -eq 2 ] || die "usage: remote_setup.sh sync REPO_URL COMMIT"
+  export URL=$1 COMMIT=$2
+  local old
+  old=$(git -C "$REPO" rev-parse HEAD)
+  if [ "$old" = "$COMMIT" ]; then echo "repository already at $COMMIT"; return 0; fi
+  L sync-repo "$SELF" step repo
+  if [ -n "$(git -C "$REPO" diff --name-only "$old" "$COMMIT" -- gr/pd39route.cpp 'gr/pd39_*.h' 'gr/*.h')" ]; then
+    echo "router sources changed since $old; rebuilding pd39route"
+    L sync-pd39route "$SELF" step pd39route
+  else
+    echo "router sources unchanged since $old; pd39route kept"
+  fi
+  L sync-runner "$SELF" step runner
+}
+
 case "${1:-}" in
   patch) do_patch ;;
+  sync) shift; do_sync "$@" ;;
   patch-status) patch_status 900 ;;
   patch-status-quick) patch_status 0 ;;
   build) shift; do_build "$@" ;;
