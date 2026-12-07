@@ -112,3 +112,25 @@ cloud/oci_launch.sh run visible
 
 `status`, `pull visible DEST`, `stop`, `start` and `terminate` are listed in the script's header. The loop stops the
 machine when it ends; `terminate` deletes the machine and its disk.
+
+## 5. Size the machine by stage
+
+Each core (OCPU) and each GB of memory is billed by the hour, so size the machine to the stage that is running and
+resize between stages (`cloud/oci_launch.sh resize OCPUS MEM_GB`). A resize reboots the machine (the CLI's
+`instance update` help), so do it only between stages, never under a running loop. That loop holds its long-lived
+OpenROAD session in memory from start to end. Measured on the first run, 2026-12-07 (`~/logs/runs.tsv` on the
+instance, and the loop poller's memory samples):
+
+| stage | cores it keeps busy | peak memory (largest process; whole stage) | time | fitting size |
+|---|---|---|---|---|
+| push, network, patch | ~1 | small | minutes | the smallest that launches |
+| setup: inputs, pd39route, fork, deps | 1-2 | 1 GB; 53 GB counted with the page cache, which is reclaimable | ~10 min | as for the builds |
+| setup: the two OpenROAD builds | ~14 (3400 CPU s in 240 s each) | 1.7 GB; 13-14 GB whole stage | ~4 min each at 32 vCPUs | 8 OCPUs (16 vCPUs) / 32 GB |
+| la-threads (idea #10) | up to 16 threads | 29 GB | 1.5 h | 8-16 OCPUs / 48 GB |
+| timing loop, mempool_cluster | router 8 threads for ~10 min per route; OpenROAD 1 core for hours (Part 241) | 66 GB at the first slack session, still rising (the Mac's runs suggest 150-200+ GB, unverified on Linux) | 20-30 h | 8 OCPUs / the measured peak + ~20% |
+
+So: launch small, at 8 OCPUs and 32 GB, for setup. Grow memory only right before the loop. Size the loop from the
+peak the previous loop measured. The router's 8 threads set the loop's cores. OpenROAD's other hours use one core,
+which suits burstable cores: billed at a 12.5% or 50% baseline, with bursts up to the full count, at most 1 h
+continuous, not guaranteed (Oracle's *Burstable Instances* page). Whether the launcher's resize can switch a machine
+to burstable is **unverified**.
