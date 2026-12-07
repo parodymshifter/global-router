@@ -315,7 +315,7 @@ case "${1:-}" in
     if [ "${SMOKE:-1}" = 1 ]; then
       SB=gr/bench/ispd25/ISPD2025_benchmarks/visible
       if [ ! -f "$SB/ariane/ariane.net" ]; then
-        rm -rf "$HOME/stage/unz-ariane"
+        rm -rf "$HOME/stage/unz-ariane"; mkdir -p "$SB"
         unzip -q "$HOME/stage/ISPD2025_benchmarks.zip" 'ISPD2025_benchmarks/visible/ariane/*' -d "$HOME/stage/unz-ariane" &&
           mv "$HOME/stage/unz-ariane/ISPD2025_benchmarks/visible/ariane" "$SB/" && rm -rf "$HOME/stage/unz-ariane"
       fi
