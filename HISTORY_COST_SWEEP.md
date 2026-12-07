@@ -18090,3 +18090,21 @@ Run (19:36, `p234/bb4.sh`, `w40.log`, `w60.log`; `gr/cgbound.cpp` as of e30b64b)
 --age 5`, 16 samples, then `--lns 7200 --lns-nets 1000 --lns-piece-time 120`; each chained to cg_merge and the
 late-stage restart (`PD3ROUTE_LA_FROM=... PD19ROUTE_RECLAIM_FALLBACK=0 PD5ROUTE_REGION=0` on the 2008 standard).
 First rounds: the masters at 89.8 (60 x 60, round 0) and 82.2 (40 x 40, round 4), against the route's 90.
+
+Results (20:22-20:30; both legal, `gr_verify` and `eval2008.pl` agree on every figure):
+
+| window | master after 12 rounds | heaviest start (repaired) | search | pieces (improved) | cgbound real / peak | restart: overflow / max / wirelength |
+|---|---|---|---|---|---|---|
+| 40 x 40 | 81.33 | 784 -> 134 | 90 -> **88** (seed start) | 15 (1), 2 passes, 259 s | 510 s / 2.8 GB | **88** / 8 / 24719783 |
+| 60 x 60 | 81.26 | 1066 -> 138 | 90 -> 90 | 9 (0), 1 pass, 478 s | 1126 s / 2.8 GB | 90 / 8 / 24718581 |
+
+- **bigblue4 90 -> 88** (40 x 40; route `p234/p234_w40.route.gz`), max unchanged at 8, wirelength -20247. The one gain
+  came from the first piece (20.6 s). The 60 x 60 run gained no overflow (two of its nine pieces hit the 120 s limit)
+  but its wire fell 21449 at the same 90.
+- The search is short here: the 90 route has only ~8 over-capacity edges to seed pieces from, so a pass is 8-9 pieces,
+  against ~290 on newblue3. Rounding is weak as well: the heaviest trees start at 784 / 1066 and repair to 134 / 138,
+  far above the seed's 90, so the search started from the seed both times.
+- The masters (81.3) sit 7 below the 88: fractional room the whole-tree choice has not reached.
+
+Second round (20:31, `r2w40.log`, `r2w60.log`; Part 233 repeated master-and-search rounds, each seeded from the last):
+both windows again, seeded from the 88 route.
