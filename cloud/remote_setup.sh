@@ -242,6 +242,11 @@ s_openroad() { build_or "$OR"; }
 s_openroad_inc() { build_or "$ORI"; }
 
 s_runner() {
+  # bash reads a script as it runs it: rewriting ~/gr-run.sh under a running loop would corrupt that loop (2026-12-07)
+  if systemctl is-active --quiet gr-loop.service 2> /dev/null; then
+    echo "gr-loop is running; ~/gr-run.sh left as it is (reinstall it after the loop ends: remote_setup.sh step runner)"
+    return 0
+  fi
   cat > "$HOME/gr-run.sh" <<'EOF'
 #!/bin/bash
 # gr-run.sh start SET [timing_loop options] | loop -- the mempool_cluster loop under systemd (gr-loop.service).
@@ -274,6 +279,16 @@ case "${1:-}" in
     # and timing_loop.py checks --out's folder before it makes WORK_DIR (2026-12-07: "its folder ... does not exist")
     RES=(); [ -f "$W/scores.jsonl" ] && RES=(--resume)
     mkdir -p "$W"
+    # preflight: what the loop needs and cannot get mid-run; each problem is logged, all at once
+    P=()
+    fr=$(df -BG --output=avail "$R" | tail -n 1 | tr -dc 0-9)
+    [ "${fr:-0}" -ge "${MIN_FREE_GB:-40}" ] || P+=("only ${fr:-?} GB free under $R (MIN_FREE_GB=${MIN_FREE_GB:-40}; --lean runs have needed ~8 GB on the Mac, Part 217)")
+    [ -x "$HOME/Code/Global Router/gr/pd39route" ] || P+=("no gr/pd39route (rerun setup)")
+    [ -x "$HOME/Code/OpenROAD_ISPD25/build/src/openroad" ] || P+=("no OpenROAD_ISPD25 build (rerun setup)")
+    if [ ${#P[@]} -gt 0 ]; then
+      { echo "$(ts) == preflight: loop not started:"; printf '  %s\n' "${P[@]}"; } >> "$R/$SET.log"
+      touch "$R/$SET.failed"; rm -f "$R/current"; exit 1
+    fi
     cd "$HOME/Code/Global Router"
     echo "$(ts) == loop start: $SET ${RES[*]:-} ${EXTRA[*]:-}" >> "$R/$SET.log"
     if ! GR_OUT="$R/$SET.log" "$GL" "verify-inputs-$SET" sha256sum --strict --quiet -c "$HOME/logs/inputs-MANIFEST.sha256"; then

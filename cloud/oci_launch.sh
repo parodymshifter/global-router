@@ -18,8 +18,16 @@
 #                                            (~1-2 h; log: setup.log; ends with SETUP OK)
 #   cloud/oci_launch.sh run visible|blind [timing_loop options]
 #                                            patch again, then start the loop (inputs checked against their manifest
-#                                            first); the instance stops itself when it ends (AUTO_STOP=0 keeps it
-#                                            up). It resumes by itself after a reboot. PATCH=0 skips patching
+#                                            first) and, on this Mac, `watch SET` in the background (WATCH=0 skips
+#                                            it). It resumes by itself after a reboot. PATCH=0 skips patching
+#   cloud/oci_launch.sh watch visible|blind  stop the instance through Oracle's API when the loop ends, after copying
+#                                            its log to ~/.gr-oci/watch-SET/. A power-off from inside the machine does
+#                                            not stop billing: Oracle keeps it RUNNING (Stopping an Instance, Oracle's
+#                                            docs; seen 2026-12-07), so the guest no longer powers itself off
+#                                            (AUTO_STOP=1 brings that back). Recovers by itself: SSH retried, this
+#                                            Mac's address re-allowed if it changed, idle sleep held off (caffeinate);
+#                                            unreachable 30 min while Oracle says RUNNING: stopped (the loop resumes
+#                                            on start). Log: ~/.gr-oci/watch-SET.log
 #   cloud/oci_launch.sh la-threads           idea #10 (cloud/la_threads.sh): layer assignment on mempool_cluster_ranking
 #                                            at 8 / 10 / 12 / 16 threads (THREADS=, those <= nproc), twice each
 #                                            (REPEAT=), as the unit gr-la, never beside the loop; run it after setup
@@ -211,6 +219,66 @@ cmd_resize() { # OCPUS MEM_GB: change the running machine's size in place (Oracl
   say "resized; next steps are unchanged"
 }
 
+# watch SET: the loop's end, seen over SSH every POLL seconds (default 30: the guest of a loop started before
+# 2026-12-07 powers off a minute after it ends, and the watcher cancels that first), then an API stop
+stop_instance() {
+  local id; id=$(get instance)
+  if $OCI compute instance action --instance-id "$id" --action SOFTSTOP --wait-for-state STOPPED \
+       --max-wait-seconds 900 > /dev/null 2>&1; then say "instance stopped (SOFTSTOP)"; return 0; fi
+  say "SOFTSTOP did not reach STOPPED in 15 min; powering off (STOP)"
+  $OCI compute instance action --instance-id "$id" --action STOP --wait-for-state STOPPED --max-wait-seconds 900 \
+    > /dev/null && say "instance stopped (STOP)"
+}
+cmd_watch() {
+  need_oci
+  local set=${1:-} poll=${POLL:-30} out st miss=0 down=0 W mark
+  [ "$set" = visible ] || [ "$set" = blind ] || die "usage: $0 watch visible|blind"
+  W="$STATE/watch-$set"; mkdir -p "$W"
+  caffeinate -i -w $$ 2> /dev/null &   # recovery: keep this Mac from idle-sleeping while the watch runs
+  say "watching the $set loop every ${poll} s; when it ends: log to $W, then an API stop"
+  while :; do
+    ADDR=""; ADDR=$(host_ip 2> /dev/null) || ADDR=""
+    out=""
+    [ -z "$ADDR" ] || out=$(ssh $SSHO -o ConnectTimeout=20 -o BatchMode=yes "ubuntu@$ADDR" \
+      "echo UNIT \$(systemctl is-active gr-loop); [ -f ~/runs/current ] && echo CURRENT; for m in done failed; do [ -f ~/runs/$set.\$m ] && echo MARK \$m; done; echo POLLOK" 2> /dev/null) || true
+    if printf '%s\n' "$out" | grep -q '^POLLOK'; then
+      miss=0; down=0
+      if ! printf '%s\n' "$out" | grep -q '^UNIT active' && ! printf '%s\n' "$out" | grep -q '^CURRENT'; then
+        mark=$(printf '%s\n' "$out" | sed -n 's/^MARK //p' | head -n 1)
+        rsh 'sudo shutdown -c 2> /dev/null; true' > /dev/null 2>&1 || true
+        scp -q $SSHO "ubuntu@$ADDR:runs/$set.log" "$W/$set.log" 2> /dev/null || say "could not copy ~/runs/$set.log"
+        rsh "tail -n 60 ~/runs/$set.log; ls -la ~/runs/$set 2> /dev/null | tail -n 20" > "$W/tail.txt" 2>&1 || true
+        say "the $set loop ended (${mark:-no marker}); log in $W; stopping the instance"
+        stop_instance; return 0
+      fi
+    else
+      miss=$((miss + 1))
+      st=$($OCI compute instance get --instance-id "$(get instance)" --query 'data."lifecycle-state"' --raw-output 2> /dev/null) || st=""
+      case "$st" in
+        STOPPED | TERMINATED) say "the instance is $st; nothing to stop"; return 0 ;;
+        RUNNING) down=$((down + poll)) ;;
+        *) down=0 ;;   # Oracle not answering, or the instance is starting / stopping
+      esac
+      # recovery: SSH is allowed from one address; if this Mac's changed, allow the new one (once per outage)
+      [ $miss -ne 4 ] || { say "no SSH answer for 4 polls; re-allowing this Mac's address"; cmd_allow_ssh > /dev/null 2>&1 || say "re-allowing failed"; }
+      if [ $down -ge "${DOWN_STOP_S:-1800}" ]; then
+        say "RUNNING but unreachable for $((${DOWN_STOP_S:-1800} / 60)) min (the guest powered off, or SSH is broken); stopping through the API"
+        stop_instance; return 0
+      fi
+    fi
+    sleep "$poll"
+  done
+}
+# after `run`: start the watch in the background unless one is running (WATCH=0 skips it)
+after_run() {
+  local set=$1
+  [ "${WATCH:-1}" = 1 ] || { say "WATCH=0: no watch; stop the instance yourself when the loop ends"; return 0; }
+  if pgrep -f "oci_launch.sh [w]atch $set" > /dev/null; then say "a watch of the $set loop is already running"; return 0; fi
+  nohup "$0" watch "$set" >> "$STATE/watch-$set.log" 2>&1 < /dev/null &
+  say "started the watch (pid $!, log $STATE/watch-$set.log): it stops the instance through the API when the loop ends"
+}
+AUTO_STOP=${AUTO_STOP:-0}   # a guest power-off does not stop Oracle's billing; the watch does
+
 common_dispatch "$@"
 case "${1:-}" in
   network) cmd_network ;;
@@ -223,5 +291,6 @@ case "${1:-}" in
            --wait-for-state RUNNING >/dev/null; echo "running at $(host_ip)" ;;
   terminate) cmd_terminate ;;
   resize) shift; cmd_resize "$@" ;;
-  *) sed -n '2,60p' "$0"; exit 2 ;;
+  watch) shift; cmd_watch "$@" ;;
+  *) sed -n '2,68p' "$0"; exit 2 ;;
 esac

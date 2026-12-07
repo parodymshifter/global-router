@@ -28,6 +28,13 @@ REF_SHA256=${REF_SHA256:-45ba6ed31d0d8e4c6825c79f7a15d3ec623cc1fbdac8955af380c4e
 NP=$(nproc)
 THREADS=${THREADS:-$(for t in 8 10 12 16; do [ "$t" -le "$NP" ] && printf '%s ' "$t"; done)}
 REPEAT=${REPEAT:-2}
+# recovery (2026-12-07): an earlier attempt with a failed run would leave its .done markers and make a rerun skip every
+# run; set it aside (kept, not deleted) and start fresh. Completed attempts with no failure resume as before.
+if [ -s "$D/summary.tsv" ] && awk -F'\t' 'NR > 1 && $3 != 0 {f = 1} END {exit !f}' "$D/summary.tsv"; then
+  A="$D.failed-$(date -u +%Y%m%dT%H%M%SZ)"
+  mv "$D" "$A" && echo "an earlier attempt had failed runs; set aside as $A"
+  [ -f "$HOME/runs/la_threads.log" ] && cp "$HOME/runs/la_threads.log" "$A/la_threads.log.before"
+fi
 mkdir -p "$D"
 [ -f "$CAP" ] && [ -f "$NET" ] || { echo "missing $CAP or $NET (push sends them; setup installs them)"; exit 1; }
 [ -x "$REPO/gr/pd39route" ] || { echo "missing $REPO/gr/pd39route (run setup)"; exit 1; }
@@ -76,7 +83,7 @@ for i in $(seq 1 "$REPEAT"); do
       sha=$(sha256sum "$D/$n.g24sol" | cut -c1-64)
       if ls "$D"/*.g24sol.gz > /dev/null 2>&1; then rm -f "$D/$n.g24sol"; else gzip -f "$D/$n.g24sol"; fi
     fi
-    touch "$D/$n.done"
+    [ "$rc" -ne 0 ] || touch "$D/$n.done"   # a failed run is retried by the next attempt, never marked done
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$t" "$i" "$rc" "$wall" \
       "$(awk -v u="${usr:-0}" -v s="${sys:-0}" 'BEGIN {printf "%.1f", u + s}')" "$cgc" "$rss" \
       "$((si1 - si0))" "$((so1 - so0))" "$la" "$score" "$sha" | tee -a "$D/summary.tsv"

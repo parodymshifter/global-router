@@ -190,7 +190,8 @@ cmd_run() {
   b=$(instance_busy); [ -z "$b" ] || die "busy: $b (mempool designs run alone)"
   install_scripts
   ensure_patched
-  rsh_logged "run-$set" "AUTO_STOP=${AUTO_STOP:-1} ~/gr-run.sh start $set $extra"
+  rsh_logged "run-$set" "AUTO_STOP=${AUTO_STOP:-1} ~/gr-run.sh start $set $extra" || return $?
+  if declare -F after_run > /dev/null; then after_run "$set"; fi
 }
 
 # idea #10 (cloud/la_threads.sh): layer assignment's thread counts on mempool_cluster_ranking, without paging
