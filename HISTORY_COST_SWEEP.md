@@ -18600,8 +18600,17 @@ The cloud runner's loop step now runs it before the loop, with the loop's `SLACK
 ariane from the pushed zip the first time; `SMOKE=0` skips it. A failure leaves the loop unstarted, with the reason in
 the loop's log. The block was tested in a sandbox on the instance; that test found and fixed a missing folder.
 
-Not done: the OpenSTA bug itself is not patched (GPL v3, outside this repository; avoiding the trigger is enough for
-our scripts). Whether other OpenSTA commands we call print more than 256 bytes through a temporary string is
+Where the bug came from (checked with `gh api` against parallaxsw/OpenSTA and The-OpenROAD-Project/OpenSTA, 2026-12-07):
+upstream commit 23eccdd ("leak", 2024-11-07) added the `stringDelete(tmp)` to `stringPrintTmp()`; fba5a77 ("regression
+failures", 2024-11-10) removed it three days later; upstream dropped the temporary-string ring altogether in 6742692
+("string squash", 2026-03-29). The contest fork pins OpenSTA at aa598a2 (2024-11-08), which contains 23eccdd and not
+fba5a77 (GitHub's compare). So upstream already fixed it; the contest's frozen fork carries it. The contest's own
+evaluation flow does not use `with_output_to_variable` (`grep` of `evaluation/` and our copy of its Tcl). The fork's
+repository has issues turned off; the contest's repository (liangrj2014/ISPD25_contest) has them on, with no report of
+this among its 46 issues. A draft report: `~/Code/GlobalRouterRuns/p243/issue_draft.md` (not posted).
+
+Not done: the OpenSTA bug itself is not patched here (GPL v3, outside this repository; avoiding the trigger is enough
+for our scripts). Whether other OpenSTA commands we call print more than 256 bytes through a temporary string is
 **unverified** beyond the sanitizer runs above (every command the loop runs on ariane).
 
 **The visible loop back on the session (2026-12-08 01:50 UTC, at the user's word).** The `--no-session` rerun
