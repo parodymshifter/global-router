@@ -18676,3 +18676,8 @@ far below the 10% bar (an estimate from the rows' step, **unverified**).
 
 **A (the full standard from scratch, as visible runs now):** ~30-35 h, $20-22 at 8 / 192 or $35-40 unresized; expected to
 reproduce Parts 189 / 227 and add (a) and (b) above. **C:** no blind run; stop after visible.
+
+**Decided (the user, 2026-12-08 11:18 EST): B, when the visible loop ends.** Part 189's blind loop folder was copied to
+the instance (`~/reuse/p189_blind`, 25 files, every SHA-256 checked against the Mac's copy). At the hand-off: start the
+stopped machine, pull and record the visible loop, resize by step 2's rule, then
+`cloud/oci_launch.sh run blind --reuse /home/ubuntu/reuse/p189_blind --refine 48 --elmore 20,25,35`.
