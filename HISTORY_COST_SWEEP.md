@@ -18603,3 +18603,9 @@ the loop's log. The block was tested in a sandbox on the instance; that test fou
 Not done: the OpenSTA bug itself is not patched (GPL v3, outside this repository; avoiding the trigger is enough for
 our scripts). Whether other OpenSTA commands we call print more than 256 bytes through a temporary string is
 **unverified** beyond the sanitizer runs above (every command the loop runs on ariane).
+
+**The visible loop back on the session (2026-12-08 01:50 UTC, at the user's word).** The `--no-session` rerun
+(Part 240) had measured the base route's slack in a fresh session (2 h 45 min; 934394 failing nets, as the Mac's
+session measured) and routed k20r / k180r / k540r. It was stopped two minutes into their grouped scoring and
+restarted with the fix (repository at 9ed411d) and `--resume`. The runner's smoke test ran first and passed in 6.5 min
+(session and fresh agree on both ariane routes); the loop then resumed from its four saved candidates with the session.
