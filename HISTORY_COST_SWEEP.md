@@ -18618,3 +18618,14 @@ for our scripts). Whether other OpenSTA commands we call print more than 256 byt
 session measured) and routed k20r / k180r / k540r. It was stopped two minutes into their grouped scoring and
 restarted with the fix (repository at 9ed411d) and `--resume`. The runner's smoke test ran first and passed in 6.5 min
 (session and fresh agree on both ariane routes); the loop then resumed from its four saved candidates with the session.
+
+**The Python self-tests in CI (2026-12-08, at the user's word).** A check of the workflows found that no `gr/*.py`
+self-test ran in continuous integration (CI) -- `timing_loop.py`'s check that the session never uses
+`with_output_to_variable` included; a status note earlier the same night said it did, which was wrong. The new job
+"Python self-tests" (`build-and-validate.yml`) runs every `gr/*.py` with a `--selftest`, found by name: eight today
+(cg_merge, detour_reach, elmore_rows, route_diff, session_smoke, steiner_gap, timing_loop, tree_depth). All eight
+pass in a clean clone on the Mac under Python 3.9 and 3.15 (CI's ubuntu-latest has 3.12), and the job's script
+exits 1 when one is broken on purpose (session_smoke's selftest forced to fail). Left out: `hotspot_flow.py` and
+`reorder_portfolio.py`, whose self-tests route a synthetic design end to end and fail in a clean clone without a
+`pd39route` build, `gr_verify` and `eval2008.pl` (hotspot_flow.py also needs HiGHS); they pass on the Mac (12 s and
+21 s).

@@ -17,6 +17,12 @@ setting at its top; since 2026-11-24 -- from 2026-10-14 to then it still checked
 | Valgrind | A slower and deeper memory check | nightly and on request |
 | Timing | Routes a fixed test design three times and compares time, memory, overflow and wirelength with the last good run on main | every push, every pull request, nightly |
 
+Beside the per-router build and self-test matrix, `.github/workflows/build-and-validate.yml` runs every
+`gr/*.py --selftest` (job "Python self-tests", since 2026-12-08, Part 243), found by name so a new one is covered
+without editing the workflow. Left out: `hotspot_flow.py` and `reorder_portfolio.py`, whose self-tests route a
+synthetic design end to end (a `pd39route` build, `gr_verify`, `eval2008.pl`, and HiGHS for the first) -- run them
+by hand.
+
 The file `.github/workflows/codeql.yml` adds GitHub's CodeQL scanner (the repository is public, so it runs).
 
 Every build of `pd39route` uses `-ffp-contract=off -pthread`. Without the first, newer g++ versions fuse

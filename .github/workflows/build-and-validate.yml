@@ -157,6 +157,36 @@ jobs:
         working-directory: gr
         run: ./input_check --selftest
 
+  python-selftests:
+    name: Python self-tests (gr/*.py --selftest)
+    # 2026-12-08 (HISTORY_COST_SWEEP.md Part 243): every gr/*.py with a --selftest runs here, found by name so a new one
+    # is covered without editing this file -- among them session_smoke.py and timing_loop.py, which check that the
+    # timing session never uses with_output_to_variable again (the OpenSTA use-after-free that crashed the cloud loop).
+    # Left out, each needing builds this job does not make: hotspot_flow.py and reorder_portfolio.py route a synthetic
+    # design end to end (a pd39route build, gr_verify, eval2008.pl; hotspot_flow.py also HiGHS) -- run them by hand.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run every self-test
+        shell: bash
+        run: |
+          skip=" hotspot_flow.py reorder_portfolio.py "
+          fail=0; n=0
+          for f in $(grep -l -e '--selftest' gr/*.py | sort); do
+            b=$(basename "$f")
+            case "$skip" in *" $b "*) echo "skip $b (end to end: needs built binaries)"; continue ;; esac
+            n=$((n + 1))
+            if python3 "$f" --selftest > "selftest-$b.log" 2>&1; then
+              echo "pass $b: $(tail -n 1 "selftest-$b.log")"
+            else
+              echo "::error::$b --selftest failed"; cat "selftest-$b.log"; fail=1
+            fi
+          done
+          echo "$n self-tests run"
+          [ "$n" -ge 8 ] || { echo "::error::expected at least 8 self-tests, found $n"; fail=1; }
+          exit $fail
+
   benchmark:
     name: Full ISPD benchmark validation (sroute)
     runs-on: ubuntu-latest
