@@ -18639,3 +18639,40 @@ endpoints). Linux and the Mac agree on the router's routes and on the contest's 
 The second grouped scoring (k20i / k180i / k540i, 2026-12-08 14:30 UTC, about 6 h) equals Part 189's to every printed
 digit too: -0.6989 / -0.2928 / -0.0093. Best so far k20i; next the power term at k3 20 (kp 1, 4), then refinement under
 today's standard (patience 3, up to 48 rounds), which Part 189's loop never ran.
+
+## Part 244 -- the blind mempool_cluster run: plan (2026-12-08, not started)
+
+**What is already measured on blind mempool_cluster.** Part 189 ran the whole ladder (k3 20 / 180 / 540, routed and
+input classes, the power term, refinement to m2, whose route equalled m1's): best k20ip1m1. Part 227 reran that path
+with `--k3 20 --refine 2 --patience 0` and reproduced every score exactly, then the tree's Elmore stage at K 35 / 50 /
+70: -1.6507 / -1.6301 / -1.5940 (blind contest score 1.4372 at K 35, the record). Part 215's rows at K 20 (1.4443)
+beat the rows at K 35 (1.4509). Part 227's work folders were deleted; Part 189's blind loop folder survives on the Mac
+(`GlobalRouterRuns/p189/loops_from_temp/loop.blind`, 1.7 GB: loop.tsv in today's format, base.slack, merged1-2.slack,
+k20ip1m1.route.xz). The cloud machine holds the blind inputs (`gr/bench/ispd25/ISPD2025_benchmarks/blind/mempool_cluster`,
+18 GB, in the inputs manifest).
+
+**What the standard would add.** (a) Refinement with patience 3 / cap 48: refinement stops when a round's route equals
+its parent's (`filecmp` in `refine()`), which is how Part 189's ended (m2 = m1), and the cloud's visible loop reproduces
+the Mac's routes to the digit -- so this is expected to stop after one round (an inference). (b) The tree at K 100 / 140:
+the tree fell from K 35 to 50 to 70, so these are expected to be worse (an inference). Neither is likely to change the
+record. The one unmeasured point that could: the tree below K 35 (the peak sits at the ladder's lower edge, and the
+rows gained -0.0066 going from K 35 to 20). Size of any gain: of the order of 0.01 contest score on blind six 5.4379,
+far below the 10% bar (an estimate from the rows' step, **unverified**).
+
+**Plan (recommended, B):** reuse Part 189's loop instead of re-running stages 0-2.
+1. After the visible loop ends (the watch stops the machine): record it, and read its peak memory in the refinement and
+   Elmore stages -- the first measurement of the long-lived session's REPLACE (with `route_diff.py` beside it, ~49 GB
+   on the Mac in Part 231) on mempool_cluster on Linux. The session's LOAD-and-walk peak was 159 GB (cgroup, Part 240).
+2. Size for the blind run while the machine is stopped (resize is the user's action): 8 OCPU (OpenROAD's session is
+   single-threaded; routing uses 8 threads), memory 1.2 x visible's peak (blind is ~1% larger): 192 GB if the peak is
+   <= 160 GB ($0.62/h), 256 GB if <= 213 GB ($0.75/h); now 16 / 320 ($1.12/h).
+3. Start (the user's action): daily patching; copy `loop.blind` to the instance with a SHA-256 check; the runner's smoke
+   test; then `gr-run.sh start blind --reuse <copy> --refine 48 --elmore 20,25,35` (patience 3 and the tree by default;
+   the runner adds `--lean`). K 35 is the anchor: it must reproduce Part 227's k20ip1m1e35t (1.4372) exactly, or the run
+   is stopped and examined. The answer is re-scored by a fresh session (`confirm_fresh`).
+4. Time and cost, **estimated**: session LOAD ~2.3 h (visible's, measured), one refinement round ~1 h, three tree routes
+   with REPLACE / SCORE ~1 h each (unmeasured on mempool_cluster), fresh re-score ~2.5-3 h: ~10-14 h, $7-9 at 8 / 192
+   ($11-16 unresized). The watch stops the machine at the end.
+
+**A (the full standard from scratch, as visible runs now):** ~30-35 h, $20-22 at 8 / 192 or $35-40 unresized; expected to
+reproduce Parts 189 / 227 and add (a) and (b) above. **C:** no blind run; stop after visible.
