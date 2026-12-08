@@ -18607,7 +18607,7 @@ failures", 2024-11-10) removed it three days later; upstream dropped the tempora
 fba5a77 (GitHub's compare). So upstream already fixed it; the contest's frozen fork carries it. The contest's own
 evaluation flow does not use `with_output_to_variable` (`grep` of `evaluation/` and our copy of its Tcl). The fork's
 repository has issues turned off; the contest's repository (liangrj2014/ISPD25_contest) has them on, with no report of
-this among its 46 issues. A draft report: `~/Code/GlobalRouterRuns/p243/issue_draft.md` (not posted).
+this among its 46 issues. The report (`~/Code/GlobalRouterRuns/p243/issue_draft.md`) was posted by the user on 2026-12-08 as liangrj2014/ISPD25_contest#47.
 
 Not done: the OpenSTA bug itself is not patched here (GPL v3, outside this repository; avoiding the trigger is enough
 for our scripts). Whether other OpenSTA commands we call print more than 256 bytes through a temporary string is
