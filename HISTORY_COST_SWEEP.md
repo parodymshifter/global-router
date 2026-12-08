@@ -18639,6 +18639,8 @@ endpoints). Linux and the Mac agree on the router's routes and on the contest's 
 The second grouped scoring (k20i / k180i / k540i, 2026-12-08 14:30 UTC, about 6 h) equals Part 189's to every printed
 digit too: -0.6989 / -0.2928 / -0.0093. Best so far k20i; next the power term at k3 20 (kp 1, 4), then refinement under
 today's standard (patience 3, up to 48 rounds), which Part 189's loop never ran.
+The power term (k20ip1 / k20ip4, scored 2026-12-08 19:29 UTC in about 4.5 h) equals Part 189's too: -0.6046 / +0.5816.
+The best stays k20i (-0.6989); refinement starts from it.
 
 ## Part 244 -- the blind mempool_cluster run: plan (2026-12-08, not started)
 
