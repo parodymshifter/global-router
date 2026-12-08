@@ -18636,3 +18636,6 @@ k540r in 5 h 50 min (peak resident memory about 104 GB). Their WNS, TNS, power a
 same: -0.6258 / -0.6177 / -0.6193 (computed with `timing_loop.delta()`, weights -1 / -10 / 0.3 / 5e-9, 1443997
 endpoints). Linux and the Mac agree on the router's routes and on the contest's evaluator here. (The poller's fourth
 "SCORE: None" line is the `{"endpoints": ...}` record, not a candidate.)
+The second grouped scoring (k20i / k180i / k540i, 2026-12-08 14:30 UTC, about 6 h) equals Part 189's to every printed
+digit too: -0.6989 / -0.2928 / -0.0093. Best so far k20i; next the power term at k3 20 (kp 1, 4), then refinement under
+today's standard (patience 3, up to 48 rounds), which Part 189's loop never ran.
