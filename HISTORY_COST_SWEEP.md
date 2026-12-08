@@ -18629,3 +18629,10 @@ exits 1 when one is broken on purpose (session_smoke's selftest forced to fail).
 `reorder_portfolio.py`, whose self-tests route a synthetic design end to end and fail in a clean clone without a
 `pd39route` build, `gr_verify` and `eval2008.pl` (hotspot_flow.py also needs HiGHS); they pass on the Mac (12 s and
 21 s).
+
+**The grouped scoring on the cloud (2026-12-08 07:46 UTC).** One fresh `timing_loop.tcl` session scored k20r / k180r /
+k540r in 5 h 50 min (peak resident memory about 104 GB). Their WNS, TNS, power and overflow cost in
+`runs/visible/scores.jsonl` equal Part 189's Mac loop's to every printed digit, so the contest score changes are the
+same: -0.6258 / -0.6177 / -0.6193 (computed with `timing_loop.delta()`, weights -1 / -10 / 0.3 / 5e-9, 1443997
+endpoints). Linux and the Mac agree on the router's routes and on the contest's evaluator here. (The poller's fourth
+"SCORE: None" line is the `{"endpoints": ...}` record, not a candidate.)
