@@ -18702,3 +18702,10 @@ and the score byte-identical to the points walk on the base route and after five
 the clock net (`clk_i`) and one unnamed point per path -- the stop is required. `timing_loop.py --selftest` now fails
 on a session script that calls `get_property ... points` (checked against the leaking text). `timing_slack.tcl` (one
 walk per process) is unchanged. The running cloud session keeps the leak until it is restarted.
+
+**The visible loop ended on the leak (2026-12-09 03:40 UTC), as expected.** Refinement under the standard reached round
+6 before it: m1 -0.6991, m2 -0.6993, m3 -0.6993 (better by 4e-5), m4 -0.6995, m5 -0.6995 (no gain), **m6 -0.6996**
+(the best; Part 189 / 231's refinement stopped at m2, -0.6993). While `route_diff.py` compared m7 against m6 the kernel's
+out-of-memory killer ended the session (`dmesg`: `Killed process 231269 (openroad) ... anon-rss:299867132kB`, global
+OOM, no swap); the loop failed and the watch stopped the machine. Every candidate up to k20im7's route is in
+`runs/visible/scores.jsonl`, so `--resume` continues from there, with the fixed session script, once restarted.
