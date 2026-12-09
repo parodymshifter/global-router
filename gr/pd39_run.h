@@ -1656,6 +1656,38 @@ void RouterRun::readInputs() {
                     << " nets, " << sinksN << " sinks, GCell " << gTimingTree.um << " um, kp " << gTimingTree.kp
                     << "; " << unbiased << " of them unclassed and without a row (not biased, so not used)\n";
         }
+        if (const char *pf = settings::get("PD39ROUTE_POWER_MULT"); pf && *pf) { // Part 245: the power term per net
+          if (!(gTiming.kp > 0) && !(gTimingTree.on() && gTimingTree.kp > 0))
+            fail("PD39ROUTE_POWER_MULT needs a power term to scale: PD39ROUTE_POWER_LAYERS > 0 (or a "
+                 "PD39ROUTE_TIMING_TREE file whose kp is > 0)");
+          std::string err;
+          std::vector<float> m;
+          size_t listed = 0;
+          if (!loadTimingMult(pf, gTiming.cls.size(), m, listed, err, true))
+            fail("PD39ROUTE_POWER_MULT: " + err);
+          size_t zero = 0, other = 0, ownRow = 0, treeSet = 0;
+          double lo = 1, hi = 1;
+          for (size_t i = 0; i < m.size(); ++i) {
+            if (m[i] == 1.0f)
+              continue;
+            m[i] == 0.0f ? ++zero : ++other;
+            lo = std::min(lo, static_cast<double>(m[i]));
+            hi = std::max(hi, static_cast<double>(m[i]));
+            if (!gTiming.rowOf.empty() && gTiming.rowOf[i] >= 0)
+              ++ownRow;
+          }
+          if (gTimingTree.on())
+            for (size_t i = 0; i < gTimingTree.of.size() && i < m.size(); ++i)
+              if (gTimingTree.of[i] >= 0) {
+                gTimingTree.entries[static_cast<size_t>(gTimingTree.of[i])].pm = m[i];
+                treeSet += m[i] != 1.0f;
+              }
+          gTiming.pmult.swap(m);
+          std::cerr << "ISPD 2025 power: per-net multipliers from " << pf << ": " << listed << " nets listed, " << zero
+                    << " at 0, " << other << " other than 1 (" << lo << " to " << hi << "); kp " << gTiming.kp
+                    << " in the class rows, " << treeSet << " tree nets scaled; " << ownRow
+                    << " nets with their own row keep it as given\n";
+        }
       }
       });
     } else {

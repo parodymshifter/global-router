@@ -8040,6 +8040,66 @@ void testTimingLayerBiasPicksUpperMetal() {
     }
     gTiming = keep;
   }
+  { // Part 245: PD39ROUTE_POWER_MULT -- the power term of a net's class row times its multiplier (0 allowed), the
+    // timing term unchanged; a net with its own row (PD39ROUTE_TIMING_ROWS) keeps that row; off: the class's own row
+    TimingLayerModel tp;
+    tp.on = true;
+    tp.slack = {-1.0f, 0.5f, 0.5f, 0.5f};
+    tp.relR = {1.0, 0.01};
+    tp.relC = {1.0, 0.5};
+    tp.k[3] = 10;
+    tp.kp = 2;
+    tp.classify(); // net 0 class 3 (10 x R + 2 x C), nets 1-3 class 0 (2 x C)
+    TimingLayerModel keep = gTiming;
+    gTiming = tp;
+    Net n0, n1, n2, n3;
+    n0.id = 0, n1.id = 1, n2.id = 2, n3.id = 3;
+    auto rowOf = [](const Net &n, double &r0, double &r1, double &mx) {
+      LayerBiasScope s(&n);
+      r0 = tLayerBias ? tLayerBias[0] : -1, r1 = tLayerBias ? tLayerBias[1] : -1, mx = tLayerBiasMax;
+    };
+    double a0, a1, am, b0, b1, bm, c0, c1, cm;
+    {
+      LayerBiasScope s(&n1);
+      check(tLayerBias == gTiming.bias[0].data(), "power multiplier off: the class's own row");
+    }
+    std::vector<float> pm;
+    size_t listed = 0;
+    std::string err;
+    const std::string pf = "/tmp/pd39_selftest_pmult_" + std::to_string(static_cast<long>(getpid())) + ".txt";
+    {
+      std::ofstream f(pf);
+      f << "# net multiplier\n0 0.5\n1 0\n2 3\n";
+    }
+    check(loadTimingMult(pf, 4, pm, listed, err, true) && listed == 3 && pm[1] == 0.0f && pm[3] == 1.0f,
+          "power multiplier file: 0 accepted, an unlisted net keeps 1");
+    {
+      std::vector<float> tm;
+      check(!loadTimingMult(pf, 4, tm, listed, err), "the timing multiplier file still refuses 0 (" + err + ")");
+      std::ofstream f(pf);
+      f << "0 -1\n";
+    }
+    check(!loadTimingMult(pf, 4, pm, listed, err, true), "power multiplier file: a negative multiplier is refused");
+    std::remove(pf.c_str());
+    gTiming.pmult = {0.5f, 0.0f, 3.0f, 1.0f};
+    rowOf(n0, a0, a1, am);
+    rowOf(n1, b0, b1, bm);
+    rowOf(n2, c0, c1, cm);
+    // net 0: 10 + 0.5 x 2 x 1 = 11, 0.1 + 0.5 x 2 x 0.5 = 0.6; net 1: 0, 0; net 2: 6, 3
+    check(std::fabs(a0 - 11.0) < 1e-9 && std::fabs(a1 - 0.6) < 1e-9 && std::fabs(am - 11.0) < 1e-9 && b0 == 0.0 &&
+              b1 == 0.0 && bm == 0.0 && std::fabs(c0 - 6.0) < 1e-9 && std::fabs(c1 - 3.0) < 1e-9 && cm == 6.0,
+          "power multiplier: a net's row is its timing term plus multiplier x kp x C_l / max C");
+    {
+      LayerBiasScope s(&n3);
+      check(tLayerBias == gTiming.bias[0].data(), "power multiplier 1: the class's own row");
+    }
+    gTiming.rowOf = {-1, -1, 0, -1};
+    gTiming.rowVals = {7.0, 8.0};
+    gTiming.rowL = 2;
+    rowOf(n2, c0, c1, cm);
+    check(c0 == 7.0 && c1 == 8.0, "power multiplier: a net with its own row keeps it as given");
+    gTiming = keep;
+  }
   // robust classes: one -100 outlier among slacks -1 .. -0.1; against the
   // worst every other net is unclassed (ratio <= 0.01); against the 0.1
   // quantile (-1, after the outlier) they spread over the three classes
@@ -8481,6 +8541,12 @@ void testTimingTree() {
   check(A[2] > A[1] && B[1] > B[2] && B[1] > B[3], "timing tree: A rises away from the driver, B falls toward the leaves");
   check(std::fabs(T.rowAt(e, 1.0, 2.0, 1) - (10 * (0.3 * 1.0 + 0.4 * 2.0) + 0.5 * 0.3 / 0.3)) < 1e-12,
         "timing tree: a step's row is knet x (C_l A + R_l B) + kp x C_l / max C");
+  { // Part 245: PD39ROUTE_POWER_MULT scales only the tree row's power term
+    TimingTree::Entry ep = e;
+    ep.pm = 0.25;
+    check(std::fabs(T.rowAt(ep, 1.0, 2.0, 1) - (10 * (0.3 * 1.0 + 0.4 * 2.0) + 0.25 * 0.5 * 0.3 / 0.3)) < 1e-12,
+          "power multiplier: a tree step's power term is pm x kp x C_l / max C, its timing term unchanged");
+  }
 
   // TreeRowsScope on a NetTree with the same shape (unit edges, as layer assignment builds them)
   TimingTree keepTree;

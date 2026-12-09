@@ -501,6 +501,32 @@ def main():
           w_rows.get('metal3', 0) > 0 and w_rows.get('metal5', 0) == 0 and w_tree.get('metal5', 0) > 0 and
           w_tree.get('metal3', 0) == 0,
           f'trace {m.group(0) if m else None}; crit horizontal wire by layer: rows only {w_rows}, with the tree {w_tree}')
+    # Part 245: PD39ROUTE_POWER_MULT -- the same design, the power term on (kp 50) and metal3's capacitance ten times the
+    # others': the twelve unclassed nets' horizontal wire leaves metal3. A multiplier file that gives them 0 (they never
+    # switch) frees them, and their wire comes back to metal3; the router's trace names the file and counts the nets.
+    def wire25(extra, tag):
+        out = os.path.join(work, f'pm25.{tag}.route')
+        p = subprocess.run([router, cap, net, out], env={**b25, **extra}, capture_output=True, text=True)
+        if p.returncode != 0:
+            raise RuntimeError(f'pm25 {tag}: router exited {p.returncode}\n' + p.stderr[-2000:])
+        wire, cur = {}, None
+        for line in open(out):
+            t = line.split()
+            if len(t) == 1 and t[0] not in '()':
+                cur = t[0]
+            elif len(t) == 6 and cur != 'crit' and t[2] == t[5] and t[1] == t[4] and t[0] != t[3]:
+                wire[t[2]] = wire.get(t[2], 0) + abs(int(t[3]) - int(t[0])) // 4200
+        return wire, p.stderr
+    pmf = os.path.join(work, 'pm25.mult')
+    with open(pmf, 'w') as f:
+        f.write('# nets 1-12 (n0-n11) never switch\n' + ''.join(f'{i} 0\n' for i in range(1, 13)))
+    pk = {'PD39ROUTE_POWER_LAYERS': '50', 'PD39ROUTE_LAYER_C': '1,1,10,1,1,1'}
+    w_pk, _ = wire25(pk, 'uniform')
+    w_pm, err = wire25({**pk, 'PD39ROUTE_POWER_MULT': pmf}, 'mult')
+    m = re.search(r'^ISPD 2025 power: per-net multipliers from \S+: 12 nets listed, 12 at 0', err, re.M)
+    check('PD39ROUTE_POWER_MULT scales a listed net\'s power term', bool(m) and w_pk.get('metal3', 0) == 0 and
+          w_pm.get('metal3', 0) > 0, f'trace {m.group(0)[:60] if m else None}; unclassed horizontal wire by layer: uniform '
+          f'power term {w_pk}, multipliers 0 {w_pm}')
     # Part 215 (2026-11-24): the settings table (pd39_settings.h). A misspelled name, or an Int / Real setting whose value
     # is not a number, stops the run before it reads the design, naming the setting; no route is written.
     def refused(extra, tag):

@@ -18894,3 +18894,28 @@ What it says:
 
 Note: both mempool_group `.def`/`.net` links pointed into an emptied `GlobalRouterTemp/ispd25`; the visible `.def` was
 unzipped there again from `ISPD2025_benchmarks.zip` (2.3 GB) for this run.
+
+### A1: the router's per-net power multiplier (2026-12-09 13:01-13:20 EST; the user: "Yes for a1")
+
+- **`PD39ROUTE_POWER_MULT=<file>`** (pd39route; `gr/pd39_settings.h`, `SETTINGS.md`): "<net index> <m>" per line, the
+  timing multiplier's format (Part 207) with 0 allowed. A listed net's power term is m x kp x C_l / max C in its class
+  row (every net's, class 0 included: `LayerBiasScope`) and m x kp x C_l / max C in its path-aware tree rows
+  (`TimingTree::Entry::pm`, used by `rowAt`); the timing term is unchanged. A net with its own row
+  (`PD39ROUTE_TIMING_ROWS`) keeps the row as given -- its power part is the rows file's, written with the loop's raw kp,
+  which the router cannot separate (in the Elmore stage these are the classed nets only; the ~97% unclassed nets take
+  the class-0 row). It refuses to run without a power term to scale (`PD39ROUTE_POWER_LAYERS` > 0, or a tree file with
+  kp > 0). Trace: "ISPD 2025 power: per-net multipliers from ...".
+- **`gr/power_mult.py`** writes the file from a dump: m = activity / A_ref, A_ref the wire-weighted mean activity, so a
+  net at the mean keeps its term and the total pull over the dump's wire is unchanged; `--cap M` bounds it. Self-test
+  PASS. **`gr/activity_dump.tcl`** is A0's dump script, committed.
+- Checks: `--selftest` PASS (8 new checks: the class row's power term times m, 0 allowed in this file but still refused
+  by the timing multiplier's, a negative refused, m = 1 and the setting off give the class's own row, a rows-file net
+  keeps its row, a tree step's power term times pm); `e2e_settings.py` 63 of 63 (new: a 2025 test design with metal3's
+  C ten times the rest and kp 50 -- the twelve unclassed nets' wire, all on metal5 with the uniform term, comes back to
+  metal3 when the file gives them 0); `settings_check.py` ok. Off, the route is byte-identical: visible ariane under the
+  2025 standard settings (kp 4 active), old and new binary, `cmp` equal. On, with ariane's activity file (123900 nets
+  matched by name, 120624 at 0, max 450.6, A_ref 3.61e6 /s), the trace prints and the route changes. Build
+  `g++ -std=c++17 -O2 -Wall -Wextra -ffp-contract=off -pthread`, warning-clean; installed as `gr/pd39route`.
+
+Next, A2: mempool_group (visible) from its record's settings with the activity file at kp 0.5 / 1 / 2 / 4, scored by the
+contest's evaluator and OpenROAD; and the blind designs' dumps.

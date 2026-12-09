@@ -10665,6 +10665,12 @@ struct TimingLayerModel {
   // byte-identical.
   std::vector<float> hpwl, sinks; // per net, from the reader (pins' bounding box half-perimeter; pins - 1)
   std::vector<float> mult;        // per net: the timing term's multiplier (empty: off)
+  // Part 245: PD39ROUTE_POWER_MULT=<file> -- a multiplier per net for the power term (kp x C_l / max C) of its class
+  // row and of its path-aware tree rows (TimingTree::Entry::pm), first use the driver's switching activity relative to
+  // the wire-weighted mean, so the term's total pull is unchanged and lands on wire that switches (Part 245 A0: on
+  // visible mempool_group 47% of signal wire is on nets that never switch). A net with its own row
+  // (PD39ROUTE_TIMING_ROWS) keeps the row as given: its power part is the rows file's. Empty: off, byte-identical.
+  std::vector<float> pmult;       // per net (empty: off)
   // Part 215: PD39ROUTE_TIMING_ROWS=<file> -- a listed net's whole bias row (one value per layer, timing and power
   // together) given outright, in place of its class's row and any multiplier: a delay model computed outside the
   // router (first use: Elmore with the driver's resistance) is scored without a rebuild. Empty: off.
@@ -10867,7 +10873,9 @@ bool loadTimingRows(const std::string &path, size_t nNets, size_t L, std::vector
 // then be scored without a rebuild (first use: the driver's resistance, from the DEF and the Liberty library).
 // One line per net: "<net index in the .net's order> <multiplier>"; '#' lines are comments; a net not listed
 // keeps 1. Fails on a malformed line, an index out of range, or a multiplier that is not in (0, 1e6].
-bool loadTimingMult(const std::string &path, size_t nNets, std::vector<float> &mult, size_t &listed, std::string &err) {
+// Part 245: PD39ROUTE_POWER_MULT reads the same format through allowZero (a net that never switches pays no power term).
+bool loadTimingMult(const std::string &path, size_t nNets, std::vector<float> &mult, size_t &listed, std::string &err,
+                    bool allowZero = false) {
   std::ifstream in(path);
   if (!in) {
     err = "cannot open " + path;
@@ -10886,9 +10894,9 @@ bool loadTimingMult(const std::string &path, size_t nNets, std::vector<float> &m
     double v = 0;
     std::string extra;
     if (!(ls >> idx >> v) || (ls >> extra) || idx < 0 || static_cast<size_t>(idx) >= nNets || !std::isfinite(v) ||
-        !(v > 0) || v > 1e6) {
+        !(allowZero ? v >= 0 : v > 0) || v > 1e6) {
       err = path + ":" + std::to_string(lineNo) + ": expected '<net index 0.." + std::to_string(nNets - 1) +
-            "> <multiplier in (0, 1e6]>', got '" + line + "'";
+            "> <multiplier in " + (allowZero ? "[0" : "(0") + ", 1e6]>', got '" + line + "'";
       return false;
     }
     mult[static_cast<size_t>(idx)] = static_cast<float>(v);
@@ -10915,6 +10923,21 @@ struct LayerBiasScope {
         double mx = 0;
         for (size_t l = 0; l < L; ++l) {
           row[l] = gTiming.bias[c][l] + (m - 1.0) * (l < gTiming.relR.size() ? gTiming.k[c] * gTiming.relR[l] : 0.0);
+          mx = std::max(mx, row[l]);
+        }
+        tLayerBias = row;
+        tLayerBiasMax = mx;
+      }
+    }
+    if (tLayerBias && !gTiming.pmult.empty() && gTiming.kp > 0) { // Part 245: the power term per net
+      const size_t i = static_cast<size_t>(n->id);
+      const size_t L = gTiming.bias[gTiming.cls[i]].size();
+      const double m = gTiming.pmult[i];
+      if (m != 1.0 && L <= 16) {
+        const double *src = tLayerBias; // the class row, or this scope's own row (row[], updated in place)
+        double mx = 0;
+        for (size_t l = 0; l < L; ++l) {
+          row[l] = src[l] + (m - 1.0) * (l < gTiming.relC.size() ? gTiming.kp * gTiming.relC[l] : 0.0);
           mx = std::max(mx, row[l]);
         }
         tLayerBias = row;
@@ -10967,6 +10990,7 @@ struct TimingTree {
   };
   struct Entry {
     double knet = 0, rdrv = 0;
+    double pm = 1; // Part 245: the net's power multiplier (PD39ROUTE_POWER_MULT; 1 when off)
     uint32_t s0 = 0, s1 = 0; // its sinks, [s0, s1) in sinks
   };
   double um = 0, kp = 0;
@@ -11026,9 +11050,9 @@ struct TimingTree {
       shared[v] = shared[u] + rstep * cb * n;
     }
   }
-  // The row of one step from its A and B: knet x (C_l x A + R_l x B) + kp x C_l / max C.
+  // The row of one step from its A and B: knet x (C_l x A + R_l x B) + pm x kp x C_l / max C.
   double rowAt(const Entry &e, double A, double B, size_t l) const {
-    return e.knet * (C[l] * A + R[l] * B) + (cmax > 0 ? kp * C[l] / cmax : 0.0);
+    return e.knet * (C[l] * A + R[l] * B) + (cmax > 0 ? e.pm * kp * C[l] / cmax : 0.0);
   }
   // rows[v * L + l] and rmax[v] for every edge parent -> v (nodeAB's inputs; the root's row is unused)
   void edgeRows(const Entry &e, const std::vector<int> &order, const std::vector<int> &parent,
