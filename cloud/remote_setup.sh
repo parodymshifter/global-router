@@ -62,7 +62,7 @@ apt_() { sudo env $APT_ENV apt-get $APT_OPT "$@"; }
 apt_update() {
   local w=${1:-900} t=0 out rc
   while :; do
-    out=$(sudo apt-get update -q -o DPkg::Lock::Timeout="$w" 2>&1); rc=$?
+    out=$(sudo apt-get update -q -o DPkg::Lock::Timeout="$w" 2>&1) && rc=0 || rc=$?   # (set -e: never a bare failing assignment)
     [ $rc -ne 0 ] && printf '%s\n' "$out" | grep -q 'Could not get lock' && [ $t -lt "$w" ] || { printf '%s\n' "$out"; return $rc; }
     echo "apt is busy (another apt holds its lock); retrying in 10 s"; sleep 10; t=$((t + 10))
   done
