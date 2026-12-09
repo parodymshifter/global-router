@@ -18754,3 +18754,103 @@ was ~0.01 (unverified); none near the 10% bar. The value was engineering: the se
 this Part's path-walk leak), Mac/Linux score identity, a session that runs mempool_cluster in ~100 GB, and the launcher's
 recovery fixes. Decision: finish the visible tree stage (also the first K 100 / 140 data on this design), then stop; the
 blind run is not started.
+
+## Part 245 -- gradient-guided RC weighting and activity-weighted power: experiment plan (2026-12-09, not started)
+
+**Source.** Xiao, Duan, Jin, Liu, Ho, Young and Wong, "Gradient-Guided RC Weighting for Timing-Driven Global Routing",
+ISPD 2026 (Best Paper), doi:10.1145/3764386.3779588, CC BY 4.0; read in full on 2026-12-09 (text extracted with
+Ghostscript from the authors' PDF). Nothing of it is in this record before today ("Gradient-Guided": 0 hits in this
+file, `recaps/`, `BEST_RESULTS_PLAN.md`). What it does, in our terms:
+
+- **Arc-level gradient.** One objective L built from the contest's terms. dL/d(endpoint arrival) is 1 for TNS on every
+  failing endpoint, and for WNS a log-sum-exp (LSE) soft-min over the failing endpoints' slacks (temperature gamma), so
+  sub-critical endpoints get some weight. That gradient is pushed back to the start points: at a net, the driver's
+  gradient is the sum of its sinks'; at a cell, the output's gradient is split over the inputs by an LSE soft-max of
+  their arrivals, computed from the **contest's per-pin slacks alone** (inputs of one cell share their required time, so
+  arrival differences are minus slack differences). dL/d(net arc delay) equals dL/d(sink arrival).
+- **Segment-level gradient.** Elmore derivatives on the net's initial tree: dL/dC(e) and dL/dR(e) per segment,
+  summing every sink's arc gradient times the derivative of that arc's delay -- upstream resistance for C, downstream
+  capacitance (C(e)/2 + C_down) on the arc's path for R -- in two tree traversals.
+- **Cost.** Each segment pays alpha x (dL/dR x R(e) + dL/dC x C(e)) on top of wire, via and overflow cost, with R(e),
+  C(e) from the layer's per-um values, inside DAG routing's layer dynamic program (EDGE / CUGR 2.0 base, GPU batches).
+  Rip-up and reroute (~15% of nets) uses the driver's gradient alone.
+- **Power.** For each net, the capacitance sensitivity is multiplied by its **driver cell's switching activity**
+  (from OpenROAD, precomputed to a file): switching power is activity x C_load x V^2 x f, so wire capacitance on
+  high-activity nets is what costs power.
+
+**Why it matters here: their blind scores are ours to compare, and they are better where our power term is weak.**
+Their table scores the contest's own binaries with the organizers' weights and medians: the first place's blind six sum
+to 8.06, the same 8.0604 this record uses, so the scale is the same (their runs, their machine; not re-measured by us).
+Blind contest scores (lower is better):
+
+| design | 1st place | paper, no power | paper, with power | ours (record) |
+|---|---|---|---|---|
+| ariane | 1.780 | 1.461 | 1.462 | ~1.425 (1.4368 rows, tree -0.0115, Part 227) |
+| bsg_chip (their BlackParrot_r) | 0.860 | 0.424 | 0.424 | } ~1.75 together (derived: |
+| NV_NVDLA | 1.402 | 1.391 | 1.394 | } the six's total minus the four) |
+| mempool_tile_wrap | 0.358 | 1.205 | 1.172 | ~0.17 (Parts 215, 227) |
+| mempool_group | 1.333 | 1.346 | **0.235** | 0.6513 (Part 229) |
+| mempool_cluster | 2.327 | 2.313 | **-0.332** | 1.4372 (Part 227) |
+| **sum** | 8.06 | 8.14 | **4.36** | **5.44** |
+
+Without the power part they are at first place; with it they are ~20% below our 5.44, all of it on mempool_group and
+mempool_cluster, where the blind weights put power at 3 and 2. Our own record shows why we lose there. Blind
+mempool_cluster in Part 189's loop (`GlobalRouterRuns/p189/loops_from_temp/loop.blind/scores.jsonl`): our uniform power
+term reached power 23.59 at 302M overflow cost (kp 1) and 22.71 only by doubling overflow cost to 604M (kp 4); theirs is
+22.67 at 293M. Our term charges every net the same (`pd39route.cpp` TimingLayerModel: kp x C_l / max C), so most of
+what it pays for buys no power; weighting by activity spends it where switching happens. This is the >= 10% lever
+the user's bar asks for; the timing part is a smaller, separate question.
+
+**What we already have, so what is new.** Part 227's path-aware tree (`PD39ROUTE_TIMING_TREE`) already prices each
+GCell step by its place in the net's Elmore tree, given per net knet and R_drv and per sink a criticality share. The
+paper's segment-level step is close to that (equivalence of the formulas: **unverified**, step B0). New to us: (a) the
+power weight by activity; (b) arc weights from a cross-net backpropagation of the contest objective, in place of our
+per-net class weight times each sink's share of its negative input slack.
+
+### A -- activity-weighted power (first; expected the larger gain)
+
+- **A0, feasibility (hours, Mac).** Get per-net switching activity of each net's driver from OpenSTA in the patched
+  session or a fresh one (the contest's power setup; candidates: the pin `activity` property, `report_activity_annotation`;
+  which exists in our fork is **unverified**). Write `<design>.activity` (net, activity). Check: activities sum
+  plausibly; the share of total switching power the routed nets' wire carries; whether clock nets are routed and how
+  much of it they hold (a few high-activity nets could carry most of the gain -- or be pre-routed and carry none).
+- **A1, router (hours).** New file setting `PD39ROUTE_POWER_MULT` (per net: multiplier on the power term), the power
+  analogue of `PD39ROUTE_TIMING_MULT` (Part 207). The per-net term becomes kp x a_net / mean(a) x C_l / max C, so kp
+  keeps its scale. Same path in the tree rows (`TimingTree::kp`). Add to `gr/pd39_settings.h`, a case in
+  `gr/e2e_settings.py` (trace evidence the multiplier acted), `--selftest` (a net with multiplier 0 pays no power term;
+  a missing net keeps 1). Byte-identical with the file unset.
+- **A2, screen (Mac, a day).** On the six designs that fit the Mac session (visible and blind ariane, bsg_chip, NVDLA,
+  mempool_tile_wrap; then mempool_group), from each design's standard best, reroute at the standard's settings with
+  the activity multiplier at kp 0.5 / 1 / 2 / 4. Score each with the contest evaluator plus a fresh OpenROAD session,
+  by the contest's endpoint count. Report power, overflow cost and the contest score against the record.
+- **A3, bar.** Adopt-worthy if the blind six (on what the Mac can run) gain at least the session noise times ten on
+  every design and >= 10% on the sum, no design worse than its spread. mempool_group decides it; mempool_cluster then
+  needs the cloud (one route per kp plus the tree stage: ~8-10 h, ~$10 at 16 / 320, or less at 8 / 256 now the leak is
+  fixed).
+- **A4, loop.** If it holds, `timing_loop.py` tries the activity power term where it now tries kp 1 / 4 -- a flow
+  change, for the user to approve.
+
+### B -- gradient arc weights through the existing tree (second)
+
+- **B0, equivalence check (hours).** Write out the paper's dL/dC(e), dL/dR(e) (their eqs. 24, 26) next to
+  `TimingTree`'s per-step price and say where they differ (their via cost is a constant; their R, C during the gradient
+  are layer averages, ours too).
+- **B1, gradients (a day, Python).** `elmore_rows.py --grad` (or a new `grad_arcs.py`): from the `.net`'s per-pin
+  slacks (every pin has one) and the cells' pin names (instance/pin), do the paper's two-pass backpropagation with LSE
+  at cells and WNS endpoints, TNS as above, weights from the design's own score weights (the contest's w_wns and
+  w_tns). Output, per net, knet = K x sum of its arcs' gradients and per sink crit = its arc's share -- the tree file's
+  existing fields, so the router needs no change. Optionally from routed slacks (the session's walk) instead of the
+  input slacks, as refinement already merges them. Self-test: a hand-built two-path netlist with known gradients;
+  gamma -> 0 reduces WNS weight to the worst endpoint.
+- **B2, bucketing.** CLAUDE.md warns continuous weights fit noise; run both raw gradients and gradients quantized to
+  3-5 levels, and keep whichever scores better.
+- **B3, screen.** Same designs and scoring as A2, at the tree stage's K ladder (35-140), against Part 227 / 229's tree
+  bests, with A's power multiplier on if A passed. Bar as A3.
+
+### Order, cost, risks
+
+A0-A2 first (a day or two, Mac only, no billed work); B only after A's answer. Risks: the 10.6% switching-power gain
+may come mostly from nets this flow cannot touch (clocks, pre-routes) -- A0 measures that before any routing work;
+their +8.3% congestion with power on may cost us more where overflow weights are large; B's timing gain may be smaller
+here than their 14-18% (WNS / TNS), since that is measured against the contest winner and Part 227's tree already
+prices position in the tree. Nothing changes the standard flows without the user's approval.
