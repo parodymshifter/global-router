@@ -18731,3 +18731,14 @@ would have passed `--resume` twice (the runner adds it when scores exist; the lo
 now adds it only once. Third try: patched (89 s waiting for the lock), rebooted for libc6, runner and code synced (the
 session script's pins walk, the unit's `ExecStopPost`; `systemd-analyze verify` silent on it), loop started at 04:27 UTC
 with the watch.
+
+**Refinement rounds 7-16, and refinement stopped by hand (the user, 2026-12-09 09:00 EST).** With the leak fixed the
+session held ~100 GB through every walk (99 GB after its first, against 135 GB before). Rounds, contest-score change:
+m7 -0.6996 (no gain), **m8** -0.6996 (gain, TNS -62871 -> -62858), m9 (no gain), **m10 -0.6997**, **m11** -0.6997 (TNS
+-62850.5), m12-m14 (no gain, 3 of 3), **m15 -0.6997** (TNS -62845.5; the best), m16 (no gain). Each gain reset patience, so
+refinement was creeping toward the cap of 48 at ~0.00005 per round (-0.6993 -> -0.6997 over m2-m15, ~0.06%) for ~42 min
+($0.80) a round -- up to ~23 h more. The user stopped it: the loop was stopped cleanly between rounds (m17's route
+discarded) and restarted with `--resume --refine 16` (rounds 1-16 replay from their scores; the tree stage then starts from
+m15). The cost is one more session load (~2.3 h). A flow observation, not a change: patience counts rounds, not size, so on
+a design whose gains shrink without stopping it runs to the cap; a minimum gain per round would have stopped this at m2-m4
+(unmeasured elsewhere).
