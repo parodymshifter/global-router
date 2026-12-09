@@ -18958,3 +18958,13 @@ from the unbiased route by OpenROAD's endpoint count (lower is better), as the l
   best, -7.4778 -> -9.4040); the blind designs (their own netlists and dumps; blind mempool_group's power weight is 3, not
   20, so the same watts are worth less there); mempool_cluster (cloud). The twelve-design sum is not updated: this is a
   screen, not the standard flow.
+
+### A2, options 2 and 3 (started 2026-12-09 14:33 EST, Mac; the user: "Run options 2 and 3 on the Mac"; `p245/a3.py`, `a3.log`)
+
+Visible and blind mempool_tile_wrap, then blind mempool_group, one design at a time, each at the loop's first stage on
+the input slack: the control k180i rerouted (must equal the recorded overflow cost: vmtw 7153655.8996 -- matched --,
+bmtw 4153938.5852, bmg 134016786.7041, from `p232/vmtw`, `p232/bmtw`, `p229/bmg.std`), an activity dump of that route
+(`gr/activity_dump.tcl`) and its multipliers (`gr/power_mult.py`), then uniform kp 1 / 4 and activity kp 1 / 2 / 4 / 8,
+all seven scored in one fresh session; delta from the control, the contest's endpoint count for blind designs. Blind
+mempool_group's `.def` / `.net` unzipped again into `GlobalRouterTemp/ispd25` (4.2 GB); `ispd25eval/blind` links to the
+blind folder (a path without spaces for OpenROAD). vmtw: 136120 nets, 82252 at multiplier 0, max 34.0.
