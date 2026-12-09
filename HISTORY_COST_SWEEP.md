@@ -18930,3 +18930,31 @@ plus the activity multipliers (`p245/vmg.mult`, from A0's dump: 3274611 nets, 18
 one route at a time, all scored in one fresh session of the contest's OpenROAD by OpenROAD's endpoint count (438269), as
 the loop scores visible designs. The question: the same power for less overflow than the uniform term. The `.net` was
 unzipped again into `GlobalRouterTemp/ispd25` (1.9 GB).
+
+**A2 result (2026-12-09 14:21 EST; `p245/a2_vmg.tsv`, `a2_vmg.log`).** The control matched Part 231 exactly (117550256.3476).
+All routes legal (0 opens), scored in one fresh session of the contest's OpenROAD; delta = the contest score's change
+from the unbiased route by OpenROAD's endpoint count (lower is better), as the loop scores visible designs:
+
+| route | power term | overflow cost | WNS (ns) | TNS (ns) | power (W) | delta |
+|---|---|---|---|---|---|---|
+| base | off, no timing bias | 44.3M | -0.9461 | -49902 | 7.8303 | 0 |
+| k180i | off | 117.6M | -0.2728 | -19254 | 7.5595 | -4.5913 |
+| k180ip1 | uniform, kp 1 | 128.3M | -0.2690 | -18900 | 7.4654 | -6.1616 |
+| k180ip4 | uniform, kp 4 | 189.8M | -0.2631 | -17993 | 7.3088 | -7.4778 |
+| k180ia1 | activity, kp 1 | 137.6M | -0.2694 | -19134 | 7.1664 | -11.8585 |
+| k180ia2 | activity, kp 2 | 156.8M | -0.2676 | -19165 | 7.0727 | -13.1594 |
+| **k180ia4** | **activity, kp 4** | **188.6M** | -0.2723 | -19348 | **6.9937** | **-13.7759** |
+| k180ia8 | activity, kp 8 | 235.1M | -0.2757 | -19337 | 6.9360 | -13.5303 |
+
+- **At the same strength and the same overflow cost, the activity term buys 2.4x the power reduction:** kp 4, 188.6M
+  against 189.8M, power -0.566 W from k180i against -0.251 W (uniform). Even kp 1 (137.6M) beats the uniform kp 4
+  (189.8M) on power, 7.166 against 7.309 W. Timing moves little (WNS within 0.01 ns, TNS within 2%).
+- **delta -13.7759 at kp 4, against -7.4778 for the best uniform route of the same stage (-6.30), and against the
+  design's full-flow record -9.4040 (Part 231: refinement, then the Elmore tree at K 70) -- -4.37 better than the
+  record with neither refinement nor the tree stage.** Power alone: 6.9937 W against the record's 7.2939 W and the
+  ISPD 2026 paper's 7.3692 W (their machine), at 188.6M against the record's 135.1M and the paper's 72.8M overflow cost.
+- kp 8 gains power (6.936 W) but loses more in overflow: the optimum is near kp 4 on this design.
+- Not yet measured: refinement and the Elmore tree on top (the record's later stages added -1.93 to its first stage's
+  best, -7.4778 -> -9.4040); the blind designs (their own netlists and dumps; blind mempool_group's power weight is 3, not
+  20, so the same watts are worth less there); mempool_cluster (cloud). The twelve-design sum is not updated: this is a
+  screen, not the standard flow.
