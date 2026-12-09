@@ -57,9 +57,19 @@ L() { local label=$1; shift; "$GL" "$label" "$@"; }
 apt_() { sudo env $APT_ENV apt-get $APT_OPT "$@"; }
 
 # ---- patching -------------------------------------------------------------------------------------------------------
+# apt-get update, waiting up to $1 seconds (default 900) for a busy apt: DPkg::Lock::Timeout covers dpkg's lock but not
+# the package lists' lock, so the boot-time apt run made the first patch after a start fail at once (2026-12-08, exit 100)
+apt_update() {
+  local w=${1:-900} t=0 out rc
+  while :; do
+    out=$(sudo apt-get update -q -o DPkg::Lock::Timeout="$w" 2>&1); rc=$?
+    [ $rc -ne 0 ] && printf '%s\n' "$out" | grep -q 'Could not get lock' && [ $t -lt "$w" ] || { printf '%s\n' "$out"; return $rc; }
+    echo "apt is busy (another apt holds its lock); retrying in 10 s"; sleep 10; t=$((t + 10))
+  done
+}
 patch_status() {   # $1: seconds to wait for apt's lock (0: if apt is busy, count from the last package list update)
   local up sec rr kr kn uu last fresh=fresh
-  sudo apt-get update -q -o DPkg::Lock::Timeout="${1:-900}" > /dev/null 2>&1 || fresh="not refreshed (apt busy)"
+  apt_update "${1:-900}" > /dev/null 2>&1 || fresh="not refreshed (apt busy)"
   up=$(apt list --upgradable 2> /dev/null | grep -c '\[upgradable' || true)
   local sn
   # held snaps (oracle-cloud-agent: its own updater; the store may even offer an older revision) are not counted
@@ -77,7 +87,7 @@ patch_status() {   # $1: seconds to wait for apt's lock (0: if apt is busy, coun
 }
 
 s_cloudinit() { command -v cloud-init > /dev/null && cloud-init status --wait > /dev/null || true; }
-s_update() { sudo apt-get update -q -o DPkg::Lock::Timeout=900; }
+s_update() { apt_update 900; }
 s_upgrade() { apt_ full-upgrade; }
 s_tools() { apt_ install time unattended-upgrades git build-essential python3 xz-utils unzip rsync; }
 s_autoremove() { apt_ autoremove --purge; }
