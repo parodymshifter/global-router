@@ -18720,3 +18720,14 @@ stop, marks the run failed and removes `current` (a stop at shutdown keeps it, s
 boot). The second takes effect when setup next reinstalls the runner. Until then the machine still holds the stale
 `current`, so its next boot resumes the visible loop on its own with the old session script: after the next `start`,
 stop the unit and remove `current` (the smoke test runs first, so nothing is lost), then `run visible --resume`.
+
+**Visible loop resumed (2026-12-09 04:27 UTC, the user's yes).** Started the machine; the stale `current` had resumed the
+loop at boot and was stopped seconds in (before its smoke test acted), and removed. Two failures in the launcher's patch
+step before it got through, both fixed: `DPkg::Lock::Timeout` does not cover the package lists' lock, so the boot-time apt
+made `apt-get update` fail at once (exit 100) -- `remote_setup.sh` now retries on a held lock for up to 900 s -- and that
+retry's first form (`out=$(...); rc=$?`) tripped the script's `set -e` on the first failure, silently; tested under
+`set -eu` with a stand-in apt (lock freed after two tries, a network error, a lock never freed). Also: `run SET --resume`
+would have passed `--resume` twice (the runner adds it when scores exist; the loop refuses a repeated option) -- the runner
+now adds it only once. Third try: patched (89 s waiting for the lock), rebooted for libc6, runner and code synced (the
+session script's pins walk, the unit's `ExecStopPost`; `systemd-analyze verify` silent on it), loop started at 04:27 UTC
+with the watch.
