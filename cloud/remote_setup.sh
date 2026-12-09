@@ -291,6 +291,8 @@ case "${1:-}" in
     # --resume needs the earlier run's scores, not just its folder; the folder is made here because --out lies in it
     # and timing_loop.py checks --out's folder before it makes WORK_DIR (2026-12-07: "its folder ... does not exist")
     RES=(); [ -f "$W/scores.jsonl" ] && RES=(--resume)
+    # `run SET --resume` passes it too; timing_loop.py refuses an option given twice (2026-12-08), so add it only once
+    for x in ${EXTRA[@]+"${EXTRA[@]}"}; do [ "$x" = --resume ] && RES=(); done
     mkdir -p "$W"
     # preflight: what the loop needs and cannot get mid-run; each problem is logged, all at once
     P=()
