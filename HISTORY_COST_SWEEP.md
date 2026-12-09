@@ -18854,3 +18854,43 @@ may come mostly from nets this flow cannot touch (clocks, pre-routes) -- A0 meas
 their +8.3% congestion with power on may cost us more where overflow weights are large; B's timing gain may be smaller
 here than their 14-18% (WNS / TNS), since that is measured against the contest winner and Part 227's tree already
 prices position in the tree. Nothing changes the standard flows without the user's approval.
+
+### A0 results (2026-12-09 11:14-11:40 EST, Mac; `GlobalRouterRuns/p245/`)
+
+Script `p245/a0_activity.tcl`: the contest's evaluation flow (`timing_loop.tcl`'s text up to setRC.tcl, the contest's
+unpatched OpenROAD), one route read and estimated, `report_power`, then for every net its driver's `activity` property
+(OpenSTA's `findClkedActivity`: no simulation file, so inputs at the default rate and activities propagated through the
+cells' functions) and its wire and pin capacitance (`connectedCap`). `p245/a0_analyse.py` sums 1/2 x activity x C x
+V^2 (V 1.1) per net. Outputs `a0_ariane.txt`, `a0_mempool_group.txt`, both logs, ariane's per-net table.
+
+| | visible ariane (record, `p215/highk`) | visible mempool_group (record, `p231/vmg`, K 70 tree) |
+|---|---|---|
+| total power, report_power | 0.646078 W (= the record's) | 7.29389 W (= the record's) |
+| switching power | 9.36e-4 W, **0.1%** (macros 83.5%) | 2.929 W, **40.2%** |
+| our estimate of switching (check) | 1.39e-3 W (1.5x high; cause **unverified**) | 2.936 W (+0.25%) |
+| on wire / on pins | 53% / 47% | **37.5% / 62.5%** -- wire 1.10 W, 15% of all power |
+| nets with activity > 0 | 2.6% | 41.4% |
+| signal wire capacitance on those nets | 10.3% | **52.9%** |
+| top 1% / 10% of nets hold, of wire switching power | 99.2% / 100% | 53.9% / 93.9% |
+| clock nets | 1, not routed (wire 0 fF; report_power's clock row 0) | 65, none routed |
+| run | 35 s, 1.3 GB | 1317 s, 5.1 GB |
+
+What it says:
+- **Ariane cannot gain on power by routing** (switching is a thousandth of its power), whatever the weighting; the same
+  is likely for the other macro-dominated small designs (**unverified** until dumped).
+- **mempool_group can.** Wire switching is 1.10 W of 7.29; 47% of its signal wire capacitance sits on nets that never
+  switch, so our uniform term (kp x C_l / max C on every net) spends about half its strength on wire that carries no
+  power. Weighting by activity puts it all on the other half, and within that on the top 10% of nets (94%).
+- **Clocks are out of reach and out of the score**: no clock net is routed and report_power has no clock power, so
+  the paper's risk that clocks hold the gain does not apply here.
+- **The trade we pay today**, from the records: visible mempool_group's best is 7.2939 W, WNS -0.270, TNS -18213 at
+  overflow cost 135.1M, with the uniform power term at kp 4 (`k180ip4m2e70t`); the unbiased route is 44.3M. The paper's
+  with-power result is 7.3692 W, WNS -0.421, TNS -29387 at 72.8M (their Table 3/4; their machine). We are better on all
+  three timing/power terms and pay 1.9x their overflow cost. Activity weighting is the way to buy the same power with
+  less of it. Blind mempool_group (Part 229 tree best): 8.162 W at 53.6M against their 7.8588 W at 64.4M.
+- So A1 (the router's per-net power multiplier) is worth building. A2 screens mempool_group (visible, then blind) and
+  mempool_tile_wrap; ariane, bsg_chip and NVDLA only once each to confirm they do not move. Blind designs need their
+  own dumps (their netlists differ).
+
+Note: both mempool_group `.def`/`.net` links pointed into an emptied `GlobalRouterTemp/ispd25`; the visible `.def` was
+unzipped there again from `ISPD2025_benchmarks.zip` (2.3 GB) for this run.
