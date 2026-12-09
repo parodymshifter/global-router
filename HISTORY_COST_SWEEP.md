@@ -18979,3 +18979,25 @@ checked before any work. `p245/run_o1.sh` waits for the A3 screen (mempool desig
 routes with xz (kept; 34 GB, free disk 41 GB at 16:02), then runs the standard loop -- session, refinement up to 48 with
 patience 3, the tree at K 35-140 -- with `--power-mult p245/vmg.mult --lean`, answer `p245/vmg_act.route`. Log
 `p245/o1.log`, `o1.loop.log`. Part 231's run of the same loop without the multipliers took 16538 s; record -9.4040.
+
+**Options 2 and 3 result (2026-12-09 14:33-16:25 EST; `p245/a3_vmtw.tsv`, `a3_bmtw.tsv`, `a3_bmg.tsv`, `a3.log`).** All three
+controls matched their records exactly; every route legal (0 opens). delta = the contest score's change from the control
+k180i (power off), lower is better; blind designs by the contest's endpoint count.
+
+| design | uniform kp 1 | uniform kp 4 | activity kp 1 | activity kp 2 | activity kp 4 | activity kp 8 |
+|---|---|---|---|---|---|---|
+| visible mempool_tile_wrap | -0.0512 | +0.5103 | **-0.7029** | -0.6866 | -0.3774 | +0.2489 |
+| blind mempool_tile_wrap | +0.0950 | +1.1965 | **-0.0041** | +0.3449 | +1.0202 | +2.0345 |
+| blind mempool_group | +0.1812 | +2.0509 | **-0.4117** | -0.0661 | +0.6295 | +1.8956 |
+| (A2) visible mempool_group, delta from k180i | -1.5703 | -2.8865 | -7.2672 | -8.5681 | **-9.1846** | -8.9390 |
+
+- The activity term beats the uniform term at every strength on all four designs: at the same kp it cuts 2-4x the
+  power for about the same overflow cost (blind mempool_group kp 1: 7.598 W against the uniform 7.900 W, from 7.984 W).
+- Where power is worth little against overflow, the gain shrinks to nothing: blind mempool_tile_wrap (power weight 100,
+  overflow weight 1e-6) only ties the power-off control at kp 1, as the uniform term never helped there either. The
+  loop's per-design choice (kp 0 when no power candidate wins) already handles that.
+- The best strength depends on the design: kp 4 on visible mempool_group (power weight 20), kp 1 on the other three.
+  The loop's ladder (kp 1 and 4) covers both.
+- Blind mempool_group: -0.41 at the loop's first stage. Its record (0.6513, Part 229) was reached without a power term
+  (k180rm41, the tree at K 100); if the gain adds on top it would be ~0.24 (the paper's with-power 0.235) -- **unverified**
+  until the full loop runs there with `--power-mult`.
