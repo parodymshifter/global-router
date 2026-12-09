@@ -859,6 +859,9 @@ def selftest_session_script():
     # (heap-use-after-free; the cloud session crashed on it), so the session writes its reports through the file redirect
     code = '\n'.join(l.split('#')[0] for l in srv.split('\n'))
     ok &= 'with_output_to_variable' not in code and 'sta::redirect_file_begin' in code
+    # Part 243: `get_property ... points` leaks one unowned PathRef per point, every walk (~30 GB per walk on
+    # mempool_cluster): the session walks `[$p path] pins` up to `startpoint` instead
+    ok &= re.search(r'get_property\s+\S+\s+points', code) is None and '[$p path] pins' in code
     print('timing_loop session script:', 'pass' if ok else 'FAIL')
     return ok
 

@@ -18683,3 +18683,22 @@ reproduce Parts 189 / 227 and add (a) and (b) above. **C:** no blind run; stop a
 the instance (`~/reuse/p189_blind`, 25 files, every SHA-256 checked against the Mac's copy). At the hand-off: start the
 stopped machine, pull and record the visible loop, resize by step 2's rule, then
 `cloud/oci_launch.sh run blind --reuse /home/ubuntu/reuse/p189_blind --refine 48 --elmore 20,25,35`.
+
+**The session leaked memory in every path walk, ~30 GB per walk on mempool_cluster (found and fixed 2026-12-08).** In
+refinement the cloud's session grew from 104 GB (after LOAD) by ~30 GB per round (`~/logs/out/...-loop-visible.mem.tsv`:
+148 / 179 / 195 / 223 / 256 GB used at rounds 1-4), reaching 272 GB of 314 at round 5 with no swap. `p243/leak_probe.py`
+drives `timing_server.tcl` on ariane as the loop does and prints the session's resident size after every command
+(`p243/leak1.log`): LOAD 1325 MB, then over eight rounds REPLACE and SCORE add ~0 and every SLACK adds ~0.4 GB, never
+returned (2082 -> 4011 MB). Cause, in the fork's OpenSTA (aa598a2): the Tcl conversion of a `points` property
+(`tcl/StaTclTypes.i`, `type_path_refs`) makes a `new PathRef` per point and hands it to Tcl unowned
+(`SWIG_NewInstanceObj(copy, ..., false)`); nothing frees it, and `take_path` calls `get_property $p points` on every
+failing path. One-shot sessions leak too but exit. The fix is ours, in `gr/timing_server.tcl`: walk `[$p path] pins`
+(a reference into the path end, plain pin pointers; the same previous-path chain), from the endpoint back to the
+`startpoint` pin -- which is `PathExpanded::startPath()`, exactly where `points` begins (`search/Property.cc`,
+`search/PathExpanded.cc`) -- then reversed to the points' order. Checks on ariane: the slack file, the walk's summary
+and the score byte-identical to the points walk on the base route and after five REPLACE rounds; resident size flat
+(1667 -> 1719 MB over six walks, against +350 MB per walk; `p243/leak_fixed.log`, `leak_orig.log`); the walk 22% faster
+(6.8 s vs 8.7 s); `session_smoke.py` passes (`p243/smoke_fix_mac.log`). Walking all of `pins` without the stop added
+the clock net (`clk_i`) and one unnamed point per path -- the stop is required. `timing_loop.py --selftest` now fails
+on a session script that calls `get_property ... points` (checked against the leaking text). `timing_slack.tcl` (one
+walk per process) is unchanged. The running cloud session keeps the leak until it is restarted.

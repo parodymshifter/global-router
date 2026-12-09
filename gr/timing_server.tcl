@@ -74,12 +74,22 @@ load_design $LIB_FILES $LEF_FILES $DEF_FILE $SDC_FILE
 source "./NanGate45/setRC.tcl"
 # ---- the session (Part 227, #2) ----
 proc take_path {p} {
-  # as timing_slack.tcl's take_path (Part 215: an unnamed point is skipped and counted, not its whole path)
+  # as timing_slack.tcl's take_path (Part 215: an unnamed point is skipped and counted, not its whole path), with the
+  # same pins in the same order, but not through `get_property $p points` (Part 243): the fork's OpenSTA turns each
+  # point into a `new PathRef` handed to Tcl unowned (tcl/StaTclTypes.i, type_path_refs), so nothing frees it -- harmless
+  # in a one-shot session, but here every walk leaked (~0.4 GB on ariane, ~30 GB on mempool_cluster) until the cloud
+  # machine ran out of memory. `[$p path] pins` walks the same previous-path chain from the endpoint back with no
+  # copies; `points` starts at PathExpanded's start path, which is exactly what `startpoint` returns, so the walk stops
+  # there and is reversed to the points' order. Checked byte-identical against the points walk (Part 243).
   upvar #0 worst worst skipped skipped badpts badpts
-  if {[catch {set s [get_property $p slack]; set pts [get_property $p points]}]} { incr skipped; return }
-  foreach pt $pts {
+  if {[catch {
+    set s [get_property $p slack]
+    set pts [[$p path] pins]
+    set k [lsearch -exact $pts [get_property $p startpoint]]
+    set pts [lreverse [expr {$k >= 0 ? [lrange $pts 0 $k] : $pts}]]
+  }]} { incr skipped; return }
+  foreach pin $pts {
     if {[catch {
-      set pin [get_property $pt pin]
       set n [get_nets -quiet -of_objects $pin]
       set nm [get_full_name $n]
     }] || $nm eq ""} { incr badpts; continue }
