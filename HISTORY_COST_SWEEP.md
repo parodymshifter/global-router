@@ -18919,3 +18919,14 @@ unzipped there again from `ISPD2025_benchmarks.zip` (2.3 GB) for this run.
 
 Next, A2: mempool_group (visible) from its record's settings with the activity file at kp 0.5 / 1 / 2 / 4, scored by the
 contest's evaluator and OpenROAD; and the blind designs' dumps.
+
+### A2: visible mempool_group screen (started 2026-12-09 13:25 EST, Mac; `GlobalRouterRuns/p245/a2.py`, `a2_vmg.log`)
+
+The loop's first stage, where the power term is tried today: timing strength 180 on the input slack, no refinement, no
+Elmore stage. Part 231 already scored the uniform term there (`p231/vmg.scores.jsonl`): k180i (power off) 7.5595 W at
+overflow cost 117.6M, k180ip1 7.4654 W at 128.3M, k180ip4 7.3088 W at 189.8M -- -0.25 W for +72M. The screen reroutes
+k180i as a control (its overflow cost must equal 117550256.3476, or the run stops), then k180ia1 / 2 / 4 / 8: the same
+plus the activity multipliers (`p245/vmg.mult`, from A0's dump: 3274611 nets, 1897040 at 0, max 53.4, A_ref 2.29e8 /s),
+one route at a time, all scored in one fresh session of the contest's OpenROAD by OpenROAD's endpoint count (438269), as
+the loop scores visible designs. The question: the same power for less overflow than the uniform term. The `.net` was
+unzipped again into `GlobalRouterTemp/ispd25` (1.9 GB).
