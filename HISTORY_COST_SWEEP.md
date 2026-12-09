@@ -18742,3 +18742,7 @@ discarded) and restarted with `--resume --refine 16` (rounds 1-16 replay from th
 m15). The cost is one more session load (~2.3 h). A flow observation, not a change: patience counts rounds, not size, so on
 a design whose gains shrink without stopping it runs to the cap; a minimum gain per round would have stopped this at m2-m4
 (unmeasured elsewhere).
+The capped restart hit one more launcher flaw, fixed: `run` patches (and may reboot) before `gr-run.sh start` writes the
+new `~/runs/current`, so the stopped loop's marker -- without `--refine 16` -- brought it back at boot. Caught and stopped
+2 s after its start line (before its smoke test acted); the launcher then started the capped run (`EXTRA=(--resume
+--refine 16)`, 14:03 UTC). `cloud/common.sh`'s `run` now removes `current` before patching when the unit is not active.

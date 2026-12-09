@@ -204,6 +204,10 @@ cmd_run() {
   git -C "$REPO" merge-base --is-ancestor "$commit" '@{u}' 2> /dev/null ||
     die "HEAD $commit is not pushed; the instance syncs to it from $url"
   install_scripts
+  # nothing is running (instance_busy), so a ~/runs/current left by a stopped loop is stale: patching may reboot, and
+  # the unit would resume that old run at boot, with its old options, before this run writes its own (2026-12-09: a
+  # stopped loop restarted with --refine 16 came back at boot without it). `gr-run.sh start` below writes it afresh.
+  rsh 'systemctl is-active --quiet gr-loop || rm -f ~/runs/current' || true
   ensure_patched
   rsh_logged "sync-$set" "~/remote_setup.sh sync '$url' '$commit'"   # the instance's repository to this HEAD
   rsh_logged "run-$set" "AUTO_STOP=${AUTO_STOP:-1} ~/gr-run.sh start $set $extra" || return $?
