@@ -18746,3 +18746,11 @@ The capped restart hit one more launcher flaw, fixed: `run` patches (and may reb
 new `~/runs/current`, so the stopped loop's marker -- without `--refine 16` -- brought it back at boot. Caught and stopped
 2 s after its start line (before its smoke test acted); the launcher then started the capped run (`EXTRA=(--resume
 --refine 16)`, 14:03 UTC). `cloud/common.sh`'s `run` now removes `current` before patching when the unit is not active.
+
+**Part 244 update (the user, 2026-12-09 09:55 EST): B is cancelled.** Asked what the cloud runs are worth: in score,
+little -- visible refinement -0.6993 -> -0.6997 (~0.06%; the late per-round gains are at the session's own power-reading
+noise, Part 215), the tree stage is expected near Part 231's -0.8160 (from a parent 0.0004 worse), and B's expected gain
+was ~0.01 (unverified); none near the 10% bar. The value was engineering: the session's two bugs (Dec 7's heap-use-after-free,
+this Part's path-walk leak), Mac/Linux score identity, a session that runs mempool_cluster in ~100 GB, and the launcher's
+recovery fixes. Decision: finish the visible tree stage (also the first K 100 / 140 data on this design), then stop; the
+blind run is not started.
