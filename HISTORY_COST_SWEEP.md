@@ -18968,3 +18968,14 @@ bmtw 4153938.5852, bmg 134016786.7041, from `p232/vmtw`, `p232/bmtw`, `p229/bmg.
 all seven scored in one fresh session; delta from the control, the contest's endpoint count for blind designs. Blind
 mempool_group's `.def` / `.net` unzipped again into `GlobalRouterTemp/ispd25` (4.2 GB); `ispd25eval/blind` links to the
 blind folder (a path without spaces for OpenROAD). vmtw: 136120 nets, 82252 at multiplier 0, max 34.0.
+
+### Option 1: the full loop on visible mempool_group with the activity term (the user, 2026-12-09 16:01: "run option 1 on visible mempool_group")
+
+`gr/timing_loop.py --power-mult FILE` (off by default; not the standard): every candidate with the power term on (the
+stage-2 kp ladder 1 / 4, refinement at the best's kp, the Elmore stage) also gets `PD39ROUTE_POWER_MULT=FILE`. In the
+Elmore stage the router scales the class rows and the tree rows; the rows file's classed nets keep `elmore_rows.py`'s
+uniform KP (A1's limitation). Self-test pass (new check: the setting reaches a kp > 0 candidate and no other); the file is
+checked before any work. `p245/run_o1.sh` waits for the A3 screen (mempool designs run alone), packs the two screens'
+routes with xz (kept; 34 GB, free disk 41 GB at 16:02), then runs the standard loop -- session, refinement up to 48 with
+patience 3, the tree at K 35-140 -- with `--power-mult p245/vmg.mult --lean`, answer `p245/vmg_act.route`. Log
+`p245/o1.log`, `o1.loop.log`. Part 231's run of the same loop without the multipliers took 16538 s; record -9.4040.

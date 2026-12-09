@@ -9,10 +9,13 @@ evaluator, and keep the best by the contest score's change against the unbiased 
 
   python3 gr/timing_loop.py DESIGN_DIR WORK_DIR [--out OUT.route] [--classes both|routed|input]
       [--refine N] [--reuse EARLIER_WORK_DIR] [--router PATH] [--lean] [--resume] [--k3 a,b,c] [--elmore K1,K2,...|0]
-      [--endpoints N|measured] [--patience P] [--two-sessions] [--rows]
+      [--endpoints N|measured] [--patience P] [--two-sessions] [--rows] [--power-mult FILE]
       [--session OPENROAD | --no-session] | --selftest
 
 The ISPD 2025 standard flow (2026-10-16). Without OpenROAD, `@standard25.env` is the one-route fallback.
+`--power-mult FILE` (Part 245, off by default; not the standard): every candidate with the power term on also gets
+PD39ROUTE_POWER_MULT=FILE, per-net multipliers on the power term from switching activity (gr/activity_dump.tcl,
+gr/power_mult.py).
 
 DESIGN_DIR holds <name>.cap/.net/.def/.sdc (the name is the folder's). Stage 1: unbiased plus top-class
 timing strengths k3 in K3_LADDER (classes k3/4, k3/2, k3; power off; absolute, not weight-scaled).
@@ -125,6 +128,7 @@ KP_LADDER = [1, 4]
 ROUTER = os.path.join(GR, 'pd39route')  # --router PATH to use another build
 LEAN = False  # --lean (Part 189)
 CKPT, RESUME, DONE, N_SAVED = None, False, {}, None  # scores.jsonl and --resume (Part 189)
+POWER_MULT = None  # --power-mult FILE (Part 245): PD39ROUTE_POWER_MULT on every candidate with the power term on
 SAVED = ('tag', 'k3', 'kp', 'src', 'of', 'opens', 'wns', 'tns', 'power', 'slack_nets', 'slack_unmatched', 'classed',
          'slack_skipped', 'slack_badpoints', 'by_session')
 SCORED = ('wns', 'tns', 'power')
@@ -187,6 +191,12 @@ def route(d, name, work, tag, k3, kp, slack_file=None, slack_mode='replace', ext
     """One candidate: the 2024 standard plus the timing bias at top-class strength k3 and the power
     term kp; slack_file (the routed-slack file) replaces the input slack as the classes' source
     (slack_mode 'min': lowers the input slack where the file's is worse)."""
+    base = route_env(k3, kp, slack_file, slack_mode, extra)
+    return route_with(d, name, work, tag, k3, kp, slack_file, slack_mode, base)
+
+
+def route_env(k3, kp, slack_file=None, slack_mode='replace', extra=None):
+    """route()'s settings for one candidate (the 2024 standard, the timing bias, the power term)."""
     base = {}
     for f in ('standard.env', 'standard24.env', 'fast24.env'):
         base.update(env_file(os.path.join(GR, f)))
@@ -200,7 +210,13 @@ def route(d, name, work, tag, k3, kp, slack_file=None, slack_mode='replace', ext
     if slack_file and (k3 > 0 or kp > 0):
         base['PD39ROUTE_TIMING_SLACK'] = slack_file
         base['PD39ROUTE_TIMING_SLACK_MODE'] = slack_mode
+    if POWER_MULT and kp > 0:  # Part 245: --power-mult, the power term weighted per net (switching activity)
+        base['PD39ROUTE_POWER_MULT'] = POWER_MULT
     base.update(extra or {})  # Part 215: e.g. PD39ROUTE_TIMING_ROWS (the Elmore stage)
+    return base
+
+
+def route_with(d, name, work, tag, k3, kp, slack_file, slack_mode, base):
     cls_src = {'sf': slack_file, 'smode': slack_mode}  # the classes this candidate was routed with (the Elmore stage)
     sol = os.path.join(work, f'{tag}.route')
     got = DONE.get(tag, {}) if RESUME else {}
@@ -870,13 +886,22 @@ def selftest():
     """The Part 188 helpers on hand-made files: the merge keeps every net and its worst slack, ignores
     comments, and the refined candidate's tag names its strength, source, power term and round."""
     import tempfile
+    global POWER_MULT
     t = tempfile.mkdtemp()
+    # Part 245: --power-mult reaches every candidate with the power term on, and no other
+    keep, POWER_MULT = POWER_MULT, '/x/vmg.mult'
+    ok_pm = (route_env(180, 4).get('PD39ROUTE_POWER_MULT') == '/x/vmg.mult' and 'PD39ROUTE_POWER_MULT' not in route_env(180, 0)
+             and route_env(180, 4)['PD39ROUTE_POWER_LAYERS'] == '4')
+    POWER_MULT = None
+    ok_pm &= 'PD39ROUTE_POWER_MULT' not in route_env(180, 4)
+    POWER_MULT = keep
     a, b = os.path.join(t, 'a.slack'), os.path.join(t, 'b.slack')
     open(a, 'w').write('# a\n3 -1.0e-10\n7 -5.0e-10\n')
     open(b, 'w').write('# b\n7 -2.0e-10\n9 -3.0e-10\n\n')
     got = {int(l.split()[0]): float(l.split()[1]) for l in open(merge_slack([a, b], os.path.join(t, 'm')))
            if not l.startswith('#')}
     ok = got == {3: -1.0e-10, 7: -5.0e-10, 9: -3.0e-10}
+    ok &= ok_pm
     ok &= tag_of({'k3': 540, 'src': 'r', 'kp': 0}, 1) == 'k540rm1'
     ok &= tag_of({'k3': 180, 'src': 'i', 'kp': 4}, 2) == 'k180ip4m2'
     global LEAN  # --lean: a pruned route is compressed, the kept one is not, and unpack restores it exactly
@@ -989,6 +1014,7 @@ def selftest():
 # router's own settings check under the flow's settings files, and stops with every problem before anything runs.
 OPTIONS = {'--out': 'value', '--classes': 'value', '--refine': 'value', '--reuse': 'value', '--router': 'value',
            '--lean': None, '--resume': None, '--k3': 'value', '--elmore': 'value', '--endpoints': 'value',
+           '--power-mult': 'value',
            '--patience': 'value', '--two-sessions': None, '--tree': None, '--rows': None, '--session': 'value',
            '--no-session': None}
 
@@ -1031,6 +1057,8 @@ def check_run(argv):
             p.need_file(os.path.join(work, 'scores.jsonl'), '--resume: the earlier run\'s scores')
     if '--out' in opts:
         p.need_output(opts['--out'], '--out')
+    if '--power-mult' in opts:
+        p.need_file(opts['--power-mult'], '--power-mult: the per-net power multipliers (gr/power_mult.py)')
     if '--reuse' in opts and p.need_dir(opts['--reuse'], '--reuse'):
         if not any(os.path.exists(os.path.join(opts['--reuse'], f)) for f in ('loop.tsv', 'refine.tsv')):
             p.add(f"--reuse {opts['--reuse']} holds no loop.tsv or refine.tsv")
@@ -1081,8 +1109,9 @@ def main():
     w = weights(os.path.join(d, name + '.cap'))
     t0 = time.time()
     mode = opts.get('--classes', 'both')
-    global ROUTER, LEAN, CKPT, RESUME
+    global ROUTER, LEAN, CKPT, RESUME, POWER_MULT
     LEAN = '--lean' in opts
+    POWER_MULT = os.path.abspath(opts['--power-mult']) if '--power-mult' in opts else None
     RESUME = '--resume' in opts
     CKPT = os.path.join(work, 'scores.jsonl')
     if RESUME:
