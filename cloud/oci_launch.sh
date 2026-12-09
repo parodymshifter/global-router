@@ -244,7 +244,10 @@ cmd_watch() {
       "echo UNIT \$(systemctl is-active gr-loop); [ -f ~/runs/current ] && echo CURRENT; for m in done failed; do [ -f ~/runs/$set.\$m ] && echo MARK \$m; done; echo POLLOK" 2> /dev/null) || true
     if printf '%s\n' "$out" | grep -q '^POLLOK'; then
       miss=0; down=0
-      if ! printf '%s\n' "$out" | grep -q '^UNIT active' && ! printf '%s\n' "$out" | grep -q '^CURRENT'; then
+      # ended: the unit is failed (a kill such as the out-of-memory killer's ends the wrapper before it removes
+      # ~/runs/current, Part 243: the watch waited 20 min on a dead loop), or it is not active and `current` is gone
+      if printf '%s\n' "$out" | grep -q '^UNIT failed' \
+         || { ! printf '%s\n' "$out" | grep -q '^UNIT active' && ! printf '%s\n' "$out" | grep -q '^CURRENT'; }; then
         mark=$(printf '%s\n' "$out" | sed -n 's/^MARK //p' | head -n 1)
         rsh 'sudo shutdown -c 2> /dev/null; true' > /dev/null 2>&1 || true
         scp -q $SSHO "ubuntu@$ADDR:runs/$set.log" "$W/$set.log" 2> /dev/null || say "could not copy ~/runs/$set.log"

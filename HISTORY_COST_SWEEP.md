@@ -18709,3 +18709,14 @@ walk per process) is unchanged. The running cloud session keeps the leak until i
 out-of-memory killer ended the session (`dmesg`: `Killed process 231269 (openroad) ... anon-rss:299867132kB`, global
 OOM, no swap); the loop failed and the watch stopped the machine. Every candidate up to k20im7's route is in
 `runs/visible/scores.jsonl`, so `--resume` continues from there, with the fixed session script, once restarted.
+
+**The watch missed the out-of-memory end (fixed 2026-12-08).** The kill took the loop's wrapper down with the session
+(`systemctl show gr-loop`: `Result=oom-kill`), so `~/runs/current` was never removed, and the watch -- which counted the
+loop as ended only when the unit was not active *and* `current` was gone -- polled a dead loop for 20 minutes while the
+machine billed. Stopped by hand (the watch's own path, once fixed: logs, small files and the kernel's out-of-memory lines
+copied to `~/.gr-oci/watch-visible/`, then an API stop at 23:03 EST). Two fixes: `cloud/oci_launch.sh watch` now also
+counts a `failed` unit as ended; `cloud/remote_setup.sh`'s unit gains an `ExecStopPost` that, on any result but a clean
+stop, marks the run failed and removes `current` (a stop at shutdown keeps it, so an interrupted loop still resumes at
+boot). The second takes effect when setup next reinstalls the runner. Until then the machine still holds the stale
+`current`, so its next boot resumes the visible loop on its own with the old session script: after the next `start`,
+stop the unit and remove `current` (the smoke test runs first, so nothing is lost), then `run visible --resume`.

@@ -352,6 +352,11 @@ Wants=network-online.target
 Type=simple
 User=ubuntu
 ExecStart=$HOME/gr-run.sh loop
+# a loop killed outright (the out-of-memory killer, a crash signal) ends the wrapper before it marks the run failed and
+# removes ~/runs/current, so the watch waited on it and the next boot would resume it -- into the same kill (Part 243,
+# 2026-12-08). A stop at shutdown is a clean SIGTERM (result "success") and keeps current, so an interrupted loop still
+# resumes; the wrapper's own failures have removed current already. (\$\$ is systemd's escape for a literal \$.)
+ExecStopPost=/bin/bash -c '[ "\$\$SERVICE_RESULT" = success ] || [ ! -f $HOME/runs/current ] || { . $HOME/runs/current; touch "$HOME/runs/\$\$SET.failed"; rm -f $HOME/runs/current; echo "\$\$(date +%%Y-%%m-%%dT%%H:%%M:%%S%%z) == loop killed (\$\$SERVICE_RESULT); marked failed" >> "$HOME/runs/\$\$SET.log"; }'
 CPUAccounting=yes
 MemoryAccounting=yes
 [Install]
