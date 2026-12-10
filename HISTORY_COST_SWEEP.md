@@ -19023,3 +19023,32 @@ k180i (power off), lower is better; blind designs by the contest's endpoint coun
 - Blind mempool_group: -0.41 at the loop's first stage. Its record (0.6513, Part 229) was reached without a power term
   (k180rm41, the tree at K 100); if the gain adds on top it would be ~0.24 (the paper's with-power 0.235) -- **unverified**
   until the full loop runs there with `--power-mult`.
+
+**Option 1 result (2026-12-09 16:26-20:39 EST; `p245/o1.log`, `o1.loop.log`, `o1.scores.jsonl`; answer
+`p245/vmg_act.route`).** The full standard loop on visible mempool_group with `--power-mult p245/vmg.mult`, 17
+candidates, 15142 s (Part 231's run without it: 16538 s). Contest score change from the unbiased route (OpenROAD's
+count, 438269 endpoints); every route 0 opens:
+
+| stage | candidate | overflow cost | WNS (ns) | TNS (ns) | power (W) | delta |
+|---|---|---|---|---|---|---|
+| 1 | k180i (best of six) | 117550256 | -0.2728 | -19254.08 | 7.5595 | -4.5913 |
+| 2 | k180ip1 (activity) | 137613090 | | | 7.1664 | -11.8585 |
+| 2 | k180ip4 (activity) | 188563996 | -0.2722 | -19348.40 | 6.9937 | -13.7759 |
+| 3 | k180ip4m1 / m2 / m3 | 189364215 / 189342240 / = | | | 6.9939 | -13.7483 each; patience stopped it |
+| tree | k180ip4e35t | 124366379 | -0.3105 | -20214.84 | 6.9772 | **-15.9740** |
+| tree | e50t / e70t / e100t / e140t | 126970349 / 130511959 / 135513437 / 141716718 | | | 6.9774-6.9815 | -15.9282 / -15.8361 / -15.6673 / -15.4537 |
+
+The answer, k180ip4e35t, re-scored by a fresh session of the original binary: WNS and power identical, TNS
+-20214.8359 -> -20214.8398. Stages 1-2 repeat the A2 screen exactly (k180i, k180ia1 and k180ia4's overflow cost and
+scores).
+
+- **Visible mempool_group -9.4040 (Part 231) -> -15.9740 (-6.57, 70%)** -- off the standard flow (the loop's
+  `--power-mult` is not in it; adopting it needs the user's word). Twelve designs -31.92 -> **-38.49** (OpenROAD's
+  count) if it counts.
+- The tree stage gained -2.20 on top of the activity route: overflow cost 188.6M -> 124.4M (the tree's per-edge rows
+  carry the timing bias with far less overflow than the class rows) while power fell a little further (6.9937 ->
+  6.9772); WNS got worse (-0.272 -> -0.310), and the score still gained because power and overflow outweigh it here.
+- The best tree strength is K 35, the ladder's lowest, and the score falls monotonically with K: a lower K (20 or 25)
+  may gain more -- **unverified**.
+- In the tree stage, nets the rows file lists keep `elmore_rows.py`'s uniform KP (A1's limitation); scaling those rows
+  by the multiplier too is untested.
