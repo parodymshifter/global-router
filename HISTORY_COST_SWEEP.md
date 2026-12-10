@@ -19219,3 +19219,27 @@ and its lead over the runner-up (e50t, -3.3496) is 0.007 against a 1e-5 shift. *
 the tolerance is reported as a WARNING and the fresh numbers kept; `settle_fresh()` then re-scores fresh whichever
 candidate leads, until the leader carries fresh numbers (self-test: a leader whose fresh TNS drops it behind a rival --
 both re-scored, the rival chosen). The run is resumed with it after the three queues end (`p247/finish_bmtw.sh`).
+
+**All eight (ended 13:36; `p247/*.loop.tsv`, answers `p247/*.route.xz`, logs `p247/*.log`).** Delta = the contest score's
+change from the unbiased route (lower is better); blind designs by the contest's endpoint count, visible by OpenROAD's.
+
+| design | record | with the activity term | change | best | power term |
+|---|---|---|---|---|---|
+| visible ariane | -4.2695 | -4.2695 | 0 | k540rm3e560 (the record's route) | off |
+| visible mempool_tile_wrap | -1.7228 | **-2.5105** | **-0.7877** | k180rp1m25e35t | kp 1 |
+| visible bsg_chip | -2.2297 | **-2.4773** | **-0.2476** | k540rp1m10e560 | kp 1 (record: off) |
+| visible NV_NVDLA_partition_c | -6.2887 | **-6.4569** | **-0.1682** | k540rp1e280 | kp 1 (record: off) |
+| blind ariane | -0.2903 | -0.2903 | 0 | k180im1e50t (the record's) | off |
+| blind mempool_tile_wrap | -3.2069 | **-3.3564** | **-0.1495** | k180rp1m8e70t | kp 1 |
+| blind bsg_chip | -0.2359 | -0.2359 | 0 | k180ie35t (the record's) | off |
+| blind NV_NVDLA_partition_c | -1.4391 | -1.4391 | 0 | k20r (the record's) | off |
+
+**Never worse on any design**: where the best keeps the power term off the loop returns the record's route exactly; where
+power can pay, the activity term moves the best onto it (visible bsg_chip and NVDLA had kept it off under the uniform
+term). The activity step took 44-218 s per design. Blind ariane and blind mempool_tile_wrap started before the fresh
+re-score fix and stopped at its old check (TNS 3.9e-6 and 1.9e-5 relative); both were resumed with the fix (2 s and 4 s:
+nothing re-run) and ended on the numbers above, with fresh scores. With Part 245's mempool_group (visible -9.4040 ->
+-15.9895, blind -2.0416 -> -3.0407): **blind six 5.4379 -> ~4.299** (contest score, derived from the deltas: mempool_group
+-0.9991; mempool_tile_wrap -0.1401 against the blind six's K 85 value -3.2163); visible gains sum -7.79 on the five
+designs above. Still unmeasured under the activity term: visible and blind mempool_cluster (the cloud; they do not fit
+this Mac's session).
