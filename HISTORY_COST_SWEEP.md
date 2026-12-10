@@ -19113,3 +19113,17 @@ K 20 and 25 were scored by a fresh session of the original binary (their `scores
 flag, so `confirm_fresh` had nothing to redo, `timing_loop.py:353`); 0 opens. **Visible mempool_group -15.9740 ->
 -15.9895** (-0.016, 0.1%): the curve flattens below K 35, so lower strengths are not worth a run. The blind loop
 (option b) resumed at 01:37 with `--resume`.
+
+**Option b, blind mempool_group full loop with activity multipliers (`p245/run_o2.sh`; resumed 2026-12-10 01:37 EST).**
+Contest's endpoint count (347869); base route identical to the record's (overflow cost 41954409.1066). First stage:
+
+| route | k20r | k180r | k540r | k20i | k180i | k540i | **k180rp1** | k180rp4 |
+|---|---|---|---|---|---|---|---|---|
+| delta | -1.1021 | -1.3296 | -1.0894 | -1.1582 | +0.6505 | +2.6877 | **-2.1712** | -1.0828 |
+
+The activity power term at strength 1 gains -0.84 on the loop's own best without it (k180r), where A3's first-stage
+screen (one route from the record's k180i parent) had shown only -0.41. Refinement from k180rp1, 20 rounds by 06:53:
+-2.1712 -> **-2.3178** (m20), still gaining -- already past the record's tree-stage result (-2.0416, contest score 0.6513;
+derived contest score at m20 ~0.375, not yet re-scored fresh). Disk: free space fell to 14 GB at 02:38 because seven Time
+Machine local snapshots held the routes `--lean` and the clean-up had compressed; with the user's OK (06:53) the
+snapshots were deleted (`tmutil deletelocalsnapshots /`, 5 deleted): 20 -> 42 GB free.
