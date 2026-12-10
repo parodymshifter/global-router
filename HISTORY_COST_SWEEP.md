@@ -19168,3 +19168,21 @@ region stage) take our own pattern stage's 173432 to 0 in 84 s, as they take DGR
 speedup over the standard is the slow tier's absence, not DGR's start -- on adaptec1 the slow tier (893 s in Part 212's
 run, 78%) is unnecessary. Whether that holds on the other zero-overflow designs, and whether DGR's lower-overflow start
 helps where the late stages do not reach zero (the residue designs), are separate questions, not measured here.
+
+**Option b result: blind mempool_group with activity multipliers, full standard loop (ended 2026-12-10 10:53 EST; 54
+candidates, 33369 s; `p245/o2.loop.tsv`, answer `p245/bmg_act.route`).** Refinement from k180rp1 ran to m40 and stopped
+by patience (four rounds without gain after m36): -2.1712 -> **-2.3538** (m36). Tree stage from m36:
+
+| tree K | 35 | 50 | 70 | 100 | 140 |
+|---|---|---|---|---|---|
+| delta | **-3.0407** | -3.0119 | -2.9617 | -2.8975 | -2.7990 |
+| overflow cost | 69334687 | 70675029 | 72304229 | 74360329 | 77012582 |
+
+0 opens. The answer was re-scored by a fresh session of the original OpenROAD: TNS, WNS and power identical (-32049.0996,
+-0.41811976, 7.59034252). **Blind mempool_group -2.0416 -> -3.0407 (delta), contest score 0.6513 -> -0.3478** (derived:
+`delta()` is the contest score's own weighted sum, so the score moves by the delta from the record's base, 0.6513 + 2.0416
+= 2.6929, which Part 217's 0.8467 at -1.8462 gives too). **Blind six 5.4379 -> 4.4388** (1st place 8.0604), off the
+standard flow (multipliers made by hand, Part 245 A0). Like visible (-9.40 -> -15.99), the gain is far beyond A3's
+first-stage screen (-0.41): the activity term moves the first stage's best (k180r -1.3296 -> k180rp1 -2.1712), and
+refinement and the tree stage build on that. Scores fall with tree strength above 35, as on visible; strengths below 35
+gained 0.016 there.
