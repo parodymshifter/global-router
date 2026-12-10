@@ -727,6 +727,13 @@ fixed-point costs so every backend is bit-identical to the CPU reference.
 Protect determinism: color the conflict graph so simultaneously routed nets
 have disjoint bounding boxes.
 
+**Determinism is negotiable for large gains** (the user, 2026-12-10): contest
+score matters more than identical routes run to run or at any thread count.
+Keep it where it is free -- byte-identical routes remain the cheapest proof
+that a pure speed change cost no quality -- but do not reject or down-rank an
+idea for being nondeterministic. Judge such an idea by the best or the average
+of several runs per design, as the 2008 reorderings portfolio does.
+
 Expect memory bandwidth, not core count, to be the ceiling. Random access into
 a multi-gigabyte price array from many threads. Parallel efficiency 30 to 50
 percent, not 90. This is invisible on a laptop with unified memory and a single
