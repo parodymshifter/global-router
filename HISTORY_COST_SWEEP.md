@@ -19280,3 +19280,30 @@ This measures it on every design (`GlobalRouterRuns/p248/run.sh`, `pd39route.p24
 - Baselines: Part 212's single runs of the same standard (the zero-overflow designs' `z_*_skip`, newblue1 0, bigblue4
   132, newblue7 56) and Part 213's newblue3 31434; Part 246 reproduced Part 212 exactly on adaptec1 and newblue4. Times in
   both carry other runs' load.
+
+**A, no slow tier (ended 16:19; `p248/a.jobs.summary`; adaptec1 and newblue4 from Part 246 D4 / D5).** All legal,
+`gr_verify` and `eval2008.pl` agree exactly. Baseline = the same standard with the slow tier (Part 212 / 213 single runs).
+
+| design | overflow: standard -> no slow tier | scored wirelength | time (s) |
+|---|---|---|---|
+| adaptec1 | 0 -> 0 | -0.40% | 1148 -> 173 |
+| adaptec2 | 0 -> 0 | -0.12% | 183 -> 93 |
+| adaptec3 | 0 -> 0 | -0.32% | 1017 -> 412 |
+| adaptec4 | 0 -> 0 | -0.07% | 349 -> 272 |
+| adaptec5 | 0 -> 0 | -0.35% | 1292 -> 445 |
+| bigblue1 | 0 -> 0 | -0.15% | 1693 -> 326 |
+| bigblue2 | 0 -> 0 | -0.35% | 582 -> 203 |
+| bigblue3 | 0 -> 0 | -0.12% | 301 -> 202 |
+| newblue1 | 0 -> 0 | -0.05% | 340 -> 96 |
+| newblue2 | 0 -> 0 | -0.09% | 128 -> 97 |
+| newblue5 | 0 -> 0 | -0.19% | 1176 -> 637 |
+| newblue6 | 0 -> 0 | -0.27% | 1334 -> 371 |
+| newblue4 | 142 -> **132** (max 2, 2) | -1.56% | 1325 -> 815 (Part 246, same day) |
+| newblue3 | 31434 -> **31384** (max 402) | +0.05% (10685332) | 2261 -> 1602 |
+| bigblue4 | 132 -> **142** (max 2, 2) | **-7.18%** (24807301 -> 23026029) | 2273 -> 1393 |
+| newblue7 | 56 -> **76** (max 2, 2) | -1.33% (35741132 -> 35264427) | 4062 -> 2840 |
+
+The twelve designs that reach zero all still do, every one with less wire (-0.05% to -0.40%; each inside Part 78's
+spread, but twelve of twelve the same sign), in 65% less time (9544 -> 3328 s; baselines ran beside other work). The
+residues split: newblue4 -10 and newblue3 -50, but bigblue4 +10 and newblue7 +20 (its cut bound is 54). One run each;
+B gives three more starts per hard residue.
