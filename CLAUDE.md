@@ -451,6 +451,15 @@ decisions and best route on blind ariane and mempool_tile_wrap, refinement round
 by a fresh session of the original binary. `--no-session` gives fresh sessions back. On a 24 GB Mac the session fits
 mempool_group (Part 231: peak RSS 12.1 GB, swap 31 GB) but not mempool_cluster: macOS's out-of-memory killer ended it at
 ~155 GB of footprint, with `route_diff.py` holding ~49 GB beside it -- run mempool_cluster with `--no-session`.
+**2026-12-10 (the user, Parts 245 and 247): the power term is weighted per net by switching activity.** After the
+unbiased route, `timing_loop.py` dumps each net's driver activity from the contest's OpenROAD (`gr/activity_dump.tcl`)
+and writes per-net multipliers (`gr/power_mult.py`, `WORK/activity.mult`) that every candidate with the power term gets
+(`PD39ROUTE_POWER_MULT`): nets that never switch stop paying the term, busy ones pay more. Visible mempool_group -9.40 ->
+**-15.99**, blind -2.04 -> **-3.04** (contest score 0.65 -> ~-0.35); visible mempool_tile_wrap -1.72 -> -2.51, bsg_chip
+-2.23 -> -2.48, NVDLA -6.29 -> -6.46, blind mempool_tile_wrap -3.21 -> -3.36; designs whose best keeps the power term off
+are unchanged (never worse). Blind six ~**4.30** (1st place 8.06). mempool_cluster not yet rerun. `--no-activity` gives
+the uniform term back. A fresh re-score that differs from the long-lived session beyond 1e-6 is now a warning, and the
+leader is re-scored until it carries fresh numbers (`settle_fresh`, Part 247).
 Since 2026-11-09 (Part 189) all twelve 2025 designs are scored: mempool_cluster visible -0.6993, blind -1.3643,
 **twelve designs -27.17**. On a 24 GB Mac its OpenROAD sessions peak at 80-113 GB of footprint on swap, so it runs
 with `--lean` (compress every route that can no longer win), `SLACK_BANDS=16` (walk the failing paths in slack
