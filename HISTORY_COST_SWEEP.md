@@ -19243,3 +19243,25 @@ nothing re-run) and ended on the numbers above, with fresh scores. With Part 245
 -0.9991; mempool_tile_wrap -0.1401 against the blind six's K 85 value -3.2163); visible gains sum -7.79 on the five
 designs above. Still unmeasured under the activity term: visible and blind mempool_cluster (the cloud; they do not fit
 this Mac's session).
+
+**D5, newblue4 (2026-12-10 13:38-14:09 EST; `GlobalRouterRuns/p246/d5`, DGR routes `p246/nb4_Z2relu_s*.err`).** The user,
+11:46: "do option 1 then maybe try 2" (2 = DGR on a residue design, and whether the slow tier is needed). Same settings as
+D2-D4, three at a time beside nothing else. DGR on newblue4 (ReLU, Z2, 1000 iterations, 85 s, 0.97 GB): 2D overflow
+115593 / 115529 / 115561 (seeds 1-3) against our pattern stage's 248162. All five legal, `gr_verify` and `eval2008.pl`
+agree exactly.
+
+| start | overflow (max) | scored wirelength | vs standard | time (s) |
+|---|---|---|---|---|
+| standard, from scratch | 142 (2) | 13208160 | -- | 1325 |
+| control: no slow tier (`VROUTE_SLOW_ROUNDS=0`) | **132** (2) | 13002520 | -1.56% | **815** |
+| DGR seed 1 | **130** (2) | 12992870 | -1.63% | 85 + 812 |
+| DGR seed 2 | 132 (2) | 12987782 | -1.67% | 85 + 756 |
+| DGR seed 3 | 140 (4) | 12997455 | -1.60% | 85 + 762 |
+
+The standard matches Part 213's single run (142). **DGR's starts (130 / 132 / 140, mean 134) are not distinguishable from
+the control (132)**: newblue4's single runs have spanned 132-154 (Parts 124-212), and DGR's own seeds spread 10. As on
+adaptec1, what moves is the slow tier's absence: one run each, 142 -> 132 overflow, -1.6% wire, -38% time -- newblue4's
+best single-run overflow on record (the reorderings portfolio's best of five is 132), but one run, not a spread.
+**Verdict on DGR (Part 246's question): no gain on either design beyond what skipping the slow tier gives by itself.**
+The open question is the slow tier, not DGR: whether going straight from the pattern stage to the late stages holds on
+the other designs, residues included (newblue1, bigblue4, newblue7, newblue3), across several runs each.
