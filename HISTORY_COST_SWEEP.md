@@ -19061,3 +19061,42 @@ the shorter K 20 / 25 job runs alone first (mempool designs run alone), and `p24
 when that job ends. K 20 / 25: `--reuse GlobalRouterTemp/p245o1 --refine 0 --elmore 20,25 --power-mult p245/vmg.mult`
 -- the tree stage from option 1's k180ip4 (-13.7759), since its best tree was K 35, the ladder's lowest, and the score
 rose monotonically with K. Log `p245/o3.log`, `o3.loop.log`.
+
+## Part 246 -- differentiable routing (DGR) on one 2008 design: prototype and plan (2026-12-10)
+
+**Why now.** Idea #15 of `recaps/unexplored-2026-11-26.md` ("differentiable concurrent routing", never tried: 0 hits in
+the record). The user, 2026-12-10 00:55: "try differentiable routing on one 2008 design", right after making
+determinism negotiable for large gains (CLAUDE.md, same day) -- the method is stochastic (Gumbel noise), so it is judged
+over several seeds.
+
+**Source.** "DGR: Differentiable Global Router", DAC 2024 (the recap's link `wadmes.github.io/cv/raw/DAC24.pdf`, read
+2026-12-10, text extracted with Ghostscript). Its method, as the paper states it: a "DAG forest" -- per net, tree
+candidates (FLUTE's Steiner tree and CUGR2's congestion-tuned copy), each cut into 2-pin sub-nets, each with **all
+L-shape paths** as candidates; a trainable logit per candidate; probabilities by Gumbel-softmax with temperature 1,
+x0.9 every 100 iterations; loss = 500 x overflow + 4 x vias (turning points) + 0.5 x wirelength, the overflow term
+f(capacity - demand) with f = sigmoid best among ReLU / sigmoid / LeakyReLU / exp / CELU (its Figure 6); Adam, lr 0.3,
+1000 iterations; trees by argmax, paths by top-p sampling; then CUGR2's layer assignment and maze rip-up and reroute.
+Reported (their runs, not re-measured here): vs CUGR2 on six ISPD 2019 designs, 23.9% fewer overflowing edges, 0.95%
+less wire, 1.28% fewer vias; vs SPRoute 2.0 / Yao on ISPD 2018, 4.08% / 2.2% less wire, all at zero overflow. No ISPD
+2008 results.
+
+**Built: `gr/dgr.cpp`** (C++17, standard library only: this Mac's Python has no numpy or torch -- `import numpy`
+fails under python3.15 and /usr/bin/python3, checked today). Per net: a rectilinear minimum spanning tree over the pin
+tiles (not FLUTE; one tree, so the paper's tree choice is not reproduced), its edges the 2-pin sub-nets; candidates
+both L-shapes plus, with `DGR_Z=k`, k Z-shapes per orientation. Expected demand per 2D edge (capacity summed over
+layers, as pd39route's 2D stage), loss as the paper's with f selectable (`DGR_F`), Adam, the paper's schedule; argmax
+per sub-net; the union of each net's paths written as a route file, which `PD3ROUTE_LA_FROM` reads back as 2D and
+finishes with the late stages (refinement, region stage, recovery, layer assignment) exactly as after pd39route's own
+2D stage. Nets over 1000 pins left out (as `PD39ROUTE_SKIP_GIANT=1`). Self-test (`./dgr --selftest`, pass): contention
+resolved to zero on a tiny grid, Z candidates monotone, f' and **the full gradient against a central finite difference**
+(sigmoid, softplus; Z candidates, three contending nets) -- that check fails when the softmax's 1/tau factor is off by
+10% (tried on a copy).
+
+**Plan, adaptec1** (smallest 2008 design; standard: 0 overflow, wirelength 5393807, Part 235):
+- D1: DGR alone -- the argmax solution's 2D overflow and wire, L-only (the paper's set) and `DGR_Z=2`, sigmoid and
+  softplus, 3 seeds each; against pd39route's own 2D stage's overflow on the same design (its stage report).
+- D2: each DGR route finished by pd39route (`@standard.env @fast08.env`, `PD3ROUTE_LA_FROM=`), `gr_verify` and
+  `eval2008.pl`: overflow, max overflow, wirelength, runtime, against the standard run on the same binary.
+- Bar: a win is lower wirelength at zero overflow beyond the standard's run-to-run spread (Part 78: 1.6-3.6% for
+  quality-neutral changes), or the same result much faster (DGR replaces the pattern stage and the slow tier). If
+  adaptec1 shows either, a residue design (newblue4) next.
