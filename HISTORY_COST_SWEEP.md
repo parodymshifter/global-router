@@ -19052,3 +19052,12 @@ scores).
   may gain more -- **unverified**.
 - In the tree stage, nets the rows file lists keep `elmore_rows.py`'s uniform KP (A1's limitation); scaling those rows
   by the multiplier too is untested.
+
+**Option (b) and tree K 20 / 25 (2026-12-10; the user: "option b", then "try tree strengths 20 and 25 on visible
+mempool_group").** (b) is the full standard loop on blind mempool_group with `--power-mult p245/bmg.mult` (`p245/run_o2.sh`,
+work `GlobalRouterTemp/p245o2`, contest endpoint count 347869; record to beat 0.6513, delta -2.0416, Part 229). It
+started 00:48; its base route reproduced the record's overflow cost exactly (41954409.1066); it was stopped at 00:52 so
+the shorter K 20 / 25 job runs alone first (mempool designs run alone), and `p245/run_o3.sh` restarts it with `--resume`
+when that job ends. K 20 / 25: `--reuse GlobalRouterTemp/p245o1 --refine 0 --elmore 20,25 --power-mult p245/vmg.mult`
+-- the tree stage from option 1's k180ip4 (-13.7759), since its best tree was K 35, the ladder's lowest, and the score
+rose monotonically with K. Log `p245/o3.log`, `o3.loop.log`.
