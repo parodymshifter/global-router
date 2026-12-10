@@ -19145,3 +19145,26 @@ where a sigmoid's slope is ~0, so those edges push nothing off them. Softplus an
 over-full edge. With Z-shapes, ReLU halves our pattern stage's overflow (86253 vs 173432) -- though our stage is not
 the bar that matters: the escalation and slow tier after it take 173432 to 218 in 893 s (78% of the run). D2 asks
 whether DGR's start lets the late stages replace that.
+
+**D2-D4, finished by pd39route (2026-12-10 07:00-07:23 EST; `GlobalRouterRuns/p246/d2`, `d3`, `d4`).** adaptec1, the 2008
+standard as Part 212 ran it (`@standard.env @fast08.env @speed08.env`) on `pd39route.p246` (HEAD's binary, self-test
+pass); DGR routes through `PD3ROUTE_LA_FROM`. All legal by `gr_verify` and `eval2008.pl` (agree exactly). Times taken
+beside the blind mempool_group loop, so only roughly comparable.
+
+| start | overflow | scored wirelength | vs baseline | time (s) |
+|---|---|---|---|---|
+| standard, from scratch (baseline; equals Part 212's run exactly) | 0 | 5393807 | -- | 769 |
+| DGR ReLU, L only, seed 1 | 0 | 5378317 | -0.29% | 40 + 192 |
+| DGR ReLU, Z2, seeds 1 / 2 / 3 | 0 | 5373056 / 5373737 / 5374891 | -0.38 / -0.37 / -0.35% | 51-55 + 176-190 |
+| **control: our pattern stage, no slow tier (`VROUTE_SLOW_ROUNDS=0`)** | 0 | **5372350** | -0.40% | **173** |
+
+The first two finishes (`d2_first/`) counted 43078 unrouted nets: `dgr` wrote the nets whose pins all fall in one tile
+as empty entries, which `gr_verify` counts as unrouted (pd39route's own output leaves them out); fixed in `dgr.cpp`
+(they are left out, self-test case added), rerun above with identical scores.
+
+**Verdict on adaptec1: DGR buys nothing.** The control reaches the same zero overflow and the same wirelength (within
+0.05% of every DGR start, all inside Part 78's 1.6-3.6% spread) faster, without DGR: the late stages (refinement and the
+region stage) take our own pattern stage's 173432 to 0 in 84 s, as they take DGR's 86253 to 0 in 101 s. The 3.5-4.4x
+speedup over the standard is the slow tier's absence, not DGR's start -- on adaptec1 the slow tier (893 s in Part 212's
+run, 78%) is unnecessary. Whether that holds on the other zero-overflow designs, and whether DGR's lower-overflow start
+helps where the late stages do not reach zero (the residue designs), are separate questions, not measured here.

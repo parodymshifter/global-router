@@ -471,8 +471,9 @@ void writeRoute(const Design &d, const Problem &P, const std::vector<int> &choic
   auto cx = [&](int x) { return G.llx + static_cast<long long>(x) * G.tileW + G.tileW / 2; };
   auto cy = [&](int y) { return G.lly + static_cast<long long>(y) * G.tileH + G.tileH / 2; };
   for (size_t n = 0; n < P.amount.size(); ++n) {
-    if (d.nets[n].pins.size() > 1000)
-      continue; // exempt: left out of the file
+    if (d.nets[n].pins.size() > 1000 || P.netTiles[n].size() < 2)
+      continue; // exempt, or all pins in one tile: left out of the file, as pd39route's own output does (gr_verify
+                // counts a listed net with no segments as unrouted; Part 246 D2's first two runs, 43078 such nets)
     std::set<std::pair<int, int>> hs, vs; // unit edges, keyed (y, x) for H and (x, y) for V
     for (size_t i : byNet[n])
       walk(P.subs[i], P.cands[P.subs[i].first + choice[i]], [&](bool h, int x, int y) {
@@ -635,6 +636,16 @@ int selftest() {
     std::ifstream in(tmp);
     std::string all((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     check(all.find("A 0 2\n") != std::string::npos && all.find("B 1 2\n") != std::string::npos, "route file: both nets, two merged segments each");
+    // A net with all pins in one tile is left out of the file.
+    const std::string g6 = "grid 3 3 2\nvertical capacity 0 2\nhorizontal capacity 2 0\nminimum width 1 1\n"
+                           "minimum spacing 1 1\nvia spacing 1 1\n0 0 10 10\nnum net 2\n"
+                           "A 0 2 1\n5 5 1\n25 25 1\nL 1 2 1\n12 12 1\n18 17 1\n0\n";
+    Design d6 = tinyDesign(g6);
+    Problem P6 = build(d6, 0);
+    writeRoute(d6, P6, std::vector<int>(P6.subs.size(), 0), tmp);
+    std::ifstream in6(tmp);
+    std::string all6((std::istreambuf_iterator<char>(in6)), std::istreambuf_iterator<char>());
+    check(all6.find("A 0 ") != std::string::npos && all6.find("L 1") == std::string::npos, "route file: a one-tile net is left out");
     std::remove(tmp.c_str());
   }
   std::cerr << "dgr selftest: " << (ok ? "pass" : "FAIL") << "\n";
