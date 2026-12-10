@@ -19265,3 +19265,18 @@ best single-run overflow on record (the reorderings portfolio's best of five is 
 **Verdict on DGR (Part 246's question): no gain on either design beyond what skipping the slow tier gives by itself.**
 The open question is the slow tier, not DGR: whether going straight from the pattern stage to the late stages holds on
 the other designs, residues included (newblue1, bigblue4, newblue7, newblue3), across several runs each.
+
+## Part 248 -- the ISPD 2008 standard without the slow tier, all sixteen designs
+
+**2026-12-10 14:12 (the user: "yes run that").** Part 246 found, on adaptec1 and newblue4, that going straight from the
+pattern stage to the late stages (`VROUTE_SLOW_ROUNDS=0`: no escalation, no slow tier; refinement, the region stage and
+the rest unchanged) gave equal or lower overflow, ~1.6% less wire on newblue4 and 40-75% less time -- one run each.
+This measures it on every design (`GlobalRouterRuns/p248/run.sh`, `pd39route.p248` = HEAD, self-test pass):
+- **A** (`a.jobs`, 3 at a time, quickest first): the 2008 standard (`@standard.env @fast08.env @speed08.env`) plus
+  `VROUTE_SLOW_ROUNDS=0` on the fourteen designs not yet measured (adaptec1 and newblue4 are Part 246's D4 / D5).
+- **B** (`b.jobs`, 2 at a time, after A): the three hard residues (bigblue4, newblue3, newblue7) from DGR 2D routes
+  (ReLU, Z2, seeds 1-3; Part 246) through `PD3ROUTE_LA_FROM` -- with the slow tier gone the reorderings portfolio has
+  nothing to reorder, and DGR's seed is a cheap way to vary the start (determinism negotiable, CLAUDE.md 2026-12-10).
+- Baselines: Part 212's single runs of the same standard (the zero-overflow designs' `z_*_skip`, newblue1 0, bigblue4
+  132, newblue7 56) and Part 213's newblue3 31434; Part 246 reproduced Part 212 exactly on adaptec1 and newblue4. Times in
+  both carry other runs' load.
