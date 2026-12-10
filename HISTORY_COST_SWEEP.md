@@ -19100,3 +19100,16 @@ resolved to zero on a tiny grid, Z candidates monotone, f' and **the full gradie
 - Bar: a win is lower wirelength at zero overflow beyond the standard's run-to-run spread (Part 78: 1.6-3.6% for
   quality-neutral changes), or the same result much faster (DGR replaces the pattern stage and the slow tier). If
   adaptec1 shows either, a residue design (newblue4) next.
+
+**Tree K 20 / 25 result (2026-12-10 00:53-01:37 EST, 2645 s; `p245/o3.refine.tsv`, answer `p245/vmg_act_k2025.route`).**
+From k180ip4 (-13.7759), visible mempool_group, OpenROAD's count:
+
+| K | 20 | 25 | 35 | 50 | 70 | 100 | 140 |
+|---|---|---|---|---|---|---|---|
+| delta | **-15.9895** | -15.9862 | -15.9740 | -15.9282 | -15.8361 | -15.6673 | -15.4537 |
+| overflow cost | 121424878 | 122268652 | 124366379 | 126970349 | 130511959 | 135513437 | 141716718 |
+
+K 20 and 25 were scored by a fresh session of the original binary (their `scores.jsonl` entries carry no `by_session`
+flag, so `confirm_fresh` had nothing to redo, `timing_loop.py:353`); 0 opens. **Visible mempool_group -15.9740 ->
+-15.9895** (-0.016, 0.1%): the curve flattens below K 35, so lower strengths are not worth a run. The blind loop
+(option b) resumed at 01:37 with `--resume`.
