@@ -19186,3 +19186,25 @@ standard flow (multipliers made by hand, Part 245 A0). Like visible (-9.40 -> -1
 first-stage screen (-0.41): the activity term moves the first stage's best (k180r -1.3296 -> k180rp1 -2.1712), and
 refinement and the tree stage build on that. Scores fall with tree strength above 35, as on visible; strengths below 35
 gained 0.016 there.
+
+## Part 247 -- the activity-weighted power term becomes the 2025 standard
+
+**2026-12-10 11:46 (the user: "do option 1", the 10:56 list: adopt Part 245's activity term into the standard flow,
+then rerun the designs).** Basis: two full standard loops with hand-made multipliers, both large -- visible
+mempool_group -9.40 -> -15.99, blind -2.04 -> -3.04 (Part 245).
+
+**`gr/timing_loop.py`** now makes the multipliers itself, after the unbiased route and before any candidate with the
+power term: `gr/activity_dump.tcl` in one session of the contest's OpenROAD on the unbiased route (each net's driver
+activity -- OpenSTA's propagation from default input rates, independent of the route -- and its wire capacitance), then
+`gr/power_mult.py` -> `WORK/activity.mult` (m = activity / the wire-weighted mean activity); every candidate with the
+power term on gets `PD39ROUTE_POWER_MULT`. On `--resume` the file is reused; a resumed run whose scores hold power
+candidates but no `activity.mult` (an older, uniform-term run under the same tags) stops with a message; `--reuse` takes
+the earlier loop's `activity.mult` if it has one. `--no-activity` gives the uniform term back; `--power-mult FILE` uses a
+given file; the two together are refused. The tree stage's critical rows keep `elmore_rows.py`'s uniform KP (scaling them
+is untested). Self-test pass (the resume guard included). Cost: one more OpenROAD session per design (visible ariane 36 s;
+mempool_group ~22 min, Part 245 A0).
+
+**Runs** (`GlobalRouterRuns/p247/run.sh`, three queues, quick designs first): visible and blind ariane, mempool_tile_wrap,
+bsg_chip, NV_NVDLA_partition_c, `--lean`, the long-lived session. Started 11:49; the driver's first start tagged the
+visible designs `b_` (first letter of `benchmarks`) and was stopped within a minute, the folders renamed `v_`, their
+`scores.jsonl` set aside (`.renamed`) and the driver restarted at 11:50 with the tag fixed.

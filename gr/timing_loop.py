@@ -9,13 +9,14 @@ evaluator, and keep the best by the contest score's change against the unbiased 
 
   python3 gr/timing_loop.py DESIGN_DIR WORK_DIR [--out OUT.route] [--classes both|routed|input]
       [--refine N] [--reuse EARLIER_WORK_DIR] [--router PATH] [--lean] [--resume] [--k3 a,b,c] [--elmore K1,K2,...|0]
-      [--endpoints N|measured] [--patience P] [--two-sessions] [--rows] [--power-mult FILE]
+      [--endpoints N|measured] [--patience P] [--two-sessions] [--rows] [--power-mult FILE | --no-activity]
       [--session OPENROAD | --no-session] | --selftest
 
 The ISPD 2025 standard flow (2026-10-16). Without OpenROAD, `@standard25.env` is the one-route fallback.
-`--power-mult FILE` (Part 245, off by default; not the standard): every candidate with the power term on also gets
-PD39ROUTE_POWER_MULT=FILE, per-net multipliers on the power term from switching activity (gr/activity_dump.tcl,
-gr/power_mult.py).
+Since 2026-12-10 (the user, Part 245) the power term is weighted per net by switching activity: after the unbiased
+route, gr/activity_dump.tcl (one session of the contest's OpenROAD) and gr/power_mult.py write WORK/activity.mult, and
+every candidate with the power term on gets PD39ROUTE_POWER_MULT (visible mempool_group -9.40 -> -15.99, blind -2.04 ->
+-3.04). `--no-activity` gives the uniform term back; `--power-mult FILE` uses FILE instead of making one.
 
 DESIGN_DIR holds <name>.cap/.net/.def/.sdc (the name is the folder's). Stage 1: unbiased plus top-class
 timing strengths k3 in K3_LADDER (classes k3/4, k3/2, k3; power off; absolute, not weight-scaled).
@@ -129,6 +130,7 @@ ROUTER = os.path.join(GR, 'pd39route')  # --router PATH to use another build
 LEAN = False  # --lean (Part 189)
 CKPT, RESUME, DONE, N_SAVED = None, False, {}, None  # scores.jsonl and --resume (Part 189)
 POWER_MULT = None  # --power-mult FILE (Part 245): PD39ROUTE_POWER_MULT on every candidate with the power term on
+ACTIVITY = True  # Part 245 (the user, 2026-12-10: standard): the multipliers made from the unbiased route; --no-activity off
 SAVED = ('tag', 'k3', 'kp', 'src', 'of', 'opens', 'wns', 'tns', 'power', 'slack_nets', 'slack_unmatched', 'classed',
          'slack_skipped', 'slack_badpoints', 'by_session')
 SCORED = ('wns', 'tns', 'power')
@@ -178,6 +180,7 @@ def weights(cap):
 
 # the routers run under /usr/bin/time: -l (resource use) on macOS, -v (verbose) on Linux's GNU time -- `-l` stopped
 # the first cloud loop (2026-12-07, Ubuntu 22.04: GNU time has no -l); main() checks the flag works before any work
+HERE = os.path.dirname(os.path.abspath(__file__))
 TIME_CMD = ['/usr/bin/time', '-l' if sys.platform == 'darwin' else '-v']
 
 
@@ -242,6 +245,50 @@ def route_with(d, name, work, tag, k3, kp, slack_file, slack_mode, base):
          'opens': int(opens.group(1)) if opens else -1, **cls_src}
     save(c)
     return c
+
+
+def activity_mult(d, name, work, b):
+    """Part 245 (the user, 2026-12-10: standard): per-net power multipliers from switching activity, made once from the
+    unbiased route -- gr/activity_dump.tcl in the contest's OpenROAD (each net's driver activity, OpenSTA's propagation
+    from default input rates, and its wire capacitance), then gr/power_mult.py (m = activity / the wire-weighted mean).
+    Activity does not depend on the route; the wire capacitance only sets the reference. WORK/activity.mult is reused
+    when it exists (--resume). Returns its path."""
+    mult = os.path.join(work, 'activity.mult')
+    if os.path.exists(mult):
+        print(f"{name}: activity multipliers: {mult} (made before)", flush=True)
+        return mult
+    unpack(b)
+    tcl, dump = os.path.join(work, 'activity_dump.tcl'), os.path.join(work, 'act.tsv')
+    shutil.copyfile(os.path.join(HERE, 'activity_dump.tcl'), tcl)
+    env = {**os.environ, 'DESIGN': name, 'DESIGN_DIR': os.path.dirname(d.rstrip('/')), 'ROUTE': b['route'], 'OUT': dump}
+    t = time.time()
+    with open(os.path.join(work, 'activity.log'), 'w') as log:
+        r = subprocess.run(TIME_CMD + [OPENROAD, '-exit', tcl], cwd=EVAL_DIR, env=env, stdout=log, stderr=subprocess.STDOUT)
+        if r.returncode != 0 or not os.path.exists(dump):
+            raise SystemExit(f"timing_loop.py: the activity dump failed (exit {r.returncode}); see {log.name}")
+        r = subprocess.run([sys.executable, os.path.join(HERE, 'power_mult.py'), dump, os.path.join(d, name + '.net'),
+                            mult + '.tmp'], stdout=log, stderr=subprocess.STDOUT)
+        if r.returncode != 0:
+            raise SystemExit(f"timing_loop.py: power_mult.py failed (exit {r.returncode}); see {log.name}")
+    os.replace(mult + '.tmp', mult)
+    if LEAN:
+        subprocess.run(['xz', '-T8', '-2', '-f', dump], check=True)
+    head = [ln[1:].strip() for ln in open(mult) if ln.startswith('#')]
+    print(f"{name}: activity multipliers made in {time.time() - t:.0f} s: {mult}" + (f" ({'; '.join(head)})" if head else ''),
+          flush=True)
+    return mult
+
+
+def activity_resume_check(work):
+    """--resume with the activity term on: an earlier run that scored power candidates (kp > 0) without
+    WORK/activity.mult ran them with the uniform term, and its saved scores would be reused under the same tags."""
+    if os.path.exists(os.path.join(work, 'activity.mult')):
+        return None
+    old = sorted(t for t, c in DONE.items() if c.get('kp', 0) > 0)
+    if old:
+        return (f"--resume: {len(old)} power candidates in scores.jsonl (e.g. {old[0]}) were scored without activity "
+                f"multipliers (no {os.path.join(work, 'activity.mult')}); resume with --no-activity, or start a fresh run")
+    return None
 
 
 def pack(c):
@@ -895,6 +942,19 @@ def selftest():
     POWER_MULT = None
     ok_pm &= 'PD39ROUTE_POWER_MULT' not in route_env(180, 4)
     POWER_MULT = keep
+    with tempfile.TemporaryDirectory() as td:  # Part 245: --resume refuses uniform-power scores under the activity term
+        keep_done = dict(DONE)
+        DONE.clear()
+        DONE.update({'k180r': {'kp': 0}, 'k180rp1': {'kp': 1}})
+        ok_pm &= activity_resume_check(td) is not None and 'k180rp1' in activity_resume_check(td)
+        open(os.path.join(td, 'activity.mult'), 'w').close()
+        ok_pm &= activity_resume_check(td) is None
+        DONE.clear()
+        DONE.update({'k180r': {'kp': 0}})
+        os.remove(os.path.join(td, 'activity.mult'))
+        ok_pm &= activity_resume_check(td) is None
+        DONE.clear()
+        DONE.update(keep_done)
     a, b = os.path.join(t, 'a.slack'), os.path.join(t, 'b.slack')
     open(a, 'w').write('# a\n3 -1.0e-10\n7 -5.0e-10\n')
     open(b, 'w').write('# b\n7 -2.0e-10\n9 -3.0e-10\n\n')
@@ -1014,7 +1074,7 @@ def selftest():
 # router's own settings check under the flow's settings files, and stops with every problem before anything runs.
 OPTIONS = {'--out': 'value', '--classes': 'value', '--refine': 'value', '--reuse': 'value', '--router': 'value',
            '--lean': None, '--resume': None, '--k3': 'value', '--elmore': 'value', '--endpoints': 'value',
-           '--power-mult': 'value',
+           '--power-mult': 'value', '--no-activity': None,
            '--patience': 'value', '--two-sessions': None, '--tree': None, '--rows': None, '--session': 'value',
            '--no-session': None}
 
@@ -1067,6 +1127,8 @@ def check_run(argv):
         p.add('--tree and --rows contradict each other (the tree is the standard; --rows turns it off)')
     if '--session' in opts and '--no-session' in opts:
         p.add('--session and --no-session contradict each other')
+    if '--power-mult' in opts and '--no-activity' in opts:
+        p.add('--power-mult and --no-activity contradict each other (--no-activity turns the activity weighting off)')
     if '--no-session' not in opts:
         p.need_exe(opts.get('--session', OPENROAD_INC), 'the patched OpenROAD for the long-lived session (Part 227; '
                    'openroad/README.md; --no-session runs without it)')
@@ -1112,11 +1174,17 @@ def main():
     global ROUTER, LEAN, CKPT, RESUME, POWER_MULT
     LEAN = '--lean' in opts
     POWER_MULT = os.path.abspath(opts['--power-mult']) if '--power-mult' in opts else None
+    global ACTIVITY
+    ACTIVITY = '--no-activity' not in opts and POWER_MULT is None  # --power-mult FILE replaces the made multipliers
     RESUME = '--resume' in opts
     CKPT = os.path.join(work, 'scores.jsonl')
     if RESUME:
         load(CKPT)
         print(f"{name}: resume: {len(DONE)} candidates in scores.jsonl", flush=True)
+        if ACTIVITY and '--reuse' not in opts:
+            bad = activity_resume_check(work)
+            if bad:
+                raise SystemExit('timing_loop.py: ' + bad)
     elif os.path.exists(CKPT):  # a fresh run starts its own record
         os.replace(CKPT, CKPT + '.prev')
     if '--router' in opts:
@@ -1154,6 +1222,11 @@ def main():
              if ks and not ELMORE_GIVEN else '') + (', tree' if ks and TREE else ', rows only' if ks else '')
           + f"; session: {SESSION_BIN or 'off (fresh sessions)'}", flush=True)
     if '--reuse' in opts:
+        if ACTIVITY:  # Part 245: the earlier loop's multipliers, if it made them
+            m = os.path.join(os.path.abspath(opts['--reuse']), 'activity.mult')
+            POWER_MULT = m if os.path.exists(m) else None
+            print(f"{name}: activity multipliers: {POWER_MULT or 'none in the earlier loop (uniform power term)'}",
+                  flush=True)
         # Part 215: --refine 0 with --reuse skips refinement (it ran one round before), so only the Elmore stage runs
         top = reuse(d, name, work, os.path.abspath(opts['--reuse']), rounds, t0, ks)
         if out:
@@ -1161,6 +1234,8 @@ def main():
             shutil.copyfile(top['route'], out)
         return
     b = route(d, name, work, 'base', 0, 0)
+    if ACTIVITY:  # Part 245: before any candidate with the power term
+        POWER_MULT = activity_mult(d, name, work, b)
     srcs = {}
     if mode in ('both', 'routed'):  # stage 0: the unbiased route scored, its failing-path nets' slack measured
         srcs['r'] = sta_slack(d, name, b, work, net_index(os.path.join(d, name + '.net')))
