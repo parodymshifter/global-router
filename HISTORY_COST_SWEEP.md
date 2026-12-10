@@ -19127,3 +19127,21 @@ screen (one route from the record's k180i parent) had shown only -0.41. Refineme
 derived contest score at m20 ~0.375, not yet re-scored fresh). Disk: free space fell to 14 GB at 02:38 because seven Time
 Machine local snapshots held the routes `--lean` and the clean-up had compressed; with the user's OK (06:53) the
 snapshots were deleted (`tmutil deletelocalsnapshots /`, 5 deleted): 20 -> 42 GB free.
+
+**D1, DGR alone on adaptec1 (2026-12-10 06:57-06:59 EST; `GlobalRouterRuns/p246/*.err`).** 1000 iterations, lr 0.3, seed
+1, 4 threads, beside the blind mempool_group loop. 2D overflow of the argmax choice, in tracks (2 units), on 2D capacity
+summed over layers -- the same measure as pd39route's stage report. Wire is 3509260 for every run (all candidates of a
+spanning-tree edge are monotone).
+
+| overflow term f | L only | L + 2 Z per orientation | time (L / Z) |
+|---|---|---|---|
+| sigmoid (the paper's) | 418598 (max 193) | 427221 (max 206) | 24 / 35 s |
+| softplus | 151059 (max 63) | 86900 (max 49) | 27 / 36 s |
+| ReLU | **150374** (max 61) | **86253** (max 52) | 25 / 33 s |
+| *pd39route's pattern stage (Part 212 run, 30 negotiation rounds, Steiner trees)* | | *173432, wire 3429093* | *4.8 s* |
+
+The paper's sigmoid fails here: on adaptec1 many 2D edges sit far over capacity (macro blockages: max 193 tracks over),
+where a sigmoid's slope is ~0, so those edges push nothing off them. Softplus and ReLU keep a constant slope on every
+over-full edge. With Z-shapes, ReLU halves our pattern stage's overflow (86253 vs 173432) -- though our stage is not
+the bar that matters: the escalation and slow tier after it take 173432 to 218 in 893 s (78% of the run). D2 asks
+whether DGR's start lets the late stages replace that.
