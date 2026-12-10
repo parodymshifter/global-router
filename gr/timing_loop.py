@@ -395,7 +395,9 @@ def session(d, name, work):
 
 def confirm_fresh(d, name, c):
     """--session: the answer re-scored by a fresh session of the unpatched OPENROAD; its numbers are kept. The session's
-    must agree to 1e-6 relative (TNS, WNS; Part 227 measured <= 3e-7) and power to 1e-4 (remeasured()'s rule)."""
+    should agree to 1e-6 relative (TNS, WNS; Part 227 measured <= 3e-7) and power to 1e-4 (remeasured()'s rule); a larger
+    gap is reported, not fatal (Part 247: blind mempool_tile_wrap's answer, TNS 1.9e-5 relative, a 1e-5 change of its
+    score against a 0.007 lead) -- settle_fresh() re-scores whichever candidate then leads."""
     global SESSION_BIN
     if not (c.get('by_session') or DONE.get(c['tag'], {}).get('by_session')):  # --resume: as saved
         return
@@ -411,10 +413,23 @@ def confirm_fresh(d, name, c):
     for k, v in keep.items():
         tol = (1e-4 if k == 'power' else 1e-6) * max(abs(v), 1e-12)
         if abs(c[k] - v) > tol:
-            raise SystemExit(f"timing_loop.py: --session: {c['tag']} {k} {v} in the session, {c[k]} fresh")
+            print(f"{name}: --session: WARNING {c['tag']} {k} {v} in the session, {c[k]} fresh "
+                  f"({abs(c[k] - v) / max(abs(v), 1e-12):.1e} relative; the fresh value is kept)", flush=True)
     print(f"{name}: --session: {c['tag']} re-scored fresh (tns {keep['tns']} -> {c['tns']}, wns {keep['wns']} -> "
           f"{c['wns']}, power {keep['power']} -> {c['power']}); session time {SESSION.t if SESSION else 0:.0f} s",
           flush=True)
+
+
+def settle_fresh(d, name, allc, b, w, n):
+    """--session: re-score the leader fresh (confirm_fresh); if its fresh numbers put another candidate ahead, re-score
+    that one too, until the leader carries fresh numbers. Returns it, its delta from the fresh numbers."""
+    while True:
+        top = min(allc, key=lambda c: c['delta'])
+        if not (top.get('by_session') or DONE.get(top['tag'], {}).get('by_session')):
+            top['delta'] = delta(top, b, w, n)
+            return top
+        confirm_fresh(d, name, top)
+        top['delta'] = delta(top, b, w, n)
 
 
 def sta(d, name, cands):
@@ -793,8 +808,7 @@ def reuse(d, name, work, src, rounds, t0, ks=()):
         allc = rows + new
         top = min(allc, key=lambda c: c['delta'])
         prune(new, top)
-    confirm_fresh(d, name, top)  # --session (Part 227): the answer's numbers from a fresh session
-    top['delta'] = delta(top, b, w, n)
+    top = settle_fresh(d, name, allc, b, w, n)  # --session (Part 227): the answer's numbers from a fresh session
     write_tsv(os.path.join(work, 'refine.tsv'), allc, top, w, n, t0)
     print(f"{name}: reused {best['tag']} {best['delta']:+.4f} -> best {top['tag']} {top['delta']:+.4f}, "
           f"{len(new)} new, {time.time() - t0:.0f} s", flush=True)
@@ -962,6 +976,29 @@ def selftest():
            if not l.startswith('#')}
     ok = got == {3: -1.0e-10, 7: -5.0e-10, 9: -3.0e-10}
     ok &= ok_pm
+    # Part 247: settle_fresh re-scores the leader; when its fresh numbers drop it behind a rival, the rival is re-scored
+    global confirm_fresh
+    real_cf, calls = confirm_fresh, []
+
+    def fake_cf(d, name, c):
+        calls.append(c['tag'])
+        c['by_session'] = False
+        c['tns'] += {'a': 50.0, 'r': 1.0}[c['tag']]  # a's fresh TNS is worse (higher delta); r's barely moves
+
+    confirm_fresh = fake_cf
+    try:
+        b0 = {'tag': 'base', 'wns': 0.0, 'tns': 0.0, 'power': 1.0, 'of': 0.0, 'delta': 0.0}
+        a = {'tag': 'a', 'wns': 0.0, 'tns': -100.0, 'power': 1.0, 'of': 0.0, 'by_session': True}
+        r = {'tag': 'r', 'wns': 0.0, 'tns': -90.0, 'power': 1.0, 'of': 0.0, 'by_session': True}
+        w0 = [0.0, 1.0, 0.0, 0.0]  # delta = TNS change: a -100 leads r -90 until a's fresh TNS is -50
+        for c in (a, r):
+            c['delta'] = delta(c, b0, w0, 1)
+        top = settle_fresh('/x', 'x', [b0, a, r], b0, w0, 1)
+        ok_sf = top is r and calls == ['a', 'r'] and abs(r['delta'] + 89.0) < 1e-9
+    finally:
+        confirm_fresh = real_cf
+    print('timing_loop settle_fresh:', 'pass' if ok_sf else f'FAIL ({calls}, {top["tag"]})')
+    ok &= ok_sf
     ok &= tag_of({'k3': 540, 'src': 'r', 'kp': 0}, 1) == 'k540rm1'
     ok &= tag_of({'k3': 180, 'src': 'i', 'kp': 4}, 2) == 'k180ip4m2'
     global LEAN  # --lean: a pruned route is compressed, the kept one is not, and unpack restores it exactly
@@ -1279,8 +1316,7 @@ def main():
         allc += elmore(d, name, work, b, best, w, n, ks)
         best = min(allc, key=lambda c: c['delta'])
         prune(allc, best)
-    confirm_fresh(d, name, best)
-    best['delta'] = delta(best, b, w, n)
+    best = settle_fresh(d, name, allc, b, w, n)
     write_tsv(os.path.join(work, 'loop.tsv'), allc, best, w, n, t0)
     if out:
         unpack(best)

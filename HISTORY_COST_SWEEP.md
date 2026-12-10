@@ -19208,3 +19208,14 @@ mempool_group ~22 min, Part 245 A0).
 bsg_chip, NV_NVDLA_partition_c, `--lean`, the long-lived session. Started 11:49; the driver's first start tagged the
 visible designs `b_` (first letter of `benchmarks`) and was stopped within a minute, the folders renamed `v_`, their
 `scores.jsonl` set aside (`.renamed`) and the driver restarted at 11:50 with the tag fixed.
+
+**First results (12:20).** Visible ariane **-4.2695**: exactly its record (its best keeps the power term off, kp 0, so the
+activity term cannot act there; Part 245 A0: switching is 0.1% of ariane's power). Visible mempool_tile_wrap **-2.5105**
+(k180rp1m25e35t; record -1.7228, standard): -0.788. Blind mempool_tile_wrap: best k180rp1m8e70t, but the loop stopped at
+its fresh re-score: TNS -1282.52905 in the long-lived session, -1282.50488 fresh (1.9e-5 relative; WNS 1.6e-5), above
+`confirm_fresh`'s 1e-6 (Part 227 had measured <= 3e-7). The fresh numbers were saved; from them the best scores
+**-3.3564** (record -3.2069: -0.150; derived contest score 0.1653 -> ~0.025, from the record's K 85 pair 0.1653 / -3.2163),
+and its lead over the runner-up (e50t, -3.3496) is 0.007 against a 1e-5 shift. **Fix in `timing_loop.py`:** a gap above
+the tolerance is reported as a WARNING and the fresh numbers kept; `settle_fresh()` then re-scores fresh whichever
+candidate leads, until the leader carries fresh numbers (self-test: a leader whose fresh TNS drops it behind a rival --
+both re-scored, the rival chosen). The run is resumed with it after the three queues end (`p247/finish_bmtw.sh`).
