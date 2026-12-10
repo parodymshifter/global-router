@@ -18642,6 +18642,28 @@ today's standard (patience 3, up to 48 rounds), which Part 189's loop never ran.
 The power term (k20ip1 / k20ip4, scored 2026-12-08 19:29 UTC in about 4.5 h) equals Part 189's too: -0.6046 / +0.5816.
 The best stays k20i (-0.6989); refinement starts from it.
 
+**Refinement and the tree stage on the cloud; the loop's end (2026-12-08 to 2026-12-10 00:05 UTC).** Refinement under
+today's standard (patience 3, up to 48 rounds) ran from k20i: every round gained a little, k20im1 -0.6991 to k20im15
+-0.6997 (best), k20im16 -0.6997 (no gain), and patience stopped it; Part 231's Mac run had stopped at m2 (-0.6993) under
+the old rule. The tree stage from k20im15 (contest score change, lower is better; endpoints 1443997, OpenROAD's count):
+
+| tree strength K | 35 | 50 | 70 | 100 | 140 |
+|---|---|---|---|---|---|
+| cloud, from k20im15 | -0.8071 | **-0.8166** | -0.8131 | -0.7954 | -0.7668 |
+| Mac (Part 231), from k20im2 | -0.8067 | -0.8160 | -0.8124 | -- | -- |
+
+The answer, k20im15e50t (k3 20, kp 0, overflow cost 194468718.4231, 0 opens), was re-scored by a fresh session of the
+original binary: WNS and power identical, TNS -59348.5234 -> -59348.5078 (the session's last digits). Loop: 30
+candidates, 35588 s; `== loop end: exit 0`. **Visible mempool_cluster -0.8160 -> -0.8166** (-0.0006: thirteen more
+refinement rounds and K 100 / 140 bought almost nothing, as Part 232 found for refinement after converged classes);
+twelve designs -31.92 (unchanged at two decimals). The watch logged the end at 2026-12-09 19:05:52 EST and stopped the
+instance through the API (the `END: loop unit is failed` poller line contradicts the loop's own exit 0; **unverified**
+which the unit's state reflects -- the scores and the fresh re-score are complete). The end-of-loop files the watch
+saved (`scores.jsonl`, every candidate's `.err`, the loop log) are in `GlobalRouterRuns/p243/visible_cloud/`; the route
+itself (11 GB) stays on the stopped instance's disk until a `pull` (which needs the instance started: the user's action).
+Blind plan B (Part 244) stays cancelled (the user, 2026-12-09).
+
+
 ## Part 244 -- the blind mempool_cluster run: plan (2026-12-08, not started)
 
 **What is already measured on blind mempool_cluster.** Part 189 ran the whole ladder (k3 20 / 180 / 540, routed and
