@@ -169,6 +169,22 @@ def classes(slack):
     return out
 
 
+def read_grad(path, q=0.99, floor=0.01):
+    """Part 253: grad_arcs.py's file ('<net index> <G> <g per sink>' lines, '#' comments) -> ({net: weight}, {net:
+    [share per sink]}): weight G / ref capped at 1, ref the q-quantile of the listed G; nets below floor dropped; a
+    sink's share g_s / G (summing to 1)."""
+    G, gs = {}, {}
+    for line in open(path):
+        if line[0] != '#' and line.strip():
+            a = line.split()
+            G[int(a[0])] = float(a[1])
+            gs[int(a[0])] = [float(x) for x in a[2:]]
+    import grad_arcs  # the weight rule, in one place
+    ids = sorted(G)
+    nw, _ = grad_arcs.net_weights([G[i] for i in ids], [gs[i] for i in ids], q, floor)
+    return {ids[k]: v[0] for k, v in nw.items()}, {ids[k]: v[1] for k, v in nw.items()}
+
+
 def read_mult(path):
     """power_mult.py's file: '<net index> <multiplier>' per line, '#' comments."""
     m = {}
@@ -179,7 +195,8 @@ def read_mult(path):
     return m
 
 
-def build(design_dir, slack_file, mode, out, K, kp, lib=LIBERTY, rc=None, tree=None, pmult=None):
+def build(design_dir, slack_file, mode, out, K, kp, lib=LIBERTY, rc=None, tree=None, pmult=None, grad=None,
+          gq=0.99, gfloor=0.01):
     """Write OUT (one '<net index> <row>' line per classed net), and TREE when given; return a one-line summary."""
     d = design_dir.rstrip('/')
     name = os.path.basename(d)
@@ -201,6 +218,10 @@ def build(design_dir, slack_file, mode, out, K, kp, lib=LIBERTY, rc=None, tree=N
     else:
         raise ValueError('mode must be replace or min')
     cls = classes(slack)
+    gw, gcrit = None, {}
+    if grad is not None:  # Part 253: the weights and sink shares from the arc gradient (grad_arcs.py --out)
+        gw, gcrit = read_grad(grad, gq, gfloor)
+    sel = sorted(set(cls) | set(gw or {}))
     drive, caps = liberty(lib)
     comp = components(os.path.join(d, name + '.def'))
     with open(os.path.join(d, name + '.cap')) as f:
@@ -209,7 +230,7 @@ def build(design_dir, slack_file, mode, out, K, kp, lib=LIBERTY, rc=None, tree=N
         um = float(f.readline().split()[0]) / 2000.0  # GCell width in microns (DEF units 2000 per micron)
     cmean = statistics.mean(C[1:])
     rdrv, cdown, sinkcap = {}, {}, {}
-    for i in cls:
+    for i in sel:
         pins = allnets.get(i)
         if not pins:
             continue
@@ -231,22 +252,29 @@ def build(design_dir, slack_file, mode, out, K, kp, lib=LIBERTY, rc=None, tree=N
     cmax = max(C)
     with open(out, 'w') as f:
         f.write(f'# elmore_rows.py: K {K}, kp {kp}, slack {slack_file} ({mode}); {len(cdown)} classed nets'
+                + (f'; weights from {grad} (q {gq}, floor {gfloor}): {len(gw)} weighted' if gw is not None else '')
                 + (f'; power term per net ({sum(1 for i in cdown if i in pmult)} listed)' if pmult is not None else '') + '\n')
         for i in sorted(cdown):
             rd = rdrv[i] if rdrv[i] is not None else rmed
             pm = pmult.get(i, 1.0) if pmult is not None else 1.0
-            row = [K * WEIGHT[cls[i]] * (rd * C[l] + R[l] * cdown[i]) + pm * kp * C[l] / cmax for l in range(len(R))]
+            wt = WEIGHT[cls[i]] if gw is None else gw.get(i, 0.0)
+            row = [K * wt * (rd * C[l] + R[l] * cdown[i]) + pm * kp * C[l] / cmax for l in range(len(R))]
             f.write(f'{i} ' + ' '.join(f'{v:.6g}' for v in row) + '\n')
     if tree:
         with open(tree, 'w') as f:
             f.write(f'# elmore_rows.py --tree: K {K}, kp {kp}, slack {slack_file} ({mode}); {len(cdown)} classed nets\n')
             f.write(f'tree {um:.9g} {kp:.9g}\n')
             for i in sorted(cdown):
+                wt = WEIGHT[cls[i]] if gw is None else gw.get(i, 0.0)
+                if wt <= 0:  # Part 253: no gradient -- the row (the power term) alone
+                    continue
                 rd = rdrv[i] if rdrv[i] is not None else rmed
                 neg = [max(0.0, -p[1]) for p in allnets[i][1:]]
                 tot = sum(neg)
                 crit = [v / tot for v in neg] if tot > 0 else [1.0 / len(neg)] * len(neg)
-                f.write(f'{i} {K * WEIGHT[cls[i]]:.9g} {rd:.9g} {len(neg)} ' +
+                if i in gcrit and len(gcrit[i]) == len(neg):
+                    crit = gcrit[i]
+                f.write(f'{i} {K * wt:.9g} {rd:.9g} {len(neg)} ' +
                         ' '.join(f'{k + 1} {sinkcap[i][k]:.9g} {crit[k]:.9g}' for k in range(len(neg))) + '\n')
     return (f'{len(cdown)} classed nets (1/2/3: ' + '/'.join(str(sum(1 for c in cls.values() if c == k)) for k in (1, 2, 3))
             + f'), {sum(1 for v in rdrv.values() if v is None)} without a library driver (median {rmed:.3f} kOhm used)')
@@ -305,6 +333,27 @@ def selftest():
         if not okm:
             print('elmore_rows selftest: --power-mult FAIL', mfile.strip(), got, wantm)
         ok &= okm
+    # --grad (Part 253): weights from the gradient file -- ref the q-quantile of the listed G (here 4), net 1 (positive
+    # slack, unclassed) weighted 1 and listed; net 0 (classed) weighted 1/4 with its own sink share; then net 0 left
+    # out of the file: its row is the power term alone and the tree skips it
+    gf = os.path.join(t, 'tiny.grad')
+    hpb = 1 * 2.1  # net b: pins (1, 1) and (2, 1), one GCell of 2.1 um
+    cdb = 2.0 * 1.0 + hpb * statistics.mean(C[1:]) / 2.0
+    for gtext, w0 in (('# x\n0 1 1\n1 4 4\n', 0.25), ('1 4 4\n', 0.0)):
+        open(gf, 'w').write(gtext)
+        build(d, 'none', 'min', out, 10.0, 1.0, lib, (R, C), tr, grad=gf)
+        got = {int(l.split()[0]): [float(x) for x in l.split()[1:]] for l in open(out) if not l.startswith('#')}
+        wa = [10.0 * w0 * (rd * C[l] + R[l] * cdown) + 1.0 * C[l] / 0.2 for l in range(3)]
+        wb = [10.0 * 1.0 * (rd * C[l] + R[l] * cdb) + 1.0 * C[l] / 0.2 for l in range(3)]
+        okg = sorted(got) == [0, 1] and all(abs(got[0][l] - wa[l]) < 1e-3 * wa[l] for l in range(3))
+        okg &= all(abs(got[1][l] - wb[l]) < 1e-3 * wb[l] for l in range(3))
+        tl = [l.split() for l in open(tr) if not l.startswith('#')]
+        want_t = ([['0', f'{10 * w0:.9g}', f'{rd:.9g}', '1', '1', '2', '1']] if w0 else []) + \
+            [['1', '10', f'{rd:.9g}', '1', '1', '2', '1']]
+        okg &= tl[1:] == want_t
+        if not okg:
+            print('elmore_rows selftest: --grad FAIL', gtext.strip(), got, wa, wb, tl)
+        ok &= okg
     print('elmore_rows selftest:', 'pass' if ok else f'FAIL {rows} vs {want}')
     return ok
 
@@ -314,7 +363,9 @@ if __name__ == '__main__':
         sys.exit(0 if selftest() else 1)
     # Part 216 (the user, 2026-11-24): every argument and input checked first, every problem reported
     import flowcheck
-    opts, a, p = flowcheck.parse_options(sys.argv[1:], {'--tree': 'path', '--power-mult': 'path'}, None, 'elmore_rows.py')
+    opts, a, p = flowcheck.parse_options(sys.argv[1:], {'--tree': 'path', '--power-mult': 'path', '--grad': 'path',
+                                                        '--grad-q': 'value', '--grad-floor': 'value'}, None,
+                                         'elmore_rows.py')
     if len(a) not in (6, 7):
         p.add(f'{len(a)} arguments given; 6 or 7 expected')
     else:
@@ -340,7 +391,20 @@ if __name__ == '__main__':
             p.need_output(opts['--tree'], '--tree OUT.tree')
         if '--power-mult' in opts:
             p.need_file(opts['--power-mult'], '--power-mult FILE')
+        if '--grad' in opts:
+            p.need_file(opts['--grad'], '--grad FILE')
+        for o, lo, hi in (('--grad-q', 0.0, 1.0), ('--grad-floor', 0.0, 1.0)):
+            if o in opts:
+                try:
+                    x = float(opts[o])
+                    if not (lo < x <= hi) and not (o == '--grad-floor' and x == 0):
+                        raise ValueError
+                except ValueError:
+                    p.add(f"{o} must be a number in (0, 1] (got '{opts[o]}')")
+                if '--grad' not in opts:
+                    p.add(f'{o} needs --grad')
     p.stop_if_any('usage:\n  python3 gr/elmore_rows.py DESIGN_DIR SLACK_FILE|none MODE OUT.rows K KP [LIBERTY] '
-                  '[--tree OUT.tree] [--power-mult FILE]  |  --selftest')
+                  '[--tree OUT.tree] [--power-mult FILE] [--grad FILE [--grad-q Q] [--grad-floor F]]  |  --selftest')
     print(build(a[0], a[1], a[2], a[3], float(a[4]), float(a[5]), a[6] if len(a) > 6 else LIBERTY,
-                tree=opts.get('--tree'), pmult=read_mult(opts['--power-mult']) if '--power-mult' in opts else None))
+                tree=opts.get('--tree'), pmult=read_mult(opts['--power-mult']) if '--power-mult' in opts else None,
+                grad=opts.get('--grad'), gq=float(opts.get('--grad-q', 0.99)), gfloor=float(opts.get('--grad-floor', 0.01))))
