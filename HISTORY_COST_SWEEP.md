@@ -19359,3 +19359,17 @@ gains are small (newblue3 -0.06%, newblue4 -1.5%) and from single runs; the larg
 twelve designs that reach zero. Scheduling note: run_batch.sh's machine-wide cap let newblue7's five reorderings hold all
 three router slots for ~3 h while bigblue3 and bigblue2 waited (their wall 11888 / 5996 s against 199 / 211 s of
 routing); a multi-design driver should not start the longest design's reorderings at full width.
+
+## Part 250 -- the activity multipliers in the Elmore rows
+
+**2026-12-11 12:42 (the user: "try 3").** Part 247's audit of where the activity term (Part 245) does not reach: the
+router scales the class rows and the path-aware tree rows (`TimingTree::Entry::pm`) by `PD39ROUTE_POWER_MULT`, but a net
+with its own row (`PD39ROUTE_TIMING_ROWS`, `gr/elmore_rows.py`) keeps the row as given, and elmore_rows.py wrote every
+classed net's power part as the uniform `kp x C_l / max C`. Those rows are the whole bias of the Elmore stage's rows
+candidates (K 280 / 560 at timing strength 540, and `--rows`) and the fallback of a tree candidate's nets whose tree cannot
+be rooted. Two of Part 247's bests are rows candidates with the power term on: visible bsg_chip (k540rp1m10e560) and
+visible NVDLA (k540rp1e280). Change (commit 04c2313): `elmore_rows.py --power-mult FILE` writes `m x kp x C_l / max C`
+(self-test: x2.5, unlisted 1, x0; the test fails when the multiplier is ignored), and `timing_loop.py` passes the loop's
+multipliers whenever the power term is on (self-test). Measured with the Elmore stage alone (`--reuse <Part 247 loop>
+--refine 0`, `GlobalRouterRuns/p250/run.sh`) on the four designs whose best has the power term on: visible
+mempool_tile_wrap, bsg_chip and NVDLA, blind mempool_tile_wrap.
