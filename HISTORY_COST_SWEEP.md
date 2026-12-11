@@ -19338,3 +19338,24 @@ them for the kept route (overflow, max overflow, wirelength; status=OK only). Me
 three routers; newblue7, newblue3, bigblue4, newblue4 first). Compared against the current flow (the portfolio without
 the new step): the zero-overflow designs' Part 212 single runs, and for the residues this run's own spread runs, which
 are the current flow's runs exactly.
+
+**Results (ended 2026-12-11 06:37; 9 h 39 min wall for all sixteen; `p249/run.log`, `p249/<design>/portfolio.tsv`, kept
+routes `p249/<design>.best.route.gz`).** All legal, `gr_verify` and `eval2008.pl` agree exactly on every run. Every
+no-slow-tier run reproduced Part 246 / 248 exactly (same overflow, max and wirelength), and every spread-64 run reproduced
+the current standard's record (newblue3 31434, bigblue4 132, newblue4 142, newblue7 56).
+
+| design | two-step flow: kept | current flow (the six reorderings): best | change |
+|---|---|---|---|
+| twelve zero-overflow designs | 0, no slow tier (one run each) | 0 (Part 212 single runs) | wire -0.05% to -0.40%, routing time 9544 -> 3328 s (-65%) |
+| newblue3 | **31384** (no slow tier), wire 10685332 | 31402 (spread 60), 10701357 | **-18** |
+| newblue4 | **132** (no slow tier), wire 13002520 | 134 (spread 80), 13194210 | **-2**, wire -1.45% |
+| bigblue4 | 130 (spread 80) | 130 (spread 80) | 0 (no slow tier 142) |
+| newblue7 | 56 (spread 64) | 56 (spread 64) | 0 (no slow tier 76) |
+
+The twelve zero-overflow designs include newblue1 (the current flow also ends it at zero in one run: 340 s -> 95 s). By
+construction the two-step flow is never worse than the current one on overflow; where the current flow runs its
+reorderings (the four residues) it pays one extra run (605-2928 s of routing; +8-14% of each residue's portfolio). Both
+gains are small (newblue3 -0.06%, newblue4 -1.5%) and from single runs; the large, certain effect is the time on the
+twelve designs that reach zero. Scheduling note: run_batch.sh's machine-wide cap let newblue7's five reorderings hold all
+three router slots for ~3 h while bigblue3 and bigblue2 waited (their wall 11888 / 5996 s against 199 / 211 s of
+routing); a multi-design driver should not start the longest design's reorderings at full width.
