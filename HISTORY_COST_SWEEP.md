@@ -19307,3 +19307,22 @@ The twelve designs that reach zero all still do, every one with less wire (-0.05
 spread, but twelve of twelve the same sign), in 65% less time (9544 -> 3328 s; baselines ran beside other work). The
 residues split: newblue4 -10 and newblue3 -50, but bigblue4 +10 and newblue7 +20 (its cut bound is 54). One run each;
 B gives three more starts per hard residue.
+
+**B, the hard residues from DGR starts (ended 19:43; `p248/b.jobs.summary`).** DGR (ReLU, Z2, 1000 iterations; 2D overflow
+bigblue4 ~150230, newblue3 ~148660, newblue7 ~302950 against our pattern stage's 297436 / 484274 / 635090) finished by the
+standard's late stages (no slow tier). All legal; `gr_verify` and `eval2008.pl` agree exactly.
+
+| design | standard (Part 212/213) | no slow tier (A) | DGR seeds 1 / 2 / 3 | wire vs standard | time (s): standard -> no slow tier |
+|---|---|---|---|---|---|
+| bigblue4 | 132 | 142 | 136 / 134 / 144 | -7.2% to -7.4% | 2273 -> 1007-1393 |
+| newblue3 | 31434 | 31384 | 31470 / 31432 / 31404 | -0.1% to +0.05% | 2261 -> 1441-1672 |
+| newblue7 | 56 | 76 | 74 / 78 / 74 | -1.3% to -1.4% | 4062 -> 2564-2840 |
+
+**Verdict.** Without the slow tier: newblue3 is unchanged (four runs 31384-31470 around the standard's 31434); bigblue4
+lands at 134-144 in all four runs against the standard's one 132 (its single runs with the slow tier have spanned about
+130-142, Parts 212-214, so the loss is a few units on average, unverified without standard reruns) with 7% less wire;
+newblue7 is clearly worse, 74-78 in all four runs against 56 (cut bound 54) -- the slow tier is what brings it near its
+bound. DGR's starts are again indistinguishable from our own pattern stage's (Part 246). So the slow tier earns its time
+on newblue7 (and probably bigblue4) and costs time for nothing on the other fourteen designs. A flow change that keeps
+it only where it pays -- e.g. skip it, and rerun with it if the no-slow-tier result ends above zero, or the speculative
+form the portfolio already uses -- is the next step, not yet built or measured.
