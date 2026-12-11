@@ -3,7 +3,7 @@
 (HISTORY_COST_SWEEP.md Part 202).
 
   python3 gr/reorder_portfolio.py DESIGN.gr WORK_DIR [--out BEST.route] [--spreads 64,56,80,68,60,72] [--jobs 2]
-      [--router ./pd39route] [--set VAR=value ...] [--settings @standard.env @fast08.env @speed08.env] [--noslow-first]
+      [--router ./pd39route] [--set VAR=value ...] [--settings @standard.env @fast08.env @speed08.env] [--no-noslow-first]
       | --selftest
 
 Why (Parts 198-201). The two-ended search (PD39ROUTE_SEARCH_BIDIR=2) routes the sixteen designs 3.1x faster and
@@ -23,11 +23,14 @@ What it does.
   4. Writes WORK_DIR/portfolio.tsv (every run, the kept one marked, wall time of the whole portfolio) and, with
      --out, the kept route (uncompressed unless the name ends in .gz).
 
---noslow-first (Part 249; off by default until measured). Part 248 found the slow tier pays only on the hardest
+Step 0, without the slow tier (Part 249; the default since 2026-12-11, the user; --no-noslow-first gives the
+reorderings alone back). Part 248 found the slow tier pays only on the hardest
 residues: without it (VROUTE_SLOW_ROUNDS=0) the twelve zero-overflow designs stay at zero in 65% less time with a little
-less wire, newblue4 and newblue3 are no worse, and bigblue4 / newblue7 are worse (134-144 vs 132, 74-78 vs 56). With
-this option step 0 routes the design once without the slow tier; if that run is legal and at zero overflow it is the
-result. Otherwise steps 1-3 run as above and the no-slow-tier run competes with them for the kept route.
+less wire, newblue4 and newblue3 are no worse, and bigblue4 / newblue7 are worse (134-144 vs 132, 74-78 vs 56). So
+step 0 routes the design once without the slow tier; if that run is legal and at zero overflow it is the result.
+Otherwise steps 1-3 run as above and the no-slow-tier run competes with them for the kept route. Measured on all sixteen
+(Part 249): never worse than the reorderings alone; the twelve zero-overflow designs route 65% faster with 0.05-0.40% less
+wire; newblue3 31402 -> 31384, newblue4 134 -> 132; bigblue4 130 and newblue7 56 unchanged.
 
 Settings: --settings (default the 2008 standard with the speed layer) plus PD39ROUTE_SEARCH_BIDIR=2 and
 PD39ROUTE_REGION_COST_REROUTES=1600000 (Part 199's stop, which the two-ended search needs), plus any --set pairs,
@@ -97,7 +100,7 @@ def run_batch(work, tag, bench, router, settings, sets, runs, jobs, part):
 
 
 def portfolio(design, work, out=None, spreads=DEFAULT_SPREADS, jobs=2, router='./pd39route', settings=None, sets=None,
-              log=print, noslow_first=False):
+              log=print, noslow_first=True):
     if ' ' in work:
         raise SystemExit('reorder_portfolio.py: WORK_DIR must not contain a space: ' + work)
     os.makedirs(work, exist_ok=True)
@@ -220,7 +223,7 @@ def selftest():
             work = os.path.join(tmp, name)
             out = os.path.join(tmp, name + '.best.route')
             best, recs, _ = portfolio(gr, work, out=out, spreads='64,56,80', jobs=3, router=router, sets=short,
-                                      log=lambda s: print('    ' + s))
+                                      log=lambda s: print('    ' + s), noslow_first=False)
             oks = [r for r in recs if r.get('status') == 'OK']
             if name == 'residue':
                 check(len(recs) == 3 and len(oks) == 3, f'residue design: three runs, all status=OK ({len(oks)} of {len(recs)})')
@@ -238,7 +241,7 @@ def selftest():
                 check(len(recs) == 1 and best is not None and int(best['of']) == 0,
                       f"light design: zero overflow at the first spread, so one run only ({len(recs)} runs, overflow "
                       f"{best['of'] if best else '?'})")
-        # --noslow-first (Part 249): the no-slow-tier run alone where it reaches zero, else it competes with the spreads
+        # step 0 (Part 249, the default): the no-slow-tier run alone where it reaches zero, else it competes with the spreads
         for name in ('light', 'residue'):
             gr = os.path.join(tmp, name + '.gr')
             work = os.path.join(tmp, name + '_ns')
@@ -283,8 +286,9 @@ def main():
     ap.add_argument('--settings', nargs='+', default=DEFAULT_SETTINGS,
                     help='settings files as @name.env (default: %(default)s)')
     ap.add_argument('--set', nargs='+', default=[], dest='sets', help='extra VAR=value pairs, applied last')
-    ap.add_argument('--noslow-first', action='store_true',
-                    help='route once without the slow tier first; stop there at zero overflow, else it competes (Part 249)')
+    ap.add_argument('--noslow-first', action=argparse.BooleanOptionalAction, default=True,
+                    help='route once without the slow tier first; stop there at zero overflow, else it competes with the '
+                         'reorderings (Part 249; the default -- --no-noslow-first runs the reorderings alone)')
     p = flowcheck.Problems('reorder_portfolio.py')
     try:
         a, unknown = ap.parse_known_args()

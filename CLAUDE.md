@@ -356,6 +356,15 @@ Best route `GlobalRouterRuns/p234/p234_r2w60.route.gz`: 88, max 8, wirelength 24
 `eval2008.pl`-cross-checked. It gained far less than on newblue3 (-488) because the neighbourhood is small: ~8
 over-capacity edges, so a pass is 9 pieces around the same spot, and heaviest-tree rounding repaired only to 142-160.
 
+**2026-12-11 (the user, Parts 246-249): the ISPD 2008 flow routes without the slow tier first.**
+`python3 gr/reorder_portfolio.py <design.gr> <work dir> --out <route>` now starts with one run at `VROUTE_SLOW_ROUNDS=0`
+(the pattern stage straight into the late stages); a legal run at zero overflow is the result, otherwise the reorderings
+run as before and that run competes with them. All sixteen (Part 249): the twelve zero-overflow designs (now including
+newblue1) route 65% faster with 0.05-0.40% less wire; newblue3 31384 and newblue4 132 (reorderings alone 31402 / 134);
+bigblue4 130 and newblue7 56 unchanged -- the slow tier still earns its time there (without it 142 / 76).
+`--no-noslow-first` gives the reorderings alone back. A differentiable router (DGR, `gr/dgr.cpp`, Part 246) as the
+first stage matched our pattern stage on every design tried and is not in the flow.
+
 **2026-10-14: the ISPD 2025 standard is `./pd39route @standard.env @standard24.env @fast24.env
 @standard25.env`** (Part 133). `gr/standard25.env` adds timing plus capacitance to the 2024
 standard: nets with negative input pin slack pay resistance-weighted wirelength by class, every net
