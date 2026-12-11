@@ -72,7 +72,7 @@ changed the pick. `--endpoints N` gives the count; `--endpoints measured` uses O
 Router runs wait for a free slot (at most 3 tracked runs machine-wide, CLAUDE.md) and run under
 /usr/bin/time -l. Standard library only.
 """
-import atexit, filecmp, json, os, re, shutil, subprocess, sys, time
+import atexit, filecmp, itertools, json, os, re, shutil, subprocess, sys, time
 
 import flowcheck  # Part 216: every problem reported before any work
 import route_diff  # Part 227: --session's changed nets
@@ -136,6 +136,7 @@ ACTIVITY = True  # Part 245 (the user, 2026-12-10: standard): the multipliers ma
 SAVED = ('tag', 'k3', 'kp', 'src', 'of', 'opens', 'wns', 'tns', 'power', 'slack_nets', 'slack_unmatched', 'classed',
          'slack_skipped', 'slack_badpoints', 'by_session')
 SCORED = ('wns', 'tns', 'power')
+RESERVED = set()  # Part 251: --reuse's rows' tags -- a new candidate never takes one (fresh_tag, refine_start)
 
 
 def save(c=None, n=None):
@@ -223,6 +224,8 @@ def route_env(k3, kp, slack_file=None, slack_mode='replace', extra=None):
 
 def route_with(d, name, work, tag, k3, kp, slack_file, slack_mode, base):
     cls_src = {'sf': slack_file, 'smode': slack_mode}  # the classes this candidate was routed with (the Elmore stage)
+    if tag in RESERVED:  # Part 251: its route and scores would be taken for the reused row's
+        raise SystemExit(f'timing_loop.py: new candidate {tag} has a reused row\'s tag (fresh_tag / refine_start)')
     sol = os.path.join(work, f'{tag}.route')
     got = DONE.get(tag, {}) if RESUME else {}
     if 'of' in got and (os.path.exists(sol) or os.path.exists(sol + '.xz')):  # --resume: routed and evaluated
@@ -698,8 +701,9 @@ def elmore(d, name, work, b, best, w, n, ks):
 
     def one(K):
         t = 't' if use_tree[K] else ''  # Part 227: the path-aware weights beside the rows (Part 229: not at 280 / 560)
-        rows = os.path.join(work, f"{best['tag']}e{K:g}{t}.rows")
-        tree = os.path.join(work, f"{best['tag']}e{K:g}t.tree") if use_tree[K] else None
+        tag = fresh_tag(f"{best['tag']}e{K:g}{t}")  # Part 251: not a reused row's tag
+        rows = os.path.join(work, f"{tag}.rows")
+        tree = os.path.join(work, f"{tag}.tree") if use_tree[K] else None
         if not (RESUME and os.path.exists(rows) and (not tree or os.path.exists(tree))):  # in its own process (2026-11-21): mempool_cluster's build peaks at
             # 24 GB of footprint, which this process would otherwise keep through the route and the OpenROAD session;
             # written to .tmp first, so a stopped build is not taken as done by --resume
@@ -710,7 +714,7 @@ def elmore(d, name, work, b, best, w, n, ks):
             os.replace(rows + '.tmp', rows)
             print(f"{name}: elmore K {K:g}: {info}", flush=True)
         extra = {'PD39ROUTE_TIMING_ROWS': rows, **({'PD39ROUTE_TIMING_TREE': tree} if tree else {})}
-        return dict(route(d, name, work, f"{best['tag']}e{K:g}{t}", best['k3'], best['kp'], sf, smode, extra),
+        return dict(route(d, name, work, tag, best['k3'], best['kp'], sf, smode, extra),
                     src=best['src'])
 
     def scored(g):
@@ -755,7 +759,26 @@ def write_tsv(path, allc, best, w, n, t0):
                 f"{time.time() - t0:.0f} s for {len(allc)} candidates\n")
 
 
-ELMORE_TAG = r'e[0-9.]+t?'  # Part 227: the Elmore stage's tag suffix (K, and t with --tree)
+ELMORE_TAG = r'e[0-9.]+t?(?:g\d+)?'  # Part 227: the Elmore stage's tag suffix (K, and t with --tree; Part 251: gN)
+
+
+def fresh_tag(tag):
+    """Part 251: tag, or -- when a --reuse row already has it (the Elmore stage re-run from the same parent, Part 250)
+    -- tag + gN, the lowest N >= 2 no row has. A shared tag meant a shared route path and scores entry: the new route
+    overwrote the one the reused row is restored to, and the reused row's fresh re-score measured the new route."""
+    if tag not in RESERVED:
+        return tag
+    return next(f'{tag}g{k}' for k in itertools.count(2) if f'{tag}g{k}' not in RESERVED)
+
+
+def refine_start(best, taken):
+    """The first refinement round from best (--reuse): one past best's own round (Part 188), and (Part 251) past every
+    round of the same strength, source and power term that a reused row has -- a patience run (Part 215) leaves rounds
+    after its best, and refining from an Elmore best restarted at 1."""
+    m = re.search(r'm(\d+)$', best['tag'])
+    start = int(m.group(1)) + 1 if m else 1
+    pre = re.escape(tag_of(best, '')) + r'(\d+)$'
+    return max([start] + [int(m.group(1)) + 1 for t in taken for m in [re.match(pre, t)] if m])
 
 
 def is_elmore(c):
@@ -794,6 +817,7 @@ def reuse(d, name, work, src, rounds, t0, ks=()):
             c['sf'], c['smode'] = reused_classes(c, src)
             rows.append(c)
     w = weights(os.path.join(d, name + '.cap'))
+    RESERVED.update(c['tag'] for c in rows)  # Part 251: no new candidate takes a reused row's tag
     for c in rows:  # loop.tsv prints the change to 4 decimals; recompute it from the full-precision terms
         c['delta'] = delta(c, rows[0], w, n)
     b, best = rows[0], min(rows, key=lambda c: c['delta'])
@@ -807,8 +831,7 @@ def reuse(d, name, work, src, rounds, t0, ks=()):
                 [base_slack] if os.path.exists(base_slack) else [])
     if best['src'] == 'r' and not measured:
         raise SystemExit('timing_loop.py: --reuse: routed classes but no base.slack in ' + src)
-    m = re.search(r'm(\d+)$', best['tag'])
-    new = refine(d, name, work, b, best, measured, w, n, rounds, int(m.group(1)) + 1 if m else 1) if rounds > 0 else []
+    new = refine(d, name, work, b, best, measured, w, n, rounds, refine_start(best, RESERVED)) if rounds > 0 else []
     allc = rows + new
     top = min(allc, key=lambda c: c['delta'])
     if ks:  # Part 215: the Elmore stage at the best so far -- Part 227: the best that is not itself an Elmore
@@ -818,6 +841,10 @@ def reuse(d, name, work, src, rounds, t0, ks=()):
         allc = rows + new
         top = min(allc, key=lambda c: c['delta'])
         prune(new, top)
+    tags = [c['tag'] for c in allc]
+    if len(set(tags)) != len(tags) or len({c['route'] for c in allc}) != len(allc):  # Part 251
+        raise SystemExit('timing_loop.py: --reuse: two candidates share a tag or a route path: '
+                         + ' '.join(sorted({x for x in tags if tags.count(x) > 1})))
     top = settle_fresh(d, name, allc, b, w, n)  # --session (Part 227): the answer's numbers from a fresh session
     write_tsv(os.path.join(work, 'refine.tsv'), allc, top, w, n, t0)
     print(f"{name}: reused {best['tag']} {best['delta']:+.4f} -> best {top['tag']} {top['delta']:+.4f}, "
@@ -923,6 +950,66 @@ def selftest_elmore_tags():
     ok &= [is_elmore({'tag': t}) for t in ('k180rp1m8e70', 'k540re2.5t', 'k180rp1m8', 'base', 'k20i')] == \
         [True, True, False, False, False]
     print('timing_loop elmore tags:', 'pass' if ok else 'FAIL')
+    return ok
+
+
+def selftest_reuse_tags(t):
+    """Part 251: --reuse with the Elmore stage re-run from the same parent (Part 250) made a new candidate under a reused
+    row's tag: both shared one route path (the new route overwrote where the reused one is restored) and one scores
+    entry (the reused row took the new one's by_session, and its "fresh" re-score measured the new route). Here the
+    reused row A is the better one: it must stay the answer, with its own route, and the new candidates must get tags
+    no reused row has -- in the Elmore stage and in refinement's rounds (a patience run leaves rounds after its best)."""
+    global route, sta, elmore_cmd, CKPT, SESSION_BIN, ELMORE_GIVEN, TREE
+    src, wk, dd = os.path.join(t, 'rt_src'), os.path.join(t, 'rt_wk'), os.path.join(t, 'des2')
+    for f in (src, wk, dd):
+        os.makedirs(f, exist_ok=True)
+    open(os.path.join(dd, 'des2.cap'), 'w').write('x\n1 1 -1 -10 2 1e-8\n')
+    open(os.path.join(src, 'merged11.slack'), 'w').write('# m\n1 -1e-10\n')
+    open(os.path.join(src, 'merged10.slack'), 'w').write('# m\n1 -1e-10\n')
+    open(os.path.join(src, 'k540rp1m10e560.route'), 'w').write('A\n')  # the earlier loop's answer, left unpacked
+    open(os.path.join(src, 'loop.tsv'), 'w').write(
+        'tag\tk3\tkp\twns\ttns\tpower\tof\topens\tdelta\n'
+        'base\t0\t0\t-1\t-100\t2\t10\t0\t+0\n'
+        'k540rp1m10\t540\t1\t-1\t-60\t2\t10\t0\t-4\n'
+        'k540rp1m11\t540\t1\t-1\t-61\t2\t10\t0\t-3.9\n'  # a patience round after the best
+        'k540rp1m10e560\t540\t1\t-1\t-50\t2\t10\t0\t-5\n# best k540rp1m10e560 delta -5; weights x; endpoints 100; 1 s\n')
+    score = {'A\n': -50.0, 'B\n': -55.0}  # what OpenROAD would measure on each route's content (B is worse)
+    routed = []
+
+    def fake_route(d_, nm, wk_, tag, k3, kp, *a, **k):
+        p = os.path.join(wk_, tag + '.route')
+        open(p, 'w').write('B\n')
+        routed.append(tag)
+        return {'tag': tag, 'k3': k3, 'kp': kp, 'route': p, 'of': 10.0, 'opens': 0}
+
+    def fake_sta(d_, nm, cands):
+        for c in cands:
+            unpack(c)
+            c.update(wns=-1.0, tns=score[open(c['route']).read()], power=2.0, by_session=bool(SESSION_BIN))
+            save(c)
+        return 100
+    was = (route, sta, elmore_cmd, CKPT, SESSION_BIN, ELMORE_GIVEN, TREE)
+    route, sta, CKPT, SESSION_BIN, ELMORE_GIVEN, TREE = fake_route, fake_sta, os.path.join(wk, 'scores.jsonl'), \
+        '/x/openroad_inc', True, False
+    elmore_cmd = lambda d_, sf, sm, rows, K, kp, tree=None: [sys.executable, '-c', 'open(%r, "w")' % rows]
+    try:
+        top = reuse(dd, 'des2', wk, src, 0, time.time(), [560.0])
+    finally:
+        route, sta, elmore_cmd, CKPT, SESSION_BIN, ELMORE_GIVEN, TREE = was
+        DONE.clear()
+        RESERVED.clear()
+    reused = {'base', 'k540rp1m10', 'k540rp1m11', 'k540rp1m10e560'}
+    ok = len(routed) == 1 and routed[0] not in reused and is_elmore({'tag': routed[0]})
+    unpack(top)  # as main() does before copying the answer to --out
+    ok &= top['tag'] == 'k540rp1m10e560' and top['tns'] == -50.0 and open(top['route']).read() == 'A\n'
+    rows = [l.split('\t')[0] for l in open(os.path.join(wk, 'refine.tsv')) if not l.startswith(('#', 'tag\t'))]
+    ok &= len(rows) == len(set(rows)) == 5
+    # refinement from a reused best numbers its rounds past every reused round of the same strength and power term
+    ok &= refine_start({'tag': 'k540rp1m10', 'k3': 540, 'src': 'r', 'kp': 1}, reused) == 12
+    ok &= refine_start({'tag': 'k540rp1m10e560', 'k3': 540, 'src': 'r', 'kp': 1}, reused) == 12
+    ok &= refine_start({'tag': 'k540rp1m10', 'k3': 540, 'src': 'r', 'kp': 1}, {'k540rp1m10'}) == 11
+    ok &= refine_start({'tag': 'k20i', 'k3': 20, 'src': 'i', 'kp': 0}, {'k20i', 'k540rp1m3'}) == 1
+    print('timing_loop reuse tags:', 'pass' if ok else f'FAIL (routed {routed}, top {top["tag"]} {top["tns"]}, rows {rows})')
     return ok
 
 
@@ -1091,6 +1178,7 @@ def selftest():
     elmore = lambda d_, nm, wk_, b_, best_, w_, n_, ks_: seen.update(ks=list(ks_), sf=best_['sf'], tag=best_['tag']) or []
     reuse(dd, 'des', wk, src, 0, time.time(), [35.0, 70.0])
     elmore = real
+    RESERVED.clear()
     ok &= seen == {'ks': [35.0, 70.0], 'sf': os.path.join(src, 'merged1.slack'), 'tag': 'k20ip1m1'}
     ok &= not os.path.exists(os.path.join(wk, 'k20ip1m1.route'))  # the best's route is not unpacked for the stage
     # 2026-11-22: the higher strengths are tried at timing strength 540 only, never when --elmore was given
@@ -1115,6 +1203,7 @@ def selftest():
     ELMORE_GIVEN = was
     ok &= selftest_patience(t)
     ok &= selftest_elmore_tags()
+    ok &= selftest_reuse_tags(t)
     ok &= selftest_session_script()
     print('timing_loop selftest:', 'pass' if ok else f'FAIL {got} {seen}')
     shutil.rmtree(t)

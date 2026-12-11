@@ -19395,3 +19395,83 @@ the old K 560 route's value -- while a fresh session of the original binary meas
 `settle_fresh` kept the fresh value and warned). The two routes differ (`cmp`: first at line 4954), and WNS, power and
 overflow agree to every printed digit, so the session may have scored the changed route's TNS without the changed nets
 (unverified; not investigated here). The answer is always re-scored fresh, but refinement's decisions use session numbers.
+**Corrected in Part 251:** the session was right; the loop gave two candidates one tag. Session A -> B matches the fresh value
+exactly.
+
+## Part 251 -- the session was right: --reuse gave a new candidate a reused row's tag
+
+**2026-12-11 13:38 (the user: is the long-lived session scoring a changed route without all its changed nets?).** No.
+Part 250's warning came from `timing_loop.py --reuse`. It routes the Elmore stage again from the same parent as the
+loop it reuses, so its new K 560 candidate (B) got the reused row's tag (A, Part 247's answer): `k540rp1m10e560`. The
+tag names both the route path (`WORK/<tag>.route`) and the scores entry (`DONE[tag]`). B's route was written where A's
+is restored to, and B's session score set `by_session` on the shared entry.
+
+**What happened, step by step** (`GlobalRouterTemp/p250/v_bsg_chip/scores.jsonl` and `refine.tsv`, and
+`GlobalRouterRuns/p250/v_bsg_chip.log`):
+1. The session scored B at TNS -6679.22216797 (`scores.jsonl`, `of` 30127378.15, `by_session` true): delta -2.4770.
+2. `settle_fresh` took the leader: A, at -2.4773 (its Part 247 numbers, fresh: -6668.82519531, `of` 30240993.89). A's
+   own row had no `by_session`, but the shared `DONE` entry did, so `confirm_fresh` re-scored "A" fresh. It read
+   `WORK/k540rp1m10e560.route`, which was B's file, and measured -6679.22021484. That is the warning "-6668.82519531 in
+   the session, -6679.22021484 fresh": A's saved number against B's fresh one, not the session against a fresh session.
+   A's row now held B's timing with A's overflow (`refine.tsv`: the first `k540rp1m10e560` row, -6679.22021484 /
+   30240993.8924, delta -2.4725; the log's "reused k540rp1m10e560 -2.4725" is that hybrid).
+3. B now led, and was re-scored fresh: -6679.22216797 in the session, -6679.22021484 fresh (2.9e-7 relative, under the
+   1e-6 tolerance, so no warning). The answer was B at -2.4770 (`p250/v_bsg_chip.route`; `cmp` checked: B's file).
+   **The loop chose the worse route.** A, at -2.4773, was better by 3e-4 and should have been the answer. Part 250's
+   table compares the two correctly (-2.4773 against -2.4770). Visible bsg_chip's record stays Part 247's A
+   (`p247/v_bsg_chip.route.xz`).
+
+**Reproduction (13:40-13:45, `GlobalRouterRuns/p251/repro.py`, `repro.log`, `score_*.txt`).** One session of the
+patched binary (`~/Code/OpenROAD_ISPD25_inc`, `GR_POWER_CACHE=1 GR_TNS_RESUM=1`, `gr/timing_server.tcl`) ran these steps
+on visible bsg_chip:
+
+| step | TNS | WNS | power | fresh session of the original binary |
+|---|---|---|---|---|
+| LOAD A, SCORE | -6668.82519531 | -0.37851688 | 3.03976250 | -6668.82519531 (Part 247) |
+| REPLACE A -> B (`route_diff.py`: 6672 of 736883 nets), SCORE | **-6679.22021484** | -0.37851688 | 3.03976226 | -6679.22021484 (Part 250) |
+| REPLACE B -> A, SCORE | -6668.82519531 | -0.37851688 | 3.03976250 | -6668.82519531 (Part 247) |
+
+Each step reproduces the fresh value to every printed digit. **The session applies every changed net and re-propagates
+TNS.** Checked here on one design and one pair of routes, in both directions; Part 227 measured <= 3e-7 on ariane. The
+known gap stands: blind mempool_tile_wrap, 1.9e-5 relative on one route (Part 247).
+
+**Fix (`gr/timing_loop.py`):** `reuse()` records every reused row's tag (`RESERVED`), and a new candidate never takes
+one:
+- `fresh_tag()`: an Elmore candidate whose tag a reused row has gets `gN` (the lowest N >= 2 that is free): here
+  `k540rp1m10e560g2`. Its `.rows` / `.tree` files follow the tag. `ELMORE_TAG` accepts the suffix, so `is_elmore` and
+  `reused_classes` read such tags as before.
+- `refine_start()`: refinement from a reused best starts past every reused round of the same strength, source and power
+  term. Same latent fault: a patience run leaves rounds after its best (Part 247's bsg_chip: best m10, rows m11-m13), so
+  `--reuse --refine N` would have routed a new m11 under the reused m11's tag. From an Elmore best, the rounds restarted
+  at m1.
+- `route_with()` stops on a reserved tag, and `reuse()` stops before `settle_fresh` if two candidates share a tag or a
+  route path.
+
+When no tag collides (every run before Part 250 but one, see below), tags and routes are unchanged.
+
+**Self-test** (`selftest_reuse_tags`, written first): a reused loop whose answer A (route content "A") is better than
+the new K 560 candidate B, with OpenROAD stubbed to score a route file by its content. On the old code it fails the way
+Part 250 did: "WARNING k540rp1m10e560 tns -50.0 in the session, -55.0 fresh", the answer B, two rows with one tag. With
+the fix, B is `k540rp1m10e560g2`, the answer is A with A's own route, and the tags are unique. It also checks
+`refine_start` (12 past a reused m11, from an m10 best and from an Elmore best). `timing_loop.py --selftest` and
+`route_diff.py --selftest` pass.
+
+**Were earlier decisions affected?** Scope of the check: every `refine.tsv` / `*refine*.tsv` under `GlobalRouterRuns`
+and `GlobalRouterTemp`, scanned for duplicate tags (a collision leaves two rows with one tag).
+- **Parts 188 to 247:** none in any run but one, `p215/ladder_check` (and its copy `p215/p215l_records`): bsg_chip
+  `--reuse --refine 0`, where e35, e70 and e140 appear twice. Each pair has identical TNS, overflow and delta, and the
+  leader, e560 (-2.2218), was not duplicated. That run predates the session and `settle_fresh`, so its decision and its
+  answer stand.
+- **No refinement collision** in any table. Every `--reuse` run with rounds started past the source's last round:
+  `p188`, `p215/patience`, `p217`.
+- **Part 250, all four designs collided** (every Elmore strength). Visible bsg_chip is described above. Blind
+  mempool_tile_wrap's leader e70t was also a duplicate, and the "fresh" re-score again measured the new file. But the
+  new e70t route is byte-identical to Part 247's (`cmp`), so the answer and its numbers are right. Visible
+  mempool_tile_wrap and NVDLA: all duplicates have identical numbers (Part 250: routes identical), and their leaders
+  match Part 247's.
+- **Refinement's own decisions** compare candidates scored in the same run, under their own tags. A collision needs
+  `--reuse`, which is outside the standard `timing_loop.py` flow. So, unverified but with that basis, no standard-flow
+  refinement decision was affected. The `--reuse` runs are the ones listed above.
+
+**The record files are left as written.** `GlobalRouterTemp/p250/v_bsg_chip/refine.tsv`'s first `k540rp1m10e560` row
+holds the hybrid (A's overflow, B's timing). The correct A numbers are Part 247's (`p247/v_bsg_chip.loop.tsv`).
