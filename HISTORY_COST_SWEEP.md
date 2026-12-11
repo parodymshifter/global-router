@@ -19326,3 +19326,15 @@ bound. DGR's starts are again indistinguishable from our own pattern stage's (Pa
 on newblue7 (and probably bigblue4) and costs time for nothing on the other fourteen designs. A flow change that keeps
 it only where it pays -- e.g. skip it, and rerun with it if the no-slow-tier result ends above zero, or the speculative
 form the portfolio already uses -- is the next step, not yet built or measured.
+
+## Part 249 -- the two-step ISPD 2008 flow: no slow tier first, the reorderings only above zero
+
+**2026-12-10 20:56 (the user: "yes").** From Part 248: the slow tier pays only on the hardest residues. `gr/reorder_portfolio.py
+--noslow-first` (commit f3a9b35; off by default until measured; self-test pass, including both new paths on synthetic
+designs) routes the design once with `VROUTE_SLOW_ROUNDS=0`; a legal run at zero overflow is the result; otherwise the
+reorderings portfolio runs as before (spread 64, then 56 / 80 / 68 / 60 / 72) and the no-slow-tier run competes with
+them for the kept route (overflow, max overflow, wirelength; status=OK only). Measured end to end on all sixteen designs
+(`GlobalRouterRuns/p249/run.py`, `pd39route.p248` = HEAD, three designs at a time under run_batch.sh's machine-wide cap of
+three routers; newblue7, newblue3, bigblue4, newblue4 first). Compared against the current flow (the portfolio without
+the new step): the zero-overflow designs' Part 212 single runs, and for the residues this run's own spread runs, which
+are the current flow's runs exactly.
