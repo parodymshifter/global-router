@@ -277,7 +277,8 @@ def build(design_dir, slack_file, mode, out, K, kp, lib=LIBERTY, rc=None, tree=N
                 f.write(f'{i} {K * wt:.9g} {rd:.9g} {len(neg)} ' +
                         ' '.join(f'{k + 1} {sinkcap[i][k]:.9g} {crit[k]:.9g}' for k in range(len(neg))) + '\n')
     return (f'{len(cdown)} classed nets (1/2/3: ' + '/'.join(str(sum(1 for c in cls.values() if c == k)) for k in (1, 2, 3))
-            + f'), {sum(1 for v in rdrv.values() if v is None)} without a library driver (median {rmed:.3f} kOhm used)')
+            + f'), {sum(1 for v in rdrv.values() if v is None)} without a library driver (median {rmed:.3f} kOhm used)'
+            + (f'; {len(gw)} weighted by the arc gradient, {len(cdown) - len(gw)} power term only' if gw is not None else ''))
 
 
 def selftest():

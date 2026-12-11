@@ -19577,3 +19577,98 @@ Those are the tree file's existing fields, so the router needs no change. B2's b
 - **the scale between TNS's counts and WNS's LSE**, from the design's own score weights.
 
 `gr/tree_grad_check.py` stays as the check for any change to either formula.
+
+## Part 253 -- Part 245 step B1: the paper's arc gradient as the Elmore stage's weights
+
+**2026-12-11 15:00 (the user: "Start B1").** Part 252 found that the gradient-guided router's segment price is our
+path-aware tree price without the driver term, so B1 keeps our price and brings in only the paper's arc weights
+(Xiao et al., ISPD 2026, section 3.1): which nets carry the timing bias, how strongly, and how each net's weight splits
+over its sinks.
+
+**The gradient** (`gr/grad_arcs.py`, new, standard library). The objective is the contest score's timing part,
+`w_wns x WNS + w_tns x TNS / N`, with the design's own weights from its `.cap`. It is differentiated against arrival
+times and pushed from the endpoints back through the netlist:
+- Each failing endpoint starts with `|w_tns| / N`, plus `|w_wns|` times its share of a log-sum-exp soft-min over the
+  failing endpoints (the paper's WNS smoothing).
+- A net's driver gets the sum of its sinks'.
+- A cell's output is split over the inputs that reach it by a Liberty combinational arc, by a soft-max of minus the
+  inputs' slacks.
+- gamma (the soft-max temperature) is 0.05 x |WNS|. The paper's value was unreadable in the copy read (Part 252).
+
+Inputs are the `.net`'s per-pin slacks (the contest's own, pre-route), the DEF's cells and the NanGate45 Liberty files.
+Registers end the walk: setup or recovery checks are endpoints, and clock-to-output and clear/preset arcs are not
+followed. The first run followed clear arcs and put the most weight of all on ariane's reset tree, which is untimed
+(slack 1e30 on every pin). The fixed rule has a self-test case that fails on the old one.
+
+N defaults to registers + outputs (ariane 20164, against the contest's 20218); the loop passes its own count. Checks:
+- **Self-test:** a hand-made netlist, every gradient worked out by hand at gamma 0 and 1/3, conservation (the start
+  points' sum equals the seed), a combinational loop (left out and counted), an untimed reset.
+- **ariane:** 2.7 s; 98715 of 123900 nets get some gradient; the seed (62.47) arrives in full.
+- **Loops:** 115 pins are on or downstream of combinational loops, none of them failing.
+
+**Weights** (`elmore_rows.py --grad FILE`, self-test). Each net with gradient G gets weight `min(1, G / G99)`, where
+G99 is the 99th percentile of the positive G, and nets below 0.01 are dropped. Its sinks share it as `g_s / G`. These
+replace the class weight (1, 1/2, 1/4) and the slack shares in both the rows and the tree file, so the router needs no
+change. A net the slack classes list but the gradient does not keeps a row with the power term only, so no class row is
+left underneath.
+
+On ariane the gradient is far more concentrated than the classes:
+- **Gradient:** 18077 nets weighted, 988 of them at 1.
+- **Classes:** 50021 nets.
+- **Class 3** (slack within 70% of the worst): median gradient weight 0.018. A net on one failing path gets ~0.014; the
+  nets that many failing paths share get the weight.
+
+`timing_loop.py --grad [--grad-gamma G]` (self-test) computes `WORK/grad.arcs` once and tags the Elmore candidates
+`...eKtd`. It is off by default.
+
+**The screen** (15:09-15:35, `GlobalRouterRuns/p253/run.sh`): the Elmore stage alone (`--reuse <Part 247 loop>
+--refine 0 --grad`) on the four small designs, visible and blind. Each design reruns the Elmore ladder from the same
+parent as its Part 247 slack-class candidates: tree at K 35-140, plus rows at 280 / 560 when the parent's timing
+strength is 540. Each design's comparison is therefore K for K, the same route parent and price, only the weights
+differing.
+- **Score:** the contest score's change from each design's unbiased route (lower is better).
+- **Records:** every new best was re-scored by a fresh session of the original binary. All agree to <= 4.4e-6
+  relative in TNS; WNS and power exact.
+
+| design | Part 247 record | gradient best | change | gradient vs slack classes, K by K |
+|---|---|---|---|---|
+| visible ariane | -4.2695 (e560) | **-4.3212** (e280d) | -0.0517 | better at all 7 K (e.g. K 35 -3.4688 vs -3.1076) |
+| blind ariane | -0.2903 (e50t) | **-0.2995** (e70td) | -0.0092 | better at all 5 |
+| visible bsg_chip | -2.4773 (e560) | **-2.5464** (e560d) | -0.0691 | better at all 7 |
+| blind bsg_chip | -0.2359 (e35t) | -0.2359 (e35td) | 0 | within 0.0002 at all 5 |
+| visible NVDLA | -6.4569 (e280) | -6.4569 (record kept) | 0 | **worse at all 7** (K 280 -6.0851 vs -6.4569) |
+| blind NVDLA | -1.4391 (parent) | -1.4391 (record kept) | 0 | identical (2 nets weighted, as 2 classed) |
+| visible mempool_tile_wrap | -2.5105 (e35t) | **-2.5527** (e50td) | -0.0422 | better at all 5 |
+| blind mempool_tile_wrap | -3.3564 (e70t) | **-3.6235** (e140td) | -0.2671 | better at all 5; still improving at K 140 |
+
+Four designs gain, two are unchanged, and visible NVDLA loses at every K. Because the loop keeps the best candidate,
+its record stands.
+
+**Totals** (derived from the per-design changes; OpenROAD's endpoint count for the visible designs):
+- **Twelve designs:** -0.439.
+- **Blind six:** -0.276 (ariane -0.009, mempool_tile_wrap -0.267), from ~4.30 (Part 247's record, mempool_cluster not
+  rerun since) to ~4.02. 1st place is 8.06.
+
+Each design took 3-17 minutes (`p253/*.log`).
+
+**Why visible NVDLA loses.** It is not timing, and not power as I first guessed:
+- **Timing:** the gradient candidates improve TNS (K 280: -512743 -> -511813).
+- **Overflow:** the overflow cost rises from 14.26M to 16.43M (+15%). At NVDLA's overflow weight (1.5e-7) that is
+  +0.33 to the score, against ~0.01 gained in timing.
+- **Scale:** NVDLA's slack classes hold 2 nets, so its record route carries almost no timing bias. The gradient weights
+  ~21850 nets and moves them onto layers that congest.
+
+The weight's scale is set per design by its own 99th percentile, whatever the design's timing weights. NVDLA's (WNS
+-0.05, TNS -0.5) are the lightest of the four visible designs, so K buys far more bias there than timing can repay. That
+is Part 252's open scale question. A scale tied to the design's score weights, or the bucketing of B2, should settle it
+(unverified).
+
+**Not done here:**
+- the large designs (mempool_group, mempool_cluster);
+- gamma other than 0.05;
+- the gradient from the routed slacks (refinement's OpenROAD files) in place of the `.net`'s;
+- the ladder above K 140 on blind mempool_tile_wrap, which was still improving there;
+- whether the gradient candidates should replace the slack-class tree candidates or run beside them (a stage twice as
+  long, never worse).
+
+The flow is unchanged until the user decides.
