@@ -19475,3 +19475,105 @@ and `GlobalRouterTemp`, scanned for duplicate tags (a collision leaves two rows 
 
 **The record files are left as written.** `GlobalRouterTemp/p250/v_bsg_chip/refine.tsv`'s first `k540rp1m10e560` row
 holds the hybrid (A's overflow, B's timing). The correct A numbers are Part 247's (`p247/v_bsg_chip.loop.tsv`).
+
+## Part 252 -- Part 245 step B0: the paper's segment gradients are our path-aware tree without the driver
+
+**2026-12-11 14:45 (the user: "Start B0").** Part 245's step B0: write the ISPD 2026 gradient-guided router's segment
+sensitivities (Xiao et al., doi:10.1145/3764386.3779588, eqs. 24 and 26) next to `TimingTree`'s per-step price (Part
+227) and say where they differ.
+
+**Source.** The ACM PDF refused an automated fetch (HTTP 403). The authors' copy
+(`https://qqq1357962.github.io/pdf/ispd2026.pdf`; same title, authors, DOI and CC BY 4.0 notice) was read as text
+extracted with Ghostscript's `txtwrite`. The extraction loses the mathematical symbols, so each equation was read
+from its structure: its terms, indicator functions, summation ranges, and the prose and Algorithm 1 around it.
+**Unreadable:** the values of alpha (eq. 27's timing weight) and gamma (the log-sum-exp temperature). The paper's
+section on the arc-level gradient gives no number that survived extraction (unverified whether it gives any).
+
+**The paper's model** (sections 2.2 and 3.2, Algorithm 1):
+- Segment delay `R(e) x (C(e)/2 + C_down(e))` (eqs. 4, 18). A driver-to-sink arc's delay is the sum over its path
+  (eq. 19). The cell delay is a constant added to the latest input (eq. 10). **So the driver's resistance times the
+  net's load appears nowhere.**
+- With `w_s = dL/d(arc delay to s)` and `W(e)` the sum of `w_s` over the sinks below e:
+  - `dL/dC(e) = W(e) x R(e)/2 + sum over the segments f above e of R(f) x W(f)` (eqs. 20, 22-24).
+  - `dL/dR(e) = W(e) x (C(e)/2 + C_down(e))` (eqs. 21, 25-26).
+- Both are computed in two traversals: leaves up for `C_down` and `W`, root down for the upstream sum, which starts at
+  0 at the root (Algorithm 1, line 11).
+- R and C during the gradient are the wire length times the per-unit-length values averaged over all layers.
+- Cost: `cost(s) = cost_route(s) + alpha x (dL/dC x C(s) + dL/dR x R(s))`, with `R(s) = r_l x length` and
+  `C(s) = c_l x length` on the segment's layer (eq. 27). Vias get a constant cost plus overflow.
+- Rip-up nets (about 15%) use the driver's gradient for both sensitivities.
+
+**Ours** (`gr/pd39route.cpp` `TimingTree`, the comment at line 10967 and `nodeAB`): a step on layer l costs
+`knet x (C_l x A + R_l x B) + pm x kp x C_l / max C` per um, added to the route's score cost (`gr/pd39route.cpp:12018`,
+`:13737`, `:14402`; vias pay `viaUnit()` only), with
+- `A = R_drv x crit_total + sum over the steps above of r x crit_below + r/2 x crit_below(own)`, and
+- `B = crit_below x C_down`.
+
+**The same formulas, except one term.** With the paper's weights `w_s` written as our `knet x crit_s`, our `B` *is*
+eq. 26, and our `A` is eq. 24 **plus `R_drv x W(root)`**, the driver's resistance times the net's whole criticality.
+Checked two ways:
+- **The router's own test** (built from this checkout, `g++ -std=c++17 -O2 -Wall -Wextra -ffp-contract=off -pthread`,
+  warning-clean, `--selftest` SELF TEST PASS): "each edge's A and B equal the Elmore derivatives found by brute force
+  on its unit steps". That brute force includes `R_drv x C_total` (`gr/pd39_selftest.h:8458-8539`).
+- **`gr/tree_grad_check.py`** (new; `--selftest` passes, with a hand-computed tree): Algorithm 1 and a mirror of
+  `nodeAB`, on 2000 random trees (2-39 nodes, seed 7), against exact differences of
+  `D = sum_s w_s x (R_drv x C_total + path Elmore)`:
+
+| comparison | largest relative error |
+|---|---|
+| paper's eqs. 24 / 26 vs D with R_drv = 0 | 3.3e-10 |
+| `nodeAB` vs D with R_drv = 0 | 3.3e-10 |
+| `nodeAB` vs D with the driver | 3.2e-9 |
+| paper's eqs. vs D with the driver | 1.0 (they miss the driver term) |
+| `nodeAB`'s A minus the paper's dL/dC, against `R_drv x W(root)` | 7.7e-16 |
+
+**The missing term is most of A, and it reorders the layers.** NanGate45's per-layer R and C (`standard25.env`) on a
+2.1 um GCell give a mean wire resistance of 2.82e-3 kOhm per GCell step (metal2-10), against bsg_chip's median driver of
+2.012 kOhm (Part 250's log: "median 2.012 kOhm used"). So a path would need ~700 GCells before its wire resistance
+matched the driver's. Part 232 measured the driver term as ~99% of the critical multi-sink nets' delay. Per um,
+weight 1:
+
+| driver-to-step path, C_down | driver's share of A | ours, best -> worst | the paper's, best -> worst | metal2 / metal6 cost, ours vs paper |
+|---|---|---|---|---|
+| 20 GCells, 3 fF | 97.3% | M10 M9 M2 M3 M8 M6 M4 M7 M5 | M10 M9 M8 M7 M6 M4 M5 M2 M3 | 0.70 vs 1.42 |
+| 100 GCells, 10 fF | 87.7% | M10 M9 M2 M8 M3 M6 M7 M4 M5 | (same order) | 0.76 vs 1.25 |
+| 180 GCells, 30 fF | 79.8% | M10 M9 M8 M2 M7 M6 M4 M5 M3 | (same order) | 0.92 vs 1.46 |
+
+Both put metal9-10 first. They disagree on metal2-3 against metal4-8:
+- The paper's price follows resistance alone, putting metal2-3 last: the order of this loop's class rows before
+  Part 215.
+- Ours follows capacitance through the driver, putting metal2-3 right after metal9-10.
+
+Part 215 measured that disagreement directly: replacing the resistance-only rows with Elmore rows carrying the driver
+term took blind mempool_tile_wrap's contest score from 0.4879 to 0.1768 and blind ariane's from 1.4605 to 1.4368. Why
+the paper still scores well without the term is not known here. Plausibly the gain is in its arc weights, and its
+alpha absorbs the scale (unverified).
+
+**Other differences** (none changes the formulas above):
+1. **Weights.** Ours: `knet = K x class weight` (1, 1/2, 1/4 from the net's slack against the worst; only classed
+   nets) and `crit_s` = the sink's share of the net's negative pin slack, summing to 1 per net. The paper's `w_s` comes
+   from a backward pass over the whole netlist. Every failing endpoint pulls with 1 for TNS, and with an LSE share for
+   WNS. Gradients split at cells by an LSE of the input slacks and add at nets. So a net's weight counts how many
+   failing paths run through it, and nets off the worst path get some. **This is the only new thing B can bring.**
+2. **The tree.** Theirs is the initial 2D Steiner tree, once. Ours is the net's current route tree, at each layer
+   assignment and 3D pattern pass.
+3. **Layer averages.** "Across all layers" in theirs (metal1 included, unverified); metal2-L in ours.
+4. **Congestion gate.** Ours prices an edge past twice its capacity at the net's worst layer (`gTiming.gate`). They
+   have none.
+5. **Power.** Theirs: "an extra weight a_n (its driver cell's activity) to the capacitance sensitivity". Additive or
+   multiplicative is not stated in the readable text. A multiplier would give a net with no timing gradient no power
+   term, yet their power gain is largest on the mempool designs, where most nets are not critical, so additive is the
+   likelier reading (unverified). Ours is additive: `pm x kp x C_l / max C`, `pm` the activity multiplier (Parts
+   245-247).
+
+**What B0 decides for B1.** Keep `TimingTree`'s price as it is: it is the paper's plus the term that orders our
+layers, and that term was measured to matter (Part 215). Bring in only the paper's arc weights. B1 writes, per net:
+- `knet = K x sum_s w_s` (scaled per design so the ladder's K keeps its meaning),
+- `crit_s = w_s / sum_s w_s`.
+
+Those are the tree file's existing fields, so the router needs no change. B2's bucketing question applies to
+`knet`. Open, for B1 to settle by measuring:
+- **which nets get weight**: the paper's pass reaches unclassed nets, which today keep the class-0 row;
+- **the scale between TNS's counts and WNS's LSE**, from the design's own score weights.
+
+`gr/tree_grad_check.py` stays as the check for any change to either formula.
