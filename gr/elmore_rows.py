@@ -2,7 +2,8 @@
 """elmore_rows.py -- per-net layer-bias rows from an Elmore delay model, for pd39route's PD39ROUTE_TIMING_ROWS
 (HISTORY_COST_SWEEP.md Part 215). Standard library only.
 
-  python3 gr/elmore_rows.py DESIGN_DIR SLACK_FILE|none MODE OUT.rows K KP [LIBERTY] [--tree OUT.tree]  |  --selftest
+  python3 gr/elmore_rows.py DESIGN_DIR SLACK_FILE|none MODE OUT.rows K KP [LIBERTY] [--tree OUT.tree] [--power-mult FILE]
+      |  --selftest
 
 The timing bias of the 2025 loop (Part 133) pulls a classed net's wire toward low-resistance layers, per step:
 k[class] x R_l / max R. A delay model says otherwise: one micron of wire on layer l adds about
@@ -22,6 +23,11 @@ pin's arcs); a driver the library does not describe (a port, a macro) takes the 
 the sink pins' input capacitance (1.5 fF for a pin the library does not list) x (1 for one sink, 1/2 for more) plus
 half the wire's (the pins' half-perimeter x the mean C of metal2-10). R_l, C_l: standard25.env's PD39ROUTE_LAYER_R /
 _LAYER_C (NanGate45's setRC.tcl). A net the file does not class is not listed (its class-0 row, the power term, stays).
+
+--power-mult FILE (Part 250): the power term of each listed net's row times its multiplier -- the per-net switching
+activity of power_mult.py (`<net index> <m>` lines, '#' comments; an unlisted net keeps 1): row_l = K x weight x d_l +
+m x KP x C_l / max C. The router applies PD39ROUTE_POWER_MULT to class rows and tree rows but leaves a net's own row as
+given, so without this the classed nets kept the uniform power term. The tree file is unchanged (the router scales it).
 
 --tree OUT.tree (Part 227) also writes pd39route's PD39ROUTE_TIMING_TREE file for the same nets: per net knet = K x
 weight, R_drv, and each sink by its pin index with its input capacitance and its criticality -- its share of the net's
@@ -163,7 +169,17 @@ def classes(slack):
     return out
 
 
-def build(design_dir, slack_file, mode, out, K, kp, lib=LIBERTY, rc=None, tree=None):
+def read_mult(path):
+    """power_mult.py's file: '<net index> <multiplier>' per line, '#' comments."""
+    m = {}
+    for line in open(path):
+        if line[0] != '#' and line.strip():
+            a = line.split()
+            m[int(a[0])] = float(a[1])
+    return m
+
+
+def build(design_dir, slack_file, mode, out, K, kp, lib=LIBERTY, rc=None, tree=None, pmult=None):
     """Write OUT (one '<net index> <row>' line per classed net), and TREE when given; return a one-line summary."""
     d = design_dir.rstrip('/')
     name = os.path.basename(d)
@@ -214,10 +230,12 @@ def build(design_dir, slack_file, mode, out, K, kp, lib=LIBERTY, rc=None, tree=N
     rmed = statistics.median(known) if known else 2.0
     cmax = max(C)
     with open(out, 'w') as f:
-        f.write(f'# elmore_rows.py: K {K}, kp {kp}, slack {slack_file} ({mode}); {len(cdown)} classed nets\n')
+        f.write(f'# elmore_rows.py: K {K}, kp {kp}, slack {slack_file} ({mode}); {len(cdown)} classed nets'
+                + (f'; power term per net ({sum(1 for i in cdown if i in pmult)} listed)' if pmult is not None else '') + '\n')
         for i in sorted(cdown):
             rd = rdrv[i] if rdrv[i] is not None else rmed
-            row = [K * WEIGHT[cls[i]] * (rd * C[l] + R[l] * cdown[i]) + kp * C[l] / cmax for l in range(len(R))]
+            pm = pmult.get(i, 1.0) if pmult is not None else 1.0
+            row = [K * WEIGHT[cls[i]] * (rd * C[l] + R[l] * cdown[i]) + pm * kp * C[l] / cmax for l in range(len(R))]
             f.write(f'{i} ' + ' '.join(f'{v:.6g}' for v in row) + '\n')
     if tree:
         with open(tree, 'w') as f:
@@ -273,6 +291,20 @@ def selftest():
     lines = [l.split() for l in open(tr) if not l.startswith('#')]
     ok &= len(lines) == 3 and lines[1][3:] == ['2', '1', '2', '1', '2', '2', '0']
     ok &= lines[2][3:] == ['2', '1', '2', '0.5', '2', '2', '0.5']
+    # --power-mult (Part 250): net 0's power part times its multiplier (2.5), the timing part unchanged; an unlisted net
+    # keeps 1, and a multiplier of 0 drops the power part
+    open(os.path.join(d, 'tiny.net'), 'w').write(
+        'a\n(\nu1/Z, -2e-10, [(0, 0, 0)]\nu2/A, -2e-10, [(0, 3, 1)]\n)\nb\n(\nu2/Z, 1e-10, [(0, 1, 1)]\nu1/A, 1e-10, [(0, 2, 1)]\n)\n')
+    for mfile, pm in (('0 2.5\n', 2.5), ('# none\n1 3\n', 1.0), ('0 0\n', 0.0)):
+        mf = os.path.join(t, 'tiny.mult')
+        open(mf, 'w').write(mfile)
+        build(d, 'none', 'min', out, 10.0, 1.0, lib, (R, C), pmult=read_mult(mf))
+        got = [l.split() for l in open(out) if not l.startswith('#')]
+        wantm = [10.0 * 1.0 * (rd * C[l] + R[l] * cdown) + pm * 1.0 * C[l] / 0.2 for l in range(3)]
+        okm = len(got) == 1 and all(abs(float(got[0][1 + l]) - wantm[l]) < 1e-3 * wantm[l] for l in range(3))
+        if not okm:
+            print('elmore_rows selftest: --power-mult FAIL', mfile.strip(), got, wantm)
+        ok &= okm
     print('elmore_rows selftest:', 'pass' if ok else f'FAIL {rows} vs {want}')
     return ok
 
@@ -282,7 +314,7 @@ if __name__ == '__main__':
         sys.exit(0 if selftest() else 1)
     # Part 216 (the user, 2026-11-24): every argument and input checked first, every problem reported
     import flowcheck
-    opts, a, p = flowcheck.parse_options(sys.argv[1:], {'--tree': 'path'}, None, 'elmore_rows.py')
+    opts, a, p = flowcheck.parse_options(sys.argv[1:], {'--tree': 'path', '--power-mult': 'path'}, None, 'elmore_rows.py')
     if len(a) not in (6, 7):
         p.add(f'{len(a)} arguments given; 6 or 7 expected')
     else:
@@ -306,7 +338,9 @@ if __name__ == '__main__':
         p.need_file(os.path.join(HERE, 'standard25.env'), 'standard25.env (the layer R and C)')
         if '--tree' in opts:
             p.need_output(opts['--tree'], '--tree OUT.tree')
+        if '--power-mult' in opts:
+            p.need_file(opts['--power-mult'], '--power-mult FILE')
     p.stop_if_any('usage:\n  python3 gr/elmore_rows.py DESIGN_DIR SLACK_FILE|none MODE OUT.rows K KP [LIBERTY] '
-                  '[--tree OUT.tree]  |  --selftest')
+                  '[--tree OUT.tree] [--power-mult FILE]  |  --selftest')
     print(build(a[0], a[1], a[2], a[3], float(a[4]), float(a[5]), a[6] if len(a) > 6 else LIBERTY,
-                tree=opts.get('--tree')))
+                tree=opts.get('--tree'), pmult=read_mult(opts['--power-mult']) if '--power-mult' in opts else None))

@@ -701,9 +701,7 @@ def elmore(d, name, work, b, best, w, n, ks):
         if not (RESUME and os.path.exists(rows) and (not tree or os.path.exists(tree))):  # in its own process (2026-11-21): mempool_cluster's build peaks at
             # 24 GB of footprint, which this process would otherwise keep through the route and the OpenROAD session;
             # written to .tmp first, so a stopped build is not taken as done by --resume
-            info = subprocess.run([sys.executable, os.path.join(GR, 'elmore_rows.py'), d, sf or 'none',
-                                   'min' if not sf else smode, rows + '.tmp', repr(float(K)), repr(float(best['kp']))]
-                                  + (['--tree', tree + '.tmp'] if tree else []),
+            info = subprocess.run(elmore_cmd(d, sf, smode, rows + '.tmp', K, best['kp'], tree and tree + '.tmp'),
                                   capture_output=True, text=True, check=True).stdout.strip()
             if tree:
                 os.replace(tree + '.tmp', tree)
@@ -732,6 +730,15 @@ def elmore(d, name, work, b, best, w, n, ks):
         sta(d, name, out)
         scored(out)
     return out
+
+
+def elmore_cmd(d, sf, smode, rows, K, kp, tree=None):
+    """The elmore_rows.py command for one strength. Part 250: with the power term on and per-net multipliers
+    (POWER_MULT), the rows carry them too -- the router scales class and tree rows by PD39ROUTE_POWER_MULT but takes a
+    net's own row as given, so without this the classed nets kept the uniform power term."""
+    return ([sys.executable, os.path.join(GR, 'elmore_rows.py'), d, sf or 'none', 'min' if not sf else smode, rows,
+             repr(float(K)), repr(float(kp))] + (['--tree', tree] if tree else [])
+            + (['--power-mult', POWER_MULT] if POWER_MULT and kp > 0 else []))
 
 
 def write_tsv(path, allc, best, w, n, t0):
@@ -953,8 +960,11 @@ def selftest():
     keep, POWER_MULT = POWER_MULT, '/x/vmg.mult'
     ok_pm = (route_env(180, 4).get('PD39ROUTE_POWER_MULT') == '/x/vmg.mult' and 'PD39ROUTE_POWER_MULT' not in route_env(180, 0)
              and route_env(180, 4)['PD39ROUTE_POWER_LAYERS'] == '4')
+    cmd = elmore_cmd('/x/d', None, 'replace', '/x/r', 70, 1, '/x/t')
+    ok_pm &= cmd[-2:] == ['--power-mult', '/x/vmg.mult'] and '--power-mult' not in elmore_cmd('/x/d', None, 'replace',
+                                                                                              '/x/r', 70, 0)
     POWER_MULT = None
-    ok_pm &= 'PD39ROUTE_POWER_MULT' not in route_env(180, 4)
+    ok_pm &= 'PD39ROUTE_POWER_MULT' not in route_env(180, 4) and '--power-mult' not in elmore_cmd('/x/d', None, 'x', '/x/r', 70, 1)
     POWER_MULT = keep
     with tempfile.TemporaryDirectory() as td:  # Part 245: --resume refuses uniform-power scores under the activity term
         keep_done = dict(DONE)
