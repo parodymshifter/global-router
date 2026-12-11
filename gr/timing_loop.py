@@ -17,6 +17,7 @@ Since 2026-12-10 (the user, Part 245) the power term is weighted per net by swit
 route, gr/activity_dump.tcl (one session of the contest's OpenROAD) and gr/power_mult.py write WORK/activity.mult, and
 every candidate with the power term on gets PD39ROUTE_POWER_MULT (visible mempool_group -9.40 -> -15.99, blind -2.04 ->
 -3.04). `--no-activity` gives the uniform term back; `--power-mult FILE` uses FILE instead of making one.
+`--rows-activity` (Part 250, off by default) also scales the Elmore rows' power term per net; measured no gain.
 
 DESIGN_DIR holds <name>.cap/.net/.def/.sdc (the name is the folder's). Stage 1: unbiased plus top-class
 timing strengths k3 in K3_LADDER (classes k3/4, k3/2, k3; power off; absolute, not weight-scaled).
@@ -129,6 +130,7 @@ KP_LADDER = [1, 4]
 ROUTER = os.path.join(GR, 'pd39route')  # --router PATH to use another build
 LEAN = False  # --lean (Part 189)
 CKPT, RESUME, DONE, N_SAVED = None, False, {}, None  # scores.jsonl and --resume (Part 189)
+ROWS_ACTIVITY = False  # --rows-activity (Part 250): the multipliers also in the Elmore rows (measured: no gain)
 POWER_MULT = None  # --power-mult FILE (Part 245): PD39ROUTE_POWER_MULT on every candidate with the power term on
 ACTIVITY = True  # Part 245 (the user, 2026-12-10: standard): the multipliers made from the unbiased route; --no-activity off
 SAVED = ('tag', 'k3', 'kp', 'src', 'of', 'opens', 'wns', 'tns', 'power', 'slack_nets', 'slack_unmatched', 'classed',
@@ -733,12 +735,13 @@ def elmore(d, name, work, b, best, w, n, ks):
 
 
 def elmore_cmd(d, sf, smode, rows, K, kp, tree=None):
-    """The elmore_rows.py command for one strength. Part 250: with the power term on and per-net multipliers
-    (POWER_MULT), the rows carry them too -- the router scales class and tree rows by PD39ROUTE_POWER_MULT but takes a
-    net's own row as given, so without this the classed nets kept the uniform power term."""
+    """The elmore_rows.py command for one strength. Part 250: with --rows-activity (off by default), the power term on
+    and per-net multipliers (POWER_MULT), the rows carry them too -- the router scales class and tree rows by
+    PD39ROUTE_POWER_MULT but takes a net's own row as given. Measured not to help (visible bsg_chip K 560 -2.4773 ->
+    -2.4770, K 280 -2.4473 -> -2.4315; tree candidates and designs with few classed nets unchanged)."""
     return ([sys.executable, os.path.join(GR, 'elmore_rows.py'), d, sf or 'none', 'min' if not sf else smode, rows,
              repr(float(K)), repr(float(kp))] + (['--tree', tree] if tree else [])
-            + (['--power-mult', POWER_MULT] if POWER_MULT and kp > 0 else []))
+            + (['--power-mult', POWER_MULT] if ROWS_ACTIVITY and POWER_MULT and kp > 0 else []))
 
 
 def write_tsv(path, allc, best, w, n, t0):
@@ -954,18 +957,20 @@ def selftest():
     """The Part 188 helpers on hand-made files: the merge keeps every net and its worst slack, ignores
     comments, and the refined candidate's tag names its strength, source, power term and round."""
     import tempfile
-    global POWER_MULT
+    global POWER_MULT, ROWS_ACTIVITY
     t = tempfile.mkdtemp()
     # Part 245: --power-mult reaches every candidate with the power term on, and no other
     keep, POWER_MULT = POWER_MULT, '/x/vmg.mult'
     ok_pm = (route_env(180, 4).get('PD39ROUTE_POWER_MULT') == '/x/vmg.mult' and 'PD39ROUTE_POWER_MULT' not in route_env(180, 0)
              and route_env(180, 4)['PD39ROUTE_POWER_LAYERS'] == '4')
+    ok_pm &= '--power-mult' not in elmore_cmd('/x/d', None, 'replace', '/x/r', 70, 1, '/x/t')  # off by default
+    ROWS_ACTIVITY = True
     cmd = elmore_cmd('/x/d', None, 'replace', '/x/r', 70, 1, '/x/t')
     ok_pm &= cmd[-2:] == ['--power-mult', '/x/vmg.mult'] and '--power-mult' not in elmore_cmd('/x/d', None, 'replace',
                                                                                               '/x/r', 70, 0)
     POWER_MULT = None
     ok_pm &= 'PD39ROUTE_POWER_MULT' not in route_env(180, 4) and '--power-mult' not in elmore_cmd('/x/d', None, 'x', '/x/r', 70, 1)
-    POWER_MULT = keep
+    POWER_MULT, ROWS_ACTIVITY = keep, False
     with tempfile.TemporaryDirectory() as td:  # Part 245: --resume refuses uniform-power scores under the activity term
         keep_done = dict(DONE)
         DONE.clear()
@@ -1121,7 +1126,7 @@ def selftest():
 # router's own settings check under the flow's settings files, and stops with every problem before anything runs.
 OPTIONS = {'--out': 'value', '--classes': 'value', '--refine': 'value', '--reuse': 'value', '--router': 'value',
            '--lean': None, '--resume': None, '--k3': 'value', '--elmore': 'value', '--endpoints': 'value',
-           '--power-mult': 'value', '--no-activity': None,
+           '--power-mult': 'value', '--no-activity': None, '--rows-activity': None,
            '--patience': 'value', '--two-sessions': None, '--tree': None, '--rows': None, '--session': 'value',
            '--no-session': None}
 
@@ -1218,10 +1223,11 @@ def main():
     w = weights(os.path.join(d, name + '.cap'))
     t0 = time.time()
     mode = opts.get('--classes', 'both')
-    global ROUTER, LEAN, CKPT, RESUME, POWER_MULT
+    global ROUTER, LEAN, CKPT, RESUME, POWER_MULT, ROWS_ACTIVITY
     LEAN = '--lean' in opts
     POWER_MULT = os.path.abspath(opts['--power-mult']) if '--power-mult' in opts else None
     global ACTIVITY
+    ROWS_ACTIVITY = '--rows-activity' in opts
     ACTIVITY = '--no-activity' not in opts and POWER_MULT is None  # --power-mult FILE replaces the made multipliers
     RESUME = '--resume' in opts
     CKPT = os.path.join(work, 'scores.jsonl')

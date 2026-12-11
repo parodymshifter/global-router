@@ -19373,3 +19373,25 @@ visible NVDLA (k540rp1e280). Change (commit 04c2313): `elmore_rows.py --power-mu
 multipliers whenever the power term is on (self-test). Measured with the Elmore stage alone (`--reuse <Part 247 loop>
 --refine 0`, `GlobalRouterRuns/p250/run.sh`) on the four designs whose best has the power term on: visible
 mempool_tile_wrap, bsg_chip and NVDLA, blind mempool_tile_wrap.
+
+**Results (ended 13:02; `p250/*.log`, work `GlobalRouterTemp/p250`).** Contest score change from each design's unbiased route.
+
+| design | Part 247 best | Elmore stage with the rows' multipliers | notes |
+|---|---|---|---|
+| visible mempool_tile_wrap | -2.5105 (k180rp1m25e35t) | -2.5105, all five strengths identical | tree candidates: 0 of 14212 trees fell back to rows |
+| blind mempool_tile_wrap | -3.3564 (k180rp1m8e70t) | -3.3564, identical | same |
+| visible NVDLA | -6.4569 (k540rp1e280) | -6.4569, identical | only 2 classed nets |
+| visible bsg_chip | -2.4773 (k540rp1m10e560) | K 560 **-2.4770**, K 280 -2.4315 (was -2.4473); tree strengths identical | 65065 classed nets; routes differ |
+
+**Verdict: no gain.** The rows carry the whole bias only where a design has many classed nets and its best is a rows
+candidate -- of the twelve designs, visible bsg_chip -- and there both rows candidates came out slightly worse. The
+loop's default is put back (commit after 04c2313: `--rows-activity`, off by default, keeps the option; self-test checks
+both); `elmore_rows.py --power-mult` stays as a tool. A plausible reading (unverified): a classed net is timing-critical
+whatever its activity, and the uniform power term was a deliberate part of its tuned row; scaling it by activity mostly
+moves wire of rarely-switching critical nets onto higher-C layers, which the timing part then pays for.
+
+**A scoring observation.** On bsg_chip's new K 560 route the long-lived session reported TNS -6668.82519531 -- exactly
+the old K 560 route's value -- while a fresh session of the original binary measured -6679.22021484 (1.6e-3 relative;
+`settle_fresh` kept the fresh value and warned). The two routes differ (`cmp`: first at line 4954), and WNS, power and
+overflow agree to every printed digit, so the session may have scored the changed route's TNS without the changed nets
+(unverified; not investigated here). The answer is always re-scored fresh, but refinement's decisions use session numbers.
