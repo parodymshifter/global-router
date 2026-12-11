@@ -3,7 +3,8 @@
 (HISTORY_COST_SWEEP.md Part 202).
 
   python3 gr/reorder_portfolio.py DESIGN.gr WORK_DIR [--out BEST.route] [--spreads 64,56,80,68,60,72] [--jobs 2]
-      [--router ./pd39route] [--set VAR=value ...] [--settings @standard.env @fast08.env @speed08.env] | --selftest
+      [--router ./pd39route] [--set VAR=value ...] [--settings @standard.env @fast08.env @speed08.env] [--noslow-first]
+      | --selftest
 
 Why (Parts 198-201). The two-ended search (PD39ROUTE_SEARCH_BIDIR=2) routes the sixteen designs 3.1x faster and
 leaves the eleven zero-overflow designs as they were, but each residue comes out a little worse (newblue1 over six
@@ -21,6 +22,12 @@ What it does.
      overflow, then scored wirelength -- among runs with status=OK only (legal, and gr_verify = eval2008.pl).
   4. Writes WORK_DIR/portfolio.tsv (every run, the kept one marked, wall time of the whole portfolio) and, with
      --out, the kept route (uncompressed unless the name ends in .gz).
+
+--noslow-first (Part 249; off by default until measured). Part 248 found the slow tier pays only on the hardest
+residues: without it (VROUTE_SLOW_ROUNDS=0) the twelve zero-overflow designs stay at zero in 65% less time with a little
+less wire, newblue4 and newblue3 are no worse, and bigblue4 / newblue7 are worse (134-144 vs 132, 74-78 vs 56). With
+this option step 0 routes the design once without the slow tier; if that run is legal and at zero overflow it is the
+result. Otherwise steps 1-3 run as above and the no-slow-tier run competes with them for the kept route.
 
 Settings: --settings (default the 2008 standard with the speed layer) plus PD39ROUTE_SEARCH_BIDIR=2 and
 PD39ROUTE_REGION_COST_REROUTES=1600000 (Part 199's stop, which the two-ended search needs), plus any --set pairs,
@@ -41,6 +48,7 @@ GR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_SPREADS = '64,56,80,68,60,72'
 DEFAULT_SETTINGS = ['@standard.env', '@fast08.env', '@speed08.env']
 SEARCH = ['PD39ROUTE_SEARCH_BIDIR=2', 'PD39ROUTE_REGION_COST_REROUTES=1600000']
+NOSLOW = 'VROUTE_SLOW_ROUNDS=0'  # Part 248: the pattern stage straight into the late stages
 FIELDS = ('status', 'of', 'max', 'wl', 'eval_of', 'eval_max', 'eval_wl', '2d', 'real_s', 'cpu_s', 'rss_mb')
 
 
@@ -64,26 +72,32 @@ def best_of(recs):
     return min(ok, key=key) if ok else None
 
 
-def run_batch(work, tag, bench, router, settings, sets, spreads, jobs, part):
+def variants(spreads):
+    """(label, extra settings) for each spread."""
+    return [(f'sp{sp}', [f'PD38ROUTE_SLOW_SPREAD={sp}']) for sp in spreads]
+
+
+def run_batch(work, tag, bench, router, settings, sets, runs, jobs, part):
     jobfile = os.path.join(work, f'{tag}.{part}.jobs')
     with open(jobfile, 'w') as f:
-        for sp in spreads:
-            f.write(' '.join([f'{tag}_sp{sp}', bench, router] + settings + SEARCH + [f'PD38ROUTE_SLOW_SPREAD={sp}'] + sets) + '\n')
+        for label, extra in runs:
+            f.write(' '.join([f'{tag}_{label}', bench, router] + settings + SEARCH + extra + sets) + '\n')
     env = dict(os.environ, MAX_JOBS=str(jobs))
     with open(os.path.join(work, f'{tag}.{part}.log'), 'w') as log:
         subprocess.run([os.path.join(GR, 'run_batch.sh'), jobfile, work], cwd=GR, env=env, stdout=log,
                        stderr=subprocess.STDOUT, check=True)
     recs = []
+    labels = {f'{tag}_{label}': label for label, _ in runs}
     for line in open(jobfile + '.summary'):
-        if line.startswith(tag + '_sp'):
-            r = parse_summary(line)
-            r['spread'] = int(r['name'].rsplit('_sp', 1)[1])
+        r = parse_summary(line)
+        if r['name'] in labels:
+            r['spread'] = labels[r['name']][2:] if labels[r['name']].startswith('sp') else labels[r['name']]
             recs.append(r)
     return recs
 
 
 def portfolio(design, work, out=None, spreads=DEFAULT_SPREADS, jobs=2, router='./pd39route', settings=None, sets=None,
-              log=print):
+              log=print, noslow_first=False):
     if ' ' in work:
         raise SystemExit('reorder_portfolio.py: WORK_DIR must not contain a space: ' + work)
     os.makedirs(work, exist_ok=True)
@@ -102,22 +116,46 @@ def portfolio(design, work, out=None, spreads=DEFAULT_SPREADS, jobs=2, router='.
         os.symlink(bench, link)
         bench = link
     t0 = time.time()
+    recs = []
+    if noslow_first:
+        log(f'{tag}: without the slow tier first')
+        recs = run_batch(work, tag, bench, router, settings, sets, [('noslow', [NOSLOW])], 1, 'noslow')
+        ns = recs[0] if recs else None
+        check_two_ended(work, tag, 'noslow', router, sets)
+        if ns and ns.get('status') == 'OK' and int(ns['of']) == 0:
+            log(f"{tag}: zero overflow without the slow tier ({float(ns['real_s']):.0f} s): no further runs")
+            return finish(work, tag, recs, t0, jobs, out, log)
+        log(f"{tag}: without the slow tier ended {ns.get('status') if ns else 'without a summary'} at overflow "
+            f"{ns.get('of') if ns else '?'}; the reorderings follow")
     log(f'{tag}: spread {spreads[0]} first')
-    recs = run_batch(work, tag, bench, router, settings, sets, spreads[:1], 1, 'first')
-    first = recs[0] if recs else None
-    # the router must be a build that has the two-ended search: an older one ignores the setting without a word
-    err = os.path.join(work, f'{tag}_sp{spreads[0]}.stderr')
-    if any(x.startswith('PD39ROUTE_SEARCH_BIDIR=') and not x.endswith('=0') for x in SEARCH + sets) and not (
-            os.path.exists(err) and re.search(r'^two-ended search: \d+ searches', open(err, errors='replace').read(), re.M)):
-        raise SystemExit(f'reorder_portfolio.py: {router} did not search from both ends (no "two-ended search:" line in '
-                         f'{err}): pass --router a build with PD39ROUTE_SEARCH_BIDIR')
+    first_recs = run_batch(work, tag, bench, router, settings, sets, variants(spreads[:1]), 1, 'first')
+    recs += first_recs
+    first = first_recs[0] if first_recs else None
+    check_two_ended(work, tag, f'sp{spreads[0]}', router, sets)
     early = bool(first) and first.get('status') == 'OK' and int(first['of']) == 0
     if early:
         log(f"{tag}: zero overflow at spread {spreads[0]} ({float(first['real_s']):.0f} s): no further runs")
     elif len(spreads) > 1:
         log(f"{tag}: spread {spreads[0]} ended {first.get('status') if first else 'without a summary'} at overflow "
             f"{first.get('of') if first else '?'}; routing spreads {spreads[1:]}, {jobs} at a time")
-        recs += run_batch(work, tag, bench, router, settings, sets, spreads[1:], jobs, 'rest')
+        recs += run_batch(work, tag, bench, router, settings, sets, variants(spreads[1:]), jobs, 'rest')
+    return finish(work, tag, recs, t0, jobs, out, log)
+
+
+def desc(r):
+    return 'no slow tier' if r['spread'] == 'noslow' else f"spread {r['spread']}"
+
+
+def check_two_ended(work, tag, label, router, sets):
+    """The router must be a build that has the two-ended search: an older one ignores the setting without a word."""
+    err = os.path.join(work, f'{tag}_{label}.stderr')
+    if any(x.startswith('PD39ROUTE_SEARCH_BIDIR=') and not x.endswith('=0') for x in SEARCH + sets) and not (
+            os.path.exists(err) and re.search(r'^two-ended search: \d+ searches', open(err, errors='replace').read(), re.M)):
+        raise SystemExit(f'reorder_portfolio.py: {router} did not search from both ends (no "two-ended search:" line in '
+                         f'{err}): pass --router a build with PD39ROUTE_SEARCH_BIDIR')
+
+
+def finish(work, tag, recs, t0, jobs, out, log):
     wall = time.time() - t0
     best = best_of(recs)
     with open(os.path.join(work, 'portfolio.tsv'), 'w') as f:
@@ -125,12 +163,12 @@ def portfolio(design, work, out=None, spreads=DEFAULT_SPREADS, jobs=2, router='.
         for r in recs:
             f.write(f"{r['spread']}\t" + '\t'.join(r.get(k, '') for k in FIELDS) + f"\t{'kept' if r is best else ''}\n")
         f.write(f"# {tag}: {len(recs)} runs in {wall:.0f} s wall ({jobs} at a time after the first); kept "
-                + (f"spread {best['spread']}: overflow {best['of']}, max {best['max']}, wirelength {best['wl']}" if best
+                + (f"{desc(best)}: overflow {best['of']}, max {best['max']}, wirelength {best['wl']}" if best
                    else 'nothing (no run with status=OK)') + '\n')
     if best is None:
         log(f'{tag}: no run ended with status=OK')
         return None, recs, wall
-    log(f"{tag}: kept spread {best['spread']}: overflow {best['of']} (max {best['max']}), wirelength {best['wl']}; "
+    log(f"{tag}: kept {desc(best)}: overflow {best['of']} (max {best['max']}), wirelength {best['wl']}; "
         f"{len(recs)} runs, {wall:.0f} s wall; overflow by spread: "
         + ', '.join(f"{r['spread']}: {r.get('of', '?')}" for r in recs))
     if out:
@@ -200,6 +238,27 @@ def selftest():
                 check(len(recs) == 1 and best is not None and int(best['of']) == 0,
                       f"light design: zero overflow at the first spread, so one run only ({len(recs)} runs, overflow "
                       f"{best['of'] if best else '?'})")
+        # --noslow-first (Part 249): the no-slow-tier run alone where it reaches zero, else it competes with the spreads
+        for name in ('light', 'residue'):
+            gr = os.path.join(tmp, name + '.gr')
+            work = os.path.join(tmp, name + '_ns')
+            best, recs, _ = portfolio(gr, work, spreads='64,56,80', jobs=3, router=router, sets=short,
+                                      log=lambda s: print('    ' + s), noslow_first=True)
+            ns = [r for r in recs if r['spread'] == 'noslow']
+            check(len(ns) == 1 and recs[0] is ns[0], f'{name} design, --noslow-first: the no-slow-tier run comes first')
+            if ns and ns[0].get('status') == 'OK' and int(ns[0]['of']) == 0:
+                check(len(recs) == 1 and best is ns[0], f'{name} design, --noslow-first: zero without the slow tier, '
+                      f'so one run only ({len(recs)} runs)')
+            else:
+                oks = [r for r in recs if r.get('status') == 'OK']
+                check(len(recs) == 4 and best is not None and key(best) == min(key(r) for r in oks),
+                      f'{name} design, --noslow-first: above zero ({ns[0].get("of") if ns else "?"}), so the three '
+                      f'spreads follow and the best of all four is kept: ' + ', '.join(f"{r['spread']}: {r['of']}" for r in recs))
+            if name == 'light':
+                check(bool(ns) and ns[0].get('status') == 'OK' and int(ns[0]['of']) == 0,
+                      'light design, --noslow-first: zero without the slow tier')
+            tsv = open(os.path.join(work, 'portfolio.tsv')).read()
+            check('noslow\t' in tsv, f'{name} design, --noslow-first: portfolio.tsv lists the no-slow-tier run')
     return ok
 
 
@@ -224,6 +283,8 @@ def main():
     ap.add_argument('--settings', nargs='+', default=DEFAULT_SETTINGS,
                     help='settings files as @name.env (default: %(default)s)')
     ap.add_argument('--set', nargs='+', default=[], dest='sets', help='extra VAR=value pairs, applied last')
+    ap.add_argument('--noslow-first', action='store_true',
+                    help='route once without the slow tier first; stop there at zero overflow, else it competes (Part 249)')
     p = flowcheck.Problems('reorder_portfolio.py')
     try:
         a, unknown = ap.parse_known_args()
@@ -270,7 +331,7 @@ def main():
         print(f'{time.strftime("%Y-%m-%d %H:%M:%S")} {s}', flush=True)
 
     best, _, _ = portfolio(a.design, os.path.abspath(a.work), out=a.out, spreads=a.spreads, jobs=a.jobs, router=a.router,
-                           settings=a.settings, sets=a.sets, log=log)
+                           settings=a.settings, sets=a.sets, log=log, noslow_first=a.noslow_first)
     raise SystemExit(0 if best else 1)
 
 
