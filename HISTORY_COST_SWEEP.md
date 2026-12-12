@@ -19754,3 +19754,45 @@ top of Part 253's ~4.02.
 `--grad-ref-min 0` gives Part 253's own-percentile scale back. The routes this gives are the floor-0.1 column above.
 Self-tests: `grad_arcs.py`, `elmore_rows.py` and `timing_loop.py --selftest` pass. The last now also checks the default
 and that `--grad-ref-min 0.1` follows `--grad` in the builds.
+
+**Addendum, 2026-12-12 16:20 -- mempool_group (the user, 13:24: "Run mempool_group with the gradient ladder").**
+The gradient's ladder alone (`--grad-only`, K 35-140 tree) ran from Part 245's loops (visible `p245o1`, parent k180ip4
+-13.7759; blind `p245o2`, parent k180rp1m36 -2.3538), with their activity multipliers (`--power-mult p245/vmg.mult` /
+`bmg.mult`). Script and logs: `GlobalRouterRuns/p254/mg/` (`run.sh`, `run2.sh`, `run.log`, `*.log`, `*.scores.jsonl`,
+`*.grad.arcs.xz`). The arc gradient takes under a minute on 11.4M pins. Visible has 199654 failing endpoints of 438269.
+
+**Floor 0.1 (the default since 13:22) fails on both designs.** Their G is small: visible q99 0.00132, about as far below
+0.1 as visible NVDLA's 0.00043. So the floor cuts the weights ~76x, and only 24694 (visible) / 17576 (blind) nets keep
+any. The rest get power-only rows, which also drops the timing bias they had in the parent. K 35 scored visible
+-13.4295 and blind -1.6975, both worse than their parents. Each run was stopped by hand after K 35, since the other K
+values could not plausibly recover a ~76x cut.
+
+**Floor 0 (Part 253's scale)** weights 707685 / 574604 nets. Each K below is scored by the long-lived session.
+
+| K | visible: slack ladder (Part 245) | visible: gradient, floor 0 | blind: slack ladder | blind: gradient, floor 0 |
+|---|---|---|---|---|
+| 35 | **-15.9740** | -15.0015 | **-3.0407** | -2.9293 |
+| 50 | -15.9282 | -14.9582 | -3.0119 | -2.9256 |
+| 70 | -15.8361 | -14.8989 | -2.9617 | -2.9514 |
+| 100 | -15.6673 | -14.8284 | -2.8975 | -2.9297 |
+| 140 | -15.4537 | -14.7499 | -2.7990 | -2.8735 |
+
+The best of each ladder: visible -15.9740 against -15.0015 (+0.97), blind -3.0407 against -2.9514 (+0.09). Both records
+stand: visible -15.9895 (K 20, Part 245 o3) and blind -3.0407. The gradient loses on the worst slack:
+- visible's WNS stays at -0.59 at every K, against the slack classes' -0.31 at K 35;
+- visible's TNS at K 140 is -18816, better than the slack ladder's best (-20215);
+- its overflow cost is lower (116.4M-123.9M against 124.4M at K 35).
+
+With ~200000 failing endpoints, the WNS share (an LSE soft-min at gamma 0.05 x |WNS|) spreads over many paths. The
+slack classes put the worst nets at full weight. (Inference, **unverified**: a smaller gamma would concentrate it.)
+
+**What this settles:**
+1. **The slack ladder stays.** On mempool_group the gradient's ladder alone loses at either floor, so dropping the slack
+   ladder would cost visible 0.97 and blind 0.09.
+2. **The 0.1 default costs no score** on mempool_group in the standard flow. Both ladders run and the best is kept, so a
+   losing gradient ladder costs only its time: about 1 h per design (visible 4079 s, blind 3566 s for five K; peak RSS
+   9.5 / 11.2 GB). The 13:50 note above, that the default "would cost mempool_group", was wrong on that point. On the
+   eight small designs the floor gains 0.031.
+3. The 99th percentile of G does not tell which designs want gradient weight. Visible NVDLA and mempool_group both have
+   tiny G: NVDLA loses on overflow when weighted, while mempool_group needs the weight for timing.
+4. mempool_cluster is not run.

@@ -483,7 +483,9 @@ Since later that day (the user, Part 254) the gradient's weights divide by max(t
 (visible NVDLA, q99 4e-4) no longer scales thousands of nets to full weight. Visible NVDLA -6.4569 -> -6.4585 (its
 gradient ladder had lost at every K), blind NVDLA -1.4391 -> -1.4454, visible mempool_tile_wrap -2.5527 -> -2.5743, blind
 ariane -0.2995 -> -0.3011; the other four designs' weights are unchanged. At 0.1 the gradient's ladder alone was never
-worse than the slack ladder on the eight; dropping the slack ladder is untested on the mempool_group / mempool_cluster designs.
+worse than the slack ladder on the eight. On mempool_group (same day, Part 254) it loses at either floor (visible
+-15.0015 vs the slack ladder's -15.9740, blind -2.9514 vs -3.0407: worst slack stays worse), so the slack ladder stays; with
+both beside, the gradient's ladder costs mempool_group ~1 h per design and no score. mempool_cluster not run with it.
 Since 2026-11-09 (Part 189) all twelve 2025 designs are scored: mempool_cluster visible -0.6993, blind -1.3643,
 **twelve designs -27.17**. On a 24 GB Mac its OpenROAD sessions peak at 80-113 GB of footprint on swap, so it runs
 with `--lean` (compress every route that can no longer win), `SLACK_BANDS=16` (walk the failing paths in slack
