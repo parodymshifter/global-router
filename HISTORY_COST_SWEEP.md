@@ -19749,3 +19749,8 @@ The best over the gradient's ladder alone matches or beats the best over the sla
 ties). So the slack ladder could be dropped and the stage would return to one ladder's time. That is untested on
 mempool_group and mempool_cluster, and a decision for the user. Blind six: -0.0016 ariane, -0.0063 NVDLA (derived), on
 top of Part 253's ~4.02.
+
+**Addendum, 2026-12-12 13:22 (the user: "Make 0.1 default").** `timing_loop.py` now uses `GRAD_REF_MIN = 0.1` by default.
+`--grad-ref-min 0` gives Part 253's own-percentile scale back. The routes this gives are the floor-0.1 column above.
+Self-tests: `grad_arcs.py`, `elmore_rows.py` and `timing_loop.py --selftest` pass. The last now also checks the default
+and that `--grad-ref-min 0.1` follows `--grad` in the builds.

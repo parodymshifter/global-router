@@ -136,7 +136,8 @@ GRAD_LIB_DIR = os.path.join(GR, 'bench', 'ispd25', 'ISPD2025_benchmarks', 'NanGa
 # Part 253 (the user, 2026-12-12: standard, beside the slack classes): the Elmore stage also runs its ladder with the arc
 # gradient's weights (gr/grad_arcs.py), gamma GRAD x |WNS|; --grad-gamma G changes it, --no-grad (None) turns it off
 GRAD = 0.05
-GRAD_REF_MIN = 0.0  # Part 254: --grad-ref-min R, the gradient's weight scale at least R (score per ns of delay)
+GRAD_REF_MIN = 0.1  # Part 254: --grad-ref-min R, the gradient's weight scale at least R (score per ns of delay);
+# 0.1 the default since 2026-12-12 (the user), 0 gives Part 253's own-percentile scale back
 GRAD_ONLY = False  # Part 254: --grad-only, the gradient's ladder alone (an experiment: the slack classes' skipped)
 ACTIVITY = True  # Part 245 (the user, 2026-12-10: standard): the multipliers made from the unbiased route; --no-activity off
 SAVED = ('tag', 'k3', 'kp', 'src', 'of', 'opens', 'wns', 'tns', 'power', 'slack_nets', 'slack_unmatched', 'classed',
@@ -991,8 +992,9 @@ def selftest_grad_beside(t):
     again with the arc gradient's -- the second ladder's tags end in d and only its elmore_rows.py calls get --grad --
     in both scoring modes; without a gradient (--no-grad, or grad_arcs.py failing) only the first runs, and a failing
     gradient warns instead of stopping the loop."""
-    global route, sta, elmore_cmd, grad_file, ELMORE_GIVEN, TREE, GRAD, LEAN
+    global route, sta, elmore_cmd, grad_file, ELMORE_GIVEN, TREE, GRAD, LEAN, GRAD_ONLY, GRAD_REF_MIN
     was = (route, sta, elmore_cmd, grad_file, ELMORE_GIVEN, TREE, GRAD, LEAN)
+    was_ref = GRAD_REF_MIN
     real_grad_file = grad_file
     routed, cmds = [], []
 
@@ -1025,7 +1027,8 @@ def selftest_grad_beside(t):
             os.makedirs(wk, exist_ok=True)
             out = elmore('/x/d', 'des', wk, b, best, [-1, -10, 1, 1e-8], 10, [70.0])
             ok &= routed == want_tags and cmds == want_cmds and [c['tag'] for c in out] == want_tags
-        global GRAD_ONLY, GRAD_REF_MIN  # Part 254: --grad-only skips the slack ladder; --grad-ref-min reaches the builds
+        # Part 254: --grad-only skips the slack ladder; --grad-ref-min reaches the builds
+        ok &= was_ref == 0.1  # the default since 2026-12-12
         GRAD_ONLY, routed[:], cmds[:] = True, [], []
         grad_file = lambda d_, wk_, n_: '/x/g'
         os.makedirs(os.path.join(t, 'gb_only'), exist_ok=True)
@@ -1045,7 +1048,7 @@ def selftest_grad_beside(t):
         ok &= real_grad_file(os.path.join(t, 'nodesign'), t, 10) is None
     finally:
         route, sta, elmore_cmd, grad_file, ELMORE_GIVEN, TREE, GRAD, LEAN = was
-        GRAD_ONLY, GRAD_REF_MIN = False, 0.0
+        GRAD_ONLY, GRAD_REF_MIN = False, was_ref
     print('timing_loop grad beside:', 'pass' if ok else f'FAIL {routed} {cmds}')
     return ok
 
@@ -1157,7 +1160,7 @@ def selftest():
     POWER_MULT, ROWS_ACTIVITY = keep, False
     # Part 253: --grad passes the gradient file to elmore_rows.py, and its tags (...eKtd) are Elmore tags that keep
     # their parent's round (the class source of a reused one)
-    ok_pm &= elmore_cmd('/x/d', None, 'replace', '/x/r', 70, 1, '/x/t', '/x/g')[-2:] == ['--grad', '/x/g']
+    ok_pm &= elmore_cmd('/x/d', None, 'replace', '/x/r', 70, 1, '/x/t', '/x/g')[-4:] == ['--grad', '/x/g', '--grad-ref-min', '0.1']  # Part 254: floor 0.1 by default
     ok_pm &= '--grad' not in elmore_cmd('/x/d', None, 'replace', '/x/r', 70, 1, '/x/t')
     ok_pm &= is_elmore({'tag': 'k540rp1m10e70td'}) and is_elmore({'tag': 'k540rp1m10e70tdg2'})
     ok_pm &= reused_classes({'tag': 'k540rp1m10e70td', 'src': 'r'}, '/s') == ('/s/merged10.slack', 'replace')
