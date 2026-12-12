@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Global Router Recap 11</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column with wide tables in their own scroll boxes;
+   a snapshot header, then sections in the order a later recap repeats. */
+:root {
+  --paper: #f6f7f5;
+  --sheet: #ffffff;
+  --ink: #1b2124;
+  --ink-soft: #4d585c;
+  --rule: #d9dedc;
+  --trace: #0b6e72;        /* routing-trace teal: the accent */
+  --trace-soft: #d7ecec;
+  --good: #23743e;
+  --good-bg: #e2f2e6;
+  --warn: #8a5a00;
+  --warn-bg: #f8edd6;
+  --bad: #9b2c2c;
+  --bad-bg: #f7e1e1;
+  --bar: #0b6e72;
+  --bar-neg: #7c8b8f;
+  --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #121617; --sheet: #191e20; --ink: #e5eae9; --ink-soft: #a3aeb0; --rule: #2e3739;
+    --trace: #5cc3c5; --trace-soft: #173638; --good: #79d394; --good-bg: #17301f; --warn: #e2b55a;
+    --warn-bg: #352a13; --bad: #f08c8c; --bad-bg: #3a1c1c; --bar: #5cc3c5; --bar-neg: #6c7a7e;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #121617; --sheet: #191e20; --ink: #e5eae9; --ink-soft: #a3aeb0; --rule: #2e3739;
+  --trace: #5cc3c5; --trace-soft: #173638; --good: #79d394; --good-bg: #17301f; --warn: #e2b55a;
+  --warn-bg: #352a13; --bad: #f08c8c; --bad-bg: #3a1c1c; --bar: #5cc3c5; --bar-neg: #6c7a7e;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--paper); color: var(--ink); font-family: var(--font-body);
+  font-size: 16px; line-height: 1.6; padding-inline: 16px; padding-block: 0 64px;
+}
+.wrap { max-width: 980px; margin: 0 auto; }
+header.snap { padding-block: 40px 28px; border-bottom: 2px solid var(--ink); }
+.eyebrow { font-family: var(--font-mono); font-size: 12.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--trace); }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(30px, 5vw, 44px); line-height: 1.1; margin: 6px 0 10px; text-wrap: balance; }
+h2 { font-family: var(--font-display); font-weight: 600; font-size: 25px; line-height: 1.2; margin: 0 0 14px; text-wrap: balance; }
+h3 { font-family: var(--font-display); font-weight: 600; font-size: 18px; margin: 22px 0 8px; }
+p, li { max-width: 70ch; }
+p { margin: 0 0 12px; }
+ul, ol { margin: 0 0 12px; padding-left: 22px; }
+li { margin-bottom: 6px; }
+.lede { color: var(--ink-soft); font-size: 17px; max-width: 68ch; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 16px; font-size: 14px; color: var(--ink-soft); }
+.meta b { color: var(--ink); font-weight: 600; }
+code, .mono { font-family: var(--font-mono); font-size: .9em; }
+section { padding-block: 34px 6px; border-bottom: 1px solid var(--rule); }
+section:last-of-type { border-bottom: 0; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 6px 16px; padding-block: 14px; font-size: 14px; border-bottom: 1px solid var(--rule); }
+a { color: var(--trace); }
+nav.toc a { color: var(--trace); text-decoration: none; }
+nav.toc a:hover, nav.toc a:focus-visible { text-decoration: underline; }
+a:focus-visible { outline: 2px solid var(--trace); outline-offset: 2px; }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+.tile { background: var(--sheet); border: 1px solid var(--rule); padding: 16px 18px; }
+.tile .fig { font-family: var(--font-display); font-weight: 700; font-size: 30px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tile .lab { font-size: 14px; color: var(--ink-soft); margin-top: 6px; }
+
+.tablebox { overflow-x: auto; background: var(--sheet); border: 1px solid var(--rule); margin: 8px 0 10px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--font-body); font-weight: 600; font-size: 12.5px; letter-spacing: .03em; color: var(--ink-soft); background: var(--paper); white-space: nowrap; }
+td.num, th.num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+tbody tr:last-child td { border-bottom: 0; }
+.note { font-size: 13.5px; color: var(--ink-soft); max-width: 90ch; }
+
+.pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 3px; white-space: nowrap; }
+.pill.good { color: var(--good); background: var(--good-bg); }
+.pill.warn { color: var(--warn); background: var(--warn-bg); }
+.pill.bad { color: var(--bad); background: var(--bad-bg); }
+.pill.info { color: var(--trace); background: var(--trace-soft); }
+
+.findings { display: grid; gap: 14px; }
+.finding { background: var(--sheet); border: 1px solid var(--rule); padding: 16px 20px; }
+.finding h3 { margin-top: 0; }
+
+.bars td { vertical-align: middle; }
+.barcell { min-width: 120px; }
+.bar { position: relative; height: 14px; background: var(--paper); border: 1px solid var(--rule); }
+.bar span { position: absolute; top: 0; bottom: 0; left: 0; background: var(--bar); }
+.bar span.neg { background: var(--bar-neg); }
+.barval { font-family: var(--font-mono); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.pending { font-size: 12.5px; color: var(--ink-soft); font-style: italic; }
+
+.twocol { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+.twocol > div { min-width: 0; }
+details { background: var(--sheet); border: 1px solid var(--rule); padding: 10px 16px; margin-top: 10px; }
+details summary { cursor: pointer; font-weight: 600; }
+pre { overflow-x: auto; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; background: var(--paper); border: 1px solid var(--rule); padding: 12px; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+/* Additions for the comparison with the 1 October recap. */
+.delta { font-family: var(--font-mono); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.delta.down { color: var(--good); }
+.delta.same { color: var(--ink-soft); }
+td.was { color: var(--ink-soft); }
+.dumb { background: var(--sheet); border: 1px solid var(--rule); padding: 14px 16px 8px; margin: 8px 0 10px; overflow-x: auto; }
+.dumb-inner { min-width: 520px; }
+.drow { display: grid; grid-template-columns: 84px 1fr 118px; align-items: center; gap: 10px; height: 24px; font-size: 13px; }
+.drow .nm { font-family: var(--font-mono); font-size: 12.5px; }
+.drow .vals { font-family: var(--font-mono); font-size: 12px; color: var(--ink-soft); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.track { position: relative; height: 24px; }
+.track .zero { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--ink-soft); opacity: .6; }
+.track .grid { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--rule); }
+.track .link { position: absolute; top: 11px; height: 2px; background: var(--bar); opacity: .45; }
+.track .dot { position: absolute; top: 7px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; }
+.track .dot.was { background: var(--sheet); border: 2px solid var(--bar-neg); }
+.track .dot.now { background: var(--bar); border: 2px solid var(--bar); }
+.axis { display: grid; grid-template-columns: 84px 1fr 118px; gap: 10px; font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-soft); }
+.axis .ticks { position: relative; height: 18px; }
+.axis .ticks span { position: absolute; transform: translateX(-50%); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink-soft); margin-top: 8px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.legend i.was { border: 2px solid var(--bar-neg); background: var(--sheet); }
+.legend i.now { border: 2px solid var(--bar); background: var(--bar); }
+figure.shot { margin: 10px 0 0; }
+figure.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); background: var(--sheet); }
+figure.shot figcaption { font-size: 13px; color: var(--ink-soft); margin-top: 5px; }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.shots > * { min-width: 0; }
+img.px { image-rendering: pixelated; }
+/* Recap 7 additions: an options ledger. */
+.opt { background: var(--sheet); border: 1px solid var(--rule); padding: 14px 18px; }
+.opt h3 { margin: 0 0 6px; }
+.opt p { margin: 0 0 8px; }
+.opt .why { font-size: 14px; color: var(--ink-soft); }
+.opts { display: grid; gap: 12px; }
+.src { font-size: 13px; color: var(--ink-soft); }
+.callout { background: var(--trace-soft); border-left: 3px solid var(--trace); padding: 12px 16px; margin: 10px 0 14px; }
+.callout p:last-child { margin-bottom: 0; }
+</style>
+<style>
+/* Recap 11 additions: a score history drawn as bars on one scale (0 to 1st place's 8.06). */
+.hist td.lab2 { white-space: nowrap; }
+.hist .bar span.ref { background: var(--bar-neg); }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="snap">
+  <div class="eyebrow">Recap 11 · 12 December 2026 · Parts 228-254, since Recap 10 (1 December)</div>
+  <h1>Global Router Recap</h1>
+  <p class="lede">The biggest gain since the Elmore stage came from power, not timing. The ISPD 2025 loop now weights
+  the power term by each net's switching activity, so nets that never switch stop paying for it. Visible mempool_group
+  moved from −9.40 to −15.99, and blind mempool_group's contest score from about +0.65 to about −0.35. Weights taken from a
+  2026 paper's timing gradient then gained on four more designs. The blind six now sum to about 4.01, against 8.06 for
+  first place (Recap 10: 5.63; lower is better). ISPD 2008 gained a faster flow and two records. The flow skips the
+  slow tier first, so the twelve designs that reach zero route 65% faster with slightly less wire. Hotspot re-solving
+  took newblue3 to 30914 and bigblue4 to 88, both below the best published results. Eight other ideas were measured and
+  closed, each with a number. One claim of mine from Part 250 was wrong; the correction is below.</p>
+  <div class="meta">
+    <span><b>2025 standard:</b> <code>python3 gr/timing_loop.py &lt;design&gt; &lt;work&gt; --out &lt;route&gt;</code>. Since Recap 10 it also adds activity-weighted power (Part 247), rows rather than the tree at K 280 / 560 (Part 230), and the gradient ladder with a weight floor of 0.1 (Parts 253-254). <code>--no-activity</code> and <code>--no-grad</code> turn the new parts off.</span>
+    <span><b>2008 standard:</b> <code>python3 gr/reorder_portfolio.py &lt;design.gr&gt; &lt;work&gt; --out &lt;route&gt;</code> on <code>@standard.env @fast08.env</code> (+ <code>speed08.env</code>). It routes without the slow tier first; the reorderings run only if that ends above zero (Part 249).</span>
+    <span><b>2024 standard:</b> unchanged, <code>./pd39route @standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=8</code></span>
+  </div>
+</header>
+<nav class="toc" aria-label="Sections">
+  <a href="#glance">At a glance</a><a href="#parts">Part by Part</a><a href="#power">Activity-weighted power</a>
+  <a href="#grad">The gradient ladder</a><a href="#blind">Blind six</a><a href="#ispd08">ISPD 2008</a>
+  <a href="#closed">Ideas closed</a><a href="#cloud">The cloud machine</a><a href="#correction">Corrections</a>
+  <a href="#standing">Where it stands</a><a href="#limits">Limits</a><a href="#next">Next</a>
+</nav>
+
+<section id="glance">
+  <h2>At a glance</h2>
+  <div class="tiles">
+    <div class="tile"><div class="fig">~4.01</div><div class="lab">blind six, contest score, derived from per-design changes (Recap 10: 5.6333; 1st place 8.0604, 2nd 9.3971)</div></div>
+    <div class="tile"><div class="fig">−6.59</div><div class="lab">visible mempool_group, from activity-weighted power alone (−9.40 → −15.99)</div></div>
+    <div class="tile"><div class="fig">−65%</div><div class="lab">routing time on the twelve ISPD 2008 designs that reach zero (9544 → 3328 s), with 0.05-0.40% less wire</div></div>
+    <div class="tile"><div class="fig">30914 · 88</div><div class="lab">newblue3 and bigblue4 records, off the standard flow (best published 31024 and 160)</div></div>
+  </div>
+</section>
+
+<section id="parts">
+  <h2>Part by Part</h2>
+  <div class="tablebox"><table>
+    <thead><tr><th>Part</th><th>What</th><th>Outcome</th></tr></thead>
+    <tbody>
+      <tr><td class="num">228</td><td>Code-similarity check against the NTHU-Route port</td><td><span class="pill good">clean</span> No copied code. Our normalized match rate is 0.27%; an independent router that does share an ancestor with NTHU-Route scores 0.63%.</td></tr>
+      <tr><td class="num">229</td><td>The tree from blind mempool_group's record parent; the tree at timing strength 540</td><td><span class="pill good">gain</span> −0.1954, so blind mempool_group 0.8467 → 0.6513. <span class="pill bad">loses</span> at strength 540 (ariane +0.0092, bsg_chip +0.0061), so rows stay at K 280 / 560.</td></tr>
+      <tr><td class="num">230</td><td>What the Metal GPU backend buys pd39route</td><td><span class="pill bad">slower</span> Routes are byte-identical, but adaptec1's pattern stage takes 77-96 s on Metal against 4 s on the CPU. Building the trees, not the kernel, is the cost. The GPU plan is on hold.</td></tr>
+      <tr><td class="num">231</td><td>The standard on visible mempool_group and mempool_cluster</td><td><span class="pill good">gain</span> mempool_group −9.1049 → −9.4040; mempool_cluster −0.7967 → −0.8160. <span class="pill warn">limit</span> The long-lived session does not fit mempool_cluster on a 24 GB Mac: macOS killed it at about 155 GB.</td></tr>
+      <tr><td class="num">232</td><td>Refinement after the tree; room for shallow-light trees</td><td><span class="pill info">not adopted</span> Refining after the tree gains at most −0.007, because the classes have already converged. Shallow-light trees have at most 0.6% of delay to win, so they were not built. The tree's first run on visible mempool_tile_wrap: −1.6738 → −1.7228.</td></tr>
+      <tr><td class="num">233</td><td>newblue3: column generation over the hotspot, then an exact tree choice piece by piece</td><td><span class="pill good">record</span> 31402 → 30914, 110 under the best published (31024). Off the standard flow.</td></tr>
+      <tr><td class="num">234</td><td>The same method on bigblue4</td><td><span class="pill good">record</span> 90 → 88 (published 160). The neighbourhood is small: about 8 over-capacity edges.</td></tr>
+      <tr><td class="num">235</td><td>#11: a one-detour tier between the pattern stage and the maze search</td><td><span class="pill bad">fails</span> A one-detour route is as cheap as the maze's in only 0.1-0.4% of searches.</td></tr>
+      <tr><td class="num">236</td><td>#9: an exact speculative parallel region stage</td><td><span class="pill bad">fails</span> Its ceiling is 0.90x: 89-98% of reroutes read something an earlier one in the same window wrote.</td></tr>
+      <tr><td class="num">237</td><td>Cloud runner: patching, SHA-256 manifests, time-stamped and timed logging</td><td><span class="pill good">built</span> It also caught dangling input links before any upload.</td></tr>
+      <tr><td class="num">238-239</td><td>#5 cost-distance trees; how far critical trees sit above the Steiner minimum</td><td><span class="pill info">not built</span> The path term is 0.2-1.1% of critical-net delay; trees sit 0.5-1.0% above the Steiner minimum. Tree shape has nothing left at the 10% bar.</td></tr>
+      <tr><td class="num">240</td><td>#10 on a 32-vCPU cloud machine; the first cloud loop</td><td><span class="pill good">measured</span> 16 threads beat 8 by 13% of wall time, routes byte-identical. Not adopted. Five cloud-script bugs fixed; the session crashed.</td></tr>
+      <tr><td class="num">241-242</td><td>OpenROAD's thread count and memory allocator</td><td><span class="pill info">no lever</span> 8 threads 3-7% faster; mimalloc and jemalloc within 1-2%. All outputs identical.</td></tr>
+      <tr><td class="num">243</td><td>The session's crash and a memory leak</td><td><span class="pill good">fixed</span> Both are in the contest's pinned OpenSTA: a use-after-free that our script triggered, and about 30 GB leaked per path walk. Both are avoided in our own script. You reported the first as liangrj2014/ISPD25_contest#47. Visible mempool_cluster on the cloud: −0.8166.</td></tr>
+      <tr><td class="num">244</td><td>The blind mempool_cluster cloud run</td><td><span class="pill warn">cancelled</span> by you on 9 December, before the activity term existed</td></tr>
+      <tr><td class="num">245, 247</td><td>Activity-weighted power</td><td><span class="pill good">standard since 10 Dec</span> Never worse on any design. The next section.</td></tr>
+      <tr><td class="num">246</td><td>DGR, a differentiable router, as the first stage (ISPD 2008)</td><td><span class="pill bad">no gain</span> It matched our pattern stage. What moved newblue4 (142 → 132) was skipping the slow tier.</td></tr>
+      <tr><td class="num">248-249</td><td>The 2008 flow without the slow tier first</td><td><span class="pill good">standard since 11 Dec</span> See the ISPD 2008 section.</td></tr>
+      <tr><td class="num">250</td><td>Activity multipliers in the Elmore rows too</td><td><span class="pill bad">no gain</span> bsg_chip −2.4773 → −2.4770. Now opt-in (<code>--rows-activity</code>).</td></tr>
+      <tr><td class="num">251</td><td>Did the long-lived session mis-score a route?</td><td><span class="pill info">corrected</span> No. A <code>--reuse</code> tag collision was the cause; it is fixed. See Corrections.</td></tr>
+      <tr><td class="num">252-254</td><td>The ISPD 2026 gradient-guided router's ideas</td><td><span class="pill good">standard since 12 Dec</span> Its arc gradient now gives the Elmore stage a second ladder. The gradient ladder section.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="power">
+  <h2>Activity-weighted power (Parts 245, 247; standard since 10 December)</h2>
+  <p>The 2025 score charges power, and on the mempool designs its weight is high (blind: 3 and 2). Our power term
+  charged every net the same per unit of wire capacitance. But switching power is activity × capacitance, and on
+  visible mempool_group 59% of nets never switch. So most of what the uniform term paid bought no power. A paper from
+  ISPD 2026 (Xiao et al.) reported blind mempool_group at 0.235 and mempool_cluster at −0.332 with an activity-weighted
+  term, against our 0.65 and 1.44. That was the lead.</p>
+  <p>The loop now asks the contest's OpenROAD for each net's driver activity once, after the unbiased route
+  (<code>gr/activity_dump.tcl</code>). It turns that into per-net multipliers (<code>gr/power_mult.py</code>), and the
+  router scales the power term by them (<code>PD39ROUTE_POWER_MULT</code>). The step adds one OpenROAD session per
+  design: 36 s on ariane, about 22 min on mempool_group.</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>design</th><th class="num">before</th><th class="num">with activity</th><th class="num">change</th><th>power term in the best</th></tr></thead>
+    <tbody>
+      <tr><td>visible mempool_group</td><td class="num">−9.40</td><td class="num">−15.99</td><td class="num"><b>−6.59</b></td><td>on</td></tr>
+      <tr><td>blind mempool_group</td><td class="num">−2.04</td><td class="num">−3.04</td><td class="num"><b>−1.00</b></td><td>on</td></tr>
+      <tr><td>visible mempool_tile_wrap</td><td class="num">−1.7228</td><td class="num">−2.5105</td><td class="num"><b>−0.7877</b></td><td>kp 1</td></tr>
+      <tr><td>visible bsg_chip</td><td class="num">−2.2297</td><td class="num">−2.4773</td><td class="num">−0.2476</td><td>kp 1 (before: off)</td></tr>
+      <tr><td>visible NV_NVDLA_partition_c</td><td class="num">−6.2887</td><td class="num">−6.4569</td><td class="num">−0.1682</td><td>kp 1 (before: off)</td></tr>
+      <tr><td>blind mempool_tile_wrap</td><td class="num">−3.2069</td><td class="num">−3.3564</td><td class="num">−0.1495</td><td>kp 1</td></tr>
+      <tr><td>visible and blind ariane, blind bsg_chip, blind NVDLA</td><td class="num">—</td><td class="num">—</td><td class="num">0</td><td>off: the loop returns the record's route exactly</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Change in contest score from each design's unbiased route; lower is better. Blind designs use the
+  contest's endpoint count, visible designs OpenROAD's. Where power cannot pay (ariane's switching power is 0.1% of
+  its total), the best keeps the term off and nothing changes. <b>Not yet run:</b> visible and blind mempool_cluster,
+  the designs where the paper's gain was largest. They need the cloud machine.</p>
+</section>
+
+<section id="grad">
+  <h2>The gradient ladder (Parts 252-254; standard since 12 December)</h2>
+  <p>Part 252 first checked what the same paper's timing method adds to ours. Its per-segment price turned out to be
+  our path-aware tree's price without the driver term. That term is most of the price, and it is what makes
+  metal4-8, not metal2, the slow layers for delay (Part 215). So the price stays as ours. What is new is the
+  <i>weights</i>. <code>gr/grad_arcs.py</code> pushes the score's timing gradient back from the failing endpoints
+  through the netlist's timing arcs. Each net's weight and each sink's share then come from how much the score moves per
+  nanosecond on it, not from its own slack class. The Elmore stage now runs its ladder twice, once on the slack classes
+  and once on these weights, and keeps the best.</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>design</th><th class="num">slack classes' best</th><th class="num">gradient's best</th><th class="num">change</th></tr></thead>
+    <tbody>
+      <tr><td>blind mempool_tile_wrap</td><td class="num">−3.3564</td><td class="num">−3.6235</td><td class="num"><b>−0.2671</b></td></tr>
+      <tr><td>visible bsg_chip</td><td class="num">−2.4773</td><td class="num">−2.5464</td><td class="num">−0.0691</td></tr>
+      <tr><td>visible mempool_tile_wrap</td><td class="num">−2.5105</td><td class="num">−2.5743</td><td class="num">−0.0638</td></tr>
+      <tr><td>visible ariane</td><td class="num">−4.2695</td><td class="num">−4.3212</td><td class="num">−0.0517</td></tr>
+      <tr><td>blind ariane</td><td class="num">−0.2903</td><td class="num">−0.3011</td><td class="num">−0.0108</td></tr>
+      <tr><td>blind NVDLA</td><td class="num">−1.4391</td><td class="num">−1.4454</td><td class="num">−0.0063</td></tr>
+      <tr><td>visible NVDLA</td><td class="num">−6.4569</td><td class="num">−6.4585</td><td class="num">−0.0016</td></tr>
+      <tr><td>blind bsg_chip</td><td class="num">−0.2359</td><td class="num">−0.2359</td><td class="num">0</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">All at the default floor of 0.1 (Part 254). The floor exists because visible NVDLA's gradients are
+  tiny (99th percentile 0.00043), so dividing by that percentile gave thousands of nets full weight. Overflow rose
+  15%, and the ladder lost at every K (−6.0851). With the floor, the gradient's ladder
+  was never worse than the slack ladder on these eight designs. The floor divides each gradient by the larger of the
+  design's 99th percentile and 0.1. On mempool_group it loses at either floor (visible
+  −15.00 against −15.97), so the slack ladder's route stays there. Running both ladders costs mempool_group about an
+  hour per design and no score.</p>
+</section>
+
+<section id="blind">
+  <h2>Blind six, as the contest scored them</h2>
+  <div class="tablebox"><table>
+    <thead><tr><th>design</th><th class="num">ours, Recap 10</th><th class="num">ours, now</th><th>what moved it</th><th class="num">1st place</th><th class="num">2nd place</th></tr></thead>
+    <tbody>
+      <tr><td>ariane</td><td class="num was">1.4253</td><td class="num">~1.4145</td><td>gradient ladder</td><td class="num">1.7802</td><td class="num">1.6464</td></tr>
+      <tr><td>bsg_chip</td><td class="num was">0.4382</td><td class="num">0.4382</td><td>—</td><td class="num">0.8604</td><td class="num"><b>0.4258</b></td></tr>
+      <tr><td>NV_NVDLA_partition_c</td><td class="num was">1.3206</td><td class="num">~1.3143</td><td>gradient ladder</td><td class="num">1.4024</td><td class="num">1.6326</td></tr>
+      <tr><td>mempool_tile_wrap</td><td class="num was">0.1653</td><td class="num">~−0.2419</td><td>activity, gradient ladder</td><td class="num">0.3576</td><td class="num">2.0881</td></tr>
+      <tr><td>mempool_group</td><td class="num was">0.8467</td><td class="num">~−0.3478</td><td>tree from the record's parent, activity</td><td class="num">1.3327</td><td class="num">1.2335</td></tr>
+      <tr><td>mempool_cluster</td><td class="num was">1.4372</td><td class="num">1.4372</td><td>not rerun</td><td class="num">2.3273</td><td class="num">2.3707</td></tr>
+      <tr><td><b>sum</b></td><td class="num was">5.6333</td><td class="num"><b>~4.01</b></td><td></td><td class="num">8.0604</td><td class="num">9.3971</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Lower is better. "~" marks scores derived from each design's measured change, since the contest score
+  moves one for one with that change (checked in Part 217). Ours use the contest's own evaluator, OpenROAD fork, weights
+  and published endpoint counts. They were not submitted, so this is a comparison, not a ranking. The ISPD 2026 paper
+  reports 4.36 for its own six with power, including −0.332 on mempool_cluster. Those are its own runs, not re-measured
+  here. Our mempool_cluster has not had the activity term, which is why it is still 1.44. 2nd place still beats us on
+  bsg_chip.</p>
+  <div class="tablebox"><table class="bars hist">
+    <thead><tr><th>blind six sum</th><th class="num">score</th><th class="barcell">on one scale, 0 to 8.06</th></tr></thead>
+    <tbody>
+      <tr><td class="lab2">Part 215, 21 Nov (Elmore stage)</td><td class="num">6.1210</td><td class="barcell"><div class="bar"><span style="width:75.9%"></span></div></td></tr>
+      <tr><td class="lab2">Recap 9, 24 Nov</td><td class="num">5.7095</td><td class="barcell"><div class="bar"><span style="width:70.8%"></span></div></td></tr>
+      <tr><td class="lab2">Recap 10, 1 Dec (tree)</td><td class="num">5.6333</td><td class="barcell"><div class="bar"><span style="width:69.9%"></span></div></td></tr>
+      <tr><td class="lab2">Part 229, 2 Dec</td><td class="num">5.4379</td><td class="barcell"><div class="bar"><span style="width:67.5%"></span></div></td></tr>
+      <tr><td class="lab2">Part 247, 10 Dec (activity)</td><td class="num">~4.30</td><td class="barcell"><div class="bar"><span style="width:53.3%"></span></div></td></tr>
+      <tr><td class="lab2">Part 254, 12 Dec (gradient)</td><td class="num"><b>~4.01</b></td><td class="barcell"><div class="bar"><span style="width:49.8%"></span></div></td></tr>
+      <tr><td class="lab2">1st place</td><td class="num">8.0604</td><td class="barcell"><div class="bar"><span class="ref" style="width:100%"></span></div></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="ispd08">
+  <h2>ISPD 2008: a faster flow and two records</h2>
+  <h3>The slow tier first proved unnecessary (Parts 246, 248-249)</h3>
+  <p>Part 246 tried DGR as the first stage on adaptec1 and newblue4. The DGR starts were no better than ours. What
+  helped was the control run that skipped the slow tier: going from the pattern stage straight to the late stages.
+  Part 248 ran that on all sixteen designs, and Part 249 made it the first step of the 2008 flow. A legal run at zero
+  overflow is the answer. Otherwise the six slow-tier reorderings run as before, and the no-slow-tier run competes
+  with them.</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>design</th><th class="num">before (Recap 10's flow)</th><th class="num">two-step flow</th><th>kept</th></tr></thead>
+    <tbody>
+      <tr><td>twelve zero-overflow designs</td><td class="num">0, 9544 s in total</td><td class="num">0, 3328 s</td><td>no slow tier; wire −0.05% to −0.40%</td></tr>
+      <tr><td>newblue3</td><td class="num">31402</td><td class="num">31384</td><td>no slow tier</td></tr>
+      <tr><td>newblue4</td><td class="num">134</td><td class="num">132</td><td>no slow tier</td></tr>
+      <tr><td>bigblue4</td><td class="num">130</td><td class="num">130</td><td>a reordering (no slow tier: 134-144)</td></tr>
+      <tr><td>newblue7</td><td class="num">56</td><td class="num">56</td><td>a reordering (no slow tier: 74-78)</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">All sixteen are legal and cross-checked: <code>gr_verify</code> and <code>eval2008.pl</code> agree on
+  every route. On bigblue4 and newblue7 the slow tier still earns its time. <code>--no-noslow-first</code> gives the
+  reorderings alone.</p>
+  <h3>Hotspot re-solving: below the best published on newblue3 and bigblue4 (Parts 233-234)</h3>
+  <p>Starting from our own record route, <code>gr/cgbound.cpp</code> re-solves the hotspot window with every net outside
+  it fixed. A column-generation master LP (HiGHS) gives a fractional routing. Rounding it to whole trees, then repairing,
+  gives a start. Pieces of 1000 nets then choose exactly among their candidate trees by a mixed-integer program. The late
+  stages finish the route. newblue3 went 31402 → 31160 → 30954 → 30924 → <b>30914</b>; the best published is 31024.
+  bigblue4 went 90 → <b>88</b>; the best published is 160. Both are legal and cross-checked. They are records, not the
+  standard flow: each round takes hours, and the last newblue3 round stopped at a local optimum by itself.</p>
+</section>
+
+<section id="closed">
+  <h2>Ideas measured and closed</h2>
+  <p>Each idea was measured before or instead of being built. The bar is about 10% (your rule since 7 December).</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>idea</th><th>measured</th><th>verdict</th></tr></thead>
+    <tbody>
+      <tr><td>The Metal GPU backend for the pattern stage (230)</td><td>Exact, but slower. Mostly CPU-side tree building, which loses its parallelism around the GPU dispatches.</td><td>CUDA phases C / D on hold; a GPU would need a redesign</td></tr>
+      <tr><td>#11 one-detour tier (235)</td><td>As cheap as the maze's route in 0.1-0.4% of searches</td><td>dead</td></tr>
+      <tr><td>#9 exact speculative region stage (236)</td><td>Ceiling 0.90x at 8 threads</td><td>dead; only the inexact batched form parallelizes</td></tr>
+      <tr><td>#4 shallow-light trees, #5 cost-distance trees (232, 238, 239)</td><td>The path term is 0.2-1.1% of critical-net delay. The driver term (R<sub>drv</sub> × total C) is about 99%. Trees sit 0.5-1.0% above the Steiner minimum.</td><td>not built: critical delay is set by layer and congestion, not tree shape</td></tr>
+      <tr><td>Refinement after the tree stage (232)</td><td>At most −0.007</td><td>not adopted</td></tr>
+      <tr><td>OpenROAD threads, faster allocators (241-242)</td><td>3-7%; within 1-2%</td><td>no lever</td></tr>
+      <tr><td>DGR as the first stage (246)</td><td>Matches our pattern stage</td><td>not in the flow</td></tr>
+      <tr><td>Activity in the Elmore rows (250)</td><td>bsg_chip −2.4773 → −2.4770</td><td>opt-in only</td></tr>
+      <tr><td>The tree at timing strength 540 (229)</td><td>Loses to rows by 0.006-0.009</td><td>rows stay at K 280 / 560</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Of the 16 ideas in <code>recaps/unexplored-2026-11-26.md</code>, 12 have now been run, measured or
+  scoped. Still untried: #12 (an LLM agent rewriting the router per design), #13 (GPU maze search; Part 230 makes it
+  less likely to pay), #14 and #16 (both set aside earlier).</p>
+</section>
+
+<section id="cloud">
+  <h2>The cloud machine (Parts 237, 240, 243)</h2>
+  <p>mempool_cluster does not fit this 24 GB Mac's long-lived session, so its loop moved to an Oracle Cloud machine (16
+  OCPUs, 320 GB). Getting it to run found more than it measured:</p>
+  <ul>
+    <li><b>Five script bugs, all found on the machine.</b> The logging wrapper leaked its own <code>GR_</code>
+      settings, which the router rightly refused. An empty argument list was passed as one empty argument. An output
+      folder did not exist yet. <code>time -l</code> is macOS-only. A power-off from inside the machine does not stop
+      Oracle's billing, so the Mac-side watch now stops the instance through the API.</li>
+    <li><b>Two bugs in the contest's pinned OpenSTA.</b> One is a use-after-free in its ring of temporary strings, which
+      our session script set off and which corrupts the heap on Linux. The other is a leak of about 30 GB per failing-path
+      walk on mempool_cluster. Our script now avoids both, and the contest's binary is unchanged. Upstream had already
+      fixed the first. You reported it to the contest as liangrj2014/ISPD25_contest#47. <code>gr/session_smoke.py</code>
+      now runs before every cloud loop and stops it on a crash or on any disagreement with fresh sessions.</li>
+    <li><b>Linux matches the Mac.</b> The cloud loop's scores equal the Mac's to every printed digit.</li>
+    <li><b>Result:</b> visible mempool_cluster −0.8160 → −0.8166, with 30 candidates in 35588 s. The route (11 GB) is
+      still on the stopped instance's disk.</li>
+    <li><b>Threads (#10):</b> 16 threads against 8 cut wall time by 13% on mempool_cluster_ranking, routes byte-identical.
+      Not adopted for the Mac.</li>
+  </ul>
+</section>
+
+<section id="correction">
+  <h2>Corrections and process</h2>
+  <div class="callout">
+    <p><b>Part 250's scoring claim was wrong.</b> I wrote that the long-lived session reported the old route's TNS for
+    bsg_chip's new K 560 route. Part 251 reproduced both routes in one session, and each step matched a fresh session to
+    every printed digit. The cause was <code>--reuse</code>: the new candidate took a reused candidate's tag, so the two
+    shared a route file and a score entry. The loop then chose the worse of the two, by 3e-4. Reused tags are now
+    reserved, and a self-test written first fails on the old code. A scan of every loop table found collisions only in
+    <code>--reuse</code> runs, which are outside the standard flow. Only visible bsg_chip's answer changed; its record
+    stays Part 247's route.</p>
+  </div>
+  <ul>
+    <li><b>Adopted before measuring:</b> I made activity in the Elmore rows the default before the screen ran (Part 250).
+      It measured no gain and is now opt-in. That should have been measured and put to you first.</li>
+    <li><b>A wrong status note:</b> a note said the Python self-tests ran in CI; none did. The job now exists and runs
+      eight of them (Part 243).</li>
+    <li><b>Scheduling:</b> in Part 249's sixteen-design run, newblue7's reorderings held all three slots for about 3 h.
+      bigblue2 and bigblue3 waited, taking hours of wall time for about 200 s of routing each. This is noted but not
+      fixed.</li>
+    <li><b>Disk:</b> Time Machine local snapshots kept pinning deleted work folders (up to 114 GB at once). Each deletion
+      was yours to approve.</li>
+  </ul>
+</section>
+
+<section id="standing">
+  <h2>Where it stands</h2>
+  <div class="tablebox"><table>
+    <thead><tr><th>set</th><th>ours</th><th>reference</th></tr></thead>
+    <tbody>
+      <tr><td>ISPD 2008, 12 designs</td><td>0 overflow on all twelve, 65% faster than Recap 10's flow</td><td>NTHU-Route 2.0 also reaches zero on them</td></tr>
+      <tr><td>newblue3</td><td>31384 standard; 30914 record</td><td>NTHU-Route 2.0 31810; best published 31024; ≥ 26264 forced</td></tr>
+      <tr><td>bigblue4</td><td>130 standard; 88 record</td><td>best published 160</td></tr>
+      <tr><td>newblue4</td><td>132</td><td>best published 138</td></tr>
+      <tr><td>newblue7</td><td>56</td><td>≥ 54 forced for any router</td></tr>
+      <tr><td>ISPD 2024, six hidden designs</td><td>all below the contest's best raw score; unchanged</td><td>contest winner faster in wall time on the largest</td></tr>
+      <tr><td>ISPD 2025, blind six</td><td>~4.01</td><td>1st place 8.0604, 2nd 9.3971; the ISPD 2026 paper reports 4.36</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="limits">
+  <h2>Limits worth knowing</h2>
+  <ul>
+    <li><b>mempool_cluster lags.</b> Neither mempool_cluster design has run with the activity term or the gradient
+      ladder. They carry power weights of 2-3, where the paper's gain was largest. Our blind 1.44 against the paper's
+      −0.33 is the biggest gap left in the blind six.</li>
+    <li><b>Derived totals.</b> The blind six sum adds per-design changes rather than scoring six designs as one table.
+      The twelve-design sum (OpenROAD's count) has not been recomputed as one figure since Part 245 (−38.49, before
+      Parts 247 and 253-254 added to it).</li>
+    <li><b>Activity comes from OpenSTA's default input rates</b>, independent of the route. On visible mempool_group our
+      estimate of switching power matched <code>report_power</code>'s within 0.25%. On ariane it was 1.5 times high,
+      cause <b>unverified</b>; ariane's best keeps the power term off, so the error does not reach its score.</li>
+    <li><b>Runtime and memory</b> are unchanged. The 2025 loop is still hours to a day on the mempool designs, and
+      mempool_cluster needs a machine with more than 150 GB.</li>
+  </ul>
+</section>
+
+<section id="next">
+  <h2>Next, for your decision</h2>
+  <div class="opts">
+    <div class="opt"><h3>Both mempool_cluster designs under today's 2025 standard (cloud, billed)</h3>
+      <p>This is the one run that could move the blind six by more than 10%. The activity term gained −1.00 on blind
+      mempool_group, whose power weight is 3; mempool_cluster's is 2. How much it would gain there is
+      <b>unverified</b>. Part 244 estimated a full run at about 30-35 h and $20-22 per design at 8 OCPUs and 192 GB,
+      before the activity step and the second ladder were added.</p>
+      <p class="why">Billing launchers are yours to run. Patching comes first each day, and the watch stops the
+      machine at the end.</p></div>
+    <div class="opt"><h3>Pull the visible mempool_cluster route off the stopped instance</h3>
+      <p>The −0.8166 route (11 GB) exists only on the instance's disk. Copying it back needs the instance started, a
+      few minutes of billing.</p></div>
+    <div class="opt"><h3>Fix the multi-design scheduler in the 2008 driver</h3>
+      <p>Let short designs run while a long design's reorderings wait for a slot. This is local, and it costs nothing
+      in quality.</p></div>
+  </div>
+</section>
+</div>
+</body>
+</html>
