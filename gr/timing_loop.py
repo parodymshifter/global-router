@@ -133,7 +133,9 @@ CKPT, RESUME, DONE, N_SAVED = None, False, {}, None  # scores.jsonl and --resume
 ROWS_ACTIVITY = False  # --rows-activity (Part 250): the multipliers also in the Elmore rows (measured: no gain)
 POWER_MULT = None  # --power-mult FILE (Part 245): PD39ROUTE_POWER_MULT on every candidate with the power term on
 GRAD_LIB_DIR = os.path.join(GR, 'bench', 'ispd25', 'ISPD2025_benchmarks', 'NanGate45', 'lib')
-GRAD = None  # Part 253: --grad [--grad-gamma G]: the Elmore stage's weights from the arc gradient (gr/grad_arcs.py)
+# Part 253 (the user, 2026-12-12: standard, beside the slack classes): the Elmore stage also runs its ladder with the arc
+# gradient's weights (gr/grad_arcs.py), gamma GRAD x |WNS|; --grad-gamma G changes it, --no-grad (None) turns it off
+GRAD = 0.05
 ACTIVITY = True  # Part 245 (the user, 2026-12-10: standard): the multipliers made from the unbiased route; --no-activity off
 SAVED = ('tag', 'k3', 'kp', 'src', 'of', 'opens', 'wns', 'tns', 'power', 'slack_nets', 'slack_unmatched', 'classed',
          'slack_skipped', 'slack_badpoints', 'by_session')
@@ -701,8 +703,11 @@ def elmore(d, name, work, b, best, w, n, ks):
     sf, smode = best.get('sf'), best.get('smode') or 'replace'
     out, keep = [], best
     gfile = grad_file(d, work, N_ENDPOINTS or n) if GRAD is not None else None
+    # Part 253 (the user, 2026-12-12): the ladder with the slack classes' weights, then the same ladder with the arc
+    # gradient's (tags ...d) -- the best of both kept
+    jobs = [(K, None) for K in ks] + [(K, gfile) for K in ks if gfile]
 
-    def one(K):
+    def one(K, gfile):
         t = 't' if use_tree[K] else ''  # Part 227: the path-aware weights beside the rows (Part 229: not at 280 / 560)
         t += 'd' if gfile else ''  # Part 253: the arc gradient's weights
         tag = fresh_tag(f"{best['tag']}e{K:g}{t}")  # Part 251: not a reused row's tag
@@ -727,8 +732,8 @@ def elmore(d, name, work, b, best, w, n, ks):
             print(f"{name}: elmore {c['tag']} delta {c['delta']:+.4f} (from {best['tag']} {best['delta']:+.4f})",
                   flush=True)
     if LEAN:  # 2026-11-21: one route at a time; every other route packed while it is scored, so only the candidate
-        for K in ks:  # sits uncompressed during an OpenROAD session (mempool_cluster: 12.4 GB per route)
-            c = one(K)
+        for K, g in jobs:  # sits uncompressed during an OpenROAD session (mempool_cluster: 12.4 GB per route)
+            c = one(K, g)
             prune([best] + out, c)
             sta(d, name, [c])
             scored([c])
@@ -736,7 +741,7 @@ def elmore(d, name, work, b, best, w, n, ks):
             keep = min([keep, c], key=lambda x: x['delta'])
             prune([best] + out, keep)
     else:
-        out = [one(K) for K in ks]
+        out = [one(K, g) for K, g in jobs]
         sta(d, name, out)
         scored(out)
     return out
@@ -747,9 +752,14 @@ def grad_file(d, work, n):
     the .net's per-pin slacks, so the same for every candidate); returns its path."""
     path = os.path.join(work, 'grad.arcs')
     if not os.path.exists(path):
-        info = subprocess.run([sys.executable, os.path.join(GR, 'grad_arcs.py'), d, '--gamma', repr(float(GRAD)),
-                               '--endpoints', str(int(n)), '--out', path + '.tmp'],
-                              capture_output=True, text=True, check=True).stdout.strip()
+        r = subprocess.run([sys.executable, os.path.join(GR, 'grad_arcs.py'), d, '--gamma', repr(float(GRAD)),
+                            '--endpoints', str(int(n)), '--out', path + '.tmp'], capture_output=True, text=True)
+        if r.returncode != 0:  # the slack classes' ladder still runs: a missing gradient must not stop a long loop
+            print(f"{os.path.basename(d.rstrip('/'))}: WARNING arc gradient failed (exit {r.returncode}), its ladder "
+                  f"skipped: " + ' '.join(l.strip() for l in r.stderr.splitlines()  # flowcheck's numbered problems, or the exception
+                                         if re.match(r'\s+\d+\. |\w*(Error|Exception)\b', l))[:400], flush=True)
+            return None
+        info = r.stdout.strip()
         os.replace(path + '.tmp', path)
         print(f"{os.path.basename(d.rstrip('/'))}: arc gradient (gamma {GRAD:g}, {int(n)} endpoints): "
               + info.replace(chr(10), '; '), flush=True)
@@ -973,13 +983,60 @@ def selftest_elmore_tags():
     return ok
 
 
+def selftest_grad_beside(t):
+    """Part 253 (the user, 2026-12-12: standard): the Elmore stage runs its ladder with the slack classes' weights and
+    again with the arc gradient's -- the second ladder's tags end in d and only its elmore_rows.py calls get --grad --
+    in both scoring modes; without a gradient (--no-grad, or grad_arcs.py failing) only the first runs, and a failing
+    gradient warns instead of stopping the loop."""
+    global route, sta, elmore_cmd, grad_file, ELMORE_GIVEN, TREE, GRAD, LEAN
+    was = (route, sta, elmore_cmd, grad_file, ELMORE_GIVEN, TREE, GRAD, LEAN)
+    real_grad_file = grad_file
+    routed, cmds = [], []
+
+    def fake_route(d_, nm, wk_, tag, k3, kp, *a, **k):
+        routed.append(tag)
+        return {'tag': tag, 'k3': k3, 'kp': kp, 'route': os.path.join(wk_, tag + '.route'), 'of': 1.0, 'opens': 0}
+
+    def fake_sta(d_, nm, cands):
+        for c in cands:
+            c.update(wns=-1.0, tns=-5.0, power=1.0)
+        return 10
+
+    def fake_cmd(d_, sf, sm, rows, K, kp, tree=None, grad=None):
+        cmds.append(grad)
+        return [sys.executable, '-c', f'open({rows!r}, "w"); {tree!r} and open({tree!r}, "w")']
+    b = {'tag': 'base', 'k3': 0, 'kp': 0, 'wns': -1.0, 'tns': -9.0, 'power': 1.0, 'of': 1.0, 'delta': 0.0}
+    best = {'tag': 'k540r', 'k3': 540, 'kp': 0, 'src': 'r', 'sf': None, 'smode': 'replace', 'delta': -1.0,
+            'route': os.path.join(t, 'k540r.route')}
+    ok = True
+    try:
+        route, sta, elmore_cmd, ELMORE_GIVEN, TREE, GRAD = fake_route, fake_sta, fake_cmd, True, True, 0.05
+        for lean, gf, want_tags, want_cmds in ((False, '/x/g', ['k540re70t', 'k540re70td'], [None, '/x/g']),
+                                               (True, '/x/g', ['k540re70t', 'k540re70td'], [None, '/x/g']),
+                                               (False, None, ['k540re70t'], [None])):
+            routed.clear()
+            cmds.clear()
+            LEAN = lean
+            grad_file = lambda d_, wk_, n_, gf=gf: gf
+            wk = os.path.join(t, f'gb_{lean}_{bool(gf)}')
+            os.makedirs(wk, exist_ok=True)
+            out = elmore('/x/d', 'des', wk, b, best, [-1, -10, 1, 1e-8], 10, [70.0])
+            ok &= routed == want_tags and cmds == want_cmds and [c['tag'] for c in out] == want_tags
+        GRAD = 0.05  # the real grad_file on a folder with no design: a warning and None, never an exception
+        ok &= real_grad_file(os.path.join(t, 'nodesign'), t, 10) is None
+    finally:
+        route, sta, elmore_cmd, grad_file, ELMORE_GIVEN, TREE, GRAD, LEAN = was
+    print('timing_loop grad beside:', 'pass' if ok else f'FAIL {routed} {cmds}')
+    return ok
+
+
 def selftest_reuse_tags(t):
     """Part 251: --reuse with the Elmore stage re-run from the same parent (Part 250) made a new candidate under a reused
     row's tag: both shared one route path (the new route overwrote where the reused one is restored) and one scores
     entry (the reused row took the new one's by_session, and its "fresh" re-score measured the new route). Here the
     reused row A is the better one: it must stay the answer, with its own route, and the new candidates must get tags
     no reused row has -- in the Elmore stage and in refinement's rounds (a patience run leaves rounds after its best)."""
-    global route, sta, elmore_cmd, CKPT, SESSION_BIN, ELMORE_GIVEN, TREE
+    global route, sta, elmore_cmd, CKPT, SESSION_BIN, ELMORE_GIVEN, TREE, GRAD
     src, wk, dd = os.path.join(t, 'rt_src'), os.path.join(t, 'rt_wk'), os.path.join(t, 'des2')
     for f in (src, wk, dd):
         os.makedirs(f, exist_ok=True)
@@ -1008,14 +1065,14 @@ def selftest_reuse_tags(t):
             c.update(wns=-1.0, tns=score[open(c['route']).read()], power=2.0, by_session=bool(SESSION_BIN))
             save(c)
         return 100
-    was = (route, sta, elmore_cmd, CKPT, SESSION_BIN, ELMORE_GIVEN, TREE)
-    route, sta, CKPT, SESSION_BIN, ELMORE_GIVEN, TREE = fake_route, fake_sta, os.path.join(wk, 'scores.jsonl'), \
-        '/x/openroad_inc', True, False
+    was = (route, sta, elmore_cmd, CKPT, SESSION_BIN, ELMORE_GIVEN, TREE, GRAD)
+    route, sta, CKPT, SESSION_BIN, ELMORE_GIVEN, TREE, GRAD = fake_route, fake_sta, os.path.join(wk, 'scores.jsonl'), \
+        '/x/openroad_inc', True, False, None
     elmore_cmd = lambda d_, sf, sm, rows, K, kp, tree=None, grad=None: [sys.executable, '-c', 'open(%r, "w")' % rows]
     try:
         top = reuse(dd, 'des2', wk, src, 0, time.time(), [560.0])
     finally:
-        route, sta, elmore_cmd, CKPT, SESSION_BIN, ELMORE_GIVEN, TREE = was
+        route, sta, elmore_cmd, CKPT, SESSION_BIN, ELMORE_GIVEN, TREE, GRAD = was
         DONE.clear()
         RESERVED.clear()
     reused = {'base', 'k540rp1m10', 'k540rp1m11', 'k540rp1m10e560'}
@@ -1232,6 +1289,7 @@ def selftest():
     ok &= selftest_patience(t)
     ok &= selftest_elmore_tags()
     ok &= selftest_reuse_tags(t)
+    ok &= selftest_grad_beside(t)
     ok &= selftest_session_script()
     print('timing_loop selftest:', 'pass' if ok else f'FAIL {got} {seen}')
     shutil.rmtree(t)
@@ -1245,7 +1303,7 @@ OPTIONS = {'--out': 'value', '--classes': 'value', '--refine': 'value', '--reuse
            '--lean': None, '--resume': None, '--k3': 'value', '--elmore': 'value', '--endpoints': 'value',
            '--power-mult': 'value', '--no-activity': None, '--rows-activity': None,
            '--patience': 'value', '--two-sessions': None, '--tree': None, '--rows': None, '--session': 'value',
-           '--no-session': None, '--grad': None, '--grad-gamma': 'value'}
+           '--no-session': None, '--grad': None, '--no-grad': None, '--grad-gamma': 'value'}
 
 
 def check_run(argv):
@@ -1294,8 +1352,10 @@ def check_run(argv):
     router = os.path.abspath(opts['--router']) if '--router' in opts else ROUTER
     if '--tree' in opts and '--rows' in opts:
         p.add('--tree and --rows contradict each other (the tree is the standard; --rows turns it off)')
-    if '--grad-gamma' in opts and '--grad' not in opts:
-        p.add('--grad-gamma needs --grad')
+    if '--grad' in opts and '--no-grad' in opts:
+        p.add('--grad and --no-grad contradict each other (the gradient ladder is the standard; --no-grad turns it off)')
+    if '--grad-gamma' in opts and '--no-grad' in opts:
+        p.add('--grad-gamma and --no-grad contradict each other')
     if '--grad-gamma' in opts:
         try:
             if not float(opts['--grad-gamma']) >= 0:
@@ -1317,7 +1377,7 @@ def check_run(argv):
     for f, what in ((MULTI_TCL, 'the scoring script'), (SLACK_TCL, 'the slack script'),
                     (os.path.join(GR, 'elmore_rows.py'), 'the Elmore rows script')):
         p.need_file(f, what)
-    if '--grad' in opts:  # Part 253
+    if '--no-grad' not in opts:  # Part 253
         p.need_file(os.path.join(GR, 'grad_arcs.py'), 'the arc gradient script')
         p.need_dir(GRAD_LIB_DIR, "the Liberty folder the arc gradient reads (grad_arcs.py's default --lib-dir)")
     envs = [os.path.join(GR, f) for f in ('standard.env', 'standard24.env', 'fast24.env', 'standard25.env')]
@@ -1385,7 +1445,7 @@ def main():
     # 2026-11-21: on by default at ELMORE_LADDER; --elmore 0 turns it off; blind mempool_tile_wrap 0.4879 -> 0.1768 at
     # K 70, blind ariane 1.4605 -> 1.4368 at K 35, blind mempool_group 1.2959 -> 1.0946 at K 140)
     global ELMORE_GIVEN, TREE, SESSION_BIN, GRAD
-    GRAD = float(opts.get('--grad-gamma', 0.05)) if '--grad' in opts else None  # Part 253
+    GRAD = None if '--no-grad' in opts else float(opts.get('--grad-gamma', 0.05))  # Part 253 (--grad: the default)
     SESSION_BIN = None if '--no-session' in opts else os.path.abspath(opts.get('--session', OPENROAD_INC))
     ELMORE_GIVEN = '--elmore' in opts
     TREE = '--rows' not in opts
@@ -1402,7 +1462,7 @@ def main():
           + f"; Elmore stage: {'K ' + ','.join(f'{k:g}' for k in ks) if ks else 'off'}"
           + (f" (+ {','.join(f'{k:g}' for k in ELMORE_HIGH)} at timing strength {ELMORE_HIGH_K3})"
              if ks and not ELMORE_GIVEN else '') + (', tree' if ks and TREE else ', rows only' if ks else '')
-          + (f', arc-gradient weights (gamma {GRAD:g})' if ks and GRAD is not None else '')
+          + (f', and again with the arc gradient\'s weights (gamma {GRAD:g})' if ks and GRAD is not None else '')
           + f"; session: {SESSION_BIN or 'off (fresh sessions)'}", flush=True)
     if '--reuse' in opts:
         if ACTIVITY:  # Part 245: the earlier loop's multipliers, if it made them
