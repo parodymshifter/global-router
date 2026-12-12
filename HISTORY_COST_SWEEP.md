@@ -19688,3 +19688,64 @@ seven. The best is e280d at -4.3212, fresh re-score agreeing. The stage took 260
 
 Cost elsewhere, estimated from the screen: the small designs' stages take 3-17 minutes longer. On mempool_cluster,
 roughly one more Elmore ladder (Part 231: ~4.5 h); not measured.
+
+## Part 254 -- a floor on the gradient's weight scale: visible NVDLA stops losing
+
+**2026-12-12 01:42 (the user: "Try the scaling fix for NVDLA").** Part 253's weights divide each net's gradient G by the
+design's own 99th percentile, but G has a meaning across designs: the contest score's change per ns of delay through the
+net. Per design (`GlobalRouterTemp/p253/*/grad.arcs`):
+
+| design | timing weights (WNS, TNS) | failing endpoints | q99 of G | nets with G >= 0.01 |
+|---|---|---|---|---|
+| visible ariane | -10, -100 | 10608 | 0.35 | 7248 |
+| visible bsg_chip | -10, -100 | 78214 | 0.127 | 18956 |
+| blind mempool_tile_wrap | -3, -30 | 6216 | 0.126 | 2498 |
+| blind bsg_chip | -0.1, -1 | 512 | 0.102 | 7 |
+| visible mempool_tile_wrap | -1, -10 | 9022 | 0.062 | 4496 |
+| blind ariane | -0.2, -2 | 519 | 0.014 | 143 |
+| blind NVDLA | -0.01, -0.1 | 388 | 0.011 | 2 |
+| visible NVDLA | -0.05, -0.5 | 46851 (WNS -71 ns) | **0.00043** | 47 |
+
+Visible NVDLA's gradient is 100-800 times smaller than on the designs that gained, and dividing by its own percentile
+scaled ~21850 nets up to real weight.
+
+**Change** (commit 74bc457; self-tests in `grad_arcs.py`, `elmore_rows.py`, `timing_loop.py`):
+- `--grad-ref-min R` divides by max(q99, R).
+- `--grad-only` (an experiment) runs the gradient's ladder without the slack classes'.
+
+Floors 0.05 and 0.1 leave the weights of visible ariane, both bsg_chip and blind mempool_tile_wrap exactly as they were
+(checked with `read_grad`; floor 0.05 also visible mempool_tile_wrap). Those designs would repeat Part 253's routes
+(Part 253's check: each ladder reproduces its scores to every digit), so only the designs whose weights change were run:
+visible NVDLA 3558 -> 56 / 25 total weight, blind ariane 235 -> 119 / 76, blind NVDLA 2.0 -> 0.4 / 0.2, visible
+mempool_tile_wrap 2988 -> (unchanged) / 2051.
+
+**Screen** (01:44-02:14, `GlobalRouterRuns/p254/run.sh`; the gradient's ladder alone from the Part 247 parents, `--reuse
+... --refine 0 --grad-only --grad-ref-min R`). The table gives the best of the gradient's ladder; the slack ladder's best
+and the record are beside it. Every new best was scored or re-scored by a fresh session of the original binary. Blind
+NVDLA's candidates were scored fresh from the start, and k20re35td meets timing outright (WNS 0, TNS 0).
+
+| design | slack ladder's best | gradient, no floor (Part 253) | floor 0.05 | floor 0.1 |
+|---|---|---|---|---|
+| visible ariane | -4.2695 | -4.3212 | (same) | (same) |
+| blind ariane | -0.2903 | -0.2995 | **-0.3032** (e70td) | -0.3011 (e100td) |
+| visible bsg_chip | -2.4773 | -2.5464 | (same) | (same) |
+| blind bsg_chip | -0.2359 | -0.2359 | (same) | (same) |
+| visible NVDLA | -6.4569 | -6.0851 (lost at all 7 K) | -6.4550 (e140td) | **-6.4585** (e560d) |
+| blind NVDLA | -1.4391 (parent) | -1.4391 | -1.4447 (e35td) | **-1.4454** (e35td) |
+| visible mempool_tile_wrap | -2.5105 | -2.5527 | (same) | **-2.5743** (e100td) |
+| blind mempool_tile_wrap | -3.3564 | -3.6235 | (same) | (same) |
+
+Floor 0.1 against Part 253's results (each design's best over both ladders): visible NVDLA -0.0016 (its first gain from
+any Elmore candidate since Part 247), blind NVDLA -0.0063, visible mempool_tile_wrap -0.0216, blind ariane -0.0016; four
+unchanged. **Sum -0.031**; floor 0.05 -0.009.
+
+The NVDLA loss is gone. At floor 0.05 visible NVDLA's gradient ladder ends 0.0019 short of the slack ladder; at 0.1 it is
+ahead. Visible NVDLA, K by K at floor 0.1 against the slack classes:
+- K 35-140: -6.3237 / -6.3886 / -6.4314 / -6.4480 / -6.4547, against -6.3163 / -6.3848 / -6.4279 / -6.4456 / -6.4521;
+- K 280 / 560: -6.4584 / -6.4585, against -6.4569 / -6.4569.
+
+**At floor 0.1 the gradient's ladder alone is never worse than the slack classes' ladder on any of the eight designs.**
+The best over the gradient's ladder alone matches or beats the best over the slack ladder on all eight (blind bsg_chip
+ties). So the slack ladder could be dropped and the stage would return to one ladder's time. That is untested on
+mempool_group and mempool_cluster, and a decision for the user. Blind six: -0.0016 ariane, -0.0063 NVDLA (derived), on
+top of Part 253's ~4.02.
