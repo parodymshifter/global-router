@@ -19672,3 +19672,19 @@ is Part 252's open scale question. A scale tied to the design's score weights, o
   long, never worse).
 
 The flow is unchanged until the user decides.
+
+**2026-12-12 01:30 (the user, "Yes, beside them"): the gradient ladder is standard, beside the slack classes'.**
+`timing_loop.py`'s Elmore stage now runs its ladder twice:
+- once with the slack classes' weights, as before;
+- then the same strengths with the arc gradient's weights (tags `...d`, gamma 0.05 x |WNS|).
+
+The best of all is kept, so the stage can only gain. `--no-grad` gives the old stage back, and `--grad-gamma G` sets
+the temperature. A gradient that fails to build prints a warning and skips its ladder rather than stopping the loop
+(self-test).
+
+**Check** (`p253/check_default.sh`, the Elmore stage alone on visible ariane with no option): 14 candidates. Each ladder
+repeats its earlier scores to every printed digit: the slack ladder Part 247's seven, the gradient ladder this Part's
+seven. The best is e280d at -4.3212, fresh re-score agreeing. The stage took 260 s, against 172 s for one ladder.
+
+Cost elsewhere, estimated from the screen: the small designs' stages take 3-17 minutes longer. On mempool_cluster,
+roughly one more Elmore ladder (Part 231: ~4.5 h); not measured.

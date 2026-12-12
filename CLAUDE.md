@@ -469,6 +469,15 @@ and writes per-net multipliers (`gr/power_mult.py`, `WORK/activity.mult`) that e
 are unchanged (never worse). Blind six ~**4.30** (1st place 8.06). mempool_cluster not yet rerun. `--no-activity` gives
 the uniform term back. A fresh re-score that differs from the long-lived session beyond 1e-6 is now a warning, and the
 leader is re-scored until it carries fresh numbers (`settle_fresh`, Part 247).
+**2026-12-12 (the user, Parts 252-253): the Elmore stage also runs with the arc gradient's weights.** `gr/grad_arcs.py` pushes the contest score's
+timing gradient (Xiao et al., ISPD 2026) from the failing endpoints back through the netlist (the `.net`'s per-pin slacks,
+Liberty arcs), and the Elmore stage reruns its ladder with each net's weight and sink shares from it (tags `...d`), beside
+the slack classes' ladder: visible ariane -4.27 -> -4.32, blind ariane -0.290 -> -0.300, visible bsg_chip -2.48 -> -2.55,
+visible mempool_tile_wrap -2.51 -> -2.55, blind mempool_tile_wrap -3.36 -> -3.62; visible NVDLA loses at every K (overflow
++15%: ~21850 nets weighted where the classes held 2), so its record is the slack ladder's. Blind six ~4.30 -> ~4.02
+(derived). Part 252: the paper's segment price is our tree price without the driver term, which orders our layers
+(Part 215) -- only its weights were taken. `--no-grad` gives one ladder back. mempool_group and mempool_cluster not yet
+rerun with it.
 Since 2026-11-09 (Part 189) all twelve 2025 designs are scored: mempool_cluster visible -0.6993, blind -1.3643,
 **twelve designs -27.17**. On a 24 GB Mac its OpenROAD sessions peak at 80-113 GB of footprint on swap, so it runs
 with `--lean` (compress every route that can no longer win), `SLACK_BANDS=16` (walk the failing paths in slack
