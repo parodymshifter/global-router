@@ -169,7 +169,7 @@ def classes(slack):
     return out
 
 
-def read_grad(path, q=0.99, floor=0.01):
+def read_grad(path, q=0.99, floor=0.01, ref_min=0.0):
     """Part 253: grad_arcs.py's file ('<net index> <G> <g per sink>' lines, '#' comments) -> ({net: weight}, {net:
     [share per sink]}): weight G / ref capped at 1, ref the q-quantile of the listed G; nets below floor dropped; a
     sink's share g_s / G (summing to 1)."""
@@ -181,7 +181,7 @@ def read_grad(path, q=0.99, floor=0.01):
             gs[int(a[0])] = [float(x) for x in a[2:]]
     import grad_arcs  # the weight rule, in one place
     ids = sorted(G)
-    nw, _ = grad_arcs.net_weights([G[i] for i in ids], [gs[i] for i in ids], q, floor)
+    nw, _ = grad_arcs.net_weights([G[i] for i in ids], [gs[i] for i in ids], q, floor, ref_min)
     return {ids[k]: v[0] for k, v in nw.items()}, {ids[k]: v[1] for k, v in nw.items()}
 
 
@@ -196,7 +196,7 @@ def read_mult(path):
 
 
 def build(design_dir, slack_file, mode, out, K, kp, lib=LIBERTY, rc=None, tree=None, pmult=None, grad=None,
-          gq=0.99, gfloor=0.01):
+          gq=0.99, gfloor=0.01, gref=0.0):
     """Write OUT (one '<net index> <row>' line per classed net), and TREE when given; return a one-line summary."""
     d = design_dir.rstrip('/')
     name = os.path.basename(d)
@@ -220,7 +220,7 @@ def build(design_dir, slack_file, mode, out, K, kp, lib=LIBERTY, rc=None, tree=N
     cls = classes(slack)
     gw, gcrit = None, {}
     if grad is not None:  # Part 253: the weights and sink shares from the arc gradient (grad_arcs.py --out)
-        gw, gcrit = read_grad(grad, gq, gfloor)
+        gw, gcrit = read_grad(grad, gq, gfloor, gref)
     sel = sorted(set(cls) | set(gw or {}))
     drive, caps = liberty(lib)
     comp = components(os.path.join(d, name + '.def'))
@@ -252,7 +252,8 @@ def build(design_dir, slack_file, mode, out, K, kp, lib=LIBERTY, rc=None, tree=N
     cmax = max(C)
     with open(out, 'w') as f:
         f.write(f'# elmore_rows.py: K {K}, kp {kp}, slack {slack_file} ({mode}); {len(cdown)} classed nets'
-                + (f'; weights from {grad} (q {gq}, floor {gfloor}): {len(gw)} weighted' if gw is not None else '')
+                + (f'; weights from {grad} (q {gq}, floor {gfloor}, ref at least {gref:g}): {len(gw)} weighted'
+                   if gw is not None else '')
                 + (f'; power term per net ({sum(1 for i in cdown if i in pmult)} listed)' if pmult is not None else '') + '\n')
         for i in sorted(cdown):
             rd = rdrv[i] if rdrv[i] is not None else rmed
@@ -355,6 +356,13 @@ def selftest():
         if not okg:
             print('elmore_rows selftest: --grad FAIL', gtext.strip(), got, wa, wb, tl)
         ok &= okg
+    open(gf, 'w').write('1 4 4\n')  # Part 254: ref at least 8 -- net 1's weight 4 / 8
+    build(d, 'none', 'min', out, 10.0, 1.0, lib, (R, C), tr, grad=gf, gref=8.0)
+    tl = [l.split() for l in open(tr) if not l.startswith('#')]
+    okr = tl[1:] == [['1', '5', f'{rd:.9g}', '1', '1', '2', '1']]
+    if not okr:
+        print('elmore_rows selftest: --grad-ref-min FAIL', tl)
+    ok &= okr
     print('elmore_rows selftest:', 'pass' if ok else f'FAIL {rows} vs {want}')
     return ok
 
@@ -365,7 +373,8 @@ if __name__ == '__main__':
     # Part 216 (the user, 2026-11-24): every argument and input checked first, every problem reported
     import flowcheck
     opts, a, p = flowcheck.parse_options(sys.argv[1:], {'--tree': 'path', '--power-mult': 'path', '--grad': 'path',
-                                                        '--grad-q': 'value', '--grad-floor': 'value'}, None,
+                                                        '--grad-q': 'value', '--grad-floor': 'value',
+                                                        '--grad-ref-min': 'value'}, None,
                                          'elmore_rows.py')
     if len(a) not in (6, 7):
         p.add(f'{len(a)} arguments given; 6 or 7 expected')
@@ -404,8 +413,19 @@ if __name__ == '__main__':
                     p.add(f"{o} must be a number in (0, 1] (got '{opts[o]}')")
                 if '--grad' not in opts:
                     p.add(f'{o} needs --grad')
+        if '--grad-ref-min' in opts:  # Part 254
+            try:
+                x = float(opts['--grad-ref-min'])
+                if not (x >= 0 and x != float('inf')):
+                    raise ValueError
+            except ValueError:
+                p.add(f"--grad-ref-min must be a number >= 0 (got '{opts['--grad-ref-min']}')")
+            if '--grad' not in opts:
+                p.add('--grad-ref-min needs --grad')
     p.stop_if_any('usage:\n  python3 gr/elmore_rows.py DESIGN_DIR SLACK_FILE|none MODE OUT.rows K KP [LIBERTY] '
-                  '[--tree OUT.tree] [--power-mult FILE] [--grad FILE [--grad-q Q] [--grad-floor F]]  |  --selftest')
+                  '[--tree OUT.tree] [--power-mult FILE] [--grad FILE [--grad-q Q] [--grad-floor F] [--grad-ref-min R]]'
+                  '  |  --selftest')
     print(build(a[0], a[1], a[2], a[3], float(a[4]), float(a[5]), a[6] if len(a) > 6 else LIBERTY,
                 tree=opts.get('--tree'), pmult=read_mult(opts['--power-mult']) if '--power-mult' in opts else None,
-                grad=opts.get('--grad'), gq=float(opts.get('--grad-q', 0.99)), gfloor=float(opts.get('--grad-floor', 0.01))))
+                grad=opts.get('--grad'), gq=float(opts.get('--grad-q', 0.99)), gfloor=float(opts.get('--grad-floor', 0.01)),
+                gref=float(opts.get('--grad-ref-min', 0.0))))

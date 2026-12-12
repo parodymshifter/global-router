@@ -203,13 +203,15 @@ def backprop(nets, cells, inst_cell, w_wns, w_tns, n_end, gamma):
     return G, gs, stats
 
 
-def net_weights(G, gs, q=0.99, wmin=0.01):
+def net_weights(G, gs, q=0.99, wmin=0.01, ref_min=0.0):
     """{net index: (weight, [crit per sink])} for the nets whose weight G / ref (capped at 1) is at least wmin; ref the
-    q-quantile of the positive G. crit is each sink's share of G (summing to 1)."""
+    q-quantile of the positive G, or ref_min if larger (Part 254: G is the score's change per ns of delay, so a design
+    whose timing is worth little in score -- visible NVDLA, q99 4e-4 -- is not scaled up to the others' bias). crit is
+    each sink's share of G (summing to 1)."""
     pos = sorted(x for x in G if x > 0)
     if not pos:
         return {}, 0.0
-    ref = pos[min(len(pos) - 1, max(0, int(math.ceil(q * len(pos))) - 1))]
+    ref = max(ref_min, pos[min(len(pos) - 1, max(0, int(math.ceil(q * len(pos))) - 1))])
     out = {}
     for i, (x, s) in enumerate(zip(G, gs)):
         w = min(1.0, x / ref) if x > 0 else 0.0
@@ -307,6 +309,10 @@ def selftest():
     ok3 &= abs(sum(nw[0][1]) - 1.0) < 1e-12 and abs(nw[0][1][0] - 60 / 85) < 1e-12
     nw, _ = net_weights(G, gs, 1.0, 0.5)  # the floor drops net 3 (0.294)
     ok3 &= sorted(nw) == [0, 2]
+    nw, ref = net_weights(G, gs, 1.0, 0.01, 170.0)  # Part 254: ref_min above the quantile -- 85 -> 0.5, 25 -> 0.147
+    ok3 &= ref == 170.0 and abs(nw[0][0] - 0.5) < 1e-12 and abs(nw[3][0] - 25 / 170) < 1e-12
+    nw, ref = net_weights(G, gs, 1.0, 0.01, 10.0)  # below it: the quantile, unchanged
+    ok3 &= ref == 85.0 and nw[0][0] == 1.0
     if not ok3:
         print('grad_arcs selftest: net_weights FAIL', nw, ref)
     ok &= ok3

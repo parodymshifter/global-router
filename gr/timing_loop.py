@@ -136,6 +136,8 @@ GRAD_LIB_DIR = os.path.join(GR, 'bench', 'ispd25', 'ISPD2025_benchmarks', 'NanGa
 # Part 253 (the user, 2026-12-12: standard, beside the slack classes): the Elmore stage also runs its ladder with the arc
 # gradient's weights (gr/grad_arcs.py), gamma GRAD x |WNS|; --grad-gamma G changes it, --no-grad (None) turns it off
 GRAD = 0.05
+GRAD_REF_MIN = 0.0  # Part 254: --grad-ref-min R, the gradient's weight scale at least R (score per ns of delay)
+GRAD_ONLY = False  # Part 254: --grad-only, the gradient's ladder alone (an experiment: the slack classes' skipped)
 ACTIVITY = True  # Part 245 (the user, 2026-12-10: standard): the multipliers made from the unbiased route; --no-activity off
 SAVED = ('tag', 'k3', 'kp', 'src', 'of', 'opens', 'wns', 'tns', 'power', 'slack_nets', 'slack_unmatched', 'classed',
          'slack_skipped', 'slack_badpoints', 'by_session')
@@ -705,7 +707,7 @@ def elmore(d, name, work, b, best, w, n, ks):
     gfile = grad_file(d, work, N_ENDPOINTS or n) if GRAD is not None else None
     # Part 253 (the user, 2026-12-12): the ladder with the slack classes' weights, then the same ladder with the arc
     # gradient's (tags ...d) -- the best of both kept
-    jobs = [(K, None) for K in ks] + [(K, gfile) for K in ks if gfile]
+    jobs = ([] if GRAD_ONLY and gfile else [(K, None) for K in ks]) + [(K, gfile) for K in ks if gfile]
 
     def one(K, gfile):
         t = 't' if use_tree[K] else ''  # Part 227: the path-aware weights beside the rows (Part 229: not at 280 / 560)
@@ -774,7 +776,8 @@ def elmore_cmd(d, sf, smode, rows, K, kp, tree=None, grad=None):
     return ([sys.executable, os.path.join(GR, 'elmore_rows.py'), d, sf or 'none', 'min' if not sf else smode, rows,
              repr(float(K)), repr(float(kp))] + (['--tree', tree] if tree else [])
             + (['--power-mult', POWER_MULT] if ROWS_ACTIVITY and POWER_MULT and kp > 0 else [])
-            + (['--grad', grad] if grad else []))
+            + (['--grad', grad] if grad else [])
+            + (['--grad-ref-min', repr(float(GRAD_REF_MIN))] if grad and GRAD_REF_MIN > 0 else []))
 
 
 def write_tsv(path, allc, best, w, n, t0):
@@ -1022,10 +1025,27 @@ def selftest_grad_beside(t):
             os.makedirs(wk, exist_ok=True)
             out = elmore('/x/d', 'des', wk, b, best, [-1, -10, 1, 1e-8], 10, [70.0])
             ok &= routed == want_tags and cmds == want_cmds and [c['tag'] for c in out] == want_tags
+        global GRAD_ONLY, GRAD_REF_MIN  # Part 254: --grad-only skips the slack ladder; --grad-ref-min reaches the builds
+        GRAD_ONLY, routed[:], cmds[:] = True, [], []
+        grad_file = lambda d_, wk_, n_: '/x/g'
+        os.makedirs(os.path.join(t, 'gb_only'), exist_ok=True)
+        elmore('/x/d', 'des', os.path.join(t, 'gb_only'), b, best, [-1, -10, 1, 1e-8], 10, [70.0])
+        ok &= routed == ['k540re70td'] and cmds == ['/x/g']
+        GRAD_ONLY, grad_file = False, lambda d_, wk_, n_: None  # no gradient: the slack ladder all the same
+        routed.clear()
+        os.makedirs(os.path.join(t, 'gb_only2'), exist_ok=True)
+        elmore('/x/d', 'des', os.path.join(t, 'gb_only2'), b, best, [-1, -10, 1, 1e-8], 10, [70.0])
+        ok &= routed == ['k540re70t']
+        GRAD_REF_MIN = 0.1
+        ok &= was[2]('/d', None, 'replace', '/r', 70, 0, '/t', '/g')[-4:] == ['--grad', '/g', '--grad-ref-min', '0.1']
+        ok &= '--grad-ref-min' not in was[2]('/d', None, 'replace', '/r', 70, 0, '/t')
+        GRAD_REF_MIN = 0.0
+        ok &= '--grad-ref-min' not in was[2]('/d', None, 'replace', '/r', 70, 0, '/t', '/g')
         GRAD = 0.05  # the real grad_file on a folder with no design: a warning and None, never an exception
         ok &= real_grad_file(os.path.join(t, 'nodesign'), t, 10) is None
     finally:
         route, sta, elmore_cmd, grad_file, ELMORE_GIVEN, TREE, GRAD, LEAN = was
+        GRAD_ONLY, GRAD_REF_MIN = False, 0.0
     print('timing_loop grad beside:', 'pass' if ok else f'FAIL {routed} {cmds}')
     return ok
 
@@ -1303,7 +1323,8 @@ OPTIONS = {'--out': 'value', '--classes': 'value', '--refine': 'value', '--reuse
            '--lean': None, '--resume': None, '--k3': 'value', '--elmore': 'value', '--endpoints': 'value',
            '--power-mult': 'value', '--no-activity': None, '--rows-activity': None,
            '--patience': 'value', '--two-sessions': None, '--tree': None, '--rows': None, '--session': 'value',
-           '--no-session': None, '--grad': None, '--no-grad': None, '--grad-gamma': 'value'}
+           '--no-session': None, '--grad': None, '--no-grad': None, '--grad-gamma': 'value',
+           '--grad-ref-min': 'value', '--grad-only': None}
 
 
 def check_run(argv):
@@ -1354,8 +1375,16 @@ def check_run(argv):
         p.add('--tree and --rows contradict each other (the tree is the standard; --rows turns it off)')
     if '--grad' in opts and '--no-grad' in opts:
         p.add('--grad and --no-grad contradict each other (the gradient ladder is the standard; --no-grad turns it off)')
-    if '--grad-gamma' in opts and '--no-grad' in opts:
-        p.add('--grad-gamma and --no-grad contradict each other')
+    for o in ('--grad-gamma', '--grad-ref-min', '--grad-only'):
+        if o in opts and '--no-grad' in opts:
+            p.add(f'{o} and --no-grad contradict each other')
+    if '--grad-ref-min' in opts:
+        try:
+            x = float(opts['--grad-ref-min'])
+            if not (x >= 0 and x != float('inf')):
+                raise ValueError
+        except ValueError:
+            p.add(f"--grad-ref-min must be a number >= 0 (got '{opts['--grad-ref-min']}')")
     if '--grad-gamma' in opts:
         try:
             if not float(opts['--grad-gamma']) >= 0:
@@ -1446,6 +1475,9 @@ def main():
     # K 70, blind ariane 1.4605 -> 1.4368 at K 35, blind mempool_group 1.2959 -> 1.0946 at K 140)
     global ELMORE_GIVEN, TREE, SESSION_BIN, GRAD
     GRAD = None if '--no-grad' in opts else float(opts.get('--grad-gamma', 0.05))  # Part 253 (--grad: the default)
+    global GRAD_REF_MIN, GRAD_ONLY
+    GRAD_REF_MIN = float(opts.get('--grad-ref-min', GRAD_REF_MIN))  # Part 254
+    GRAD_ONLY = '--grad-only' in opts
     SESSION_BIN = None if '--no-session' in opts else os.path.abspath(opts.get('--session', OPENROAD_INC))
     ELMORE_GIVEN = '--elmore' in opts
     TREE = '--rows' not in opts
@@ -1462,7 +1494,8 @@ def main():
           + f"; Elmore stage: {'K ' + ','.join(f'{k:g}' for k in ks) if ks else 'off'}"
           + (f" (+ {','.join(f'{k:g}' for k in ELMORE_HIGH)} at timing strength {ELMORE_HIGH_K3})"
              if ks and not ELMORE_GIVEN else '') + (', tree' if ks and TREE else ', rows only' if ks else '')
-          + (f', and again with the arc gradient\'s weights (gamma {GRAD:g})' if ks and GRAD is not None else '')
+          + (f", {'only' if GRAD_ONLY else 'and again'} with the arc gradient's weights (gamma {GRAD:g}"
+             + (f', scale at least {GRAD_REF_MIN:g}' if GRAD_REF_MIN > 0 else '') + ')' if ks and GRAD is not None else '')
           + f"; session: {SESSION_BIN or 'off (fresh sessions)'}", flush=True)
     if '--reuse' in opts:
         if ACTIVITY:  # Part 245: the earlier loop's multipliers, if it made them
