@@ -19867,3 +19867,65 @@ the same, in the same order, as before. Routes never depended on order: each run
   run.
 
 The 2008 flow itself is unchanged. To run all sixteen, pass all sixteen to one `reorder_portfolio.py`, with `--jobs 3`.
+
+## Part 256 -- adding the activity term to a loop run before it: reseed and resume, not `--reuse` (2026-12-12)
+
+**Why.** The user held option C -- both mempool_cluster designs under today's 2025 standard on the cloud, reusing their
+earlier loops -- until after 2026-12-23, and approved a Mac check that the reuse works (2026-12-12 23:17, "Yes"). It does
+not, as priced: `timing_loop.py --reuse SRC` takes its activity multipliers from SRC (`gr/timing_loop.py`, the `--reuse`
+branch of `main()`), and both mempool_cluster loops (Part 189's blind, Part 243's visible) were run before Part 247, so
+every power candidate would have run with the uniform term -- the one change option C exists to measure. The loop
+printed a line ("none in the earlier loop (uniform power term)") and carried on.
+
+**The way that works.** The multipliers reach only candidates with the power term on (`kp > 0`: `route_env()` sets
+`PD39ROUTE_POWER_MULT` only then; the Elmore rows carry them only with `--rows-activity`, off). So every `kp = 0`
+candidate's route, scores and slack are the same with or without them. `gr/activity_reseed.py SRC NEW [--link]` (new)
+copies an earlier loop's work folder and removes every power candidate -- its `scores.jsonl` entries and all its
+`<tag>.*` files, by recorded `kp` or by tag (`k<K3><r|i>p<KP>...`) -- and any activity files; `--link` hard-links route
+files (the loop never writes a kept route in place). `timing_loop.py DESIGN NEW --resume` then makes the multipliers,
+routes and scores the power ladder, and continues from whatever is best; every `kp = 0` candidate it meets again comes
+from the copy. Self-test PASS (a fake folder: the right tags and files dropped, a never-scored power route dropped by
+its tag, route files linked and the rest copied, SRC untouched; an existing NEW and a SRC with `activity.mult` refused).
+
+**Check, blind ariane** (`GlobalRouterRuns/p256/`, 23:19-23:30 EST): Part 232's blind ariane folder (today's standard
+before the activity term) reseeded (2 power candidates and 4 files dropped, 35 of 39 score entries kept), resumed with
+`--no-grad` (the reference predates the gradient ladder; mempool_cluster skips it anyway). Reference: Part 247's blind
+ariane loop (same standard, activity term on, from scratch).
+- `activity.mult`: the same data as Part 247's line for line (`diff` of the non-comment lines; only the header's folder
+  path differs).
+- Power candidates: k180ip1 -0.0776, k180ip4 +0.0725 -- every field equal to Part 247's (under the uniform term they
+  were +0.0736 / +0.9433, Part 232).
+- All 16 rows equal to 4 decimals of the change; three cached Elmore rows differ from Part 247's in TNS's 7th digit
+  (Part 232's and Part 247's own sessions, ~3e-7 relative, Part 227's session noise).
+- Best k180im1e50t -0.2903, as Part 247; the answer route byte-identical to Part 247's (`cmp`). 667 s (two routes, the
+  activity dump and one scoring session; the rest from the copy).
+
+**What it changes for option C (estimates, unverified).** Visible (Part 243's folder, 64 GB, on the stopped instance:
+use `--link`): the activity dump (~1 h) and the power ladder (~4.5 h) are new; if the best stays without the power term
+(Part 243's k20im15e50t has `kp = 0`), its refinement chain and tree stage replay from the copy for free -- ~6-8 h in
+all; if a power candidate wins, its refinement and tree stage are new (~20 h). Blind (Part 189's folder,
+`~/reuse/p189_blind`): that loop kept only its unbiased route, so the six ladder candidates are re-routed (router time
+only, their saved scores reused) and everything after the power ladder is new, since Part 227's best had `kp = 1`
+(~20-24 h). A caution for blind: the cached ladder scores come from the November router; re-route one and check it
+matches before trusting the rest (the audit's item 3 below).
+
+**Audit of option clashes (the user, 23:24: "any other bugs similar ... in untested combinations"), found by reading,
+none yet fixed or run:**
+1. `grad_file()` keeps any `grad.arcs` already in the work folder, even without `--resume`: a new `--grad-gamma` or
+   endpoint count there silently uses the old gradient; on `--resume` the `...d` rows and scores are reused too, and
+   their tags carry neither gamma nor `--grad-ref-min`.
+2. `activity_resume_check()` catches one direction only: resuming an activity run with `--no-activity`, with another
+   `--power-mult` file, or with `--rows-activity` toggled reuses the power candidates under the same tags.
+3. `--resume` with another `--router` reuses every cached route and score; nothing records the build.
+4. `--reuse` ignores `--k3` and `--classes` without a word (it skips the stages that read them).
+5. `--grad-gamma` / `--grad-ref-min` on mempool_group / mempool_cluster are ignored unless `--grad` is given.
+6. This Part's finding: `--reuse` with the activity term from a loop that has no `activity.mult`.
+7. `reorder_portfolio.py`: `--set` pairs go last on every job line and `run_batch.sh` exports left to right, so
+   `--set PD38ROUTE_SLOW_SPREAD=...` makes every reordering the same run and `--set VROUTE_SLOW_ROUNDS=...` overrides
+   the first run's no-slow-tier setting; `--spreads 64,64` passes the checks (two runs, one label; unverified by a run).
+8. pd39route (sampled, not audited): `PD39ROUTE_REGION_BATCH_{UNTIL,MAX,ROUNDS,ADAPT,FALLBACK}` are read only when
+   `PD39ROUTE_REGION_BATCH` is set and `PD39ROUTE_PORTFOLIO_WHEN` / `_DELAY` only when `PD39ROUTE_PORTFOLIO` is
+   (`gr/pd39_run.h`); alone they are ignored and not even checked. Cross-setting checks that do exist: PATTERN3D needs
+   `LA_COST=score`, PORTFOLIO_DELAY needs `WHEN=speculative`, WALL_H excludes DAMP, the 2024-only settings on 2008.
+No recorded result is known to be affected (unverified: Part 254 ran its two `--grad-ref-min` values in separate
+folders, and no `--set` spread override or cross-option resume is known in the record).
