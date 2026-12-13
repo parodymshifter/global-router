@@ -134,3 +134,37 @@ record's start-up is exactly what its documented configuration gives on its own 
 - Step 2's replays settle that.
 - The 2025 records' build (the `gr/pd39route` of 2026-12-09) was removed in Part 258's rebuild. `pd39route.p248` is
   the stand-in (unverified).
+
+## Results: step 2, cheap replays (2026-12-13 00:41-01:24 EST)
+
+Every replay ran the record's own build in a clean, unsealed environment built from nothing but its documented settings
+(the settings files as they stood in git just before the record's date, plus the command's explicit values), and was
+compared with the record exactly. Scripts and outputs: `~/Code/GlobalRouterRuns/audit/replay.py`, `replay_*.out` /
+`.tsv`; replay routes in `~/Code/GlobalRouterTemp/audit/replay/`.
+
+| Set | Records | Build (SHA-256, first 16) | Compared | Result |
+|---|---|---|---|---|
+| ISPD 2008, zero overflow (Part 249, no-slow-tier runs) | 12 | `gr/pd39route.p248` (e36755d54630b5ea) | route file, byte for byte | **12 identical** (82-522 s each) |
+| ISPD 2024 (Part 216) | 13 | `p216/frozen/pd39route` (90cbebf16607282b) | whole stderr trace (no route was kept), times removed | **13 trace-identical** (61-68 lines each: every stage's overflow, wire, vias and the final score) |
+| ISPD 2025 (Parts 245, 253, 254) | 10 | `gr/pd39route.p248` | route file, byte for byte | **10 identical** (3-174 s each) |
+
+Not replayed in this step:
+- **visible mempool_cluster** (Part 243): its rows, tree and merged slack files (`/home/ubuntu/runs/visible/`) and its
+  unzipped design are only on the stopped Oracle Cloud instance; a CI runner has neither them nor the memory. The user
+  (2026-12-13 00:44): every Oracle Cloud run waits until 2026-12-24 or later. Step 3, on the user's yes then.
+- **blind mempool_cluster** (Part 227): the answer candidate's stderr was not kept (step 0's gap), so its inputs cannot
+  be rebuilt from the record. **Unverified**.
+- **newblue3 30914 and bigblue4 88** (Parts 233-234): the build that made them was not kept (step 1's gap). Step 3.
+- **The four 2008 residues** (newblue4 132, bigblue4 130, newblue7 56, newblue3 31384), the rest of step 2: started
+  01:24 EST from the run each portfolio kept (newblue4 and newblue3 no slow tier; bigblue4 spread 80; newblue7 spread
+  64), 3 at a time, hours each.
+
+A correction to how the 2024 replays were first judged: the first comparison kept the slow tier's per-round timing
+breakdown (`(search ..., commit ..., ...)`, in seconds) and so reported all thirteen as differing at that line; every
+routing number on it matched. The comparison now removes that breakdown like every other time, and all thirteen are
+identical (`replay.py recheck g24`).
+
+What this shows: for these 35 records, the documented build and documented configuration reproduce the record exactly.
+Nothing that was not documented (a leaked variable, an unseen setting) changed any of them: had it done so, a replay
+without it would differ.
+

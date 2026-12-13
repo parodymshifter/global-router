@@ -20186,3 +20186,23 @@ tier. Table and limits: `SETTINGS_PROVENANCE_AUDIT.md`, "Results: steps 0 and 1"
 `~/Code/GlobalRouterRuns/audit/`.
 
 Steps 2-4, the replays, wait for the user's go-ahead.
+
+## Part 260 -- settings provenance audit, step 2: 35 records replayed exactly from their documented build and settings (2026-12-13)
+
+**Why** (the user, 2026-12-13: "Go ahead with step 2, cheap replays first"). Part 259's screen can only see settings
+that echo a line; a replay sees everything. Each record's own build ran in a clean environment holding only its
+documented settings (the settings files as in git just before its date, plus the command's explicit values).
+
+| Set | Records | Build | Result |
+|---|---|---|---|
+| ISPD 2008 zero-overflow designs (Part 249) | 12 | `gr/pd39route.p248` (sha256 e36755d54630b5ea) | 12 routes byte-identical |
+| ISPD 2024 (Part 216) | 13 | `p216/frozen/pd39route` (90cbebf16607282b) | 13 stderr traces identical (no routes kept): every stage's numbers and the final score |
+| ISPD 2025 (Parts 245, 253, 254) | 10 | `gr/pd39route.p248` | 10 routes byte-identical |
+
+Not replayed: visible mempool_cluster (inputs only on the stopped cloud instance; the user: all Oracle Cloud runs wait
+until 2026-12-24 or later), blind mempool_cluster (candidate stderr never kept: **unverified**), newblue3 30914 and
+bigblue4 88 (build not kept; step 3). The four 2008 residues, the rest of step 2, started 01:24 EST.
+
+Correction: the first 2024 comparison kept the slow tier's timing breakdown and flagged all thirteen; with it removed,
+all thirteen match. Table and method: `SETTINGS_PROVENANCE_AUDIT.md`, "Results: step 2, cheap replays".
+
