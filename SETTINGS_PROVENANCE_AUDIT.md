@@ -155,16 +155,17 @@ Not replayed in this step:
 - **blind mempool_cluster** (Part 227): the answer candidate's stderr was not kept (step 0's gap), so its inputs cannot
   be rebuilt from the record. **Unverified**.
 - **newblue3 30914 and bigblue4 88** (Parts 233-234): the build that made them was not kept (step 1's gap). Step 3.
-- **The four 2008 residues** (newblue4 132, bigblue4 130, newblue7 56, newblue3 31384), the rest of step 2: started
-  01:24 EST from the run each portfolio kept (newblue4 and newblue3 no slow tier; bigblue4 spread 80; newblue7 spread
-  64), 3 at a time, hours each.
+- **The four 2008 residues** (newblue4 132, bigblue4 130, newblue7 56, newblue3 31384), the rest of step 2: replayed
+  01:24-02:14 EST from the run each portfolio kept (newblue4 and newblue3 no slow tier; bigblue4 spread 80; newblue7
+  spread 64), build `gr/pd39route.p248`: **4 routes byte-identical** (newblue4 636 s, newblue3 1518 s, bigblue4 1628 s,
+  newblue7 2961 s; `replay_res08.out`). Step 2 is complete: **39 of 39 replayable records identical.**
 
 A correction to how the 2024 replays were first judged: the first comparison kept the slow tier's per-round timing
 breakdown (`(search ..., commit ..., ...)`, in seconds) and so reported all thirteen as differing at that line; every
 routing number on it matched. The comparison now removes that breakdown like every other time, and all thirteen are
 identical (`replay.py recheck g24`).
 
-What this shows: for these 35 records, the documented build and documented configuration reproduce the record exactly.
+What this shows: for these 39 records, the documented build and documented configuration reproduce the record exactly.
 Nothing that was not documented (a leaked variable, an unseen setting) changed any of them: had it done so, a replay
 without it would differ.
 

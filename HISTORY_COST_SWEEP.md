@@ -20201,7 +20201,9 @@ documented settings (the settings files as in git just before its date, plus the
 
 Not replayed: visible mempool_cluster (inputs only on the stopped cloud instance; the user: all Oracle Cloud runs wait
 until 2026-12-24 or later), blind mempool_cluster (candidate stderr never kept: **unverified**), newblue3 30914 and
-bigblue4 88 (build not kept; step 3). The four 2008 residues, the rest of step 2, started 01:24 EST.
+bigblue4 88 (build not kept; step 3). The four 2008 residues, the rest of step 2, from the run each portfolio kept
+(01:24-02:14 EST, `gr/pd39route.p248`): newblue4 132, bigblue4 130, newblue7 56 and newblue3 31384 all byte-identical.
+**Step 2 complete: 39 of 39 replayable records identical.**
 
 Correction: the first 2024 comparison kept the slow tier's timing breakdown and flagged all thirteen; with it removed,
 all thirteen match. Table and method: `SETTINGS_PROVENANCE_AUDIT.md`, "Results: step 2, cheap replays".
