@@ -15,6 +15,7 @@ and shared resources carry prices that rise with use (CLAUDE.md, "What this is")
 
 | Start here | For |
 |---|---|
+| [`INTRODUCTION.md`](INTRODUCTION.md) | Start here if you are new: what the router does and why, how chips are built, what data it is given (plain language; web version `INTRODUCTION.html`) |
 | [`USAGE.md`](USAGE.md) | Building, benchmarks, the three standard flows with exact commands, input and output formats, checks |
 | [`SETTINGS.md`](SETTINGS.md) | Every router setting with its kind, default, meaning and standard value (generated from the router's table) |
 | [`CLAUDE.md`](CLAUDE.md) | The project's design decisions and current standards, as a dated record |

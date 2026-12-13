@@ -269,15 +269,22 @@ JARGON = ['signal', 'current', 'charge', 'circuit', 'logic', 'clock', 'register'
           'deterministic', 'formula', 'estimate', 'additive', 'multiplicative', 'ratio', 'multiplier', 'percentile',
           'ispd', 'file format', 'evaluator', 'score', 'openroad', 'delay', 'timing path', 'endpoint', 'wns', 'tns',
           'critical', 'driver', 'sink', 'timing class', 'resistance', 'capacitance', 'elmore', 'gradient', 'arc',
-          'power', 'switching activity', 'setting', 'override', 'seal', 'record line']
+          'power', 'switching activity', 'setting', 'override', 'seal', 'record line', 'silicon', 'wafer',
+          'transistor', 'standard cell', 'insulator', 'lithography', 'short circuit', 'synthesis', 'netlist',
+          'placement', 'nanosecond', 'gigabyte', 'detailed routing', 'global routing', 'via', 'access point']
 
 
 def glossary_problems(text=None):
-    """Jargon used in the glossary without an entry of its own; an empty list when every such word has one."""
+    """Jargon used in the glossary or in INTRODUCTION.md (which leans on the glossary, at the same reading level) without
+    a glossary entry of its own; an empty list when every such word has one."""
     if text is None:
         text = open(os.path.join(HERE, 'settings_glossary.md')).read()
+        intro = os.path.join(os.path.dirname(HERE), 'INTRODUCTION.md')
+        body = text + '\n' + (open(intro).read() if os.path.exists(intro) else '')
+    else:
+        body = text
     names = ' | '.join(re.findall(r'^\*\*(.+?)\.\*\*', text, re.M)).lower()
-    body = text.lower()
+    body = re.sub(r'`[^`]*`', '', body).lower()  # file and setting names are not words to explain
     return [w for w in JARGON if re.search(r'(?<![a-z])' + re.escape(w), body) and w not in names]
 
 

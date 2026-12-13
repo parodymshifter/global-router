@@ -758,6 +758,40 @@ add the wires.
 **Benchmark.** A *design* shared publicly so that everyone can test their router on the same problem and compare results.
 The *ISPD contests* give sets of benchmarks.
 
+### Words about how chips are made
+
+**Silicon and wafer.** *Silicon* is the material chips are built on, made from purified sand. A *wafer* is a thin,
+polished disc of silicon, about the size of a dinner plate. Hundreds of chips are built side by side on one wafer and cut
+apart at the end.
+
+**Transistor.** A tiny switch built into the silicon. It lets *current* through or stops it, and it is turned on or off
+by electricity instead of a finger. Chips have millions or billions of them.
+
+**Standard cell.** A small, ready-made group of *transistors* that does one simple job, such as a *logic gate* or a
+*register*. Standard cells sit in neat rows across the bottom of the chip, like houses along streets.
+
+**Insulator.** A material that does not let electricity through. The wires on each *layer* are set in an insulator, so
+they touch only what they are meant to.
+
+**Lithography.** The way a factory prints a chip's tiny shapes: light is shone through a pattern onto the wafer, a bit
+like a stencil. It works only if every wire is wide enough and far enough from its neighbours, which is why each gap on
+the chip can hold only so many wires.
+
+**Short circuit.** A connection where none should be, for example two wires printed so close that they touch. It stops
+the chip from working.
+
+**Synthesis.** The step that turns a description of what a chip should do into a list of *logic gates* and other parts
+that do it.
+
+**Netlist.** The list that synthesis produces: every part of the chip, and which of their *pins* must be joined (the
+*nets*).
+
+**Placement.** The step before routing that decides where each part sits on the chip.
+
+**Nanosecond.** A billionth of a second. A signal crossing a chip takes around a nanosecond or less.
+
+**Gigabyte.** About a billion *bytes*: enough to hold roughly a thousand thick books of text.
+
 ### Words about the chip's wires
 
 **Net.** One connection job: a group of *pins* that must all be joined by wire. A net with 2 pins is one wire. A net

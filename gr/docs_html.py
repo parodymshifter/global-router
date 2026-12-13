@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""docs_html.py -- HTML versions of USAGE.md and SETTINGS.md, cross-linked, at the repository root
+"""docs_html.py -- HTML versions of INTRODUCTION.md, USAGE.md and SETTINGS.md, cross-linked, at the repository root
 
-  python3 gr/docs_html.py            write USAGE.html and SETTINGS.html from the two Markdown files
+  python3 gr/docs_html.py            write INTRODUCTION.html, USAGE.html and SETTINGS.html from the Markdown files
   python3 gr/docs_html.py --check    exit 1 if either HTML file differs from what the Markdown generates (CI runs
                                      this through gr/settings_check.py)
   python3 gr/docs_html.py --selftest
 
-Why (the user, 2026-12-13): like the recaps, each of the two documents has an HTML version, rewritten every time either
+Why (the user, 2026-12-13; INTRODUCTION.md added the same day): like the recaps, each of these documents has an HTML version, rewritten every time either
 Markdown file changes, with links between them so a reader can move from one to the other: a bar at the top of each page
 names both (and the Glossary), a mention of the other file links to its page, and a setting's name links to its row in
 the settings table. gr/settings_doc.py rewrites both pages whenever it rewrites SETTINGS.md; after editing USAGE.md by
@@ -24,6 +24,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 PAGES = [  # (markdown, html, short name for the bar)
+    ('INTRODUCTION.md', 'INTRODUCTION.html', 'Introduction'),
     ('USAGE.md', 'USAGE.html', 'Using the router'),
     ('SETTINGS.md', 'SETTINGS.html', 'Settings reference'),
 ]
@@ -100,31 +101,30 @@ def link_target(url):
 
 
 def inline(text, here):
-    """Inline Markdown to HTML: code spans first (their text is literal), then links, bold, italics and <br>."""
-    out = []
-    for k, part in enumerate(re.split(r'(`[^`]*`)', text)):
-        if k % 2:
-            body = part[1:-1]
-            code = f'<code>{html.escape(body, quote=False)}</code>'
-            if body in HTML_OF and HTML_OF[body] != here:
-                code = f'<a href="{HTML_OF[body]}">{code}</a>'
-            elif SETTING.match(body):
-                code = f'<a href="{"" if here == "SETTINGS.html" else "SETTINGS.html"}#{body}">{code}</a>'
-            out.append(code)
-            continue
-        s = html.escape(part, quote=False).replace('&lt;br&gt;', '<br>')
-        s = re.sub(r'\[([^\]]+)\]\(([^)\s]+)\)',
-                   lambda m: f'<a href="{html.escape(link_target(m.group(2)))}">{m.group(1)}</a>', s)
-        s = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', s)
-        s = re.sub(r'(?<![\w*\\])\*(?=\S)(.+?)(?<=\S)\*(?![\w*])', r'<em>\1</em>', s)
-        s = s.replace('\\*', '*')
-        out.append(s)
-    # a code span that was a link's text: [`X`](url) splits around the span, so join the pieces back up
-    joined = ''.join(out)
-    joined = re.sub(r'\[(<code>.*?</code>|<a href="[^"]*"><code>.*?</code></a>)\]\(([^)\s]+)\)',
-                    lambda m: f'<a href="{html.escape(link_target(m.group(2)))}">'
-                              f'{re.sub(r"</?a[^>]*>", "", m.group(1))}</a>', joined)
-    return joined
+    """Inline Markdown to HTML. Code spans are set aside first (their text is literal, and bold or italic markers around
+    them still pair up), then links, bold, italics and <br>, then the code spans are put back."""
+    codes = []
+
+    def keep(m):
+        body = m.group(1)
+        code = f'<code>{html.escape(body, quote=False)}</code>'
+        if body in HTML_OF and HTML_OF[body] != here:
+            code = f'<a href="{HTML_OF[body]}">{code}</a>'
+        elif SETTING.match(body):
+            code = f'<a href="{"" if here == "SETTINGS.html" else "SETTINGS.html"}#{body}">{code}</a>'
+        codes.append(code)
+        return f'\x00{len(codes) - 1}\x00'
+    s = re.sub(r'`([^`]*)`', keep, text)
+    s = html.escape(s, quote=False).replace('&lt;br&gt;', '<br>')
+
+    def link(m):
+        label = re.sub(r'\x00(\d+)\x00', lambda c: re.sub(r'</?a[^>]*>', '', codes[int(c.group(1))]), m.group(1))
+        return f'<a href="{html.escape(link_target(m.group(2)))}">{label}</a>'
+    s = re.sub(r'\[([^\]]+)\]\(([^)\s]+)\)', link, s)
+    s = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', s)
+    s = re.sub(r'(?<![\w*\\])\*(?=\S)(.+?)(?<=\S)\*(?![\w*])', r'<em>\1</em>', s)
+    s = s.replace('\\*', '*')
+    return re.sub(r'\x00(\d+)\x00', lambda c: codes[int(c.group(1))], s)
 
 
 def indent_of(line):
@@ -243,6 +243,33 @@ def parse_list(lines, i, here, used, toc):
     return '\n'.join(parts), i
 
 
+def glossary_aliases():
+    """Glossary entry names (and each part of a combined name) -> the entry's anchor, from gr/settings_glossary.md."""
+    aliases = {}
+    text = open(os.path.join(HERE, 'settings_glossary.md')).read()
+    for raw in re.findall(r'^\*\*(.+?)\.\*\*', text, re.M):
+        name = raw.replace('\\', '').lower()
+        ident = 'g-' + re.sub(r'[^a-z0-9]+', '-', name).strip('-')
+        aliases.setdefault(name, ident)
+        for part in re.split(r',| and |\(|\)|:', name):
+            part = part.strip().strip('"')
+            if part:
+                aliases.setdefault(part, ident)
+    return aliases
+
+
+def link_italics(body, aliases, page):
+    """Each italic word that names a glossary entry links to it (on another page, to SETTINGS.html#entry)."""
+    def link(m):
+        word = re.sub(r'<[^>]+>', '', m.group(1)).lower()
+        for w in (word, word[:-1] if word.endswith('s') else word, word[:-2] if word.endswith('es') else word,
+                  word + 's'):
+            if w in aliases:
+                return f'<a href="{page}#{aliases[w]}"><em>{m.group(1)}</em></a>'
+        return m.group(0)
+    return [re.sub(r'(?<!">)<em>([^<]+)</em>', link, b) for b in body]
+
+
 def glossary_links(body):
     """Each glossary entry (a paragraph starting with a bold name) gets an anchor, and each italic word in the glossary
     that names an entry links to it, so a reader can follow a word to its meaning."""
@@ -263,14 +290,7 @@ def glossary_links(body):
             if part:
                 aliases.setdefault(part, ident)
 
-    def link(m):
-        word = re.sub(r'<[^>]+>', '', m.group(1)).lower()
-        for w in (word, word[:-1] if word.endswith('s') else word, word[:-2] if word.endswith('es') else word):
-            if w in aliases:
-                return f'<a href="#{aliases[w]}"><em>{m.group(1)}</em></a>'
-        return m.group(0)
-    for k in range(start, len(body)):
-        body[k] = re.sub(r'<em>([^<]+)</em>', link, body[k])
+    body[start:] = link_italics(body[start:], aliases, '')
     return body
 
 
@@ -294,6 +314,8 @@ def render(md_name):
                     + ''.join(f'<li><a href="#{a}">{t}</a></li>' for a, t in toc) + '</ul></nav>')
     if here == 'SETTINGS.html':
         body = glossary_links(body)
+    elif here == 'INTRODUCTION.html':
+        body = link_italics(body, glossary_aliases(), 'SETTINGS.html')
     # the contents go after the first heading and its opening paragraphs
     first_h2 = next((k for k, b in enumerate(body) if b.startswith('<h2')), len(body))
     body = body[:first_h2] + ([toc_html] if toc_html else []) + body[first_h2:]
@@ -340,6 +362,8 @@ def selftest():
     check('bold, italics', inline('**a** and *b* but 2 * 3 * 4', 'USAGE.html'),
           '<strong>a</strong> and <em>b</em> but 2 * 3 * 4')
     check('br kept, tags escaped', inline('x<br>y <b>', 'USAGE.html'), 'x<br>y &lt;b&gt;')
+    check('bold around code', inline('**`.net`** (the nets file) has *access points*', 'USAGE.html'),
+          '<strong><code>.net</code></strong> (the nets file) has <em>access points</em>')
     check('external link', inline('[ISPD](https://www.ispd.cc/x.html)', 'USAGE.html'),
           '<a href="https://www.ispd.cc/x.html">ISPD</a>')
     lst = blocks(['- one', '  - nested', '', '  more', '- two', 'after'], 'USAGE.html', set(), [])
@@ -354,6 +378,12 @@ def selftest():
         check(f'{out} links to {other}', page, f'href="{other}"')
         check(f'{out} glossary link', page, 'href="SETTINGS.html#glossary"')
     check('glossary anchor', render('SETTINGS.md'), 'id="glossary"')
+    intro = render('INTRODUCTION.md')
+    check('intro links a glossary word', intro, '<a href="SETTINGS.html#g-silicon-and-wafer"><em>silicon</em></a>')
+    check('intro links usage', intro, 'href="USAGE.html"')
+    settings_page = render('SETTINGS.md')
+    for ident in sorted(set(glossary_aliases().values())):
+        check(f'glossary anchor {ident} exists', settings_page, f'<p id="{ident}">')
     g = glossary_links(['<h2 id="glossary">G</h2>', '<p><strong>Net and pin.</strong> joins <em>pins</em> and <em>x</em></p>'])
     check('glossary entry anchor', g[1], '<p id="g-net-and-pin">')
     check('glossary plural link', g[1], '<a href="#g-net-and-pin"><em>pins</em></a>')
@@ -373,7 +403,7 @@ def main():
         if bad:
             print(f'docs_html: {", ".join(bad)} out of date; run python3 gr/docs_html.py')
             return 1
-        print('docs_html: USAGE.html and SETTINGS.html are current')
+        print('docs_html: ' + ', '.join(o for _, o, _ in PAGES) + ' are current')
         return 0
     print('docs_html: wrote ' + ', '.join(write()))
     return 0

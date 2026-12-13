@@ -58,7 +58,7 @@ td:first-child code { white-space: nowrap; }
 </style>
 </head>
 <body>
-<nav class="bar"><span class="proj">Global Router</span><a href="USAGE.html">Using the router</a><a href="SETTINGS.html" class="here">Settings reference</a><a href="SETTINGS.html#glossary">Glossary</a><a href="SETTINGS.md">Markdown source</a></nav>
+<nav class="bar"><span class="proj">Global Router</span><a href="INTRODUCTION.html">Introduction</a><a href="USAGE.html">Using the router</a><a href="SETTINGS.html" class="here">Settings reference</a><a href="SETTINGS.html#glossary">Glossary</a><a href="SETTINGS.md">Markdown source</a></nav>
 <main>
 <h1 id="pd39route-settings-reference">pd39route settings reference</h1>
 <p>Every setting <code>pd39route</code> reads: 193 in all. All are environment variables. A settings file (<code>gr/*.env</code>) is a list of them, one <code>NAME=value</code> per line. <a href="USAGE.html"><code>USAGE.md</code></a> explains how the flows load them; load a file line by line, never by sourcing it in a shell (<code>fast08.env</code>'s <a href="#PD39ROUTE_PORTFOLIO"><code>PD39ROUTE_PORTFOLIO</code></a> holds <code>;</code>).</p>
@@ -517,35 +517,35 @@ td:first-child code { white-space: nowrap; }
 </ul>
 <h3 id="pd38route-frame-side"><a href="#PD38ROUTE_FRAME_SIDE"><code>PD38ROUTE_FRAME_SIDE</code></a></h3>
 <ul>
-<li>**Acts only when <a href="#PD38ROUTE_FRAMES"><code>PD38ROUTE_FRAMES</code></a> is set.** Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- congestion frames are written only to PD38ROUTE_FRAMES.</li>
+<li><strong>Acts only when <a href="#PD38ROUTE_FRAMES"><code>PD38ROUTE_FRAMES</code></a> is set.</strong> Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- congestion frames are written only to PD38ROUTE_FRAMES.</li>
 </ul>
 <h3 id="pd38route-frame-split"><a href="#PD38ROUTE_FRAME_SPLIT"><code>PD38ROUTE_FRAME_SPLIT</code></a></h3>
 <ul>
-<li>**Acts only when <a href="#PD38ROUTE_FRAMES"><code>PD38ROUTE_FRAMES</code></a> is set.** Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- congestion frames are written only to PD38ROUTE_FRAMES.</li>
+<li><strong>Acts only when <a href="#PD38ROUTE_FRAMES"><code>PD38ROUTE_FRAMES</code></a> is set.</strong> Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- congestion frames are written only to PD38ROUTE_FRAMES.</li>
 </ul>
 <h3 id="pd38route-slow-batch"><a href="#PD38ROUTE_SLOW_BATCH"><code>PD38ROUTE_SLOW_BATCH</code></a></h3>
 <ul>
-<li>**No effect when <code>VROUTE_SLOW_ROUNDS=0</code>** (the slow tier is off); the run goes on and logs <code>setting ignored:</code>.</li>
+<li><strong>No effect when <code>VROUTE_SLOW_ROUNDS=0</code></strong> (the slow tier is off); the run goes on and logs <code>setting ignored:</code>.</li>
 </ul>
 <h3 id="pd38route-slow-dag"><a href="#PD38ROUTE_SLOW_DAG"><code>PD38ROUTE_SLOW_DAG</code></a></h3>
 <ul>
-<li>**No effect when <code>VROUTE_SLOW_ROUNDS=0</code>** (the slow tier is off); the run goes on and logs <code>setting ignored:</code>.</li>
+<li><strong>No effect when <code>VROUTE_SLOW_ROUNDS=0</code></strong> (the slow tier is off); the run goes on and logs <code>setting ignored:</code>.</li>
 </ul>
 <h3 id="pd38route-slow-spread"><a href="#PD38ROUTE_SLOW_SPREAD"><code>PD38ROUTE_SLOW_SPREAD</code></a></h3>
 <ul>
-<li>**No effect when <code>VROUTE_SLOW_ROUNDS=0</code>** (the slow tier is off); the run goes on and logs <code>setting ignored:</code>.</li>
+<li><strong>No effect when <code>VROUTE_SLOW_ROUNDS=0</code></strong> (the slow tier is off); the run goes on and logs <code>setting ignored:</code>.</li>
 </ul>
 <h3 id="pd39route-layer-c"><a href="#PD39ROUTE_LAYER_C"><code>PD39ROUTE_LAYER_C</code></a></h3>
 <ul>
 <li><strong>ISPD 2024 / 2025 designs only.</strong> On an ISPD 2008 design it is ignored, and the log says so (<code>setting ignored:</code>) -- the power term's capacitances.</li>
-<li>**Acts only when <a href="#PD39ROUTE_POWER_LAYERS"><code>PD39ROUTE_POWER_LAYERS</code></a> is set.** Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- the power term's capacitances.</li>
+<li><strong>Acts only when <a href="#PD39ROUTE_POWER_LAYERS"><code>PD39ROUTE_POWER_LAYERS</code></a> is set.</strong> Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- the power term's capacitances.</li>
 <li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_POWER_LAYERS needs PD39ROUTE_LAYER_C=c1,...,cL (one capacitance per layer)"</li>
 <li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_TIMING_TREE needs PD39ROUTE_LAYER_R and PD39ROUTE_LAYER_C with one value per layer, and PD39ROUTE_TIMING_LAYERS and PD39ROUTE_POWER_LAYERS, which read them"</li>
 </ul>
 <h3 id="pd39route-layer-r"><a href="#PD39ROUTE_LAYER_R"><code>PD39ROUTE_LAYER_R</code></a></h3>
 <ul>
 <li><strong>ISPD 2024 / 2025 designs only.</strong> On an ISPD 2008 design it is ignored, and the log says so (<code>setting ignored:</code>) -- the timing term's resistances.</li>
-<li>**Acts only when <a href="#PD39ROUTE_TIMING_LAYERS"><code>PD39ROUTE_TIMING_LAYERS</code></a> is set.** Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- the timing term's resistances.</li>
+<li><strong>Acts only when <a href="#PD39ROUTE_TIMING_LAYERS"><code>PD39ROUTE_TIMING_LAYERS</code></a> is set.</strong> Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- the timing term's resistances.</li>
 <li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_TIMING_LAYERS needs PD39ROUTE_LAYER_R=r1,...,rL (one resistance per layer)"</li>
 <li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_TIMING_TREE needs PD39ROUTE_LAYER_R and PD39ROUTE_LAYER_C with one value per layer, and PD39ROUTE_TIMING_LAYERS and PD39ROUTE_POWER_LAYERS, which read them"</li>
 </ul>
@@ -556,12 +556,12 @@ td:first-child code { white-space: nowrap; }
 </ul>
 <h3 id="pd39route-portfolio-delay"><a href="#PD39ROUTE_PORTFOLIO_DELAY"><code>PD39ROUTE_PORTFOLIO_DELAY</code></a></h3>
 <ul>
-<li>**Acts only when <a href="#PD39ROUTE_PORTFOLIO"><code>PD39ROUTE_PORTFOLIO</code></a> is set.** Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the region stage's portfolio.</li>
+<li><strong>Acts only when <a href="#PD39ROUTE_PORTFOLIO"><code>PD39ROUTE_PORTFOLIO</code></a> is set.</strong> Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the region stage's portfolio.</li>
 <li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_PORTFOLIO_DELAY needs PD39ROUTE_PORTFOLIO_WHEN=speculative"</li>
 </ul>
 <h3 id="pd39route-portfolio-when"><a href="#PD39ROUTE_PORTFOLIO_WHEN"><code>PD39ROUTE_PORTFOLIO_WHEN</code></a></h3>
 <ul>
-<li>**Acts only when <a href="#PD39ROUTE_PORTFOLIO"><code>PD39ROUTE_PORTFOLIO</code></a> is set.** Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the region stage's portfolio.</li>
+<li><strong>Acts only when <a href="#PD39ROUTE_PORTFOLIO"><code>PD39ROUTE_PORTFOLIO</code></a> is set.</strong> Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the region stage's portfolio.</li>
 <li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_PORTFOLIO_DELAY needs PD39ROUTE_PORTFOLIO_WHEN=speculative"</li>
 <li><strong>Replaced by a later settings file:</strong> <code>speed08.env</code> sets <code>speculative</code> over <code>fast08.env</code>'s <code>after</code> (an <code>override</code> line), when the files are layered as <code>@standard.env @fast08.env @speed08.env</code>.</li>
 </ul>
@@ -578,7 +578,7 @@ td:first-child code { white-space: nowrap; }
 <h3 id="pd39route-power-mult"><a href="#PD39ROUTE_POWER_MULT"><code>PD39ROUTE_POWER_MULT</code></a></h3>
 <ul>
 <li><strong>ISPD 2024 / 2025 designs only.</strong> On an ISPD 2008 design it is ignored, and the log says so (<code>setting ignored:</code>) -- scales the power term.</li>
-<li>**Acts only when <a href="#PD39ROUTE_TIMING_LAYERS"><code>PD39ROUTE_TIMING_LAYERS</code></a> or <a href="#PD39ROUTE_POWER_LAYERS"><code>PD39ROUTE_POWER_LAYERS</code></a> is set.** Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- scales the power term.</li>
+<li><strong>Acts only when <a href="#PD39ROUTE_TIMING_LAYERS"><code>PD39ROUTE_TIMING_LAYERS</code></a> or <a href="#PD39ROUTE_POWER_LAYERS"><code>PD39ROUTE_POWER_LAYERS</code></a> is set.</strong> Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- scales the power term.</li>
 <li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_POWER_MULT needs a power term to scale: PD39ROUTE_POWER_LAYERS &gt; 0 (or a PD39ROUTE_TIMING_TREE file whose kp is &gt; 0)"</li>
 </ul>
 <h3 id="pd39route-price-seed"><a href="#PD39ROUTE_PRICE_SEED"><code>PD39ROUTE_PRICE_SEED</code></a></h3>
@@ -601,23 +601,23 @@ td:first-child code { white-space: nowrap; }
 </ul>
 <h3 id="pd39route-region-batch-adapt"><a href="#PD39ROUTE_REGION_BATCH_ADAPT"><code>PD39ROUTE_REGION_BATCH_ADAPT</code></a></h3>
 <ul>
-<li>**Acts only when <a href="#PD39ROUTE_REGION_BATCH"><code>PD39ROUTE_REGION_BATCH</code></a> is set.** Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the batched region stage.</li>
+<li><strong>Acts only when <a href="#PD39ROUTE_REGION_BATCH"><code>PD39ROUTE_REGION_BATCH</code></a> is set.</strong> Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the batched region stage.</li>
 </ul>
 <h3 id="pd39route-region-batch-fallback"><a href="#PD39ROUTE_REGION_BATCH_FALLBACK"><code>PD39ROUTE_REGION_BATCH_FALLBACK</code></a></h3>
 <ul>
-<li>**Acts only when <a href="#PD39ROUTE_REGION_BATCH"><code>PD39ROUTE_REGION_BATCH</code></a> is set.** Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the batched region stage.</li>
+<li><strong>Acts only when <a href="#PD39ROUTE_REGION_BATCH"><code>PD39ROUTE_REGION_BATCH</code></a> is set.</strong> Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the batched region stage.</li>
 </ul>
 <h3 id="pd39route-region-batch-max"><a href="#PD39ROUTE_REGION_BATCH_MAX"><code>PD39ROUTE_REGION_BATCH_MAX</code></a></h3>
 <ul>
-<li>**Acts only when <a href="#PD39ROUTE_REGION_BATCH"><code>PD39ROUTE_REGION_BATCH</code></a> is set.** Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the batched region stage.</li>
+<li><strong>Acts only when <a href="#PD39ROUTE_REGION_BATCH"><code>PD39ROUTE_REGION_BATCH</code></a> is set.</strong> Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the batched region stage.</li>
 </ul>
 <h3 id="pd39route-region-batch-rounds"><a href="#PD39ROUTE_REGION_BATCH_ROUNDS"><code>PD39ROUTE_REGION_BATCH_ROUNDS</code></a></h3>
 <ul>
-<li>**Acts only when <a href="#PD39ROUTE_REGION_BATCH"><code>PD39ROUTE_REGION_BATCH</code></a> is set.** Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the batched region stage.</li>
+<li><strong>Acts only when <a href="#PD39ROUTE_REGION_BATCH"><code>PD39ROUTE_REGION_BATCH</code></a> is set.</strong> Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the batched region stage.</li>
 </ul>
 <h3 id="pd39route-region-batch-until"><a href="#PD39ROUTE_REGION_BATCH_UNTIL"><code>PD39ROUTE_REGION_BATCH_UNTIL</code></a></h3>
 <ul>
-<li>**Acts only when <a href="#PD39ROUTE_REGION_BATCH"><code>PD39ROUTE_REGION_BATCH</code></a> is set.** Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the batched region stage.</li>
+<li><strong>Acts only when <a href="#PD39ROUTE_REGION_BATCH"><code>PD39ROUTE_REGION_BATCH</code></a> is set.</strong> Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the batched region stage.</li>
 </ul>
 <h3 id="pd39route-region-box-evidence"><a href="#PD39ROUTE_REGION_BOX_EVIDENCE"><code>PD39ROUTE_REGION_BOX_EVIDENCE</code></a></h3>
 <ul>
@@ -651,27 +651,27 @@ td:first-child code { white-space: nowrap; }
 </ul>
 <h3 id="pd39route-slow-cut"><a href="#PD39ROUTE_SLOW_CUT"><code>PD39ROUTE_SLOW_CUT</code></a></h3>
 <ul>
-<li>**No effect when <code>VROUTE_SLOW_ROUNDS=0</code>** (the slow tier is off); the run goes on and logs <code>setting ignored:</code>.</li>
+<li><strong>No effect when <code>VROUTE_SLOW_ROUNDS=0</code></strong> (the slow tier is off); the run goes on and logs <code>setting ignored:</code>.</li>
 </ul>
 <h3 id="pd39route-slow-plateau"><a href="#PD39ROUTE_SLOW_PLATEAU"><code>PD39ROUTE_SLOW_PLATEAU</code></a></h3>
 <ul>
-<li>**No effect when <code>VROUTE_SLOW_ROUNDS=0</code>** (the slow tier is off); the run goes on and logs <code>setting ignored:</code>.</li>
+<li><strong>No effect when <code>VROUTE_SLOW_ROUNDS=0</code></strong> (the slow tier is off); the run goes on and logs <code>setting ignored:</code>.</li>
 </ul>
 <h3 id="pd39route-timing-benefit"><a href="#PD39ROUTE_TIMING_BENEFIT"><code>PD39ROUTE_TIMING_BENEFIT</code></a></h3>
 <ul>
 <li><strong>ISPD 2024 / 2025 designs only.</strong> On an ISPD 2008 design it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the timing term.</li>
-<li>**Acts only when <a href="#PD39ROUTE_TIMING_LAYERS"><code>PD39ROUTE_TIMING_LAYERS</code></a> or <a href="#PD39ROUTE_POWER_LAYERS"><code>PD39ROUTE_POWER_LAYERS</code></a> is set.** Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the timing term.</li>
+<li><strong>Acts only when <a href="#PD39ROUTE_TIMING_LAYERS"><code>PD39ROUTE_TIMING_LAYERS</code></a> or <a href="#PD39ROUTE_POWER_LAYERS"><code>PD39ROUTE_POWER_LAYERS</code></a> is set.</strong> Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the timing term.</li>
 <li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_TIMING_MULT cannot be combined with PD39ROUTE_TIMING_BENEFIT (both set the timing term's per-net multiplier)"</li>
 </ul>
 <h3 id="pd39route-timing-gate"><a href="#PD39ROUTE_TIMING_GATE"><code>PD39ROUTE_TIMING_GATE</code></a></h3>
 <ul>
 <li><strong>ISPD 2024 / 2025 designs only.</strong> On an ISPD 2008 design it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the timing term.</li>
-<li>**Acts only when <a href="#PD39ROUTE_TIMING_LAYERS"><code>PD39ROUTE_TIMING_LAYERS</code></a> is set.** Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the timing term.</li>
+<li><strong>Acts only when <a href="#PD39ROUTE_TIMING_LAYERS"><code>PD39ROUTE_TIMING_LAYERS</code></a> is set.</strong> Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the timing term.</li>
 </ul>
 <h3 id="pd39route-timing-kmin"><a href="#PD39ROUTE_TIMING_KMIN"><code>PD39ROUTE_TIMING_KMIN</code></a></h3>
 <ul>
 <li><strong>ISPD 2024 / 2025 designs only.</strong> On an ISPD 2008 design it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the timing term.</li>
-<li>**Acts only when <a href="#PD39ROUTE_TIMING_LAYERS"><code>PD39ROUTE_TIMING_LAYERS</code></a> or <a href="#PD39ROUTE_POWER_LAYERS"><code>PD39ROUTE_POWER_LAYERS</code></a> is set.** Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the timing term.</li>
+<li><strong>Acts only when <a href="#PD39ROUTE_TIMING_LAYERS"><code>PD39ROUTE_TIMING_LAYERS</code></a> or <a href="#PD39ROUTE_POWER_LAYERS"><code>PD39ROUTE_POWER_LAYERS</code></a> is set.</strong> Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the timing term.</li>
 </ul>
 <h3 id="pd39route-timing-layers"><a href="#PD39ROUTE_TIMING_LAYERS"><code>PD39ROUTE_TIMING_LAYERS</code></a></h3>
 <ul>
@@ -685,7 +685,7 @@ td:first-child code { white-space: nowrap; }
 <h3 id="pd39route-timing-mult"><a href="#PD39ROUTE_TIMING_MULT"><code>PD39ROUTE_TIMING_MULT</code></a></h3>
 <ul>
 <li><strong>ISPD 2024 / 2025 designs only.</strong> On an ISPD 2008 design it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the timing term.</li>
-<li>**Acts only when <a href="#PD39ROUTE_TIMING_LAYERS"><code>PD39ROUTE_TIMING_LAYERS</code></a> or <a href="#PD39ROUTE_POWER_LAYERS"><code>PD39ROUTE_POWER_LAYERS</code></a> is set.** Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the timing term.</li>
+<li><strong>Acts only when <a href="#PD39ROUTE_TIMING_LAYERS"><code>PD39ROUTE_TIMING_LAYERS</code></a> or <a href="#PD39ROUTE_POWER_LAYERS"><code>PD39ROUTE_POWER_LAYERS</code></a> is set.</strong> Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the timing term.</li>
 <li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_TIMING_MULT cannot be combined with PD39ROUTE_TIMING_BENEFIT (both set the timing term's per-net multiplier)"</li>
 </ul>
 <h3 id="pd39route-timing-ref"><a href="#PD39ROUTE_TIMING_REF"><code>PD39ROUTE_TIMING_REF</code></a></h3>
@@ -695,28 +695,28 @@ td:first-child code { white-space: nowrap; }
 <h3 id="pd39route-timing-rows"><a href="#PD39ROUTE_TIMING_ROWS"><code>PD39ROUTE_TIMING_ROWS</code></a></h3>
 <ul>
 <li><strong>ISPD 2024 / 2025 designs only.</strong> On an ISPD 2008 design it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the timing term.</li>
-<li>**Acts only when <a href="#PD39ROUTE_TIMING_LAYERS"><code>PD39ROUTE_TIMING_LAYERS</code></a> or <a href="#PD39ROUTE_POWER_LAYERS"><code>PD39ROUTE_POWER_LAYERS</code></a> is set.** Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the timing term.</li>
+<li><strong>Acts only when <a href="#PD39ROUTE_TIMING_LAYERS"><code>PD39ROUTE_TIMING_LAYERS</code></a> or <a href="#PD39ROUTE_POWER_LAYERS"><code>PD39ROUTE_POWER_LAYERS</code></a> is set.</strong> Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the timing term.</li>
 </ul>
 <h3 id="pd39route-timing-scale"><a href="#PD39ROUTE_TIMING_SCALE"><code>PD39ROUTE_TIMING_SCALE</code></a></h3>
 <ul>
 <li><strong>ISPD 2024 / 2025 designs only.</strong> On an ISPD 2008 design it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the timing term.</li>
-<li>**Acts only when <a href="#PD39ROUTE_TIMING_LAYERS"><code>PD39ROUTE_TIMING_LAYERS</code></a> or <a href="#PD39ROUTE_POWER_LAYERS"><code>PD39ROUTE_POWER_LAYERS</code></a> is set.** Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the timing term.</li>
+<li><strong>Acts only when <a href="#PD39ROUTE_TIMING_LAYERS"><code>PD39ROUTE_TIMING_LAYERS</code></a> or <a href="#PD39ROUTE_POWER_LAYERS"><code>PD39ROUTE_POWER_LAYERS</code></a> is set.</strong> Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the timing term.</li>
 </ul>
 <h3 id="pd39route-timing-slack"><a href="#PD39ROUTE_TIMING_SLACK"><code>PD39ROUTE_TIMING_SLACK</code></a></h3>
 <ul>
 <li><strong>ISPD 2024 / 2025 designs only.</strong> On an ISPD 2008 design it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the timing term.</li>
-<li>**Acts only when <a href="#PD39ROUTE_TIMING_LAYERS"><code>PD39ROUTE_TIMING_LAYERS</code></a> or <a href="#PD39ROUTE_POWER_LAYERS"><code>PD39ROUTE_POWER_LAYERS</code></a> is set.** Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the timing term.</li>
+<li><strong>Acts only when <a href="#PD39ROUTE_TIMING_LAYERS"><code>PD39ROUTE_TIMING_LAYERS</code></a> or <a href="#PD39ROUTE_POWER_LAYERS"><code>PD39ROUTE_POWER_LAYERS</code></a> is set.</strong> Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the timing term.</li>
 <li><strong>Unlocks</strong> <a href="#PD39ROUTE_TIMING_SLACK_MODE"><code>PD39ROUTE_TIMING_SLACK_MODE</code></a> (how PD39ROUTE_TIMING_SLACK's file is applied): they act only when this setting is set, and are logged as ignored otherwise.</li>
 </ul>
 <h3 id="pd39route-timing-slack-mode"><a href="#PD39ROUTE_TIMING_SLACK_MODE"><code>PD39ROUTE_TIMING_SLACK_MODE</code></a></h3>
 <ul>
 <li><strong>ISPD 2024 / 2025 designs only.</strong> On an ISPD 2008 design it is ignored, and the log says so (<code>setting ignored:</code>) -- how PD39ROUTE_TIMING_SLACK's file is applied.</li>
-<li>**Acts only when <a href="#PD39ROUTE_TIMING_SLACK"><code>PD39ROUTE_TIMING_SLACK</code></a> is set.** Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- how PD39ROUTE_TIMING_SLACK's file is applied.</li>
+<li><strong>Acts only when <a href="#PD39ROUTE_TIMING_SLACK"><code>PD39ROUTE_TIMING_SLACK</code></a> is set.</strong> Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- how PD39ROUTE_TIMING_SLACK's file is applied.</li>
 </ul>
 <h3 id="pd39route-timing-tree"><a href="#PD39ROUTE_TIMING_TREE"><code>PD39ROUTE_TIMING_TREE</code></a></h3>
 <ul>
 <li><strong>ISPD 2024 / 2025 designs only.</strong> On an ISPD 2008 design it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the timing term.</li>
-<li>**Acts only when <a href="#PD39ROUTE_TIMING_LAYERS"><code>PD39ROUTE_TIMING_LAYERS</code></a> or <a href="#PD39ROUTE_POWER_LAYERS"><code>PD39ROUTE_POWER_LAYERS</code></a> is set.** Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the timing term.</li>
+<li><strong>Acts only when <a href="#PD39ROUTE_TIMING_LAYERS"><code>PD39ROUTE_TIMING_LAYERS</code></a> or <a href="#PD39ROUTE_POWER_LAYERS"><code>PD39ROUTE_POWER_LAYERS</code></a> is set.</strong> Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- a setting of the timing term.</li>
 <li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_TIMING_TREE needs PD39ROUTE_LAYER_R and PD39ROUTE_LAYER_C with one value per layer, and PD39ROUTE_TIMING_LAYERS and PD39ROUTE_POWER_LAYERS, which read them"</li>
 <li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_POWER_MULT needs a power term to scale: PD39ROUTE_POWER_LAYERS &gt; 0 (or a PD39ROUTE_TIMING_TREE file whose kp is &gt; 0)"</li>
 </ul>
@@ -731,41 +731,41 @@ td:first-child code { white-space: nowrap; }
 </ul>
 <h3 id="pd7route-wl"><a href="#PD7ROUTE_WL"><code>PD7ROUTE_WL</code></a></h3>
 <ul>
-<li>**<code>PD7ROUTE_WL=0</code> together with <code>PD8ROUTE_REBUILD=0</code> switches off what these settings control** (wirelength recovery and the tree rebuild are off): <a href="#PD7ROUTE_WL_BEND"><code>PD7ROUTE_WL_BEND</code></a>. A set one then changes nothing and is logged as ignored.</li>
-<li>**<code>PD7ROUTE_WL=0</code> switches off what these settings control** (wirelength recovery is off): <a href="#PD7ROUTE_WL_MARGIN"><code>PD7ROUTE_WL_MARGIN</code></a>, <a href="#PD7ROUTE_WL_PASSES"><code>PD7ROUTE_WL_PASSES</code></a>. A set one then changes nothing and is logged as ignored.</li>
+<li><strong><code>PD7ROUTE_WL=0</code> together with <code>PD8ROUTE_REBUILD=0</code> switches off what these settings control</strong> (wirelength recovery and the tree rebuild are off): <a href="#PD7ROUTE_WL_BEND"><code>PD7ROUTE_WL_BEND</code></a>. A set one then changes nothing and is logged as ignored.</li>
+<li><strong><code>PD7ROUTE_WL=0</code> switches off what these settings control</strong> (wirelength recovery is off): <a href="#PD7ROUTE_WL_MARGIN"><code>PD7ROUTE_WL_MARGIN</code></a>, <a href="#PD7ROUTE_WL_PASSES"><code>PD7ROUTE_WL_PASSES</code></a>. A set one then changes nothing and is logged as ignored.</li>
 </ul>
 <h3 id="pd7route-wl-bend"><a href="#PD7ROUTE_WL_BEND"><code>PD7ROUTE_WL_BEND</code></a></h3>
 <ul>
-<li>**No effect when <code>PD7ROUTE_WL=0</code> and <code>PD8ROUTE_REBUILD=0</code>** (wirelength recovery and the tree rebuild are off); the run goes on and logs <code>setting ignored:</code>.</li>
+<li><strong>No effect when <code>PD7ROUTE_WL=0</code> and <code>PD8ROUTE_REBUILD=0</code></strong> (wirelength recovery and the tree rebuild are off); the run goes on and logs <code>setting ignored:</code>.</li>
 </ul>
 <h3 id="pd7route-wl-margin"><a href="#PD7ROUTE_WL_MARGIN"><code>PD7ROUTE_WL_MARGIN</code></a></h3>
 <ul>
-<li>**No effect when <code>PD7ROUTE_WL=0</code>** (wirelength recovery is off); the run goes on and logs <code>setting ignored:</code>.</li>
+<li><strong>No effect when <code>PD7ROUTE_WL=0</code></strong> (wirelength recovery is off); the run goes on and logs <code>setting ignored:</code>.</li>
 </ul>
 <h3 id="pd7route-wl-passes"><a href="#PD7ROUTE_WL_PASSES"><code>PD7ROUTE_WL_PASSES</code></a></h3>
 <ul>
-<li>**No effect when <code>PD7ROUTE_WL=0</code>** (wirelength recovery is off); the run goes on and logs <code>setting ignored:</code>.</li>
+<li><strong>No effect when <code>PD7ROUTE_WL=0</code></strong> (wirelength recovery is off); the run goes on and logs <code>setting ignored:</code>.</li>
 </ul>
 <h3 id="pd8route-rebuild"><a href="#PD8ROUTE_REBUILD"><code>PD8ROUTE_REBUILD</code></a></h3>
 <ul>
-<li>**<code>PD8ROUTE_REBUILD=0</code> together with <code>PD7ROUTE_WL=0</code> switches off what these settings control** (wirelength recovery and the tree rebuild are off): <a href="#PD7ROUTE_WL_BEND"><code>PD7ROUTE_WL_BEND</code></a>. A set one then changes nothing and is logged as ignored.</li>
-<li>**<code>PD8ROUTE_REBUILD=0</code> switches off what these settings control** (the tree rebuild is off): <a href="#PD8ROUTE_REBUILD_MARGIN"><code>PD8ROUTE_REBUILD_MARGIN</code></a>, <a href="#PD8ROUTE_REBUILD_MAX_PINS"><code>PD8ROUTE_REBUILD_MAX_PINS</code></a>. A set one then changes nothing and is logged as ignored.</li>
+<li><strong><code>PD8ROUTE_REBUILD=0</code> together with <code>PD7ROUTE_WL=0</code> switches off what these settings control</strong> (wirelength recovery and the tree rebuild are off): <a href="#PD7ROUTE_WL_BEND"><code>PD7ROUTE_WL_BEND</code></a>. A set one then changes nothing and is logged as ignored.</li>
+<li><strong><code>PD8ROUTE_REBUILD=0</code> switches off what these settings control</strong> (the tree rebuild is off): <a href="#PD8ROUTE_REBUILD_MARGIN"><code>PD8ROUTE_REBUILD_MARGIN</code></a>, <a href="#PD8ROUTE_REBUILD_MAX_PINS"><code>PD8ROUTE_REBUILD_MAX_PINS</code></a>. A set one then changes nothing and is logged as ignored.</li>
 </ul>
 <h3 id="pd8route-rebuild-margin"><a href="#PD8ROUTE_REBUILD_MARGIN"><code>PD8ROUTE_REBUILD_MARGIN</code></a></h3>
 <ul>
-<li>**No effect when <code>PD8ROUTE_REBUILD=0</code>** (the tree rebuild is off); the run goes on and logs <code>setting ignored:</code>.</li>
+<li><strong>No effect when <code>PD8ROUTE_REBUILD=0</code></strong> (the tree rebuild is off); the run goes on and logs <code>setting ignored:</code>.</li>
 </ul>
 <h3 id="pd8route-rebuild-max-pins"><a href="#PD8ROUTE_REBUILD_MAX_PINS"><code>PD8ROUTE_REBUILD_MAX_PINS</code></a></h3>
 <ul>
-<li>**No effect when <code>PD8ROUTE_REBUILD=0</code>** (the tree rebuild is off); the run goes on and logs <code>setting ignored:</code>.</li>
+<li><strong>No effect when <code>PD8ROUTE_REBUILD=0</code></strong> (the tree rebuild is off); the run goes on and logs <code>setting ignored:</code>.</li>
 </ul>
 <h3 id="pd9route-slow-pieces"><a href="#PD9ROUTE_SLOW_PIECES"><code>PD9ROUTE_SLOW_PIECES</code></a></h3>
 <ul>
-<li>**No effect when <code>VROUTE_SLOW_ROUNDS=0</code>** (the slow tier is off); the run goes on and logs <code>setting ignored:</code>.</li>
+<li><strong>No effect when <code>VROUTE_SLOW_ROUNDS=0</code></strong> (the slow tier is off); the run goes on and logs <code>setting ignored:</code>.</li>
 </ul>
 <h3 id="vroute-slow-rounds"><a href="#VROUTE_SLOW_ROUNDS"><code>VROUTE_SLOW_ROUNDS</code></a></h3>
 <ul>
-<li>**<code>VROUTE_SLOW_ROUNDS=0</code> switches off what these settings control** (the slow tier is off): <a href="#PD38ROUTE_SLOW_BATCH"><code>PD38ROUTE_SLOW_BATCH</code></a>, <a href="#PD38ROUTE_SLOW_DAG"><code>PD38ROUTE_SLOW_DAG</code></a>, <a href="#PD38ROUTE_SLOW_SPREAD"><code>PD38ROUTE_SLOW_SPREAD</code></a>, <a href="#PD39ROUTE_SLOW_CUT"><code>PD39ROUTE_SLOW_CUT</code></a>, <a href="#PD39ROUTE_SLOW_PLATEAU"><code>PD39ROUTE_SLOW_PLATEAU</code></a>, <a href="#PD9ROUTE_SLOW_PIECES"><code>PD9ROUTE_SLOW_PIECES</code></a>. A set one then changes nothing and is logged as ignored.</li>
+<li><strong><code>VROUTE_SLOW_ROUNDS=0</code> switches off what these settings control</strong> (the slow tier is off): <a href="#PD38ROUTE_SLOW_BATCH"><code>PD38ROUTE_SLOW_BATCH</code></a>, <a href="#PD38ROUTE_SLOW_DAG"><code>PD38ROUTE_SLOW_DAG</code></a>, <a href="#PD38ROUTE_SLOW_SPREAD"><code>PD38ROUTE_SLOW_SPREAD</code></a>, <a href="#PD39ROUTE_SLOW_CUT"><code>PD39ROUTE_SLOW_CUT</code></a>, <a href="#PD39ROUTE_SLOW_PLATEAU"><code>PD39ROUTE_SLOW_PLATEAU</code></a>, <a href="#PD9ROUTE_SLOW_PIECES"><code>PD9ROUTE_SLOW_PIECES</code></a>. A set one then changes nothing and is logged as ignored.</li>
 <li><strong>Replaced by a later settings file:</strong> <code>lean24.env</code> sets <code>0</code> over <code>standard.env</code>'s <code>150</code> (an <code>override</code> line), when the files are layered as <code>@standard.env @standard24.env @lean24.env</code>.</li>
 </ul>
 <h2 id="glossary">Glossary</h2>
@@ -779,11 +779,23 @@ td:first-child code { white-space: nowrap; }
 <p id="g-signal"><strong>Signal.</strong> A message sent down a wire as a change in the electricity: "on" or "off", which a computer treats as 1 or 0. Everything a chip does is done by passing signals from part to part.</p>
 <p id="g-chip-and-integrated-circuit"><strong>Chip and integrated circuit.</strong> A chip is the small square that holds all the parts and wires. Its proper name is <a href="#g-chip-and-integrated-circuit"><em>integrated circuit</em></a>: "circuit" because electricity runs around it in loops, and "integrated" because all the parts are built together on one piece of material.</p>
 <p id="g-circuit"><strong>Circuit.</strong> A path that electricity can travel around. A chip is made of millions of tiny circuits.</p>
-<p id="g-logic-and-logic-gates"><strong>Logic and logic gates.</strong> The tiny parts that make decisions. A <em>logic gate</em> looks at one or more signals and sends out a new one, for example "on only if both of my inputs are on". Millions of gates, joined together, let a chip do arithmetic and follow instructions. The <a href="#g-logic-and-logic-gates"><em>logic</em></a> of a chip is all its gates and how they are joined.</p>
+<p id="g-logic-and-logic-gates"><strong>Logic and logic gates.</strong> The tiny parts that make decisions. A <a href="#g-logic-and-logic-gates"><em>logic gate</em></a> looks at one or more signals and sends out a new one, for example "on only if both of my inputs are on". Millions of gates, joined together, let a chip do arithmetic and follow instructions. The <a href="#g-logic-and-logic-gates"><em>logic</em></a> of a chip is all its gates and how they are joined.</p>
 <p id="g-clock"><strong>Clock.</strong> A signal that switches on and off at a steady beat, millions or billions of times a second. On each beat, the parts of the chip take their next step together, like rowers pulling oars in time with a drum.</p>
 <p id="g-register"><strong>Register.</strong> A tiny storage spot on the chip that holds a signal's value (a 1 or a 0) from one <a href="#g-clock"><em>clock</em></a> beat to the next.</p>
 <p id="g-design"><strong>Design.</strong> One chip's plan: its list of parts, <a href="#g-pin"><em>pins</em></a> and <a href="#g-net"><em>nets</em></a>, given to the router as <a href="#g-file"><em>files</em></a>. The router's job is to add the wires.</p>
 <p id="g-benchmark"><strong>Benchmark.</strong> A <a href="#g-design"><em>design</em></a> shared publicly so that everyone can test their router on the same problem and compare results. The <a href="#g-ispd-contests-2008-2024-2025"><em>ISPD contests</em></a> give sets of benchmarks.</p>
+<h3 id="words-about-how-chips-are-made">Words about how chips are made</h3>
+<p id="g-silicon-and-wafer"><strong>Silicon and wafer.</strong> <a href="#g-silicon-and-wafer"><em>Silicon</em></a> is the material chips are built on, made from purified sand. A <a href="#g-silicon-and-wafer"><em>wafer</em></a> is a thin, polished disc of silicon, about the size of a dinner plate. Hundreds of chips are built side by side on one wafer and cut apart at the end.</p>
+<p id="g-transistor"><strong>Transistor.</strong> A tiny switch built into the silicon. It lets <a href="#g-electricity-current-and-charge"><em>current</em></a> through or stops it, and it is turned on or off by electricity instead of a finger. Chips have millions or billions of them.</p>
+<p id="g-standard-cell"><strong>Standard cell.</strong> A small, ready-made group of <a href="#g-transistor"><em>transistors</em></a> that does one simple job, such as a <a href="#g-logic-and-logic-gates"><em>logic gate</em></a> or a <a href="#g-register"><em>register</em></a>. Standard cells sit in neat rows across the bottom of the chip, like houses along streets.</p>
+<p id="g-insulator"><strong>Insulator.</strong> A material that does not let electricity through. The wires on each <a href="#g-layer-and-metal-layer"><em>layer</em></a> are set in an insulator, so they touch only what they are meant to.</p>
+<p id="g-lithography"><strong>Lithography.</strong> The way a factory prints a chip's tiny shapes: light is shone through a pattern onto the wafer, a bit like a stencil. It works only if every wire is wide enough and far enough from its neighbours, which is why each gap on the chip can hold only so many wires.</p>
+<p id="g-short-circuit"><strong>Short circuit.</strong> A connection where none should be, for example two wires printed so close that they touch. It stops the chip from working.</p>
+<p id="g-synthesis"><strong>Synthesis.</strong> The step that turns a description of what a chip should do into a list of <a href="#g-logic-and-logic-gates"><em>logic gates</em></a> and other parts that do it.</p>
+<p id="g-netlist"><strong>Netlist.</strong> The list that synthesis produces: every part of the chip, and which of their <a href="#g-pin"><em>pins</em></a> must be joined (the <a href="#g-net"><em>nets</em></a>).</p>
+<p id="g-placement"><strong>Placement.</strong> The step before routing that decides where each part sits on the chip.</p>
+<p id="g-nanosecond"><strong>Nanosecond.</strong> A billionth of a second. A signal crossing a chip takes around a nanosecond or less.</p>
+<p id="g-gigabyte"><strong>Gigabyte.</strong> About a billion <a href="#g-byte"><em>bytes</em></a>: enough to hold roughly a thousand thick books of text.</p>
 <h3 id="words-about-the-chip-s-wires">Words about the chip's wires</h3>
 <p id="g-net"><strong>Net.</strong> One connection job: a group of <a href="#g-pin"><em>pins</em></a> that must all be joined by wire. A net with 2 pins is one wire. A net with 10 pins is like a road network that must reach 10 houses.</p>
 <p id="g-pin"><strong>Pin.</strong> A spot where a wire must touch a part, like the front door of a house.</p>
@@ -862,7 +874,7 @@ td:first-child code { white-space: nowrap; }
 <p id="g-box-evidence"><strong>Box evidence.</strong> A check that proves whether the edge of the search box actually stopped a search from finding a cheaper route. The box grows only when that proof says a bigger box could help.</p>
 <p id="g-detour-reclaim"><strong>Detour reclaim.</strong> A pass that looks for nets with much longer routes than they need, and reroutes them under fresh prices to win back wire length.</p>
 <p id="g-fallback-paths-a-and-b"><strong>Fallback (paths A and B).</strong> Two ways of finishing a design. <em>Path A</em> is the usual way. <em>Path B</em> adds the detour reclaim. The router keeps path B's result only if it is not worse on overflow.</p>
-<p id="g-late-stage-portfolio-and-variants"><strong>Late-stage portfolio and variants.</strong> Run the last stages several ways at once, each with slightly different settings (each way is a <em>variant</em>), and keep the best result. <em>Speculative</em> means the variants start beside path A and are cancelled if path A already ends well. <a href="#g-timing-and-delay"><em>Delay</em></a> means the variants wait a while first, so quick designs never start them.</p>
+<p id="g-late-stage-portfolio-and-variants"><strong>Late-stage portfolio and variants.</strong> Run the last stages several ways at once, each with slightly different settings (each way is a <a href="#g-late-stage-portfolio-and-variants"><em>variant</em></a>), and keep the best result. <em>Speculative</em> means the variants start beside path A and are cancelled if path A already ends well. <a href="#g-timing-and-delay"><em>Delay</em></a> means the variants wait a while first, so quick designs never start them.</p>
 <p id="g-wirelength-recovery"><strong>Wirelength recovery.</strong> A final pass that makes wires shorter and removes bends, but only where that adds no overflow.</p>
 <p id="g-via-negotiation"><strong>Via negotiation.</strong> Negotiation for vias: a staircase spot that many wires want gets more expensive.</p>
 <p id="g-forced-overflow-and-cut-bound"><strong>Forced overflow and cut bound.</strong> A <em>cut</em> is a line across the chip. If the wires that must cross a line need more tracks than the line has, some overflow is <em>forced</em>: no router could avoid it. Counting this shows how close a result is to the best possible.</p>
