@@ -1474,6 +1474,20 @@ void RouterRun::readSettings() {
     if (netTimes)
       outputOk(netTimes, "PD39ROUTE_NET_TIMES");
   });
+  step([&] { // Part 258: whether a launcher sealed these settings (a mismatch is a problem, settings::sealProblems)
+    size_t n = 0;
+    for (const settings::Info &i : settings::kTable)
+      n += std::strcmp(i.name, "GR_SETTINGS_SEAL") != 0 && settings::envValue(environ, i.name) != nullptr;
+    if (settings::get("GR_SETTINGS_SEAL"))
+      std::cerr << "settings: sealed, " << n << " settings, every one given by the launcher\n";
+    else
+      std::cerr << "settings: unsealed, " << n << " settings from the environment (not checked against a launcher's "
+                   "list; the flows seal theirs, gr/settings_env.py)\n";
+  });
+  step([&] { // Part 257 (the user, 2026-12-12): every setting that is set but will not act, named in the log
+    for (const std::string &s : settings::ignored(environ, g24Mode ? 1 : 0))
+      std::cerr << "setting ignored: " << s << "\n";
+  });
 }
 
 void RouterRun::readInputs() {

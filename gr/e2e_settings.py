@@ -19,6 +19,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import settings_env  # noqa: E402  Part 258
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SHORT = {'VROUTE_FAST_ROUNDS': '6', 'VROUTE_SLOW_ROUNDS': '30', 'PD5ROUTE_REGION_ROUNDS': '40',
          'PD4ROUTE_REFINE_ITERS': '6', 'PD12ROUTE_REGION_PLATEAU': '0', 'PD12ROUTE_REFINE_PLATEAU': '0'}
@@ -30,23 +33,20 @@ DESIGNS = {'hard': (40, 40, 2, 1800, 7), 'residue': (60, 60, 4, 2200, 11), 'ligh
 
 
 def env_file(path):
-    out = {}
-    for line in open(path):
-        line = line.rstrip('\n')
-        if not line or line.startswith('#') or '=' not in line:
-            continue
-        k, v = line.split('=', 1)
-        out[k] = v
-    return out
+    """One settings file's values (Part 258: through gr/settings_env.py)."""
+    return {k: v for k, v, _, _ in settings_env.parse_file(path)}
+
+
+def sealed(settings):
+    """Part 258: the environment a flow gives a router -- built from nothing, sealed (None drops a setting)."""
+    return settings_env.clean_env({k: v for k, v in settings.items() if v is not None})
 
 
 def main():
     router = os.path.abspath(sys.argv[1])
     work = sys.argv[2] if len(sys.argv) > 2 else tempfile.mkdtemp(prefix='e2e_settings_')
     os.makedirs(work, exist_ok=True)
-    base = dict(os.environ)
-    base.update(env_file(os.path.join(HERE, 'standard.env')))
-    base.update(env_file(os.path.join(HERE, 'fast08.env')))
+    base, _, _ = settings_env.resolve(['@standard.env', '@fast08.env'])  # Part 258: settings only, no shell
     base.update(SHORT)
     for name, args in DESIGNS.items():
         with open(os.path.join(work, name + '.gr'), 'w') as f:
@@ -63,7 +63,7 @@ def main():
         for k in [k for k, v in env.items() if v is None]:
             del env[k]
         out = os.path.join(work, f'{design}.{tag}.route')
-        p = subprocess.run([router, os.path.join(work, design + '.gr'), out], env=env, capture_output=True, text=True)
+        p = subprocess.run([router, os.path.join(work, design + '.gr'), out], env=sealed(env), capture_output=True, text=True)
         if p.returncode != 0:
             raise RuntimeError(f'{design} {tag}: router exited {p.returncode}\n' + p.stderr[-2000:])
         cache[key] = p.stderr
@@ -408,7 +408,7 @@ def main():
                           ({'PD39ROUTE_SEARCH_BIDIR': '1', 'PD39ROUTE_REGION_WALL_H': '8'}, 'SEARCH_BIDIR cannot be combined')]:
         env = dict(base)
         env.update({**off, **combo})
-        p = subprocess.run([router, os.path.join(work, 'residue.gr'), os.path.join(work, 'refused.route')], env=env,
+        p = subprocess.run([router, os.path.join(work, 'residue.gr'), os.path.join(work, 'refused.route')], env=sealed(env),
                            capture_output=True, text=True)
         check('refused at start-up: ' + ' + '.join(combo), p.returncode != 0 and needle in p.stderr,
               f'exit {p.returncode}')
@@ -456,14 +456,12 @@ def main():
         for i in range(12):
             y = 2 + i
             f.write(f'n{i}\n(\nd{i+1}/Z, 2e-10, [(0, 2, {y})]\ns{i+1}/A, 2e-10, [(0, 16, {y})]\n)\n')
-    b25 = dict(os.environ)
-    for fn in ('standard.env', 'standard24.env', 'fast24.env'):
-        b25.update(env_file(os.path.join(HERE, fn)))
+    b25, _, _ = settings_env.resolve(['@standard.env', '@standard24.env', '@fast24.env'])
     b25.update({'PD39ROUTE_TIMING_LAYERS': '0,0,1', 'PD39ROUTE_LAYER_R': '4,2,1,1,1,1'})
 
     def run25(extra, tag):
         out = os.path.join(work, f'rows25.{tag}.route')
-        p = subprocess.run([router, cap, net, out], env={**b25, **extra}, capture_output=True, text=True)
+        p = subprocess.run([router, cap, net, out], env=sealed({**b25, **extra}), capture_output=True, text=True)
         if p.returncode != 0:
             raise RuntimeError(f'rows25 {tag}: router exited {p.returncode}\n' + p.stderr[-2000:])
         wire, cur = {}, None
@@ -493,7 +491,7 @@ def main():
     rc = {'PD39ROUTE_POWER_LAYERS': '0', 'PD39ROUTE_LAYER_C': '1,1,10,1,1,1'}
     w_rows = run25({**rc, 'PD39ROUTE_TIMING_ROWS': rows['no5']}, 'treeoff')
     p = subprocess.run([router, cap, net, os.path.join(work, 'rows25.treeon.route')],
-                       env={**b25, **rc, 'PD39ROUTE_TIMING_ROWS': rows['no5'], 'PD39ROUTE_TIMING_TREE': tree},
+                       env=sealed({**b25, **rc, 'PD39ROUTE_TIMING_ROWS': rows['no5'], 'PD39ROUTE_TIMING_TREE': tree}),
                        capture_output=True, text=True)
     w_tree = run25({**rc, 'PD39ROUTE_TIMING_ROWS': rows['no5'], 'PD39ROUTE_TIMING_TREE': tree}, 'treeon')
     m = re.search(r'^layer assignment round 0: path-aware timing rows on (\d+) net trees, (\d+) fell back', p.stderr, re.M)
@@ -506,7 +504,7 @@ def main():
     # switch) frees them, and their wire comes back to metal3; the router's trace names the file and counts the nets.
     def wire25(extra, tag):
         out = os.path.join(work, f'pm25.{tag}.route')
-        p = subprocess.run([router, cap, net, out], env={**b25, **extra}, capture_output=True, text=True)
+        p = subprocess.run([router, cap, net, out], env=sealed({**b25, **extra}), capture_output=True, text=True)
         if p.returncode != 0:
             raise RuntimeError(f'pm25 {tag}: router exited {p.returncode}\n' + p.stderr[-2000:])
         wire, cur = {}, None
@@ -533,7 +531,7 @@ def main():
         out = os.path.join(work, f'hard.{tag}.route')
         if os.path.exists(out):
             os.remove(out)
-        p = subprocess.run([router, os.path.join(work, 'hard.gr'), out], env={**base, **extra}, capture_output=True,
+        p = subprocess.run([router, os.path.join(work, 'hard.gr'), out], env=sealed({**base, **extra}), capture_output=True,
                            text=True)
         return p.returncode != 0 and not os.path.exists(out), p.stderr.strip()
     ok, err = refused({'PD39ROUTE_SKIP_GAINT': '1'}, 'misspelled')
@@ -548,7 +546,7 @@ def main():
         out = os.path.join(work, f'{tag}.route')
         if os.path.exists(out):
             os.remove(out)
-        p = subprocess.run([router] + args, env={**base, **extra}, capture_output=True, text=True)
+        p = subprocess.run([router] + args, env=sealed({**base, **extra}), capture_output=True, text=True)
         return p.returncode, p.stderr, not os.path.exists(out)
     rc, err, none = stopped(['--sharp', os.path.join(work, 'hard.gr'), os.path.join(work, 'opt.route')], {}, 'opt')
     check('an unknown option stops the run with its usage', rc == 2 and none and 'unknown option --sharp' in err and
@@ -574,6 +572,33 @@ def main():
     rc, err, none = stopped([os.path.join(work, 'hard.gr'), os.path.join(work, 'no', 'such', 'folder.route')], {}, 'nofolder')
     check('an output folder that does not exist stops the run before routing', rc != 0 and 'does not exist' in err and
           'slow round' not in err, err.strip().splitlines()[1][:90] if err.strip() else '')
+    # Part 257 (the user, 2026-12-12): a setting that is set but cannot act is named in the log as ignored, and the
+    # route is the same as without it -- here the slow tier's spread (from fast08.env) with the slow tier off, and an
+    # ISPD 2025 setting on a 2008 design.
+    e0 = run('hard', {'VROUTE_SLOW_ROUNDS': '0'}, 'noslow')
+    e1 = run('hard', {'VROUTE_SLOW_ROUNDS': '0', 'PD39ROUTE_TIMING_ROWS': '/no/such.rows'}, 'noslow_ignored')
+    same = open(os.path.join(work, 'hard.noslow.route')).read() == open(os.path.join(work, 'hard.noslow_ignored.route')).read()
+    ign = lines(e1, 'setting ignored: ')
+    check('a set setting that cannot act is logged as ignored, and the route is unchanged',
+          same and any(l.startswith('setting ignored: PD38ROUTE_SLOW_SPREAD=') and 'VROUTE_SLOW_ROUNDS=0' in l for l in ign)
+          and any(l.startswith('setting ignored: PD39ROUTE_TIMING_ROWS=/no/such.rows: read only for an ISPD 2024') for l in ign)
+          and not lines(run('hard', {}, 'base'), 'setting ignored: '), f'{len(ign)} ignored lines, routes {"identical" if same else "DIFFER"}')
+    # Part 258 (the user, 2026-12-12: no leaked settings): a flow's run is sealed; a setting it did not give stops the
+    # run before any work, naming it; a run without a seal (by hand) says so in its log
+    check('a flow\'s run is sealed', 'settings: sealed, ' in run('hard', {}, 'base'))
+    out = os.path.join(work, 'hard.leak.route')
+    env = sealed(base)
+    env['PD39ROUTE_SLOW_PLATEAU'] = '3,100,0'  # left in a shell, not given by the launcher
+    p = subprocess.run([router, os.path.join(work, 'hard.gr'), out], env=env, capture_output=True, text=True)
+    check('a setting the launcher did not seal stops the run, named, with no route',
+          p.returncode != 0 and not os.path.exists(out) and
+          'PD39ROUTE_SLOW_PLATEAU is set but not in GR_SETTINGS_SEAL' in p.stderr, p.stderr.strip().splitlines()[-1][:100]
+          if p.stderr.strip() else '')
+    env = dict(sealed(base))
+    del env[settings_env.SEAL]
+    p = subprocess.run([router, os.path.join(work, 'hard.gr'), os.path.join(work, 'hard.unsealed.route')], env=env,
+                       capture_output=True, text=True)
+    check('a run without a seal says so in its log', p.returncode == 0 and 'settings: unsealed, ' in p.stderr)
     failed = [n for n, ok, _ in checks if not ok]
     print(f'\n{len(checks) - len(failed)} of {len(checks)} passed' + (': FAILED ' + ', '.join(failed) if failed else ''))
     sys.exit(1 if failed else 0)

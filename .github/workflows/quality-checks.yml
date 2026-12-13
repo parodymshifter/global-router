@@ -137,10 +137,11 @@ jobs:
         shell: bash
         run: |
           python3 perf/gen_synth.py > synth.gr
-          set -a; . gr/standard.env; set +a
-          export VROUTE_FAST_ROUNDS=4 VROUTE_SLOW_ROUNDS=4 UBSAN_OPTIONS=print_stacktrace=1
           set +e
-          "gr/$ROUTER.san" synth.gr synth.route > san-route.log 2>&1
+          # Part 258: settings only through gr/settings_env.py (clean, sealed environment); the sanitizer's own
+          # option is given after it, by env
+          python3 gr/settings_env.py run @gr/standard.env VROUTE_FAST_ROUNDS=4 VROUTE_SLOW_ROUNDS=4 -- \
+            env UBSAN_OPTIONS=print_stacktrace=1 "gr/$ROUTER.san" synth.gr synth.route > san-route.log 2>&1
           rc=$?
           set -e
           echo "router exited $rc"
@@ -195,9 +196,9 @@ jobs:
           set -e
           tail -1 fp/selftest.txt
           python3 perf/gen_synth.py > fp/synth.gr
-          ( set -a; . gr/standard.env; set +a; export VROUTE_FAST_ROUNDS=4 VROUTE_SLOW_ROUNDS=4
-            fp/router fp/synth.gr fp/short.route > /dev/null 2> fp/short.err )
-          ( set -a; . gr/standard.env; set +a; fp/router fp/synth.gr fp/full.route > /dev/null 2> fp/full.err )
+          python3 gr/settings_env.py run @gr/standard.env VROUTE_FAST_ROUNDS=4 VROUTE_SLOW_ROUNDS=4 -- \
+            fp/router fp/synth.gr fp/short.route > /dev/null 2> fp/short.err
+          python3 gr/settings_env.py run @gr/standard.env -- fp/router fp/synth.gr fp/full.route > /dev/null 2> fp/full.err
           rm -f fp/router fp/synth.gr
       - uses: actions/upload-artifact@v7
         with:

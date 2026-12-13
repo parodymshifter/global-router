@@ -19929,3 +19929,232 @@ none yet fixed or run:**
    `LA_COST=score`, PORTFOLIO_DELAY needs `WHEN=speculative`, WALL_H excludes DAMP, the 2024-only settings on 2008.
 No recorded result is known to be affected (unverified: Part 254 ran its two `--grad-ref-min` values in separate
 folders, and no `--set` spread override or cross-option resume is known in the record).
+
+## Part 257 -- option clashes fixed, ignored settings logged, every resume checked against the run it resumes (2026-12-12)
+
+**Why.** The user, 2026-12-12 23:31, on Part 256's audit: "Yes and make sure that any terms that are ignored are flagged
+in the logs as being ignored. And going forward any attempt to resume must verify that the selected options are
+compatible with the ones from the run being resumed." Working notes: `GlobalRouterRuns/p257/PLAN.md`.
+
+**`gr/timing_loop.py`: a run manifest, checked on every resume.** Each loop writes `WORK/run.json` before any work. It
+records two groups of fields:
+- *Must match* (`MUST`): the design (each file's size, plus its SHA-256 under 64 MB), the router binary's SHA-256, the
+  router settings the environment adds (parsed from `--settings`' `[set: ...]` marks), the OpenROAD and evaluator
+  binaries, the SHA-256 of each helper script the loop runs (`elmore_rows.py`, `grad_arcs.py`, `power_mult.py` and the
+  Tcl scripts), the endpoint count, the power multipliers (the SHA-256 of `activity.mult`, or of `--power-mult`'s file),
+  `--rows-activity`, and the gradient's parameters.
+- *Loop control* (`CONTROL`): refinement cap and patience, `--lean`, the session mode, the ladders and the Elmore
+  options. These may change on a resume; each change is logged.
+
+`--resume` and `--reuse` compare the new manifest with the old one and stop, listing every problem, before any work.
+- The power fields count only if a power candidate (`kp > 0`) is cached. The gradient fields count only if a gradient
+  candidate (tag ending `...d`) is cached.
+- A folder from before this Part has no manifest. Its unrecorded fields stop the run until `--accept-unrecorded` is
+  given; the run then logs "resume check: NOT VERIFIED".
+- `--allow-changed FIELD` lets one named must-match field differ, and is logged.
+
+This covers audit items 2 and 3, and the router-build and design changes no earlier check saw.
+- A changed gradient setting with no gradient candidate cached sets the old `grad.arcs` aside (`.prev`) instead of
+  reusing it.
+- A fresh run (neither `--resume` nor `--reuse`) sets aside a stale `grad.arcs`, `activity.mult` or `run.json` the same
+  way (item 1).
+
+`--reuse` now refuses three combinations:
+- `--k3` or `--classes` (item 4);
+- the activity term from a loop without `activity.mult`, unless `--no-activity` or `--power-mult` is given (item 6);
+- `--rows-activity` with `--no-activity`.
+
+`--allow-changed` or `--accept-unrecorded` without a resume is refused too.
+
+Every option that will not act is logged as `ignored: <option> (<reason>)` and kept in the manifest:
+- `--tree`;
+- `--patience` or `--two-sessions` with `--refine 0`;
+- `--rows` or `--rows-activity` with the Elmore stage off;
+- the gradient options with the Elmore stage off, or on mempool_group / mempool_cluster without `--grad` (item 5).
+
+Every router setting the environment adds is logged too: such settings reach every candidate, and an exported
+`PD39ROUTE_...` left in a shell had done so silently. Self-test PASS (`selftest_manifest`: every comparison case,
+ignored options, settings parsing against a stand-in router, each refusal).
+
+**`gr/activity_reseed.py`** writes the new folder's `run.json`. It is SRC's, with its history kept, or for a folder from
+before this Part every must-match field set to `unrecorded`. The power fields are cleared and the reseed recorded. A
+reseeded pre-257 folder therefore resumes only with `--accept-unrecorded`, which is the command option C will use.
+Self-test PASS.
+
+**`gr/reorder_portfolio.py`** (item 7):
+- It refuses `--set` of the two settings each run sets for itself (`PD38ROUTE_SLOW_SPREAD`, `VROUTE_SLOW_ROUNDS`) and a
+  repeated spread in `--spreads`.
+- It logs every settings-file value that a run's own setting or a `--set` replaces, e.g. fast08's spread 64 replaced by
+  each run's spread, and that the no-slow-tier run ignores the slow tier's settings.
+- New finding: the driver's two-ended search pair (`PD39ROUTE_SEARCH_BIDIR=2`) is appended after the settings files, so
+  a settings file's `PD39ROUTE_SEARCH_BIDIR=0` was silently replaced. It is now logged (self-test case with a temporary
+  settings file).
+
+Self-test PASS.
+
+**`cloud/la_threads.sh`** resumed any attempt in its folder. It now records `config.txt` and resumes only when the
+config matches: the router's SHA-256, the design (the `.cap`'s SHA-256 and the `.net`'s size) and the router settings
+that are set. A folder without a config, or with a different one, is set aside (`.unrecorded-<time>` / `.different-<time>`)
+and the diff is printed. `bash -n` OK; the three cases were checked on the Mac with a stand-in.
+
+**pd39route: settings that are set but will not act are logged** (item 8, now audited rather than sampled).
+- A script listed every `settings::get` site with its enclosing conditions: 223 sites, 41 behind another setting or the
+  design's format.
+- `gr/pd39_settings.h` gains `kNeeds`, a table of 36 rows, each traced to its read site or its variable's uses:
+  - the batched region stage's five sub-settings and the portfolio's `WHEN` / `DELAY` without their parent;
+  - the congestion frames' two sub-settings without `PD38ROUTE_FRAMES`;
+  - the ISPD 2024 / 2025 settings on a 2008 design: the timing and power terms, their children, `TIMING_REF` and
+    `2D_HIST` (refused ones such as `PD33ROUTE_VIA_DEMAND` still stop the run);
+  - the timing term's children without `TIMING_LAYERS` or `POWER_LAYERS`, `LAYER_R` / `TIMING_GATE` without
+    `TIMING_LAYERS`, `LAYER_C` without `POWER_LAYERS`, `SLACK_MODE` without `TIMING_SLACK`;
+  - each stage switched off, with only its own settings listed:
+    - the slow tier at `VROUTE_SLOW_ROUNDS=0`: batch, DAG, spread, cut, plateau, pieces. `SLOW_LPT`, `SLOW_CONFLICT`
+      and `SLOW_SEARCHES` also act in the batched region stage, and `SLOW_OVER` is applied before the first slow
+      round, so they stay out.
+    - wirelength recovery at `PD7ROUTE_WL=0`: passes, margin. `WL_BEND` is listed only when the tree rebuild is off
+      too, since the rebuild uses it.
+    - the tree rebuild at `PD8ROUTE_REBUILD=0`: margin, max pins.
+- Not covered, and said so in the table's comment: the region, refinement and reclaim stages (their settings are shared
+  with the fallback and the portfolio), and `PD3ROUTE_LA_FROM`, which skips every 2D stage.
+- A last step of `readSettings()` prints each as `setting ignored: NAME=value: <why>` (stderr only; it never stops a
+  run). `pd39route --settings` lists them as `ignored:` lines (there the format rule is left out, since the design is
+  not known).
+- Self-test PASS: five new cases. They check that every table name is a known setting; the parent rule on a 2024
+  design; the format rule on a 2008 one; the stage rule, where a shared setting is not reported; and `WL_BEND` with both
+  stages off.
+- `gr/e2e_settings.py` gains a run-level check: the slow tier off with fast08's spread set, plus an ISPD 2025 setting on
+  the 2008 synthetic design. Both are logged as ignored, the route is identical to the run without them, and the plain
+  run logs none.
+- `settings_check.py` passes: 192 settings, all read.
+
+## Part 258 -- no leaked or silently combined settings: clean, sealed environments; marked overrides; how settings combine (2026-12-13)
+
+**Why.** The user asked (2026-12-12 23:50) how to configure things so that unintended leaked settings are impossible.
+The answer offered three measures, and the user chose "Do all 3". Part 257 had found that every launcher started the
+router from the launching shell's whole environment, so any `PD39ROUTE_...` left exported in a terminal reached every
+route. The user then asked (2026-12-13 00:11) for documentation, for each setting that interacts with another, that a
+person can read to see how combining them behaves.
+
+**1. Environments built from nothing.** `gr/settings_env.py` (new, standard library only) is the one way the flows
+load settings files and start a router.
+- A router's environment holds:
+  - the system variables: PATH, HOME, USER, LOGNAME, SHELL, TMPDIR, TERM, TZ, LANG, and the `LC_` / `DYLD_` / `LD_`
+    names;
+  - the router's settings;
+  - helper variables a script names explicitly.
+- Every setting-shaped variable in the shell (`*ROUTE_*`, `GR_*`, except the wrappers' own `GR_NICE`, `GR_OUT` ...)
+  is left out and named in the log as `ignored: NAME=value in the shell environment`.
+- Converted:
+  - `run_batch.sh`: each job gets `env -i` with the loader's output, written to `<name>.env`; its notes go to
+    `<name>.settings.log`. This covers `reorder_portfolio.py` and `hotspot_flow.py`, which go through it.
+  - `timing_loop.py`: every candidate route, and every OpenROAD session (`tool_env`: the script's DESIGN / ROUTE /
+    ... only).
+  - `cloud/la_threads.sh`, `e2e_settings.py`, `perf/run_perf.py`, and the quality-checks CI's three routing steps.
+  - `session_smoke.py` and `cloud/remote_setup.sh`.
+- The slack bands were an environment variable read by the Tcl scripts. They are now `timing_loop.py --slack-bands N`
+  (recorded in `run.json` as a loop-control field) and `session_smoke.py --slack-bands N`. An exported `SLACK_BANDS` is
+  refused, since it would otherwise be dropped unseen. The cloud loop passes `--slack-bands 16`.
+- By hand: `python3 gr/settings_env.py run @standard.env @fast08.env -- ./pd39route in.gr out.route`.
+
+**2. A seal the router checks.** The loader sets `GR_SETTINGS_SEAL` (a new setting) to the sorted names of the settings
+it gave. `settings::problems()` (`gr/pd39_settings.h`) reports, before any work and with every other problem:
+- a setting that is set but not sealed;
+- a sealed name that is not a setting, or is not set.
+
+Every run logs `settings: sealed, N settings, every one given by the launcher`, or `settings: unsealed, N settings
+from the environment` (a hand run; it still works). Routes are unchanged: the seal is read only by the check.
+
+**3. No silent last-one-wins.**
+- A settings file may give a setting a value that an earlier file gave differently only on a line marked
+  `override NAME=value`. An unmarked one stops loading, naming both lines.
+- A name twice in one file, or a line that is not `NAME=value`, stops loading too.
+- Explicit values after the files (a job line's `NAME=value`, `--set`, a flow's per-run settings) may replace any
+  file's value, and each replacement is logged.
+
+The loader found eleven deliberate redefinitions in the standard stacks, and each is now marked `override`, values
+unchanged:
+- `fast24.env`: 3, over `standard.env`;
+- `speed08.env`: 3, over `standard.env` and `fast08.env`;
+- `lean24.env`: 4;
+- `lean24b.env`: 1.
+
+`USAGE.md`'s hand commands (`env $(cat ... | grep ...)`) would now break on `override` lines, and they passed the
+shell's environment through, so they now use `settings_env.py run`. `settings_check.py` and `settings_doc.py` read
+the files through the same parser.
+
+**How settings combine.** `SETTINGS.md` gains a generated section, one entry per setting (63 of 193) that interacts
+with another, in plain sentences. The entries come from three sources:
+- `kNeeds`: "acts only when X is set", "`X=0` switches off what these settings control: ...", "ISPD 2024 / 2025
+  designs only";
+- every refusal in the router's source whose message names two settings, or one setting and a contest format (16
+  two-setting refusals plus the format refusals; a short name such as `_COOLDOWN` after a full one is resolved);
+- the `override` lines, per stack.
+
+Because the section is generated from what the router enforces, `settings_check.py` (CI) fails when it is stale.
+Fixed in passing:
+- `settings_doc.py`'s own file parser would have listed `override NAME` as a name;
+- the new seal row had been split over two lines, which the table pattern skipped.
+
+**Checks** (2026-12-13):
+- Self-tests PASS: `pd39route --selftest` (three seal cases, plus Part 257's five), `settings_env.py` (17 cases: the
+  override rules, clean environments, the seal, the command line, every documented stack), `timing_loop.py` (sealed
+  candidate and script environments, the slack-band refusal), `reorder_portfolio.py`, `activity_reseed.py`,
+  `session_smoke.py`.
+- `settings_check.py`: ok, 193 settings.
+- `e2e_settings.py`: 67 of 67. It adds that a flow's run is sealed, that an unsealed setting stops the run naming it
+  with no route, and that a run without a seal says so.
+- `run_batch.sh` on a synthetic design:
+  - a leaked `PD39ROUTE_SLOW_PLATEAU` was named ignored and never reached the router;
+  - the job-line overrides were logged;
+  - a settings file redefining `PD39ROUTE_SKIP_GIANT` without `override` ended its job `status=SETTINGS`.
+- Byte-identical routes against the committed binary run the old way (`GlobalRouterRuns/p257/ident258.log`):
+  mempool_tile_rank (2024) through `settings_env.py run`, and adaptec1 (2008) through `run_batch.sh` (overflow 0,
+  wirelength 5392158, `gr_verify` and `eval2008.pl` agree). Each sealed run's log names the settings it was sealed with
+  and the settings it ignored.
+- `gr/pd39route` was rebuilt from this source (to a fresh file). The old binary would stop on the unknown
+  `GR_SETTINGS_SEAL` that every sealed launcher now sets.
+
+**Every record names its router build and configuration** (the user, 2026-12-13 00:20: "make it a rule that each
+record documented must include the specific generation of router used and the configuration used to run it"). Step 0
+of the provenance audit (`SETTINGS_PROVENANCE_AUDIT.md`, `GlobalRouterRuns/audit/inventory.tsv`) found that no record's
+log names its router build: they carry dates only. Every launch through `gr/settings_env.py` now writes one line:
+
+    record: router NAME (PATH) sha256 H16 built DATE; source COMMIT [uncommitted: FILES;] sha256 S16;
+            [binary older than its source;] config ITEM... -> N settings sha256 C16
+
+The line names:
+- the binary, by its own hash (the exact build);
+- the source it most likely came from: the commit, any uncommitted change to the router's source or settings files,
+  and a digest of the router's four source files at launch;
+- the configuration as given, and a digest of the resolved settings.
+
+Where each launcher writes it:
+- `run_batch.sh`: `<name>.settings.log`.
+- `reorder_portfolio.py`: its log, for the kept run.
+- `timing_loop.py`: the loop log, plus the first line of every candidate's `.err` (the files, then each value the
+  candidate sets beyond them).
+- `settings_env.py run`: stderr.
+- `la_threads.sh`.
+- By hand: `python3 gr/settings_env.py record --router PATH ITEM...`.
+
+The rule is in `CLAUDE.md`: a documented record quotes its run's line. It is pinned only by the binary's hash when the
+line says `uncommitted` or `binary older than its source`.
+
+Self-tests:
+- `settings_env.py`: three record cases. They check that the line names the binary's hash and the configuration with
+  the resolved digest, that `run` writes it, and that `env --router` writes it to the log and never into the
+  environment.
+- `timing_loop.py`: a candidate's line lists its timing settings beyond the files.
+- A `run_batch.sh` job on the synthetic design wrote the line.
+
+**A correction: a record's binary was removed in this Part.** Part 258's rebuild of `gr/pd39route` removed the old file
+first, as `CLAUDE.md` asks. That file was the build the 2025 loops of Parts 245-256 ran with: `timing_loop.py`'s
+default router, built 2026-12-09 13:12 from commit ea00095, and the last commit to change the router's source before
+Part 257. It was untracked, and its hash was recorded nowhere.
+- A rebuild of ea00095 in another folder gives a different binary (SHA-256 7f2544bd... against `pd39route.p248`'s
+  e36755d5...).
+- Builds made in `gr/` from the same source matched each other: `pd39route.p246` and `.p248` are byte-identical.
+
+So the removed binary was most likely identical to `pd39route.p248` (**unverified**: no hash of it was kept).
+`pd39route.p248` stands in for it in the audit, and is to be kept.
+

@@ -1,0 +1,105 @@
+# Settings provenance audit -- plan (2026-12-13)
+
+**The ask** (the user, 2026-12-13 00:01): "scope out a strategy to verify that each of the best results achieved so
+far actually ran as intended and did not have any outcomes from leaked or unintentionally combined settings that were
+not understood to be active ... make certain that the documented results are in fact from the intended combination of
+settings."
+
+**What can go wrong.** Part 257's audit found four ways a run could differ from its documented command:
+- **(a) Leaked environment.** A setting exported in the launching shell reached the router. Every launcher started
+  routers from the shell's whole environment until Part 258.
+- **(b) Silent last-one-wins.** A later layer replaced a value without a word. Examples: a settings file's value
+  replaced by a job line or `--set`; `reorder_portfolio.py`'s two-ended pair replacing a file's
+  `PD39ROUTE_SEARCH_BIDIR=0`.
+- **(c) Inert settings believed active.** A child setting without its parent, a stage's setting with the stage off, or
+  a 2024 / 2025 setting on a 2008 design.
+- **(d) Reused state on resume.** Cached routes, scores, multipliers or gradients from a run with other options.
+
+**What the records keep** (checked 2026-12-13 on samples; per-record coverage is step 0's job):
+- 2008 batch runs (`GlobalRouterRuns/p249/adaptec1/`) keep the job line, the router's stderr, the route, and the
+  `gr_verify` / `eval2008.pl` output.
+- 2025 loops (`GlobalRouterTemp/p254/*/`) keep each candidate's stderr, its rows and tree files, `scores.jsonl` and the
+  route (often `.xz`).
+- Neither keeps the shell environment the run started in. So whether a leak happened cannot be read off the record; it
+  can only be inferred, or ruled out by replay.
+- The router binary is named in job lines (e.g. `./pd39route.p248`). Whether each record names a commit or hash, and
+  whether the binary still exists, is **unverified**.
+
+## The method: replay in a sealed environment
+
+A route depends only on the router build, the inputs and the settings. pd39route gives the same routes at any thread
+count and on Mac and Linux (Parts 118, 123), and the speculative portfolio is byte-identical by construction (Part 168).
+So the strongest check is this: rebuild the documented router, run the **documented command in a sealed environment**
+(Part 258: nothing from the shell, every setting listed and checked by the router), and compare with the recorded route
+byte for byte.
+- **Identical:** the documented settings fully explain the result. No leak, no unseen layer, and no inert setting that
+  mattered. The replay's own `setting ignored:` lines then say which documented settings were inert. That is (c),
+  settled exactly.
+- **Different:** investigate before believing the number. Diff the stderr echo lines first: a mechanism line in the
+  original that the replay lacks names the leaked setting.
+- **Exact scores without identical bytes:** treat as a pass. The 2025 OpenROAD power reading moves ~4e-5 between
+  sessions on the same route (Part 215), so 2025 compares routes first and scores to that tolerance.
+
+Where a full replay is too long, replay the **last step that produced the recorded route** from its saved inputs. For
+example:
+- a 2025 loop's best candidate: one router run from its kept `.rows` / `.tree` / slack / multiplier files;
+- the cg-LNS records: the late-stage restart from the merged route.
+
+The earlier steps only chose which inputs to feed it, and their scores came from the independent evaluators.
+
+## Steps
+
+0. **Inventory (no runs; ~1 h).** List every best result the documentation claims (`CLAUDE.md`, the Part tables), each
+   with:
+   - its documented command;
+   - its route file and, if kept, its stderr;
+   - its router binary or commit;
+   - whether those still exist.
+
+   The set:
+   - ISPD 2008 standard flow, sixteen designs (Part 249);
+   - ISPD 2008 off-flow records: newblue3 30914 (Part 233), bigblue4 88 (Part 234);
+   - ISPD 2024, thirteen designs (Parts 123 / 216);
+   - ISPD 2025, twelve designs: the per-design bests behind the blind-six and twelve-design sums (Parts 189-254).
+
+   Output: `GlobalRouterRuns/audit/inventory.tsv`.
+
+1. **Static screen (no runs; ~1-2 h, a script).** For every kept stderr, check each mechanism echo line (e.g.
+   `slow tier plateau stop: ...`, `region stage batched ...`, `skip giant nets ...`) against the documented settings
+   (a table from echo line to setting). This catches any echo that the documented command cannot explain: (a) or (b)
+   proven by the record itself. Run Part 257's `kNeeds` rules on each documented command for (c). For 2025 records,
+   check each candidate's stderr lines (classes, rows, multipliers, `kp`) against its tag and the loop's options, and
+   the loop log for resumes and reuses (d).
+   - Limit: a setting with no echo line cannot be seen this way. A clean screen supports "no leak seen", not "no leak".
+
+2. **Exact replays, cheap first.** Each takes minutes to a few hours, at most 3 at a time, mempool designs alone.
+   - The eleven zero-overflow 2008 designs, from their no-slow-tier runs (Part 249: 3511 s for all twelve, newblue1
+     included).
+   - The 2024 thirteen (Part 123: mempool_cluster_ranking 461 s, the rest less).
+   - Each 2025 record's final candidate, replayed from its saved inputs (one router run each).
+   - The 2008 residues' kept runs (newblue4, bigblue4, newblue7, newblue3: hours each), one run each, not the portfolio.
+
+3. **Long or unreproducible records, by final step.**
+   - newblue3 30914 and bigblue4 88: replay the late-stage restart from their merged routes. The HiGHS steps before it
+     produced the merged route itself, which is checked as an input.
+   - mempool_cluster (visible and blind): replay the best candidate from its saved rows, not the 20-30 h loop. Visible
+     mempool_cluster's folder is on the stopped cloud instance, so this needs the user's go-ahead.
+
+4. **Report.** A table with one row per record: documented command, replay result (identical / scores equal / differs
+   / not replayable and why), inert settings found, leak evidence. Each record that differs gets a correction in its
+   Part, not a deletion. The rule from "Claims and evidence" applies: a record that cannot be replayed is marked
+   **unverified**, with the reason.
+
+## Preconditions
+
+- Part 258 committed: the sealed launchers, and the router's seal check, which is the replay's guarantee that nothing
+  else reaches it.
+- Old router builds: rebuilt from their commits into fresh binary names, never over an existing binary.
+- The ISPD 2008 evaluator fetched (`gr/fetch_eval2008.sh`). The contest's OpenROAD and evaluator for the 2025 scores.
+
+## Cost (estimates, unverified until step 0)
+
+- Steps 0-1: ~2-3 h of scripting, no routing.
+- Step 2: ~10-20 h of Mac time in batches of 3.
+- Step 3: ~5-10 h on the Mac.
+- The visible mempool_cluster replay needs the cloud instance (the user's yes, after 2026-12-23 like option C).

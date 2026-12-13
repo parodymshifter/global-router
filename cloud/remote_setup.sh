@@ -321,7 +321,7 @@ case "${1:-}" in
       touch "$R/$SET.failed"; rm -f "$R/current"; exit 1
     fi
     # Part 243: a few minutes' smoke test, on visible ariane, of every OpenROAD measurement the loop makes (the session's
-    # LOAD / REPLACE / SCORE / SLACK, the fresh sessions), with the loop's SLACK_BANDS, before hours of mempool_cluster:
+    # LOAD / REPLACE / SCORE / SLACK, the fresh sessions), with the loop's slack bands (the loop's --slack-bands 16, Part 258), before hours of mempool_cluster:
     # a crash or a session/fresh disagreement stops here, not hours in (2026-12-07: the session crashed after 2.5 h on a
     # bug ariane shows in 75 s). ariane is unpacked from the pushed zip (CRC-checked) the first time. SMOKE=0 skips it.
     if [ "${SMOKE:-1}" = 1 ]; then
@@ -333,17 +333,17 @@ case "${1:-}" in
       fi
       SM=(); for x in "${EXTRA[@]}"; do [ "$x" = --no-session ] && SM=(--no-session); done
       rm -rf "$R/smoke-$SET"
-      if ! GR_OUT="$R/$SET.log" "$GL" "smoke-$SET" env SLACK_BANDS=16 python3 gr/session_smoke.py "$SB/ariane" \
-          "$R/smoke-$SET" "${SM[@]}"; then
+      if ! GR_OUT="$R/$SET.log" "$GL" "smoke-$SET" python3 gr/session_smoke.py "$SB/ariane" \
+          "$R/smoke-$SET" --slack-bands 16 "${SM[@]}"; then
         echo "$(ts) == the OpenROAD smoke test failed (log above; work in ~/runs/smoke-$SET); loop not started" >> "$R/$SET.log"
         touch "$R/$SET.failed"; rm -f "$R/current"; exit 1
       fi
     fi
     GR_OUT="$R/$SET.log" GR_CGROUP=1 GR_SAMPLE=30 \
-      GR_DESC="SLACK_BANDS=16 timing_loop.py $SET --lean ${RES[*]:-} ${EXTRA[*]:-}" \
-      "$GL" "loop-$SET" env SLACK_BANDS=16 python3 gr/timing_loop.py \
+      GR_DESC="timing_loop.py $SET --slack-bands 16 --lean ${RES[*]:-} ${EXTRA[*]:-}" \
+      "$GL" "loop-$SET" python3 gr/timing_loop.py \
       "gr/bench/ispd25/ISPD2025_benchmarks/$SET/mempool_cluster" "$W" \
-      --out "$W/mempool_cluster.route" --lean "${RES[@]}" "${EXTRA[@]}"
+      --out "$W/mempool_cluster.route" --slack-bands 16 --lean "${RES[@]}" "${EXTRA[@]}"
     rc=$?
     echo "$(ts) == loop end: exit $rc" >> "$R/$SET.log"
     if [ $rc -eq 0 ]; then touch "$R/$SET.done"; else touch "$R/$SET.failed"; fi

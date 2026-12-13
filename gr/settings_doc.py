@@ -8,10 +8,21 @@
 
 For each setting: its kind (what values it takes), its default (kDefaults), its one-line meaning (kTable), the words a
 Text setting allows, and the value each standard settings file gives it. Standard library only.
+
+Part 258 (the user, 2026-12-13: "for each setting that has a direct interaction with any other setting ... a human
+reading it will be able to grasp how combining settings will behave"): a section "How settings combine", one entry per
+setting, generated from what the router enforces, never written by hand:
+  - kNeeds (gr/pd39_settings.h): when a set setting is ignored (its parent unset, its stage off, the wrong contest);
+  - every refusal in the router's source (`fail("...")` in gr/pd39_run.h, gr/pd39route.cpp) that names two settings,
+    or names one and a contest format -- the run stops with that message;
+  - every `override` line in the standard settings files: which file replaces which value.
 """
 import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import settings_env  # noqa: E402  Part 258: the one parser of settings files
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -70,12 +81,104 @@ def env_values():
         p = os.path.join(HERE, f)
         if not os.path.exists(p):
             continue
-        for line in open(p):
-            line = line.strip()
-            if line and not line.startswith('#') and '=' in line:
-                k, v = line.split('=', 1)
-                vals.setdefault(k, []).append((f, v))
+        for k, v, ovr, _ in settings_env.parse_file(p):
+            vals.setdefault(k, []).append((f, v + (' (override)' if ovr else '')))
     return vals
+
+
+def fail_messages():
+    """The text of every fail(...) call in the router's source: its string literals joined (variables dropped)."""
+    src = ''.join(open(os.path.join(HERE, f)).read() for f in ('pd39_run.h', 'pd39route.cpp'))
+    out = []
+    for m in re.finditer(r'\bfail\(', src):
+        j, depth = m.end(), 1
+        while depth and j < len(src):
+            c = src[j]
+            if c == '"':
+                j += 1
+                while src[j] != '"':
+                    j += 2 if src[j] == '\\' else 1
+            elif c == '(':
+                depth += 1
+            elif c == ')':
+                depth -= 1
+            j += 1
+        text = ''.join(re.findall(STR, src[m.end():j - 1])).replace('\\"', '"').replace("\\'", "'")
+        out.append(re.sub(r"\s*\(got '?'?\)|\s*\(\)", '', text))
+    return out
+
+
+def names_in(text, names):
+    """The settings a message names, a short form `_COOLDOWN` after a full name included (the same prefix)."""
+    found, last = [], None
+    for tok in re.findall(r'\b[A-Z][A-Z0-9_]*[A-Z0-9]\b|(?<![A-Z0-9])_[A-Z][A-Z0-9_]*', text):
+        if tok in names:
+            found.append(tok)
+            last = tok
+        elif tok.startswith('_') and last:
+            parts = last.split('_')
+            for k in range(len(parts) - 1, 0, -1):
+                if '_'.join(parts[:k]) + tok in names:
+                    found.append('_'.join(parts[:k]) + tok)
+                    break
+    return list(dict.fromkeys(found))
+
+
+def interactions(names):
+    """{setting: [plain sentences]} -- every direct interaction the router enforces (see the module docstring)."""
+    head = open(os.path.join(HERE, 'pd39_settings.h')).read()
+    body = head[head.index('kNeeds[] = {'):]
+    body = body[:body.index('};')]
+    out, offs, ons, reps = {}, {}, {}, {}
+
+    def add(n, line):
+        out.setdefault(n, [])
+        if line not in out[n]:
+            out[n].append(line)
+    for m in re.finditer(r'\{"([A-Z0-9_]+)", (?:"([A-Z0-9_|]+)"|nullptr), (true|false), ' + STR + r'(?:, "([^"]*)")?\}', body):
+        child, parents, g24, why, off = m.group(1), m.group(2), m.group(3) == 'true', m.group(4), m.group(5)
+        ps = parents.split('|') if parents else []
+        if g24:
+            add(child, f'**ISPD 2024 / 2025 designs only.** On an ISPD 2008 design it is ignored, and the log says so '
+                       f'(`setting ignored:`) -- {why}.')
+        if ps and off is not None:
+            cond = ' and '.join(f'`{p}={off}`' for p in ps)
+            add(child, f'**No effect when {cond}** ({why}); the run goes on and logs `setting ignored:`.')
+            for p in ps:  # grouped below: one sentence per parent and reason
+                offs.setdefault((p, tuple(q for q in ps if q != p), off, why), []).append(child)
+        elif ps:
+            cond = ' or '.join(f'`{p}`' for p in ps)
+            add(child, f'**Acts only when {cond} is set.** Without it, it is ignored, and the log says so '
+                       f'(`setting ignored:`) -- {why}.')
+            for p in ps:
+                ons.setdefault((p, why), []).append(child)
+    for text in fail_messages():
+        found = names_in(text, names)
+        fmt = re.search(r'ISPD 20(08|24)', text)
+        if not found or (len(found) < 2 and not fmt):
+            continue
+        if not re.search(r'needs|cannot be combined|contradict|is for ISPD|not for the', text):
+            continue
+        for n in found:
+            add(n, f'**Refused combination** -- the run stops before any work with: "{text}"')
+    stacks = [['@standard.env', '@fast08.env', '@speed08.env'],
+              ['@standard.env', '@standard24.env', '@fast24.env', '@standard25.env'],
+              ['@standard.env', '@standard24.env', '@lean24.env'], ['@standard.env', '@standard24.env', '@lean24b.env']]
+    for st in stacks:
+        _, _, replaced = settings_env.resolve(st)
+        for k, old, osrc, new, nsrc in replaced:
+            reps.setdefault((k, nsrc.split(':')[0], new, osrc.split(':')[0], old), []).append(' '.join(st))
+    for (p, others, off, why), kids in offs.items():
+        also = ''.join(f' together with `{q}={off}`' for q in others)
+        add(p, f'**`{p}={off}`{also} switches off what these settings control** ({why}): '
+               + ', '.join(f'`{c}`' for c in kids) + '. A set one then changes nothing and is logged as ignored.')
+    for (p, why), kids in ons.items():
+        add(p, f'**Unlocks** ' + ', '.join(f'`{c}`' for c in kids) + f' ({why}): they act only when this setting is '
+               'set, and are logged as ignored otherwise.')
+    for (k, nf, new, of, old), sts in reps.items():
+        add(k, f'**Replaced by a later settings file:** `{nf}` sets `{new}` over `{of}`\'s `{old}` (an `override` '
+               'line), when the files are layered as ' + ' or '.join(f'`{x}`' for x in sts) + '.')
+    return {k: out[k] for k in sorted(out) if k in names}
 
 
 def family(name):
@@ -121,6 +224,23 @@ def render():
             meaning = r['meaning'] + (f" Words: `{r['allowed'].replace('|', ', ')}`." if r['allowed'] else '')
             std = '<br>'.join(f'`{f}`: `{v}`' for f, v in env.get(r['name'], []))
             out.append(f"| `{r['name']}` | {r['kind'].lower()} | {cell(r['default'])} | {cell(meaning)} | {cell(std)} |")
+    inter = interactions({r['name'] for r in rows})
+    out += ['', '## How settings combine', '',
+            'Every setting below acts together with another one. Each entry says, in plain words, what happens when '
+            'they are combined. The entries are generated from what the router itself enforces, so they cannot '
+            'drift from it:', '',
+            '- **Acts only when ... is set / No effect when ...**: the setting is read but changes nothing; the run '
+            'goes on and its log names it (`setting ignored: NAME=value: <why>`). `./pd39route --settings` lists '
+            'these as `ignored:` lines for the current environment.',
+            '- **Refused combination**: the run stops before reading the design, quoting the message shown.',
+            '- **Replaced by a later settings file**: a standard file deliberately changes an earlier file\'s '
+            'value, on a line marked `override` (Part 258). Any other repeat of a setting in a later file stops '
+            'loading.',
+            '- A `NAME=value` given after the settings files (a job line, `--set`, the command line) replaces any '
+            'file\'s value, and the log reports it.', '',
+            f'{len(inter)} settings have direct interactions.']
+    for n, lines in inter.items():
+        out += ['', f'### `{n}`', ''] + [f'- {x}' for x in lines]
     unknown = sorted(k for k in env if k not in {r['name'] for r in rows})
     if unknown:
         out += ['', 'Names set in the settings files that are not router settings: ' + ', '.join(unknown)]

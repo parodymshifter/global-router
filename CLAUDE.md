@@ -494,7 +494,7 @@ mempool_cluster was never run with it.
 Since 2026-11-09 (Part 189) all twelve 2025 designs are scored: mempool_cluster visible -0.6993, blind -1.3643,
 **twelve designs -27.17**. On a 24 GB Mac its OpenROAD sessions peak at 80-113 GB of footprint on swap, so it runs
 with `--lean` (compress every route that can no longer win), `SLACK_BANDS=16` (walk the failing paths in slack
-bands; slack files byte-identical) and, after any stop, `--resume` (scores are appended to `WORK_DIR/scores.jsonl`
+bands; slack files byte-identical; since Part 258 `--slack-bands 16`) and, after any stop, `--resume` (scores are appended to `WORK_DIR/scores.jsonl`
 as measured; a resumed loop re-runs nothing it has). One loop takes 20-30 h. Before a disk-tight run, pause Time
 Machine's automatic backups: a local snapshot keeps every route `--lean` compresses (the blind loop's first stop),
 and excluding a folder keeps it out of backups, not snapshots. The overflow cost has an idle-GCell floor no route
@@ -1001,8 +1001,37 @@ agent knew from scratch just to keep going. Two rules follow from that:
   ~14,900 lines), `gr/pd39_run.h` (the run) and `gr/pd39_selftest.h` (the self-test), included once into the same
   translation unit, so the one-line g++ build is unchanged. Change them in place, checked byte-identical (or measured
   as a flow change), rather than copying a whole generation to a new file.
-- Load settings files line by line (as `gr/run_batch.sh` does), never by sourcing them with `.`:
-  `fast08.env`'s `PD39ROUTE_PORTFOLIO` value contains `;`, which a shell treats as a command separator.
+- **Ignored settings are logged, and every resume is checked against the run it resumes** (the user, 2026-12-12;
+  Part 257). pd39route prints `setting ignored: NAME=value: <why>` for a set setting that cannot act (a child without
+  its parent, a stage switched off, a 2024 / 2025 setting on a 2008 design; table `kNeeds` in `gr/pd39_settings.h`
+  -- a new gated setting gets a row, traced to its read site). `timing_loop.py` logs `ignored: <option>` and writes
+  `WORK/run.json`; `--resume` / `--reuse` stop on any must-match difference (router, design, scripts, settings, power
+  multipliers, gradient) -- `--allow-changed FIELD` for one deliberate difference, `--accept-unrecorded` for a folder
+  from before Part 257. `reorder_portfolio.py` logs every settings-file value a run replaces; `cloud/la_threads.sh`
+  resumes only a matching `config.txt`. A new resume path must check the same way.
+- **No leaked or silently combined settings** (the user, 2026-12-12; Part 258). Load settings files only through
+  `gr/settings_env.py` (by hand: `python3 gr/settings_env.py run @standard.env @fast08.env -- ./pd39route ...`):
+  every router a flow starts gets an environment built from nothing (system variables + its settings), sealed with
+  `GR_SETTINGS_SEAL`, and pd39route stops on any setting not in the seal. A settings file that replaces an earlier
+  file's value must mark the line `override NAME=value`; an unmarked one stops loading. Explicit `NAME=value` after
+  the files may replace any value, and is reported. OpenROAD sessions get clean environments too; the slack bands
+  are `timing_loop.py --slack-bands N` (an exported `SLACK_BANDS` is refused). A new launcher uses the same module.
+  Never source a settings file or load it with `cat`/`grep` (`override` lines; `fast08.env`'s `;`).
+- **Every documented record names its router build and its configuration** (the user, 2026-12-13; Part 258). A result
+  recorded as a record or a best (a Part's table, `CLAUDE.md`, `README.md`, a recap) quotes the run's `record:` line:
+  the router binary's name, path and SHA-256 and its build time, the source commit with any uncommitted change to the
+  router's source and the source's digest, and the configuration as given (settings files and explicit `NAME=value`)
+  with the resolved settings' count and digest. Every launcher writes it (`gr/settings_env.py`): `run_batch.sh` in
+  `<name>.settings.log`, `reorder_portfolio.py` in its log for the kept run, `timing_loop.py` at the top of each
+  candidate's `.err`, `settings_env.py run` on stderr; `python3 gr/settings_env.py record --router PATH ITEM...` prints
+  it by hand. A loop's record also names the loop's options (its `run.json`). A record whose line says `uncommitted` or
+  `binary older than its source` is pinned only by the binary's hash: keep that binary (never overwrite it) or rerun
+  from a commit. A result from before this rule is marked with what its files show and what is **unverified**.
+- **`SETTINGS.md`'s "How settings combine" is generated** (the user, 2026-12-13; Part 258): one entry per setting that
+  interacts with another, from `kNeeds`, the router's `fail(...)` messages that name two settings (or one and a contest
+  format), and the settings files' `override` lines. A new interaction must be expressed in one of those forms --
+  a refusal whose message names both settings, or a `kNeeds` row -- so it is documented and checked; rerun
+  `python3 gr/settings_doc.py` (CI fails if `SETTINGS.md` is stale).
 - Write a new router binary to a fresh file (`rm` it first, or build to a new name): copying over an
   existing binary in place leaves macOS's code-signature cache stale and later launches are killed
   at once (Part 134: three mempool_cluster runs and a test run lost that way).

@@ -9163,6 +9163,69 @@ void testSettingsRegistry() {
   if (p != want)
     for (const std::string &s : p)
       std::cout << "    got: " << s << "\n";
+  // Part 257: a setting that is set but cannot act is reported as ignored -- a child without its parent, a 2024 / 2025
+  // setting on a 2008 design -- and nothing else is
+  bool needsKnown = true;
+  for (const settings::Need &n : settings::kNeeds) {
+    needsKnown &= settings::find(n.child) != nullptr;
+    if (n.parents) {
+      std::string ps = n.parents;
+      for (size_t a = 0, b; a <= ps.size(); a = b + 1) {
+        b = ps.find('|', a);
+        b = b == std::string::npos ? ps.size() : b;
+        needsKnown &= settings::find(ps.substr(a, b - a).c_str()) != nullptr;
+      }
+    }
+  }
+  check(needsKnown, "settings: every setting in the ignored-settings table is a known setting");
+  char g1[] = "PD39ROUTE_REGION_BATCH_MAX=1000", g2[] = "PD39ROUTE_PORTFOLIO_WHEN=speculative",
+       g3[] = "PD39ROUTE_TIMING_ROWS=/x/r", g4[] = "PD39ROUTE_POWER_LAYERS=1", g5[] = "PD39ROUTE_LAYER_C=1,2",
+       g6[] = "PD39ROUTE_PORTFOLIO=over=0", g7[] = "VROUTE_EPS=0.1", g8[] = "PD39ROUTE_REGION_BATCH=";
+  char *envI[] = {g1, g2, g3, g4, g5, g6, g7, g8, nullptr};
+  const std::vector<std::string> i24 = settings::ignored(envI, 1), i08 = settings::ignored(envI, 0),
+                                 iNo = settings::ignored(envI, -1);
+  const auto has = [](const std::vector<std::string> &v, const std::string &pre) {
+    for (const std::string &x : v)
+      if (x.rfind(pre, 0) == 0)
+        return true;
+    return false;
+  };
+  check(i24.size() == 1 && has(i24, "PD39ROUTE_REGION_BATCH_MAX=1000: acts only when PD39ROUTE_REGION_BATCH"),
+        "settings: on a 2024 design only the batch child without its (empty) parent is ignored -- the portfolio's "
+        "WHEN has its parent, the rows have the power term, LAYER_C has POWER_LAYERS");
+  check(i08.size() == 4 && has(i08, "PD39ROUTE_TIMING_ROWS=/x/r: read only for an ISPD 2024") &&
+            has(i08, "PD39ROUTE_POWER_LAYERS=1: read only") && has(i08, "PD39ROUTE_LAYER_C=1,2: read only"),
+        "settings: on a 2008 design the 2024 / 2025 settings are ignored too");
+  check(iNo == i24, "settings: with the format unknown (--settings), only the parent rule applies");
+  char h1[] = "VROUTE_SLOW_ROUNDS=0", h2[] = "PD38ROUTE_SLOW_SPREAD=64", h3[] = "PD38ROUTE_SLOW_LPT=1",
+       h4[] = "PD7ROUTE_WL=0", h5[] = "PD7ROUTE_WL_BEND=2", h6[] = "PD7ROUTE_WL_PASSES=3";
+  char *envS[] = {h1, h2, h3, h4, h5, h6, nullptr};
+  const std::vector<std::string> iS = settings::ignored(envS, 0);
+  check(iS.size() == 2 && has(iS, "PD38ROUTE_SLOW_SPREAD=64: has no effect with VROUTE_SLOW_ROUNDS=0") &&
+            has(iS, "PD7ROUTE_WL_PASSES=3: has no effect with PD7ROUTE_WL=0"),
+        "settings: a stage switched off -- its own settings are ignored; one it shares with another stage (SLOW_LPT: the "
+        "batched region stage; WL_BEND: the tree rebuild, still on) is not");
+  char h7[] = "PD8ROUTE_REBUILD=0";
+  char *envS2[] = {h4, h5, h7, nullptr};
+  check(settings::ignored(envS2, 0).size() == 1, "settings: WL_BEND is ignored once both of its stages are off");
+  // Part 258: a sealed environment -- every setting set is listed in GR_SETTINGS_SEAL and every listed name is set
+  char s1[] = "VROUTE_EPS=0.1", s2[] = "PD37ROUTE_THREADS=8", s3[] = "GR_SETTINGS_SEAL=PD37ROUTE_THREADS,VROUTE_EPS",
+       s4[] = "PATH=/bin", s5[] = "PD39ROUTE_SLOW_PLATEAU=3,1,0", s6[] = "GR_SETTINGS_SEAL=PD37ROUTE_THREADS,VROUTE_EPS,NOPE_X",
+       s7[] = "GR_SETTINGS_SEAL=PD37ROUTE_THREADS,VROUTE_EPS,VROUTE_TRACE", s8[] = "GR_SETTINGS_SEAL=";
+  char *envOk[] = {s1, s2, s3, s4, nullptr}, *envLeak[] = {s1, s2, s3, s5, nullptr}, *envOdd[] = {s1, s2, s6, nullptr},
+       *envMiss[] = {s1, s2, s7, nullptr}, *envNone[] = {s4, s8, nullptr}, *envNoneLeak[] = {s5, s8, nullptr},
+       *envUnsealed[] = {s1, s5, nullptr};
+  check(settings::problems(envOk).empty() && settings::problems(envNone).empty() &&
+            settings::problems(envUnsealed).empty(),
+        "settings: a matching seal, an empty seal with no settings, and no seal at all are not problems");
+  const std::vector<std::string> pl = settings::problems(envLeak), po = settings::problems(envOdd),
+                                 pm = settings::problems(envMiss), pn = settings::problems(envNoneLeak);
+  check(pl.size() == 1 && pl[0].rfind("PD39ROUTE_SLOW_PLATEAU is set but not in GR_SETTINGS_SEAL", 0) == 0 &&
+            pn.size() == 1 && pn[0].rfind("PD39ROUTE_SLOW_PLATEAU is set but not", 0) == 0,
+        "settings: a setting the launcher did not seal (a leaked variable) is a problem, even under an empty seal");
+  check(po.size() == 1 && po[0] == "GR_SETTINGS_SEAL lists NOPE_X, which is not a setting" && pm.size() == 1 &&
+            pm[0] == "GR_SETTINGS_SEAL lists VROUTE_TRACE, which is not set",
+        "settings: a sealed name that is no setting, or is not set, is a problem");
   // Part 216: flags take 0 or 1, on-if-set switches take 1, and a Text setting with words takes one of them
   char f1[] = "PD38ROUTE_SLOW_DAG=2", f2[] = "VROUTE_TRACE=0", f3[] = "VROUTE_HIST_MODE=mul", f4[] = "VROUTE_HIST_MODE=ratio",
        f5[] = "VROUTE_MSMV=0", f6[] = "VROUTE_TRACE=1", f7[] = "PD34ROUTE_2D_COST=score";

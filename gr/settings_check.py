@@ -34,6 +34,7 @@ def main():
     table = re.findall(r'^\s*\{"([A-Z][A-Z0-9_]*)", Kind::(\w+), "', head, re.M)
     names = [n for n, _ in table]
     used = set(re.findall(r'"([A-Z][A-Z0-9]*ROUTE_[A-Z0-9_]+)"', src))
+    used |= set(re.findall(r'settings::get\("(GR_[A-Z0-9_]+)"\)', src))  # Part 258: GR_SETTINGS_SEAL
     for f in [f for f in glob.glob(os.path.join(HERE, '*.h')) + glob.glob(os.path.join(HERE, 'gpu', '*')) if os.path.isfile(f)]:
         if os.path.basename(f) != 'pd39_settings.h':
             used |= {n for n in re.findall(r'getenv\("([A-Z0-9_]+)"\)', open(f, errors='replace').read())
@@ -49,13 +50,15 @@ def main():
         direct = [i + 1 for i, line in enumerate(open(os.path.join(HERE, f))) if 'std::getenv(' in line]
         if direct:
             bad.append(f'{f} reads std::getenv directly at lines {direct[:10]} (use settings::get)')
+    sys.path.insert(0, HERE)
+    import settings_env  # Part 258: the one parser of settings files (it knows `override NAME=value` lines)
     for f in sorted(glob.glob(os.path.join(HERE, '*.env'))):
-        for i, line in enumerate(open(f), 1):
-            line = line.strip()
-            if line and not line.startswith('#') and '=' in line:
-                n = line.split('=', 1)[0]
+        try:
+            for n, _, _, where in settings_env.parse_file(f):
                 if n not in names:
-                    bad.append(f'{os.path.basename(f)}:{i}: {n} is not a setting {stem} knows')
+                    bad.append(f'{where}: {n} is not a setting {stem} knows')
+        except settings_env.Clash as e:
+            bad.append(str(e))
     # 2026-11-26: every setting's default (kDefaults, same names in the same order) and SETTINGS.md generated from both
     dnames = re.findall(r'^\s*\{"([A-Z][A-Z0-9_]*)", "(?:[^"\\]|\\.)*"\},\s*$', head, re.M)
     if dnames != names:

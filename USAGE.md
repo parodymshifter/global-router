@@ -107,15 +107,24 @@ before any routing:
 - a Text word outside its set;
 - a problem in the input files.
 
-**Loading a settings file.** `run_batch.sh` job lines take `@file.env`. From a shell, load the files line by line:
+**Loading a settings file.** `run_batch.sh` job lines take `@file.env`. From a shell, run the router through
+`settings_env.py`, which loads the files and runs the command in an environment built from nothing:
 
 ```bash
-env $(cat standard.env fast08.env | command grep -v -e '^#' -e '^$') ./pd39route in.gr out.route
+python3 settings_env.py run @standard.env @fast08.env -- ./pd39route in.gr out.route
 ```
 
-**Order matters: a later file overrides an earlier one.** The ISPD 2024 / 2025 files repeat three of `standard.env`'s names (`PD5ROUTE_REGION`, `PD19ROUTE_RECLAIM_FALLBACK` and `NV2ROUTE_VIA_ROUNDS`, all switched off), and `speed08.env` repeats three of `fast08.env`'s. Join the files with `cat` first and filter with `command grep`, as above, so that a `grep` replaced by an alias or shell function cannot reorder the lines (Part 221: one did, and runs silently got `standard.env`'s values). Never source a settings file with `.`: `fast08.env`'s `PD39ROUTE_PORTFOLIO` holds `;`, which the shell would treat
-as a command separator. No value in the standard files contains a space, so the word-splitting above is safe for
-them (checked 2026-11-26).
+That environment holds only system variables (PATH, HOME, the locale, the loader's library paths) and the settings. It
+is sealed: `GR_SETTINGS_SEAL` lists the settings given, and pd39route stops if it sees any other (Part 258). A setting
+exported in your shell never reaches the router; it is named as ignored on stderr. A run started without the seal still
+works and logs `settings: unsealed`.
+
+**Order matters, and every replacement is visible.** A file may set a value that an earlier file set only on a line
+marked `override NAME=value` (the ISPD 2024 / 2025 files switch off three of `standard.env`'s stages that way, and
+`speed08.env` replaces three of `standard.env`'s and `fast08.env`'s values); an unmarked one stops loading, naming
+both lines. A `NAME=value` after the files (on the command line or a job line) may replace any file's value; each
+replacement is printed. Never source a settings file with `.`, and never load one with `cat` or `grep`: `override`
+lines are not shell assignments, and `fast08.env`'s `PD39ROUTE_PORTFOLIO` holds `;`.
 
 ## The three standard flows
 
@@ -125,7 +134,7 @@ One run, then both checks:
 
 ```bash
 cd gr
-env $(cat standard.env fast08.env speed08.env | command grep -v -e '^#' -e '^$') \
+python3 settings_env.py run @standard.env @fast08.env @speed08.env -- \
     ./pd39route bench/adaptec1.capo70.3d.35.50.90.gr adaptec1.route
 ./gr_verify bench/adaptec1.capo70.3d.35.50.90.gr adaptec1.route
 perl eval2008/eval2008.pl bench/adaptec1.capo70.3d.35.50.90.gr adaptec1.route
@@ -161,7 +170,7 @@ reach zero overflow, mostly in minutes. The rest take hours.
 
 ```bash
 cd gr
-env $(cat standard.env standard24.env fast24.env | command grep -v -e '^#' -e '^$') PD37ROUTE_THREADS=8 \
+python3 settings_env.py run @standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=8 -- \
     ./pd39route bench/ispd24/mempool_tile_rank.cap bench/ispd24/mempool_tile_rank.net mempool_tile_rank.sol
 ./g24_verify bench/ispd24/mempool_tile_rank.cap bench/ispd24/mempool_tile_rank.net mempool_tile_rank.sol
 bench/ispd24/official/evaluator bench/ispd24/mempool_tile_rank.cap bench/ispd24/mempool_tile_rank.net mempool_tile_rank.sol

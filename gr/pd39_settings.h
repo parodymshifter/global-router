@@ -60,6 +60,7 @@ inline constexpr Info kTable[] = {
     {"FR4ROUTE_EXACT_STEINER", Kind::Flag, "0: no exact Dreyfus-Wagner Steiner solve (fr4route; 0 = off, else on)"},
     {"GR_GPU", Kind::Text, "pattern-stage backend auto, cpu, metal or cuda (GPU builds only; the g++ build is CPU)"},
     {"GR_METALLIB", Kind::File, "a precompiled Metal library (Metal builds only)"},
+    {"GR_SETTINGS_SEAL", Kind::List, "the settings a launcher gave, comma separated; any other stops the run (Part 258)"},
     {"GR_SIGNPOSTS", Kind::Flag, "Instruments stage markers (signpost.h, Part 126)"},
     {"NV11ROUTE_BOX_CAP", Kind::Number, "slow-tier search box: largest margin (nv11route box growth, Parts 51-57)"},
     {"NV11ROUTE_BOX_GROW", Kind::Number, "slow-tier search box: margin added per round"},
@@ -265,6 +266,7 @@ inline constexpr Default kDefaults[] = {
     {"FR4ROUTE_EXACT_STEINER", "1"},
     {"GR_GPU", "auto"},
     {"GR_METALLIB", "unset (compile the kernel at run time)"},
+    {"GR_SETTINGS_SEAL", "unset (an unsealed run: logged, not checked)"},
     {"GR_SIGNPOSTS", "0"},
     {"NV11ROUTE_BOX_CAP", "160"},
     {"NV11ROUTE_BOX_GROW", "4"},
@@ -608,10 +610,47 @@ inline double realValue(const char *name, const char *v) {
   return x;
 }
 
-// Every problem with an environment (an envp-style array): unknown names under a known prefix, and Int / Real
-// settings whose value does not parse. Empty when all is well.
-inline std::vector<std::string> problems(char *const *envp) {
+inline const char *envValue(char *const *envp, const char *name);
+
+// Part 258 (the user, 2026-12-12: no leaked settings): a launcher that builds the router's environment from nothing
+// (gr/settings_env.py) lists the settings it gave in GR_SETTINGS_SEAL. Every setting the run sees must be listed, and
+// every listed name must be a setting that is set -- anything else came from somewhere the launcher did not mean.
+inline std::vector<std::string> sealProblems(char *const *envp) {
   std::vector<std::string> out;
+  const char *seal = envValue(envp, "GR_SETTINGS_SEAL");
+  if (!seal)
+    return out;
+  std::vector<std::string> sealed;
+  for (std::string all = seal, w; !all.empty();) {
+    const size_t c = all.find(',');
+    w = all.substr(0, c);
+    all = c == std::string::npos ? std::string() : all.substr(c + 1);
+    if (!w.empty())
+      sealed.push_back(w);
+  }
+  const auto isSealed = [&](const char *n) {
+    for (const std::string &x : sealed)
+      if (x == n)
+        return true;
+    return false;
+  };
+  for (const Info &i : kTable)
+    if (std::strcmp(i.name, "GR_SETTINGS_SEAL") != 0 && envValue(envp, i.name) && !isSealed(i.name))
+      out.push_back(std::string(i.name) + " is set but not in GR_SETTINGS_SEAL: the launcher did not give it (a "
+                    "variable left in the environment?)");
+  for (const std::string &x : sealed) {
+    if (!find(x.c_str()))
+      out.push_back("GR_SETTINGS_SEAL lists " + x + ", which is not a setting");
+    else if (!envValue(envp, x.c_str()))
+      out.push_back("GR_SETTINGS_SEAL lists " + x + ", which is not set");
+  }
+  return out;
+}
+
+// Every problem with an environment (an envp-style array): unknown names under a known prefix, Int / Real settings
+// whose value does not parse, and (Part 258) settings that differ from the launcher's seal. Empty when all is well.
+inline std::vector<std::string> problems(char *const *envp) {
+  std::vector<std::string> out = sealProblems(envp);
   for (char *const *e = envp; e && *e; ++e) {
     const char *eq = std::strchr(*e, '=');
     if (!eq)
@@ -669,6 +708,119 @@ inline void checkEnvironment(char *const *envp = environ) {
   gr_io::fail(msg + "\n(pd39route --settings lists every setting)");
 }
 
+// Part 257 (the user, 2026-12-12: "make sure that any terms that are ignored are flagged in the logs as being
+// ignored"): settings the router reads only when another setting is set, or only for an ISPD 2024 / 2025 design. Each
+// row was found at its read site (gr/pd39_run.h: the read sits inside the parent's `if`, or inside `if (g24Mode)`), and
+// a set child whose condition fails changes nothing. Rows: the child; the settings any one of which it needs ('|'
+// separated, nullptr: none); whether it acts only on an ISPD 2024 / 2025 design; why; and `off`: when given, the rule
+// is instead "ignored when every parent is set to exactly this value" (a stage switched off). The stage rows were each
+// traced to their uses: the setting's variable is read only inside that stage (Part 257). Settings a stage shares with
+// another are left out even when it is off -- e.g. PD38ROUTE_SLOW_LPT, _CONFLICT and PD39ROUTE_SLOW_SEARCHES also act in
+// the batched region stage, PD7ROUTE_WL_BEND in the tree rebuild, and PD39ROUTE_SLOW_OVER is applied before the first
+// slow round. Not covered: the region, refinement and reclaim stages (their settings are shared with the fallback and
+// the portfolio), and PD3ROUTE_LA_FROM (which skips every 2D stage).
+struct Need {
+  const char *child;
+  const char *parents;
+  bool g24Only;
+  const char *why;
+  const char *off = nullptr;
+};
+inline constexpr Need kNeeds[] = {
+    {"PD34ROUTE_2D_HIST", nullptr, true, "the ISPD 2024 2D cost's history term"},
+    {"PD38ROUTE_SLOW_BATCH", "VROUTE_SLOW_ROUNDS", false, "the slow tier is off", "0"},
+    {"PD38ROUTE_SLOW_DAG", "VROUTE_SLOW_ROUNDS", false, "the slow tier is off", "0"},
+    {"PD38ROUTE_SLOW_SPREAD", "VROUTE_SLOW_ROUNDS", false, "the slow tier is off", "0"},
+    {"PD39ROUTE_SLOW_CUT", "VROUTE_SLOW_ROUNDS", false, "the slow tier is off", "0"},
+    {"PD39ROUTE_SLOW_PLATEAU", "VROUTE_SLOW_ROUNDS", false, "the slow tier is off", "0"},
+    {"PD7ROUTE_WL_BEND", "PD7ROUTE_WL|PD8ROUTE_REBUILD", false, "wirelength recovery and the tree rebuild are off", "0"},
+    {"PD7ROUTE_WL_MARGIN", "PD7ROUTE_WL", false, "wirelength recovery is off", "0"},
+    {"PD7ROUTE_WL_PASSES", "PD7ROUTE_WL", false, "wirelength recovery is off", "0"},
+    {"PD8ROUTE_REBUILD_MARGIN", "PD8ROUTE_REBUILD", false, "the tree rebuild is off", "0"},
+    {"PD8ROUTE_REBUILD_MAX_PINS", "PD8ROUTE_REBUILD", false, "the tree rebuild is off", "0"},
+    {"PD9ROUTE_SLOW_PIECES", "VROUTE_SLOW_ROUNDS", false, "the slow tier is off", "0"},
+    {"PD38ROUTE_FRAME_SIDE", "PD38ROUTE_FRAMES", false, "congestion frames are written only to PD38ROUTE_FRAMES"},
+    {"PD38ROUTE_FRAME_SPLIT", "PD38ROUTE_FRAMES", false, "congestion frames are written only to PD38ROUTE_FRAMES"},
+    {"PD39ROUTE_LAYER_C", "PD39ROUTE_POWER_LAYERS", true, "the power term's capacitances"},
+    {"PD39ROUTE_LAYER_R", "PD39ROUTE_TIMING_LAYERS", true, "the timing term's resistances"},
+    {"PD39ROUTE_PORTFOLIO_DELAY", "PD39ROUTE_PORTFOLIO", false, "a setting of the region stage's portfolio"},
+    {"PD39ROUTE_PORTFOLIO_WHEN", "PD39ROUTE_PORTFOLIO", false, "a setting of the region stage's portfolio"},
+    {"PD39ROUTE_POWER_LAYERS", nullptr, true, "the ISPD 2025 power term"},
+    {"PD39ROUTE_POWER_MULT", "PD39ROUTE_TIMING_LAYERS|PD39ROUTE_POWER_LAYERS", true, "scales the power term"},
+    {"PD39ROUTE_REGION_BATCH_ADAPT", "PD39ROUTE_REGION_BATCH", false, "a setting of the batched region stage"},
+    {"PD39ROUTE_REGION_BATCH_FALLBACK", "PD39ROUTE_REGION_BATCH", false, "a setting of the batched region stage"},
+    {"PD39ROUTE_REGION_BATCH_MAX", "PD39ROUTE_REGION_BATCH", false, "a setting of the batched region stage"},
+    {"PD39ROUTE_REGION_BATCH_ROUNDS", "PD39ROUTE_REGION_BATCH", false, "a setting of the batched region stage"},
+    {"PD39ROUTE_REGION_BATCH_UNTIL", "PD39ROUTE_REGION_BATCH", false, "a setting of the batched region stage"},
+    {"PD39ROUTE_TIMING_BENEFIT", "PD39ROUTE_TIMING_LAYERS|PD39ROUTE_POWER_LAYERS", true, "a setting of the timing term"},
+    {"PD39ROUTE_TIMING_GATE", "PD39ROUTE_TIMING_LAYERS", true, "a setting of the timing term"},
+    {"PD39ROUTE_TIMING_KMIN", "PD39ROUTE_TIMING_LAYERS|PD39ROUTE_POWER_LAYERS", true, "a setting of the timing term"},
+    {"PD39ROUTE_TIMING_LAYERS", nullptr, true, "the ISPD 2025 timing term"},
+    {"PD39ROUTE_TIMING_MULT", "PD39ROUTE_TIMING_LAYERS|PD39ROUTE_POWER_LAYERS", true, "a setting of the timing term"},
+    {"PD39ROUTE_TIMING_REF", nullptr, true, "the timing reference for an ISPD 2025 design"},
+    {"PD39ROUTE_TIMING_ROWS", "PD39ROUTE_TIMING_LAYERS|PD39ROUTE_POWER_LAYERS", true, "a setting of the timing term"},
+    {"PD39ROUTE_TIMING_SCALE", "PD39ROUTE_TIMING_LAYERS|PD39ROUTE_POWER_LAYERS", true, "a setting of the timing term"},
+    {"PD39ROUTE_TIMING_SLACK", "PD39ROUTE_TIMING_LAYERS|PD39ROUTE_POWER_LAYERS", true, "a setting of the timing term"},
+    {"PD39ROUTE_TIMING_SLACK_MODE", "PD39ROUTE_TIMING_SLACK", true, "how PD39ROUTE_TIMING_SLACK's file is applied"},
+    {"PD39ROUTE_TIMING_TREE", "PD39ROUTE_TIMING_LAYERS|PD39ROUTE_POWER_LAYERS", true, "a setting of the timing term"},
+};
+
+// The value an envp-style array gives name, or nullptr.
+inline const char *envValue(char *const *envp, const char *name) {
+  const size_t n = std::strlen(name);
+  for (char *const *e = envp; e && *e; ++e)
+    if (std::strncmp(*e, name, n) == 0 && (*e)[n] == '=')
+      return *e + n + 1;
+  return nullptr;
+}
+
+// Every set setting the run will ignore, as "NAME=value: reason". format: 0 an ISPD 2008 design, 1 an ISPD 2024 /
+// 2025 one, -1 unknown (`--settings`: the format rule is then left out).
+inline std::vector<std::string> ignored(char *const *envp, int format) {
+  std::vector<std::string> out;
+  for (const Need &n : kNeeds) {
+    const char *v = envValue(envp, n.child);
+    if (!v || !*v)
+      continue;
+    const std::string head = std::string(n.child) + "=" + v + ": ";
+    if (n.g24Only && format == 0) {
+      out.push_back(head + "read only for an ISPD 2024 / 2025 design (.cap .net), and this is an ISPD 2008 one (" +
+                    n.why + ")");
+      continue;
+    }
+    if (n.parents && n.off) { // a stage switched off: every parent set to `off`
+      bool allOff = true;
+      std::string ps = n.parents, list;
+      for (size_t a = 0, b; a <= ps.size(); a = b + 1) {
+        b = ps.find('|', a);
+        b = b == std::string::npos ? ps.size() : b;
+        const std::string p = ps.substr(a, b - a);
+        const char *pv = envValue(envp, p.c_str());
+        allOff &= pv && std::strcmp(pv, n.off) == 0;
+        list += (list.empty() ? "" : " and ") + p + "=" + n.off;
+      }
+      if (allOff)
+        out.push_back(head + "has no effect with " + list + " (" + n.why + ")");
+      continue;
+    }
+    if (n.parents) {
+      bool any = false;
+      std::string ps = n.parents, list;
+      for (size_t a = 0, b; a <= ps.size(); a = b + 1) {
+        b = ps.find('|', a);
+        b = b == std::string::npos ? ps.size() : b;
+        const std::string p = ps.substr(a, b - a);
+        const char *pv = envValue(envp, p.c_str());
+        any |= pv && *pv;
+        list += (list.empty() ? "" : " or ") + p;
+      }
+      if (!any)
+        out.push_back(head + "acts only when " + list + " is set, and it is not (" + n.why + ")");
+    }
+  }
+  return out;
+}
+
 // `pd39route --settings`: the table, with the value of every setting the environment sets.
 inline void print(std::ostream &os, char *const *envp = environ) {
   size_t w = 0;
@@ -687,6 +839,8 @@ inline void print(std::ostream &os, char *const *envp = environ) {
   os << kCount << " settings, " << set << " set in this environment\n";
   for (const std::string &s : problems(envp))
     os << "problem: " << s << "\n";
+  for (const std::string &s : ignored(envp, -1)) // Part 257 (the input format is not known here)
+    os << "ignored: " << s << "\n";
 }
 
 } // namespace settings

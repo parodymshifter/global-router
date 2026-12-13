@@ -3,6 +3,8 @@
 
   python3 gr/activity_reseed.py SRC_WORK_DIR NEW_WORK_DIR [--link]
   python3 gr/timing_loop.py DESIGN_DIR NEW_WORK_DIR --resume ...      # today's standard, activity term on
+      (add --accept-unrecorded when SRC is from before Part 257 and so has no run.json: the resume then logs every
+      option it could not verify -- the router build, settings files and scripts SRC's routes were made with)
   python3 gr/activity_reseed.py --selftest
 
 Why (Part 256, 2026-12-12): `timing_loop.py --reuse` takes its activity multipliers from the earlier loop's folder,
@@ -57,7 +59,7 @@ def reseed(src, dst, link=False, log=print):
     dropped_files, linked, copied = [], 0, 0
     for f in sorted(os.listdir(src)):
         s = os.path.join(src, f)
-        if not os.path.isfile(s) or f == 'scores.jsonl':
+        if not os.path.isfile(s) or f in ('scores.jsonl', 'run.json'):
             continue
         if f in ACTIVITY_FILES or is_power(f.split('.', 1)[0], kp_by_tag):
             dropped_files.append(f)
@@ -74,6 +76,21 @@ def reseed(src, dst, link=False, log=print):
         for r in kept:
             g.write(json.dumps(r) + '\n')
     gone = sorted({r['tag'] for r in rows if 'tag' in r and is_power(r['tag'], kp_by_tag)})
+    # Part 257: the new folder's run.json, which the resumed loop checks its options against. From SRC's own run.json
+    # if it has one; a loop from before Part 257 has none, so every field is 'unrecorded' and the resume needs
+    # --accept-unrecorded (and logs each field as not verified). power / rows_activity: None -- no candidate they
+    # apply to is left, so the resumed run's own values apply cleanly.
+    must = ('design', 'router', 'router_settings', 'openroad', 'evaluator', 'scripts', 'endpoints', 'power',
+            'rows_activity', 'grad')  # timing_loop.MUST (kept in step by the self-test)
+    srcm = os.path.join(src, 'run.json')
+    if os.path.exists(srcm):
+        m = json.load(open(srcm))
+        m['history'] = m.get('history', []) + [{k: v for k, v in m.items() if k != 'history'}]
+    else:
+        m = {f: 'unrecorded' for f in must}
+    m.update(power=None, rows_activity=None, reseeded_from=os.path.abspath(src), reseeded_dropped=gone)
+    with open(os.path.join(dst, 'run.json'), 'w') as g:
+        json.dump(m, g, indent=1, sort_keys=True)
     log(f'activity_reseed: {src} -> {dst}: kept {len(kept)} of {len(rows)} scores entries; dropped {len(gone)} power '
         f'candidates ({", ".join(gone) or "none"}) and {len(dropped_files)} files; {copied} copied, {linked} linked')
     return gone, dropped_files
@@ -92,7 +109,7 @@ def selftest():
         g.write(''.join(json.dumps(r) + '\n' for r in rows))
     files = ['base.route.xz', 'base.slack', 'k20i.route', 'k20i.err', 'k20ip1.route.xz', 'k20ip1.err',
              'k20ip1m1.slack', 'k20ip1m1e35t.rows', 'k20ip4.route', 'k20im1.route.xz', 'merged1.slack', 'loop.tsv',
-             'act.tsv.xz']
+             'act.tsv.xz']  # no run.json: a loop from before Part 257
     for f in files:
         open(os.path.join(src, f), 'w').write(f)
     gone, dropped = reseed(src, dst, link=True, log=lambda s: None)
@@ -100,11 +117,21 @@ def selftest():
     kept = [json.loads(ln) for ln in open(os.path.join(dst, 'scores.jsonl'))]
     ok = gone == ['k20ip1', 'k20ip1m1', 'k20ip1m1e35t']
     ok &= left == sorted(['base.route.xz', 'base.slack', 'k20i.route', 'k20i.err', 'k20im1.route.xz', 'merged1.slack',
-                          'loop.tsv', 'scores.jsonl'])  # k20ip4 (never scored) goes by its tag
+                          'loop.tsv', 'scores.jsonl', 'run.json'])  # k20ip4 (never scored) goes by its tag
     ok &= [r.get('tag') for r in kept] == ['base', 'k20i', None, 'k20im1']
     ok &= os.stat(os.path.join(dst, 'k20i.route')).st_ino == os.stat(os.path.join(src, 'k20i.route')).st_ino
     ok &= os.stat(os.path.join(dst, 'loop.tsv')).st_ino != os.stat(os.path.join(src, 'loop.tsv')).st_ino
     ok &= sorted(os.listdir(src)) == sorted(files + ['scores.jsonl'])  # SRC untouched
+    # Part 257: the reseeded folder's run.json -- every field unrecorded but the power ones, which no cached candidate
+    # needs any more; the field list matches timing_loop.py's
+    m = json.load(open(os.path.join(dst, 'run.json')))
+    import timing_loop
+    ok &= set(timing_loop.MUST) <= set(m) and m['power'] is None and m['rows_activity'] is None
+    ok &= all(m[f] == 'unrecorded' for f in timing_loop.MUST if f not in ('power', 'rows_activity'))
+    pr, _ = timing_loop.compare_manifest(m, {f: 'x' for f in timing_loop.MUST}, {'base': 0}, set())
+    ok &= len(pr) == len(timing_loop.MUST) - 3  # refused until --accept-unrecorded (grad: nothing cached it applies to)
+    pr, _ = timing_loop.compare_manifest(m, {f: 'x' for f in timing_loop.MUST}, {'base': 0}, set(), True)
+    ok &= pr == []
     # refused: an existing NEW, a SRC that has activity multipliers
     for bad_dst, extra in ((dst, None), (os.path.join(t, 'dst2'), 'activity.mult')):
         if extra:

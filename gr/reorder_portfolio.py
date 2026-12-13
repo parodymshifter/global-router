@@ -53,6 +53,9 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import settings_env  # noqa: E402  Part 258: one loader, clean and sealed environments
+
 GR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_SPREADS = '64,56,80,68,60,72'
 DEFAULT_SETTINGS = ['@standard.env', '@fast08.env', '@speed08.env']
@@ -79,6 +82,42 @@ def key(rec):
 def best_of(recs):
     ok = [r for r in recs if r.get('status') == 'OK']
     return min(ok, key=key) if ok else None
+
+
+OWN = ('PD38ROUTE_SLOW_SPREAD', 'VROUTE_SLOW_ROUNDS')  # Part 257: set per run by the portfolio itself
+
+
+def setting_layers(settings, sets, extra):
+    """Part 257: one run's settings in the order its job line applies them (run_batch.sh exports left to right, the
+    last value wins): the settings files, the driver's search pair (SEARCH), the run's own (extra), then --set.
+    Returns (final {VAR: value}, [(VAR, replaced value, its source, final value, final source)]) -- every value a later
+    layer replaces with a different one, so the log can say it is ignored."""
+    # Part 258: through gr/settings_env.py -- the files' own redefinitions must be marked `override` (else Clash), and
+    # the layers after them are explicit
+    def pairs(xs):
+        return [tuple(x.split('=', 1)) for x in xs]
+    final, _, replaced = settings_env.resolve(
+        [x for x in settings if x.startswith('@')] + [('a job line setting', pairs([x for x in settings if not x.startswith('@')]))],
+        explicit=[('the driver (two-ended search, Part 202)', pairs(SEARCH)), ('this run', pairs(extra)),
+                  ('--set', pairs(sets))])
+    def label(where):  # a settings file's 'fast08.env:31' reads as '@fast08.env', as on the job line
+        m = re.match(r'^(.+\.env):\d+$', where)
+        return '@' + m.group(1) if m else where
+    return final, [(k, old, label(osrc), new, label(nsrc)) for k, old, osrc, new, nsrc in replaced]
+
+
+def ignored_settings_log(settings, sets, spreads, noslow_first, log):
+    """Part 257: log every setting a job line replaces (so it is ignored), for the no-slow-tier run and the spread runs."""
+    runs = ([('the run without the slow tier', [NOSLOW])] if noslow_first else []) + \
+           [('every spread run', ['PD38ROUTE_SLOW_SPREAD=<its spread>'])]  # a placeholder: replaced even if equal
+    for what, extra in runs:
+        _, replaced = setting_layers(settings, sets, extra)
+        for k, old, where, new, by in replaced:
+            if k == 'PD38ROUTE_SLOW_SPREAD' and by == 'this run':
+                new = f"its own spread ({','.join(spreads)})"
+            log(f'ignored in {what}: {k}={old} from {where} (replaced by {new} from {by})')
+        if extra == [NOSLOW]:
+            log(f'ignored in {what}: PD38ROUTE_SLOW_SPREAD and the other slow-tier settings (there is no slow tier)')
 
 
 def variants(spreads):
@@ -284,6 +323,10 @@ def finish(work, tag, recs, t0, jobs, out, log):
     log(f"{tag}: kept {desc(best)}: overflow {best['of']} (max {best['max']}), wirelength {best['wl']}; "
         f"{len(recs)} runs, {wall:.0f} s wall; overflow by spread: "
         + ', '.join(f"{r['spread']}: {r.get('of', '?')}" for r in recs))
+    slog = os.path.join(work, best['name'] + '.settings.log')  # 2026-12-13: the kept run's build and configuration
+    rec = [x for x in open(slog, errors='replace').read().splitlines() if x.startswith('record:')] \
+        if os.path.exists(slog) else []
+    log(f"{tag}: kept run's " + (rec[-1] if rec else f'record: MISSING (no record line in {slog})'))
     if out:
         src = os.path.join(work, best['name'] + '.route.gz')
         if out.endswith('.gz'):
@@ -310,6 +353,34 @@ def selftest():
              'a_sp60 status=DISAGREE of=10 max=2 wl=50 eval_of=12 eval_max=2 eval_wl=50 2d=1 real_s=1 cpu_s=1 rss_mb=1',
              'a_sp72 status=ILLEGAL of=0 max=0 wl=10 eval_of=0 eval_max=0 eval_wl=10 2d=1 real_s=1 cpu_s=1 rss_mb=1']
     recs = [parse_summary(l) for l in lines]
+    # Part 257: the job line's layers -- a value a later layer replaces is reported (so it can be logged as ignored)
+    fin, rep_ = setting_layers(['@standard.env', '@fast08.env', '@speed08.env'], [], ['PD38ROUTE_SLOW_SPREAD=56'])
+    check(fin['PD38ROUTE_SLOW_SPREAD'] == '56' and ('PD38ROUTE_SLOW_SPREAD', '64', '@fast08.env', '56', 'this run')
+          in rep_, "layers: fast08.env's spread is replaced by the run's own, and reported")
+    fin, rep_ = setting_layers(['@standard.env'], ['PD39ROUTE_SEARCH_BIDIR=0'], [NOSLOW])
+    check(fin['PD39ROUTE_SEARCH_BIDIR'] == '0' and fin['VROUTE_SLOW_ROUNDS'] == '0' and
+          ('VROUTE_SLOW_ROUNDS', '150', '@standard.env', '0', 'this run') in rep_ and
+          ('PD39ROUTE_SEARCH_BIDIR', '2', 'the driver (two-ended search, Part 202)', '0', '--set') in rep_,
+          'layers: --set wins over the driver; the run without the slow tier replaces the rounds, reported')
+    tmp_env = os.path.join(GR, '.selftest_bidir0.env')
+    try:  # a settings file asking for the one-ended search is overridden by the driver's pair: reported
+        open(tmp_env, 'w').write('PD39ROUTE_SEARCH_BIDIR=0\n')
+        fin, rep_ = setting_layers(['@standard.env', '@.selftest_bidir0.env'], [], [])
+        check(fin['PD39ROUTE_SEARCH_BIDIR'] == '2' and ('PD39ROUTE_SEARCH_BIDIR', '0', '@.selftest_bidir0.env', '2',
+              'the driver (two-ended search, Part 202)') in rep_, "layers: a settings file's BIDIR=0 is replaced, "
+              'and reported as ignored')
+    finally:
+        os.remove(tmp_env)
+    msgs = []
+    ignored_settings_log(['@standard.env', '@fast08.env'], [], ['64'], True, msgs.append)
+    check(any('PD38ROUTE_SLOW_SPREAD=64 from @fast08.env' in m and 'its own spread' in m for m in msgs) and
+          any('there is no slow tier' in m for m in msgs), 'the ignored-settings log names both')
+    r = subprocess.run([sys.executable, os.path.abspath(__file__), '/nonexistent/x.gr', tempfile.gettempdir(),
+                        '--spreads', '64,56,64', '--set', 'PD38ROUTE_SLOW_SPREAD=64', 'VROUTE_SLOW_ROUNDS=0'],
+                       capture_output=True, text=True)
+    check(r.returncode != 0 and '--spreads repeats 64' in r.stderr + r.stdout and
+          '--set PD38ROUTE_SLOW_SPREAD=64' in r.stderr + r.stdout and '--set VROUTE_SLOW_ROUNDS=0' in r.stderr + r.stdout,
+          'the command line: a repeated spread and --set of a per-run setting are refused before any run')
     b = best_of(recs)
     check(b is not None and b['name'] == 'a_sp68', 'selection: overflow, then max overflow, then wirelength, among '
           'status=OK only (a lower-overflow run that failed its checks is never kept)')
@@ -456,28 +527,32 @@ def main():
     try:
         if not all(int(x) >= 0 for x in a.spreads.split(',')) or not a.spreads.split(','):
             raise ValueError
+        dup = sorted({x for x in a.spreads.split(',') if a.spreads.split(',').count(x) > 1})
+        if dup:  # Part 257: two runs would share one label and one set of output files
+            p.add(f"--spreads repeats {','.join(dup)} (each spread is one run; got '{a.spreads}')")
     except ValueError:
         p.add(f"--spreads takes tile sides >= 0, e.g. {DEFAULT_SPREADS} (got '{a.spreads}')")
+    for x in a.sets:  # Part 257: --set comes last on every job line, so these would replace every run's own value
+        if '=' in x and x.split('=', 1)[0] in OWN:
+            p.add(f"--set {x}: the portfolio sets {x.split('=', 1)[0]} per run ("
+                  + ('--spreads chooses the spreads' if x.startswith('PD38') else
+                     '--no-noslow-first drops the run without the slow tier; the settings files set the rounds')
+                  + '); --set would make every run the same')
     if not 1 <= a.jobs <= 3:
         p.add(f'--jobs takes 1 to 3 (the machine-wide cap; got {a.jobs})')
     router = a.router if os.path.isabs(a.router) else os.path.join(GR, a.router)
     env = {}
     for item in a.settings + a.sets:
         if item.startswith('@'):
-            f = os.path.join(GR, item[1:])
-            if p.need_file(f, 'the settings file'):
-                for line in open(f):
-                    line = line.rstrip('\n')
-                    if line and not line.startswith('#') and '=' in line:
-                        k, v = line.split('=', 1)
-                        env[k] = v
-        elif '=' in item and item.split('=', 1)[0]:
-            k, v = item.split('=', 1)
-            env[k] = v
-        else:
+            p.need_file(os.path.join(GR, item[1:]), 'the settings file')
+        elif not ('=' in item and item.split('=', 1)[0]):
             p.add(f"a setting must be @file or NAME=value (got '{item}')")
+    try:  # Part 258: the settings as a run gets them (every layer; an unmarked redefinition in a file is a problem)
+        env, _ = setting_layers(a.settings, a.sets, [])
+    except (settings_env.Clash, ValueError) as e:
+        p.add(f'the settings: {e}')
     if p.need_exe(router, 'the router'):  # the router lists what it would refuse under these settings
-        r = subprocess.run([router, '--settings'], env={**os.environ, **env}, capture_output=True, text=True)
+        r = subprocess.run([router, '--settings'], env=settings_env.clean_env(env), capture_output=True, text=True)
         for line in r.stdout.splitlines():
             if line.startswith('problem: '):
                 p.add('the router refuses its settings: ' + line[len('problem: '):])
@@ -485,6 +560,8 @@ def main():
 
     def log(s):
         print(f'{time.strftime("%Y-%m-%d %H:%M:%S")} {s}', flush=True)
+
+    ignored_settings_log(a.settings, a.sets, a.spreads.split(','), a.noslow_first, log)  # Part 257
 
     if len(designs) == 1:
         best, _, _ = portfolio(designs[0], os.path.abspath(work), out=a.out, spreads=a.spreads, jobs=a.jobs,

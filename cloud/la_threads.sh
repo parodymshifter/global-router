@@ -35,19 +35,39 @@ if [ -s "$D/summary.tsv" ] && awk -F'\t' 'NR > 1 && $3 != 0 {f = 1} END {exit !f
   mv "$D" "$A" && echo "an earlier attempt had failed runs; set aside as $A"
   [ -f "$HOME/runs/la_threads.log" ] && cp "$HOME/runs/la_threads.log" "$A/la_threads.log.before"
 fi
-mkdir -p "$D"
 [ -f "$CAP" ] && [ -f "$NET" ] || { echo "missing $CAP or $NET (push sends them; setup installs them)"; exit 1; }
 [ -x "$REPO/gr/pd39route" ] || { echo "missing $REPO/gr/pd39route (run setup)"; exit 1; }
+# Part 257 (the user, 2026-12-12: "any attempt to resume must verify that the selected options are compatible with the
+# ones from the run being resumed"): what every run's result depends on -- the router build, the design, and every
+# router setting the runs get (the settings files and this shell's environment, as the router itself lists them; the
+# thread count is per run). An earlier attempt is resumed only if it recorded the same; otherwise it is set aside.
+# Part 258: the settings come only from the files (gr/settings_env.py); nothing in this shell reaches the router.
+config() {
+  ( cd "$REPO/gr" &&
+    echo "router $(sha256sum ./pd39route | cut -c1-64)"
+    echo "design $(sha256sum "$CAP" | cut -c1-64) $(stat -c %s "$NET")"
+    python3 settings_env.py settings @standard.env @standard24.env @fast24.env 2> /dev/null | sed 's/=/ /' )
+}
+CONF=$(config)
+if [ -d "$D" ] && ls "$D"/*.done > /dev/null 2>&1; then
+  if [ ! -f "$D/config.txt" ]; then
+    A="$D.unrecorded-$(date -u +%Y%m%dT%H%M%SZ)"
+    mv "$D" "$A" && echo "resume check: the earlier attempt recorded no config.txt, so it cannot be verified; set aside as $A"
+  elif [ "$(cat "$D/config.txt")" != "$CONF" ]; then
+    A="$D.different-$(date -u +%Y%m%dT%H%M%SZ)"
+    echo "resume check: the earlier attempt ran with a different router, design or settings:"
+    diff "$D/config.txt" <(printf '%s\n' "$CONF") | sed 's/^/  /'
+    mv "$D" "$A" && echo "set aside as $A; starting fresh"
+  else
+    echo "resume check: compatible with $D/config.txt (same router build, design and settings)"
+  fi
+fi
+mkdir -p "$D"
+printf '%s\n' "$CONF" > "$D/config.txt"
 "$GL" la-verify-inputs sha256sum --strict -c "$HOME/logs/inputs24-MANIFEST.sha256" ||
   { echo "the design does not match ~/logs/inputs24-MANIFEST.sha256; not run"; exit 1; }
 
-# the settings files, line by line, never sourced (fast08.env-style values can hold ';'; CLAUDE.md)
-loadenv() {
-  local line
-  while IFS= read -r line || [ -n "$line" ]; do
-    case "$line" in '' | '#'*) continue ;; *=*) export "${line?}" ;; esac
-  done < "$1"
-}
+# settings_env.py (above): the settings files, line by line, never sourced (fast08.env-style values can hold ';'; CLAUDE.md)
 vm() { awk -v k="$1" '$1 == k {print $2}' /proc/vmstat; }
 
 {
@@ -66,10 +86,13 @@ for i in $(seq 1 "$REPEAT"); do
     if [ -f "$D/$n.done" ]; then echo "$n done already; skipped"; continue; fi
     si0=$(vm pswpin); so0=$(vm pswpout)
     (
-      loadenv standard.env; loadenv standard24.env; loadenv fast24.env
-      export PD37ROUTE_THREADS="$t" PD37ROUTE_BATCH_TRACE=1
+      # Part 258: an environment built from nothing and sealed (pd39route stops on any setting not listed)
+      vars=()
+      while IFS= read -r l; do vars[${#vars[@]}]="$l"; done < <(python3 settings_env.py env --log "$D/$n.settings.log" \
+        --router ./pd39route @standard.env @standard24.env @fast24.env PD37ROUTE_THREADS="$t" PD37ROUTE_BATCH_TRACE=1 || echo SETTINGS_FAILED=1)
+      case " ${vars[*]} " in *' SETTINGS_FAILED=1 '*) echo "$n: the settings do not load; see $D/$n.settings.log"; exit 2 ;; esac
       GR_OUT="$D/$n.log" GR_CGROUP=1 GR_SAMPLE=10 GR_DESC="pd39route @standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=$t mempool_cluster_ranking" \
-        "$GL" "la-$n" ./pd39route "$CAP" "$NET" "$D/$n.g24sol"
+        "$GL" "la-$n" env -i "${vars[@]}" ./pd39route "$CAP" "$NET" "$D/$n.g24sol"
     )
     rc=$?
     si1=$(vm pswpin); so1=$(vm pswpout)

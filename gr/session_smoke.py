@@ -3,10 +3,11 @@
 measurement the loop makes on a small design without crashing, and agree with each other (HISTORY_COST_SWEEP.md
 Part 243: a session-script bug crashed the cloud's mempool_cluster loop after 2.5 hours; ariane shows it in 75 s).
 
-  python3 gr/session_smoke.py DESIGN_DIR WORK_DIR [--session OPENROAD | --no-session]  |  --selftest
+  python3 gr/session_smoke.py DESIGN_DIR WORK_DIR [--session OPENROAD | --no-session] [--slack-bands N]  |  --selftest
 
 The design is routed twice with timing_loop.py's own route() (unbiased, then with the power term kp 1), then measured
-as the loop measures, SLACK_BANDS as set in the environment:
+as the loop measures, with the loop's slack bands (--slack-bands N; Part 258: an exported SLACK_BANDS no longer
+reaches the scripts and is refused):
   session (unless --no-session): LOAD the first route, SCORE, SLACK; REPLACE with the second (only its changed nets),
            SCORE, SLACK -- every command the loop's long-lived session runs;
   fresh:   timing_slack.tcl on both routes with the original build, as `--no-session` and confirm_fresh() do.
@@ -131,6 +132,15 @@ if __name__ == '__main__':
     if '--session' in a:
         k = a.index('--session')
         session_bin = a[k + 1]
+        del a[k:k + 2]
+    if 'SLACK_BANDS' in os.environ:  # Part 258: OpenROAD gets a clean environment; it would be dropped unseen
+        sys.exit(f"session_smoke.py: SLACK_BANDS={os.environ['SLACK_BANDS']} is set in the environment, which no longer "
+                 f"reaches the slack scripts (Part 258): give --slack-bands {os.environ['SLACK_BANDS']} instead")
+    if '--slack-bands' in a:
+        k = a.index('--slack-bands')
+        if k + 1 >= len(a) or not a[k + 1].isdigit() or int(a[k + 1]) < 1:
+            sys.exit('session_smoke.py: --slack-bands takes a band count >= 1')
+        tl.SLACK_HELPERS = {'SLACK_BANDS': a[k + 1]}
         del a[k:k + 2]
     if len(a) != 2:
         sys.exit(__doc__)

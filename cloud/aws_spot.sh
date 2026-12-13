@@ -13,7 +13,7 @@
 #                                            clone this repo at HEAD, build pd39route, both OpenROAD trees, the
 #                                            evaluator (~1-2 h; log: setup.log; ends with SETUP OK)
 #   cloud/aws_spot.sh run visible|blind [timing_loop options]
-#                                            patch again, then start the loop (SLACK_BANDS=16, --lean; --resume once
+#                                            patch again, then start the loop (--slack-bands 16, --lean; --resume once
 #                                            its work dir exists; inputs checked against their manifest first). It
 #                                            restarts by itself after a spot interruption, and the instance stops
 #                                            itself when the loop ends (AUTO_STOP=0 to keep it up). PATCH=0 skips

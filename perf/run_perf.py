@@ -31,18 +31,6 @@ def sh(cmd, **kw):
     return subprocess.run(cmd, check=True, **kw)
 
 
-def load_env(path):
-    env = {}
-    with open(path) as f:
-        for line in f:
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            k, v = line.split("=", 1)
-            env[k.strip()] = v.strip()
-    return env
-
-
 def timed_run(cmd, env, log_path):
     """Run cmd; return (exit code, wall s, CPU s, peak RSS MB) for that process alone."""
     t0 = time.perf_counter()
@@ -106,10 +94,13 @@ def main():
     with open(design, "w") as f:
         sh([sys.executable, os.path.join(ROOT, "perf", "gen_synth.py")], stdout=f)
 
-    env = dict(os.environ)
-    env.update(load_env(a.env_file))
-    # Bound the work so the job finishes in about a minute and stays comparable.
-    env.update({"VROUTE_FAST_ROUNDS": "12", "VROUTE_SLOW_ROUNDS": "12"})
+    # Part 258: the settings file through gr/settings_env.py and an environment built from nothing, sealed -- nothing
+    # from the launching shell reaches the router. Bound the work so the job finishes in about a minute.
+    sys.path.insert(0, os.path.join(ROOT, "gr"))
+    import settings_env
+    settings, _, _ = settings_env.resolve(["@" + os.path.abspath(a.env_file)],
+                                          explicit=[("run_perf.py", [("VROUTE_FAST_ROUNDS", "12"), ("VROUTE_SLOW_ROUNDS", "12")])])
+    env = settings_env.clean_env(settings)
 
     runs = []
     for i in range(a.repeat):
