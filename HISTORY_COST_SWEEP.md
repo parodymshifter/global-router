@@ -20229,3 +20229,16 @@ router source, with the settings files of that day.
 
 **Steps 2-3: 41 of 41 replayable records identical.** Details: `SETTINGS_PROVENANCE_AUDIT.md`, "Results: step 3".
 
+**Step 4** (the user, 2026-12-13 11:52: "Go ahead with step 4"): the report, one row per record
+(`SETTINGS_PROVENANCE_AUDIT.md`, "Step 4: report"; `GlobalRouterRuns/audit/step4.py`, `report.tsv`).
+- **Results.** Of 43 records, 41 replay exactly, with no flag and no difference, so no Part needs a correction.
+  Visible mempool_cluster is pending (cloud, 2026-12-24 or later, on the user's yes). Blind mempool_cluster stays
+  **unverified**.
+- **Leaks.** Leaked settings are ruled out for the 41 by clean replay. The two mempool_cluster records show none in
+  their logs, which is not proof of none.
+- **Replaced values.** Where one settings layer replaces another's value, it does so only as documented.
+- **Inert settings.** The only inert settings are the four slow-tier ones in the 14 no-slow-tier ISPD 2008 runs. Those
+  runs are documented as having no slow tier.
+- **2025 build.** `gr/pd39route.p248`, the stand-in for the 2025 records' build, is confirmed by their ten identical
+  routes.
+

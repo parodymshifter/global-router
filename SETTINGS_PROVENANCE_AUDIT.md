@@ -219,3 +219,100 @@ documented build and settings.
 Cloud, waiting until 2026-12-24 or later) and blind mempool_cluster (**unverified**: the candidate's stderr was not
 kept).
 
+## Step 4: report (2026-12-13 11:52 EST)
+
+The user (2026-12-13 11:52): "Go ahead with step 4". The table below has one row per record from step 0's inventory.
+It was built by `~/Code/GlobalRouterRuns/audit/step4.py` from `inventory.tsv`, `screen.tsv` and the `replay_*.tsv`
+files; `report.tsv` there adds each record's step-1 checks.
+
+**Summary: 43 records.**
+- 41 replay exactly: 39 routes byte-identical, plus 13 ISPD 2024 runs whose whole trace is identical (no route was
+  kept for them).
+- 2 are not replayed: visible mempool_cluster (pending) and blind mempool_cluster (**unverified**).
+- No check flagged any record. No record differs, so no Part needs a correction.
+
+What each of Part 257's four failure modes comes to:
+- **(a) Leaked environment.** Ruled out for the 41 replayed records. Each replay ran in an environment holding nothing
+  but the documented settings, and it matched. Had an undocumented variable changed a record, the clean replay would
+  differ. For the two mempool_cluster records, only the log screen speaks:
+  - visible: names, tags and loop all clean;
+  - blind: the loop's log shows the claimed value, but no candidate stderr was kept;
+  - for both, that means "none seen", not "none".
+- **(b) Silent last-one-wins.** 16 records replace values between layers, all as documented:
+  - `speed08.env` over `standard.env` and `fast08.env` (the region box cap, the portfolio and when it starts);
+  - the job line's `VROUTE_SLOW_ROUNDS=0` or the slow-tier spread.
+  - Since Part 258 such replacements must be marked `override` in the file, or given explicitly and reported.
+- **(c) Inert settings believed active.** 14 ISPD 2008 records (the 12 zero-overflow designs, plus newblue3 31384 and
+  newblue4 132) were kept from the run without the slow tier. There, four slow-tier settings are inert:
+  `PD38ROUTE_SLOW_BATCH`, `PD38ROUTE_SLOW_SPREAD`, `PD39ROUTE_SLOW_PLATEAU` and `PD9ROUTE_SLOW_PIECES`. No record
+  credits them: Part 249 documents those runs as having no slow tier. None was found elsewhere.
+- **(d) Reused state on resume.** The 2025 loops' resumes and reuses are the ones their Parts document (step 1, check
+  L). The 2025 replays reran each final candidate from its saved rows, tree and multiplier files. Step 1's check T
+  matched each candidate's start-up lines to its tag. Whether those saved files would be derived the same way again
+  was not replayed: that would mean rerunning the loops and their OpenROAD sessions (**unverified**, beyond check T).
+
+Builds:
+- **2025 records.** `gr/pd39route.p248` stood in for the 2026-12-09 `gr/pd39route`, which was rebuilt in Part 258.
+  Step 1 marked this stand-in unverified. All ten replayed routes are byte-identical on it, so for these records it
+  gives the same routes.
+- **newblue3 30914 and bigblue4 88.** These now rest on `gr/pd39route.p233r` (step 3).
+- **Binaries to keep:** `gr/pd39route.p248`, `gr/pd39route.p233r`, `GlobalRouterRuns/p216/frozen/pd39route` and
+  `GlobalRouterTemp/p233/cgbound233l`.
+
+Still open:
+- **visible mempool_cluster.** Replay its final candidate from the saved rows on the cloud instance, after 2026-12-24
+  and only on the user's yes.
+- **blind mempool_cluster.** Stays **unverified** unless its loop is rerun.
+
+| Record | Part | Command | Replayed | Build | Result | Inert settings | Leak evidence |
+|---|---|---|---|---|---|---|---|
+| 2008 adaptec1 0 | 249 | F1 | kept run (no slow tier) | `pd39route.p248` | route byte-identical | 4 slow-tier settings (slow tier off) | none: the clean replay matches |
+| 2008 adaptec2 0 | 249 | F1 | kept run (no slow tier) | `pd39route.p248` | route byte-identical | 4 slow-tier settings (slow tier off) | none: the clean replay matches |
+| 2008 adaptec3 0 | 249 | F1 | kept run (no slow tier) | `pd39route.p248` | route byte-identical | 4 slow-tier settings (slow tier off) | none: the clean replay matches |
+| 2008 adaptec4 0 | 249 | F1 | kept run (no slow tier) | `pd39route.p248` | route byte-identical | 4 slow-tier settings (slow tier off) | none: the clean replay matches |
+| 2008 adaptec5 0 | 249 | F1 | kept run (no slow tier) | `pd39route.p248` | route byte-identical | 4 slow-tier settings (slow tier off) | none: the clean replay matches |
+| 2008 bigblue1 0 | 249 | F1 | kept run (no slow tier) | `pd39route.p248` | route byte-identical | 4 slow-tier settings (slow tier off) | none: the clean replay matches |
+| 2008 bigblue2 0 | 249 | F1 | kept run (no slow tier) | `pd39route.p248` | route byte-identical | 4 slow-tier settings (slow tier off) | none: the clean replay matches |
+| 2008 bigblue3 0 | 249 | F1 | kept run (no slow tier) | `pd39route.p248` | route byte-identical | 4 slow-tier settings (slow tier off) | none: the clean replay matches |
+| 2008 bigblue4 130 | 249 | F1 | kept run (spread 80) | `pd39route.p248` | route byte-identical | none | none: the clean replay matches |
+| 2008 newblue1 0 | 249 | F1 | kept run (no slow tier) | `pd39route.p248` | route byte-identical | 4 slow-tier settings (slow tier off) | none: the clean replay matches |
+| 2008 newblue2 0 | 249 | F1 | kept run (no slow tier) | `pd39route.p248` | route byte-identical | 4 slow-tier settings (slow tier off) | none: the clean replay matches |
+| 2008 newblue3 31384 | 249 | F1 | kept run (no slow tier) | `pd39route.p248` | route byte-identical | 4 slow-tier settings (slow tier off) | none: the clean replay matches |
+| 2008 newblue4 132 | 249 | F1 | kept run (no slow tier) | `pd39route.p248` | route byte-identical | 4 slow-tier settings (slow tier off) | none: the clean replay matches |
+| 2008 newblue5 0 | 249 | F1 | kept run (no slow tier) | `pd39route.p248` | route byte-identical | 4 slow-tier settings (slow tier off) | none: the clean replay matches |
+| 2008 newblue6 0 | 249 | F1 | kept run (no slow tier) | `pd39route.p248` | route byte-identical | 4 slow-tier settings (slow tier off) | none: the clean replay matches |
+| 2008 newblue7 56 | 249 | F1 | kept run (spread 64) | `pd39route.p248` | route byte-identical | none | none: the clean replay matches |
+| 2008 newblue3 30914 | 233 | F2 | final restart from the merged route | `pd39route.p233r` (rebuilt from 3d11b39) | route byte-identical | none | none: the clean replay matches |
+| 2008 bigblue4 88 | 234 | F3 | final restart from the merged route | `pd39route.p233r` (rebuilt from 3d11b39) | route byte-identical | none | none: the clean replay matches |
+| 2024 ariane133_51 22341913 | 123/216 | F4 | the run | `p216/frozen/pd39route` | trace identical (no route kept) | none | none: the clean replay matches |
+| 2024 ariane133_68 19574952 | 123/216 | F4 | the run | `p216/frozen/pd39route` | trace identical (no route kept) | none | none: the clean replay matches |
+| 2024 ariane_68_rank 22393776 | 123/216 | F4 | the run | `p216/frozen/pd39route` | trace identical (no route kept) | none | none: the clean replay matches |
+| 2024 bsg_chip 111738835 | 123/216 | F4 | the run | `p216/frozen/pd39route` | trace identical (no route kept) | none | none: the clean replay matches |
+| 2024 bsg_chip_rank 109148119 | 123/216 | F4 | the run | `p216/frozen/pd39route` | trace identical (no route kept) | none | none: the clean replay matches |
+| 2024 mempool_cluster 1611213790 | 123/216 | F4 | the run | `p216/frozen/pd39route` | trace identical (no route kept) | none | none: the clean replay matches |
+| 2024 mempool_cluster_ranking 1769935700 | 123/216 | F4 | the run | `p216/frozen/pd39route` | trace identical (no route kept) | none | none: the clean replay matches |
+| 2024 mempool_group 393162854 | 123/216 | F4 | the run | `p216/frozen/pd39route` | trace identical (no route kept) | none | none: the clean replay matches |
+| 2024 mempool_group_rank 378522596 | 123/216 | F4 | the run | `p216/frozen/pd39route` | trace identical (no route kept) | none | none: the clean replay matches |
+| 2024 mempool_tile 15080618 | 123/216 | F4 | the run | `p216/frozen/pd39route` | trace identical (no route kept) | none | none: the clean replay matches |
+| 2024 mempool_tile_rank 13656961 | 123/216 | F4 | the run | `p216/frozen/pd39route` | trace identical (no route kept) | none | none: the clean replay matches |
+| 2024 nvdla 47966979 | 123/216 | F4 | the run | `p216/frozen/pd39route` | trace identical (no route kept) | none | none: the clean replay matches |
+| 2024 nvdla_rank 42891760 | 123/216 | F4 | the run | `p216/frozen/pd39route` | trace identical (no route kept) | none | none: the clean replay matches |
+| 2025 visible ariane -4.3212 | 253 | F5 | final candidate, from its saved inputs | `pd39route.p248` | route byte-identical | none | none: the clean replay matches |
+| 2025 visible bsg_chip -2.5464 | 253 | F5 | final candidate, from its saved inputs | `pd39route.p248` | route byte-identical | none | none: the clean replay matches |
+| 2025 visible NV_NVDLA_partition_c -6.4585 | 254 | F5 | final candidate, from its saved inputs | `pd39route.p248` | route byte-identical | none | none: the clean replay matches |
+| 2025 visible mempool_tile_wrap -2.5743 | 254 | F5 | final candidate, from its saved inputs | `pd39route.p248` | route byte-identical | none | none: the clean replay matches |
+| 2025 visible mempool_group -15.9740 | 247 | F5 | final candidate, from its saved inputs | `pd39route.p248` | route byte-identical | none | none: the clean replay matches |
+| 2025 visible mempool_cluster -0.8166 | 243 | F5 | - | - | pending: inputs on the stopped cloud instance (after 2026-12-24, on the user's yes) | none | none seen in the logs; not replayed |
+| 2025 blind ariane -0.3011 | 254 | F5 | final candidate, from its saved inputs | `pd39route.p248` | route byte-identical | none | none: the clean replay matches |
+| 2025 blind bsg_chip -0.2359 | 247/253 | F5 | final candidate, from its saved inputs | `pd39route.p248` | route byte-identical | none | none: the clean replay matches |
+| 2025 blind NV_NVDLA_partition_c -1.4454 | 254 | F5 | final candidate, from its saved inputs | `pd39route.p248` | route byte-identical | none | none: the clean replay matches |
+| 2025 blind mempool_tile_wrap -3.6235 | 253 | F5 | final candidate, from its saved inputs | `pd39route.p248` | route byte-identical | none | none: the clean replay matches |
+| 2025 blind mempool_group -3.0407 | 247 | F5 | final candidate, from its saved inputs | `pd39route.p248` | route byte-identical | none | none: the clean replay matches |
+| 2025 blind mempool_cluster -1.6507 (contest 1.4372) | 227 | F5 | - | - | **unverified**: the candidate's stderr was not kept | none | none seen in the logs (screen gap: T); not replayed |
+
+Documented commands:
+- **F1**: reorder_portfolio.py (noslow first) on pd39route @standard.env @fast08.env @speed08.env
+- **F2**: off-flow: cgbound.cpp window LNS from Part 214 route, then late-stage restart (PD3ROUTE_LA_FROM, PD19ROUTE_RECLAIM_FALLBACK=0, PD5ROUTE_REGION=0)
+- **F3**: off-flow: Part 233 method on 40/60-tile windows from the Part 212 hotspot route, then the same late-stage restart
+- **F4**: pd38route/pd39route @standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=8
+- **F5**: timing_loop.py (2025 standard of its date) on pd39route @standard.env @standard24.env @fast24.env @standard25.env
