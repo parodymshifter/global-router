@@ -18075,6 +18075,10 @@ neighbourhood (pieces gathered differently, more fresh trees per net) or a diffe
 
 **Idea #7 closed** (2026-12-06, the user: "idea #7 is done"). newblue3's record is 30914 (`p233/p233_lns3.route.gz`), recorded in CLAUDE.md and in row 7 of `recaps/unexplored-2026-11-26.md`.
 
+**Provenance** (added 2026-12-13, Part 260 step 3): the final restart replays byte-identical on `gr/pd39route.p233r`,
+a rebuild of that day's router source (3d11b39; sha256 a74f2d58c793a9f8), from the kept merged route
+(`GlobalRouterTemp/p233/nb3_lns3_merged.route.xz`). The HiGHS steps before it were not rerun (**unverified**).
+
 
 ## Part 234 -- Part 233's method on bigblue4
 
@@ -18121,6 +18125,10 @@ stopped: the second master-and-search round found no piece that lowers overflow 
 9 pieces of 1000 nets around the same few edges, and the masters' fractional 82 is not reached by any whole-tree
 choice among the candidates plus one fresh tree per net. Heaviest-tree rounding is far off here (142-160 repaired, vs
 the seed's 88), unlike newblue3 where it gave the best starts.
+
+**Provenance** (added 2026-12-13, Part 260 step 3): the final restart replays byte-identical on `gr/pd39route.p233r`,
+a rebuild of that day's router source (3d11b39; sha256 a74f2d58c793a9f8), from the kept merged route
+(`GlobalRouterTemp/p234/bb4_r2w60_merged.route.xz`). The HiGHS steps before it were not rerun (**unverified**).
 
 ## Part 235 -- idea #11's first test: could a one-detour tier have produced the maze search's routes?
 
@@ -20207,4 +20215,17 @@ bigblue4 88 (build not kept; step 3). The four 2008 residues, the rest of step 2
 
 Correction: the first 2024 comparison kept the slow tier's timing breakdown and flagged all thirteen; with it removed,
 all thirteen match. Table and method: `SETTINGS_PROVENANCE_AUDIT.md`, "Results: step 2, cheap replays".
+
+**Step 3** (the user, 2026-12-13 10:15: "Go ahead with step 3"; run 10:16-10:20 EST). newblue3 30914 and bigblue4 88
+were each finished by a late-stage restart from a merged route. That restart was replayed on a rebuild of that day's
+router source, with the settings files of that day.
+- **Build:** the router files last changed in 00d9c88 (2026-11-30) and did not change again until 2026-12-07 01:37.
+  `git archive 3d11b39` was built into a fresh `gr/pd39route.p233r` (sha256 a74f2d58c793a9f8; source digest
+  ca0d3d5f71e24f84).
+- **Results:** newblue3 byte-identical (146 s), bigblue4 byte-identical (203 s).
+- **Not covered:** the HiGHS window re-solves that made the merged routes were not rerun. They are threaded and
+  time-limited, so whether they would reproduce is **unverified**. Their binary (sha256 5d36c922840dae04), scripts and
+  logs are kept.
+
+**Steps 2-3: 41 of 41 replayable records identical.** Details: `SETTINGS_PROVENANCE_AUDIT.md`, "Results: step 3".
 

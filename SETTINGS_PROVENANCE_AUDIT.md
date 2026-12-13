@@ -154,7 +154,8 @@ Not replayed in this step:
   (2026-12-13 00:44): every Oracle Cloud run waits until 2026-12-24 or later. Step 3, on the user's yes then.
 - **blind mempool_cluster** (Part 227): the answer candidate's stderr was not kept (step 0's gap), so its inputs cannot
   be rebuilt from the record. **Unverified**.
-- **newblue3 30914 and bigblue4 88** (Parts 233-234): the build that made them was not kept (step 1's gap). Step 3.
+- **newblue3 30914 and bigblue4 88** (Parts 233-234): the build that made them was not kept (step 1's gap). Step 3:
+  both identical (below).
 - **The four 2008 residues** (newblue4 132, bigblue4 130, newblue7 56, newblue3 31384), the rest of step 2: replayed
   01:24-02:14 EST from the run each portfolio kept (newblue4 and newblue3 no slow tier; bigblue4 spread 80; newblue7
   spread 64), build `gr/pd39route.p248`: **4 routes byte-identical** (newblue4 636 s, newblue3 1518 s, bigblue4 1628 s,
@@ -168,4 +169,53 @@ identical (`replay.py recheck g24`).
 What this shows: for these 39 records, the documented build and documented configuration reproduce the record exactly.
 Nothing that was not documented (a leaked variable, an unseen setting) changed any of them: had it done so, a replay
 without it would differ.
+
+## Results: step 3, the two hotspot records (2026-12-13 10:15-10:20 EST)
+
+The user (2026-12-13 10:15): "Go ahead with step 3". newblue3 30914 (Part 233) and bigblue4 88 (Part 234) were each
+finished by a late-stage restart from a merged route (the HiGHS window re-solve put back into the whole design). That
+restart was replayed. `./pd39route` of that day had been rebuilt since, so the build was remade from git:
+
+- **Source.** The router's four source files last changed in 00d9c88 (2026-11-30 02:02). The next change, 1abeb5a,
+  came on 2026-12-07 at 01:37, after both restarts (15:10 and 20:47 on 2026-12-06). One build covers both records:
+  `git archive 3d11b39` (the last commit before 15:10), built with USAGE.md's g++ line into a fresh binary,
+  `gr/pd39route.p233r`. Keep this binary.
+- **Settings.** `@standard.env @fast08.env @speed08.env`, plus the jobs' explicit `PD3ROUTE_LA_FROM=<merged route>
+  PD19ROUTE_RECLAIM_FALLBACK=0 PD5ROUTE_REGION=0`. The files come from git at 3d11b39; they are unchanged at b8a3d18,
+  bigblue4's commit.
+- **Inputs.** The merged routes, decompressed from the kept `.xz` copies to the paths their jobs name
+  (`~/Code/GlobalRouterTemp/p233/nb3_lns3_merged.route`, `.../p234/bb4_r2w60_merged.route`), then deleted again.
+
+Record line (`settings_env.py` did not exist on 2026-12-06, so its fields were computed from the 2026-12-06 tree):
+
+    record: router pd39route.p233r (gr/pd39route.p233r) sha256 a74f2d58c793a9f8 built 2026-12-13 10:16:32; source
+    3d11b39 (router files as of 00d9c88) sha256 ca0d3d5f71e24f84; config @standard.env @fast08.env @speed08.env
+    PD3ROUTE_LA_FROM=... PD19ROUTE_RECLAIM_FALLBACK=0 PD5ROUTE_REGION=0 -> 52 settings sha256 8e4af2230f2ca4fe
+    (newblue3) / 14a83fac840ffbbc (bigblue4; they differ only in PD3ROUTE_LA_FROM)
+
+| Record | Merged route (sha256, first 16) | Replay | Result |
+|---|---|---|---|
+| newblue3 30914, max 420, wirelength 10693492 (`p233/p233_lns3.route.gz`) | 80133fed8b0a93f0 | 146 s (recorded 144 s) | **byte-identical** |
+| bigblue4 88, max 8, wirelength 24710892 (`p234/p234_r2w60.route.gz`) | 646382356dbe91e5 | 203 s (recorded 230 s) | **byte-identical** |
+
+Scripts and outputs: `replay.py step3`, `replay_step3.out` and `.tsv`.
+
+What this replay does not cover: the steps that produced the merged routes, which were not rerun. Those steps are the
+column-generation master on HiGHS's interior-point solver, 6 threads, and the piecewise search with time limits
+(3-6 h on newblue3, ~16 min on bigblue4). What is kept for them:
+- the binary: `GlobalRouterTemp/p233/cgbound233l`, the same file as `p234/cgbound234` (sha256 5d36c922840dae04);
+  `gr/cgbound.cpp` has not changed since e30b64b (2026-12-05 16:19);
+- the scripts: `p233/lns3.sh`, `p234/bb4b.sh`;
+- the logs: `nb3_lns3.out` / `.err`, `bb4_r2w60.out` / `.err`;
+- each merged route, whose 2D overflow when merged (30914 / 88, in `lns3.log` / `r2w60.log`) is the restart's
+  starting point.
+
+Whether the chain would give the same merged route again is **unverified**. It uses time limits and threads, so an
+identical rerun is not expected. A rerun would test whether the method reaches a similar score, not provenance.
+The records themselves rest on the kept merged routes, which are now shown to give the recorded routes under the
+documented build and settings.
+
+**Steps 2 and 3 together: 41 of 41 replayable records identical.** Not replayed: visible mempool_cluster (Oracle
+Cloud, waiting until 2026-12-24 or later) and blind mempool_cluster (**unverified**: the candidate's stderr was not
+kept).
 
