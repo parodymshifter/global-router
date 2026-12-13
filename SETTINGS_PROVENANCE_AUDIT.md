@@ -103,3 +103,34 @@ The earlier steps only chose which inputs to feed it, and their scores came from
 - Step 2: ~10-20 h of Mac time in batches of 3.
 - Step 3: ~5-10 h on the Mac.
 - The visible mempool_cluster replay needs the cloud instance (the user's yes, after 2026-12-23 like option C).
+
+## Results: steps 0 and 1 (2026-12-13 00:17-00:45 EST)
+
+Scripts and outputs are in `~/Code/GlobalRouterRuns/audit/`: `inventory.py` writes `inventory.tsv`, and `screen.py`
+writes `screen.tsv` and `screen.out`. No routing was run. The screen's start-up calibrations start a recorded build and
+stop it at its first "pattern round" line.
+
+**Step 0** found 43 records: 18 for ISPD 2008, 13 for 2024 and 12 for 2025.
+- Routes are kept for 2008 and 2025. No 2024 route is kept: only its stderr and its score.
+- Every record has a log.
+- Per-candidate stderr is kept for every record but blind mempool_cluster (Part 227), whose work folder is gone.
+- No record's log names its router build. Since 2026-12-13 every launcher writes a `record:` line (Part 258).
+
+**Step 1** ran 144 checks: 0 flags, 3 gaps.
+
+| check | what it compares | result |
+|---|---|---|
+| N, names | every setting the kept stderr names, and every `NAME=value` it prints, against the documented configuration (settings files as of the run's date, from git, or Part 216's frozen copies, plus the job line or the loop's timing settings) | all 43 records clean. The 14 two-step 2008 records' layers replace values only where documented (`speed08.env` over `standard.env` / `fast08.env`; the job line's `VROUTE_SLOW_ROUNDS=0` or spread) |
+| S, start-up block | the recorded run's lines before its first pattern round, against the same build under the documented configuration in a clean environment | 29 of 29 identical: the sixteen Part 249 runs (`pd39route.p248`) and the thirteen 2024 runs (Part 216's frozen `pd39route`). 2 gaps: newblue3 30914 and bigblue4 88 ran `./pd39route` of 2026-12-06, which was not kept, and their last step has no pattern stage |
+| K, inert settings | Part 257's rules on each documented configuration | the 14 two-step 2008 records carry four slow-tier settings that are inert at `VROUTE_SLOW_ROUNDS=0` (`PD38ROUTE_SLOW_BATCH`, `_SPREAD`, `PD39ROUTE_SLOW_PLATEAU`, `PD9ROUTE_SLOW_PIECES`), as documented in Part 249's design; none elsewhere |
+| T, 2025 tags | each candidate's start-up lines against its tag (classes k3/4, k3/2, k3 and kp; rows, tree and gradient files its own; activity multipliers only where the loop used them and kp > 0); every line of a known kind; the 2024 standard's lines equal across candidates | 11 of 11 clean. 1 gap: blind mempool_cluster has no candidate stderr |
+| L, 2025 loops | the claimed value in the loop's own log or scores; resumes, reuses and ignored options | 12 of 12 found. The resumes and reuses are those the Parts document |
+
+**What this supports:** no record's kept logs show a setting outside its documented configuration. Every 2008 and 2024
+record's start-up is exactly what its documented configuration gives on its own build.
+
+**Limits:**
+- A setting with no echo line cannot be seen by this screen, so it supports "no leak seen", not "no leak".
+- Step 2's replays settle that.
+- The 2025 records' build (the `gr/pd39route` of 2026-12-09) was removed in Part 258's rebuild. `pd39route.p248` is
+  the stand-in (unverified).

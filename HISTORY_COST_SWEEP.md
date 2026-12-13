@@ -20158,3 +20158,31 @@ Part 257. It was untracked, and its hash was recorded nowhere.
 So the removed binary was most likely identical to `pd39route.p248` (**unverified**: no hash of it was kept).
 `pd39route.p248` stands in for it in the audit, and is to be kept.
 
+
+## Part 259 -- settings provenance audit, steps 0 and 1: 43 records, no leak or unseen setting in their logs (2026-12-13)
+
+**Why.** The user asked (2026-12-13 00:01) for a strategy to make certain that every documented best result ran with
+its intended settings. The plan is `SETTINGS_PROVENANCE_AUDIT.md`. The user's next words were "Yes, do steps 0 and 1
+after Part 258", and later "Go ahead with step 1".
+
+**Result.** Step 0 inventoried 43 records:
+- 18 for ISPD 2008: the Part 249 flow's sixteen, newblue3 30914 and bigblue4 88;
+- 13 for ISPD 2024;
+- 12 for ISPD 2025, the per-design bests.
+
+Step 1 screened their kept logs without routing: 144 checks, **0 flags, 3 gaps**.
+- Every setting a kept stderr names is in its documented configuration, with equal values.
+- 29 of 29 start-up blocks (the sixteen Part 249 runs and the thirteen 2024 runs) are identical to their own build run
+  under the documented configuration in a clean environment.
+- All 11 2025 records with candidate stderr match their tags.
+- All 12 2025 claims appear in their loops' own logs.
+
+The gaps:
+- newblue3 30914 and bigblue4 88: their build was not kept;
+- blind mempool_cluster: no candidate stderr.
+
+Inert documented settings: only the four slow-tier settings on the fourteen two-step 2008 records that skip the slow
+tier. Table and limits: `SETTINGS_PROVENANCE_AUDIT.md`, "Results: steps 0 and 1". Files:
+`~/Code/GlobalRouterRuns/audit/`.
+
+Steps 2-4, the replays, wait for the user's go-ahead.
