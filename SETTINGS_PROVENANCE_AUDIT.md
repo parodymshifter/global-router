@@ -316,3 +316,34 @@ Documented commands:
 - **F3**: off-flow: Part 233 method on 40/60-tile windows from the Part 212 hotspot route, then the same late-stage restart
 - **F4**: pd38route/pd39route @standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=8
 - **F5**: timing_loop.py (2025 standard of its date) on pd39route @standard.env @standard24.env @fast24.env @standard25.env
+
+## Follow-up: the current build replays every record (2026-12-13 11:54-13:51 EST)
+
+The user (11:53): "is the most recent router build capable of running all the benchmarks to the record achieved?"
+The same 41 replays were run on the current `gr/pd39route`, copied to
+`GlobalRouterTemp/audit/pd39route.head` (sha256 86ecfefb094e9019; built 2026-12-13 00:13 from b32a7d0, Parts
+257-258; router source unchanged since). Each record used its own documented settings, as in steps 2-3.
+Scripts: `replay.py SET --binary PATH --tag head`, run by `chain_head.sh` and `step3_head.sh`; results in
+`replay_*_head.tsv`.
+
+| Set | Records | Result on the current build |
+|---|---|---|
+| ISPD 2008 zero-overflow designs (Part 249) | 12 | 12 routes byte-identical |
+| ISPD 2008 residues (Part 249: newblue3 31384, bigblue4 130, newblue4 132, newblue7 56) | 4 | 4 routes byte-identical |
+| ISPD 2008 hotspot records (Parts 233-234: newblue3 30914, bigblue4 88), final restart | 2 | 2 routes byte-identical |
+| ISPD 2024 (Part 216) | 13 | 13 traces identical but one added report line (below); nvdla's solution file byte-identical |
+| ISPD 2025 (Parts 245, 253, 254), final candidate from saved inputs | 10 | 10 routes byte-identical |
+
+The one difference on ISPD 2024 is a new report line. Since Part 216 the router's `stage report: write solution`
+line also gives the score with the solution writer's added vias (one per single-GCell net). The record build
+printed that line empty. Every other line of all 13 traces is equal (`replay_g24_head_recheck.tsv`). The line is a
+report, not a routing change. To check that, nvdla was written by both builds and the two solution files compared:
+byte-identical (`GlobalRouterTemp/audit/sol_nvdla/`).
+
+The two restarts first failed at start-up: their unzipped merged routes had been deleted after step 3. They ran once
+the routes were unzipped again, and the unzipped copies were removed afterwards.
+
+**So: the current build reproduces all 41 replayable records under their documented settings.** The two
+mempool_cluster records stand as in step 4: visible pending, blind **unverified**. The residues' wall times
+(1115-4377 s) are longer than step 2's because the four ran side by side.
+

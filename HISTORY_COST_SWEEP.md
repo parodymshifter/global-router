@@ -20242,3 +20242,12 @@ router source, with the settings files of that day.
 - **2025 build.** `gr/pd39route.p248`, the stand-in for the 2025 records' build, is confirmed by their ten identical
   routes.
 
+**Follow-up** (the user, 2026-12-13 11:53: is the most recent build "capable of running all the benchmarks to the
+record achieved?"). The same 41 replays were run on the current `gr/pd39route` (sha256 86ecfefb094e9019, b32a7d0),
+11:54-13:51 EST. Results:
+- 28 routes byte-identical (18 ISPD 2008, 10 ISPD 2025);
+- 13 ISPD 2024 traces identical except one report line the newer build adds (the score with the writer's added
+  vias); nvdla's solution file byte-identical across the two builds.
+
+**The current build reproduces every replayable record.** Details: `SETTINGS_PROVENANCE_AUDIT.md`, "Follow-up".
+
