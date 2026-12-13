@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Global Router Recap 11</title>
-<meta name="claude:search" content="A progress recap of a research global router for chip design, covering two weeks of experiments. It reports contest scores on the ISPD 2008 and 2025 benchmarks in tables and bar rows, lists each numbered experiment with its outcome, and ends with options for the next step. A project status report or lab notebook summary.">
+<meta name="claude:search" content="A progress recap of a research global router for chip design, covering two weeks of experiments and an audit that reran every record. It reports contest scores on the ISPD 2008 and 2025 benchmarks in tables and bar rows, lists each numbered experiment with its outcome, and ends with options for the next step. A project status report or lab notebook summary.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -158,7 +158,7 @@ img.px { image-rendering: pixelated; }
 <body>
 <div class="wrap">
 <header class="snap">
-  <div class="eyebrow">Recap 11 · 12 December 2026 · Parts 228-254, since Recap 10 (1 December)</div>
+  <div class="eyebrow">Recap 11 · 12 December 2026, updated 13 December · Parts 228-260, since Recap 10 (1 December)</div>
   <h1>Global Router Recap</h1>
   <p class="lede">The biggest gain since the Elmore stage came from power, not timing. The ISPD 2025 loop now weights
   the power term by each net's switching activity, so nets that never switch stop paying for it. Visible mempool_group
@@ -168,6 +168,12 @@ img.px { image-rendering: pixelated; }
   slow tier first, so the twelve designs that reach zero route 65% faster with slightly less wire. Hotspot re-solving
   took newblue3 to 30914 and bigblue4 to 88, both below the best published results. Eight other ideas were measured and
   closed, each with a number. One claim of mine from Part 250 was wrong; the correction is below.</p>
+  <p class="lede"><b>Updated 13 December (Parts 255-260).</b> This round made the records trustworthy rather than
+  better. A setting left in a shell can no longer reach a route: every launcher builds the router's environment from
+  nothing and seals it, and the router refuses anything outside the seal. Then every record was rerun from its own
+  documented build and settings. 41 of 43 reproduce exactly, and so do all 41 on today's build. The other two are the
+  mempool_cluster designs, one waiting for the cloud machine and one <b>unverified</b>. The project also has a plain-language
+  introduction, a glossary and cross-linked web pages for readers new to chips.</p>
   <div class="meta">
     <span><b>2025 standard:</b> <code>python3 gr/timing_loop.py &lt;design&gt; &lt;work&gt; --out &lt;route&gt;</code>. Since Recap 10 it also adds activity-weighted power (Part 247), rows rather than the tree at K 280 / 560 (Part 230), and the gradient ladder with a weight floor of 0.1 (Parts 253-254). <code>--no-activity</code> and <code>--no-grad</code> turn the new parts off.</span>
     <span><b>2008 standard:</b> <code>python3 gr/reorder_portfolio.py &lt;design.gr&gt; &lt;work&gt; --out &lt;route&gt;</code> on <code>@standard.env @fast08.env</code> (+ <code>speed08.env</code>). It routes without the slow tier first; the reorderings run only if that ends above zero (Part 249).</span>
@@ -177,7 +183,7 @@ img.px { image-rendering: pixelated; }
 <nav class="toc" aria-label="Sections">
   <a href="#glance">At a glance</a><a href="#parts">Part by Part</a><a href="#power">Activity-weighted power</a>
   <a href="#grad">The gradient ladder</a><a href="#blind">Blind six</a><a href="#ispd08">ISPD 2008</a>
-  <a href="#closed">Ideas closed</a><a href="#cloud">The cloud machine</a><a href="#correction">Corrections</a>
+  <a href="#audit">Records audited</a><a href="#docs">New documentation</a><a href="#closed">Ideas closed</a><a href="#cloud">The cloud machine</a><a href="#correction">Corrections</a>
   <a href="#standing">Where it stands</a><a href="#limits">Limits</a><a href="#next">Next</a>
 </nav>
 
@@ -187,6 +193,7 @@ img.px { image-rendering: pixelated; }
     <div class="tile"><div class="fig">~4.01</div><div class="lab">blind six, contest score, derived from per-design changes (Recap 10: 5.6333; 1st place 8.0604, 2nd 9.3971)</div></div>
     <div class="tile"><div class="fig">−6.59</div><div class="lab">visible mempool_group, from activity-weighted power alone (−9.40 → −15.99)</div></div>
     <div class="tile"><div class="fig">−65%</div><div class="lab">routing time on the twelve ISPD 2008 designs that reach zero (9544 → 3328 s), with 0.05-0.40% less wire</div></div>
+    <div class="tile"><div class="fig">41 of 43</div><div class="lab">records reproduce exactly from their documented build and settings, and on today's build (Part 260)</div></div>
     <div class="tile"><div class="fig">30914 · 88</div><div class="lab">newblue3 and bigblue4 records, off the standard flow (best published 31024 and 160)</div></div>
   </div>
 </section>
@@ -217,6 +224,11 @@ img.px { image-rendering: pixelated; }
       <tr><td class="num">250</td><td>Activity multipliers in the Elmore rows too</td><td><span class="pill bad">no gain</span> bsg_chip −2.4773 → −2.4770. Now opt-in (<code>--rows-activity</code>).</td></tr>
       <tr><td class="num">251</td><td>Did the long-lived session mis-score a route?</td><td><span class="pill info">corrected</span> No. A <code>--reuse</code> tag collision was the cause; it is fixed. See Corrections.</td></tr>
       <tr><td class="num">252-254</td><td>The ISPD 2026 gradient-guided router's ideas</td><td><span class="pill good">standard since 12 Dec</span> Its arc gradient now gives the Elmore stage a second ladder. The gradient ladder section.</td></tr>
+      <tr><td class="num">255</td><td>One queue for several 2008 designs</td><td><span class="pill good">built</span> Every design's no-slow-tier run goes first, then first spreads, then reorderings. Replaying Part 249's sixteen: the twelve zero-overflow designs done in 3511 s instead of 34743 s, all sixteen −27%. Routes unchanged.</td></tr>
+      <tr><td class="num">256</td><td>Adding the activity term to a loop run before it</td><td><span class="pill warn">found</span> <code>--reuse</code> would have carried the old uniform power term into option C. <code>gr/activity_reseed.py</code> plus <code>--resume</code> works instead; checked on blind ariane, answer route byte-identical to Part 247's.</td></tr>
+      <tr><td class="num">257</td><td>Option clashes; ignored settings; resumes checked</td><td><span class="pill good">built</span> A setting that cannot act is logged as ignored. Every resume is checked against the run it resumes and stops on a difference. Eight option clashes found by reading were fixed.</td></tr>
+      <tr><td class="num">258</td><td>No leaked or silently combined settings</td><td><span class="pill good">built</span> Clean, sealed environments for every router a flow starts; a file that replaces a value must say <code>override</code>; every record names its build and settings; a generated "How settings combine" page.</td></tr>
+      <tr><td class="num">259-260</td><td>Settings provenance audit</td><td><span class="pill good">clean</span> 43 records screened, no flag; 41 replayed exactly; the current build reproduces all 41. The next section.</td></tr>
     </tbody>
   </table></div>
 </section>
@@ -345,6 +357,49 @@ img.px { image-rendering: pixelated; }
   standard flow: each round takes hours, and the last newblue3 round stopped at a local optimum by itself.</p>
 </section>
 
+<section id="audit">
+  <h2>Every record rerun (Parts 257-260)</h2>
+  <p>You asked on 13 December for proof that each best result ran as intended, with no setting leaked in from a shell
+  or combined without anyone knowing. Two things followed. First, the hole was closed (Parts 257-258): routers now start
+  in an environment built only from their settings files and explicit values, sealed, and the router stops on anything
+  else. Second, every record from before that was checked (Parts 259-260). Step 1 screened the 43 records' logs:
+  no setting outside the documented configuration, no flag. Steps 2-3 reran each one on its own build in a clean
+  environment, and compared the result with the record byte for byte.</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>records</th><th class="num">count</th><th>rerun on</th><th>result</th><th>on today's build</th></tr></thead>
+    <tbody>
+      <tr><td>ISPD 2008, twelve zero-overflow designs (Part 249)</td><td class="num">12</td><td><code>pd39route.p248</code></td><td><span class="pill good">identical</span> routes</td><td><span class="pill good">identical</span></td></tr>
+      <tr><td>ISPD 2008 residues: newblue3 31384, bigblue4 130, newblue4 132, newblue7 56</td><td class="num">4</td><td><code>pd39route.p248</code></td><td><span class="pill good">identical</span> routes</td><td><span class="pill good">identical</span></td></tr>
+      <tr><td>newblue3 30914 and bigblue4 88 (Parts 233-234), final restart</td><td class="num">2</td><td>a rebuild of 6 December's source</td><td><span class="pill good">identical</span> routes</td><td><span class="pill good">identical</span></td></tr>
+      <tr><td>ISPD 2024 (Part 216)</td><td class="num">13</td><td>Part 216's frozen build</td><td><span class="pill good">identical</span> run logs (no routes were kept)</td><td><span class="pill good">identical</span> but one new report line</td></tr>
+      <tr><td>ISPD 2025, final candidates (Parts 245, 253, 254)</td><td class="num">10</td><td><code>pd39route.p248</code></td><td><span class="pill good">identical</span> routes</td><td><span class="pill good">identical</span></td></tr>
+      <tr><td>visible mempool_cluster</td><td class="num">1</td><td>—</td><td><span class="pill warn">pending</span> its inputs are on the stopped cloud machine (after 24 December)</td><td>—</td></tr>
+      <tr><td>blind mempool_cluster</td><td class="num">1</td><td>—</td><td><span class="pill bad">unverified</span> the final run's log was not kept</td><td>—</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">A clean rerun that matches rules out a leaked setting for that record: had an undocumented setting
+  changed it, the rerun without it would differ. Values replaced between settings files were always the documented
+  ones (<code>speed08.env</code> over the standard files, and the job line's slow-tier choice). The only inert settings
+  found are four slow-tier settings in runs that skip the slow tier, which Part 249 documents. The one difference on
+  today's build is a report line it adds (the score including the writer's added vias); nvdla's solution file was
+  byte-identical on both builds. Hotspot records: only their final step was rerun. The HiGHS steps before it use threads
+  and time limits, and were not. Full table: <code>SETTINGS_PROVENANCE_AUDIT.md</code>.</p>
+</section>
+
+<section id="docs">
+  <h2>New documentation (13 December)</h2>
+  <p>Written for a reader of 10-11 with no background in chips, electricity or computing, and checked for unexplained
+  jargon in CI. Each Markdown page now has a cross-linked web version:</p>
+  <ul>
+    <li><a href="https://parodymshifter.github.io/global-router/INTRODUCTION.html">Introduction</a>: what the router
+      does and why, how chips are physically built, and what data the router is given.</li>
+    <li><a href="https://parodymshifter.github.io/global-router/USAGE.html">Using the router</a> and the
+      <a href="https://parodymshifter.github.io/global-router/SETTINGS.html">settings reference</a>, with a generated
+      "How settings combine" section and a <a href="https://parodymshifter.github.io/global-router/SETTINGS.html#glossary">glossary</a>
+      in which every technical word has its own plain entry.</li>
+  </ul>
+</section>
+
 <section id="closed">
   <h2>Ideas measured and closed</h2>
   <p>Each idea was measured before or instead of being built. The bar is about 10% (your rule since 7 December).</p>
@@ -408,6 +463,10 @@ img.px { image-rendering: pixelated; }
     <li><b>Scheduling:</b> in Part 249's sixteen-design run, newblue7's reorderings held all three slots for about 3 h.
       bigblue2 and bigblue3 waited, taking hours of wall time for about 200 s of routing each. This is noted but not
       fixed.</li>
+    <li><b>Audit comparisons:</b> the first ISPD 2024 comparison kept a per-round timing breakdown and reported all
+      thirteen as differing; with it removed (as every other time already was) all thirteen match. And the first
+      today's-build rerun of the two hotspot records failed at start, because I had deleted their unzipped input routes
+      after step 3; they passed once unzipped again.</li>
     <li><b>Disk:</b> Time Machine local snapshots kept pinning deleted work folders (up to 114 GB at once). Each deletion
       was yours to approve.</li>
   </ul>
@@ -443,25 +502,31 @@ img.px { image-rendering: pixelated; }
       cause <b>unverified</b>; ariane's best keeps the power term off, so the error does not reach its score.</li>
     <li><b>Runtime and memory</b> are unchanged. The 2025 loop is still hours to a day on the mempool designs, and
       mempool_cluster needs a machine with more than 150 GB.</li>
+    <li><b>Two records are not proven by rerun.</b> Visible mempool_cluster's rerun waits for the cloud machine; blind
+      mempool_cluster's final run kept no log, so it stays <b>unverified</b>.</li>
   </ul>
 </section>
 
 <section id="next">
   <h2>Next, for your decision</h2>
   <div class="opts">
+    <p class="note">Since 13 December, every Oracle Cloud run waits until 24 December or later (your rule). The first two
+    options start then, on your yes.</p>
     <div class="opt"><h3>Both mempool_cluster designs under today's 2025 standard (cloud, billed)</h3>
       <p>This is the one run that could move the blind six by more than 10%. The activity term gained −1.00 on blind
       mempool_group, whose power weight is 3; mempool_cluster's is 2. How much it would gain there is
       <b>unverified</b>. Part 244 estimated a full run at about 30-35 h and $20-22 per design at 8 OCPUs and 192 GB,
-      before the activity step and the second ladder were added.</p>
+      before the activity step and the second ladder were added. Part 256 found the way to reuse the earlier loops:
+      reseed and resume, about 6-8 h for visible if its best stays without the power term, about 20-24 h for blind
+      (estimates, <b>unverified</b>).</p>
       <p class="why">Billing launchers are yours to run. Patching comes first each day, and the watch stops the
       machine at the end.</p></div>
-    <div class="opt"><h3>Pull the visible mempool_cluster route off the stopped instance</h3>
+    <div class="opt"><h3>Pull the visible mempool_cluster route off the stopped instance, and rerun its record</h3>
       <p>The −0.8166 route (11 GB) exists only on the instance's disk. Copying it back needs the instance started, a
-      few minutes of billing.</p></div>
-    <div class="opt"><h3>Fix the multi-design scheduler in the 2008 driver</h3>
-      <p>Let short designs run while a long design's reorderings wait for a slot. This is local, and it costs nothing
-      in quality.</p></div>
+      few minutes of billing. Rerunning its final candidate there would close the audit's last open record.</p></div>
+    <div class="opt"><h3>Done since the first version of this recap</h3>
+      <p>The 2008 driver's scheduler (Part 255): one queue for several designs, so short designs no longer wait behind
+      a long design's reorderings.</p></div>
   </div>
 </section>
 </div>
