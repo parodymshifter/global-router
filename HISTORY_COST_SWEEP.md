@@ -18664,6 +18664,14 @@ itself (11 GB) stays on the stopped instance's disk until a `pull` (which needs 
 Blind plan B (Part 244) stays cancelled (the user, 2026-12-09).
 
 
+**The route copied back (2026-12-12 19:34-19:42 EST, the user: "Copy the visible mempool_cluster route back from the stopped
+instance").** `cloud/oci_launch.sh start`, then on the instance: `cmp` showed the loop's answer `mempool_cluster.route` identical to
+`k20im15e50t.route` (10799044700 bytes, SHA-256 701b6b07...); `xz -T32 -6` made it 431421788 bytes in 4.8 min. Only that file
+came back: `pull visible` would copy the whole work folder (64 GB) and the Mac had 39 GB free. On the Mac the `.xz` matched the
+instance's SHA-256 (675e2de4...) and decompressed to 701b6b07..., the instance's hash of the route. Kept as
+`GlobalRouterRuns/p243/visible_cloud/route/vmc_k20im15e50t.route.xz` with both hash files. Then `stop` (STOPPED, API-confirmed):
+about 8 minutes running at 16 OCPUs / 320 GB. The work folder (64 GB) stays on the stopped disk.
+
 ## Part 244 -- the blind mempool_cluster run: plan (2026-12-08, not started)
 
 **What is already measured on blind mempool_cluster.** Part 189 ran the whole ladder (k3 20 / 180 / 540, routed and
