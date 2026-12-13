@@ -2,9 +2,15 @@
 """reorder_portfolio.py -- ISPD 2008: several reorderings of the slow tier under the two-ended search, the best kept
 (HISTORY_COST_SWEEP.md Part 202).
 
-  python3 gr/reorder_portfolio.py DESIGN.gr WORK_DIR [--out BEST.route] [--spreads 64,56,80,68,60,72] [--jobs 2]
-      [--router ./pd39route] [--set VAR=value ...] [--settings @standard.env @fast08.env @speed08.env] [--no-noslow-first]
-      | --selftest
+  python3 gr/reorder_portfolio.py DESIGN.gr [DESIGN.gr ...] WORK_DIR [--out BEST.route] [--spreads 64,56,80,68,60,72]
+      [--jobs 2] [--router ./pd39route] [--set VAR=value ...] [--settings @standard.env @fast08.env @speed08.env]
+      [--no-noslow-first] | --selftest
+
+Several designs (Part 255) share one queue of --jobs router slots: each goes in WORK_DIR/<design>/, its kept route in
+WORK_DIR/<design>.best.route.gz, and WORK_DIR/suite.tsv has one line per design (--out is for one design only). Every
+design's no-slow-tier run is started before any first spread and every first spread before any reordering, so a design
+that ends at zero never waits behind another's reorderings; within a stage the design with the longest runs so far goes
+first. One design runs exactly as before. See schedule().
 
 Why (Parts 198-201). The two-ended search (PD39ROUTE_SEARCH_BIDIR=2) routes the sixteen designs 3.1x faster and
 leaves the eleven zero-overflow designs as they were, but each residue comes out a little worse (newblue1 over six
@@ -99,50 +105,154 @@ def run_batch(work, tag, bench, router, settings, sets, runs, jobs, part):
     return recs
 
 
+class Design:
+    """One design's portfolio as a sequence of stages, so several designs can share one queue of router slots:
+    stage 0 the no-slow-tier run, stage 1 the first spread, stage 2 the other spreads. Each stage starts only when the
+    one before it ended above zero (or failed its checks), exactly as the single-design flow always did."""
+
+    def __init__(self, design, work, spreads, router, settings, sets, noslow_first, log, out=None, index=0):
+        if ' ' in work:
+            raise SystemExit('reorder_portfolio.py: WORK_DIR must not contain a space: ' + work)
+        os.makedirs(work, exist_ok=True)
+        self.spreads = [int(x) for x in str(spreads).split(',') if x]
+        if not self.spreads:
+            raise SystemExit('reorder_portfolio.py: no spreads given')
+        self.tag = re.sub(r'[^A-Za-z0-9]+', '_', os.path.basename(design).split('.')[0])
+        self.bench = os.path.abspath(design)
+        if ' ' in self.bench:
+            link = os.path.join(work, os.path.basename(design))
+            if os.path.lexists(link):
+                os.remove(link)
+            os.symlink(self.bench, link)
+            self.bench = link
+        self.work, self.router, self.settings, self.sets = work, router, settings or DEFAULT_SETTINGS, sets or []
+        self.log, self.out, self.index = log, out, index
+        self.recs, self.running, self.t0, self.result = [], 0, None, None
+        if noslow_first:
+            log(f'{self.tag}: without the slow tier first')
+            self.ready = [(0, 'noslow', [NOSLOW])]
+        else:
+            self.ready = []
+            self.start_first()
+
+    def start_first(self):
+        self.log(f'{self.tag}: spread {self.spreads[0]} first')
+        self.ready = [(1,) + v for v in variants(self.spreads[:1])]
+
+    def estimate(self):
+        """The longest run this design has made so far (s), or 0: what its next run is likely to cost."""
+        return max([float(r.get('real_s') or 0) for r in self.recs] + [0])
+
+    def run(self, item, jobs):
+        _, label, extra = item
+        return run_batch(self.work, self.tag, self.bench, self.router, self.settings, self.sets, [(label, extra)], jobs,
+                         label)
+
+    def ended(self, item, recs):
+        """A run ended: keep its summary and decide what this design runs next."""
+        stage, label, _ = item
+        for r in recs:
+            r.setdefault('spread', label[2:] if label.startswith('sp') else label)
+        self.recs += recs
+        rec = recs[0] if recs else None
+        what = 'without the slow tier' if label == 'noslow' else f'at spread {label[2:]}'
+        zero = bool(rec) and rec.get('status') == 'OK' and int(rec['of']) == 0
+        if stage == 0:
+            check_two_ended(self.work, self.tag, 'noslow', self.router, self.sets)
+            if zero:
+                self.log(f"{self.tag}: zero overflow {what} ({float(rec['real_s']):.0f} s): no further runs")
+            else:
+                self.log(f"{self.tag}: {what} ended {rec.get('status') if rec else 'without a summary'} at overflow "
+                         f"{rec.get('of') if rec else '?'}; the reorderings follow")
+                self.start_first()
+        elif stage == 1:
+            check_two_ended(self.work, self.tag, label, self.router, self.sets)
+            if zero:
+                self.log(f"{self.tag}: zero overflow {what} ({float(rec['real_s']):.0f} s): no further runs")
+            elif len(self.spreads) > 1:
+                self.log(f"{self.tag}: {what} ended {rec.get('status') if rec else 'without a summary'} at overflow "
+                         f"{rec.get('of') if rec else '?'}; routing spreads {self.spreads[1:]}")
+                self.ready = [(2,) + v for v in variants(self.spreads[1:])]
+
+    def done(self):
+        return not self.ready and not self.running
+
+
+def schedule(designs, jobs, log=print, runner=None, stagger=6.0):
+    """Run every design's portfolio through one queue of `jobs` router slots (Part 255).
+
+    Part 249 ran three designs' portfolios side by side, each feeding its own run_batch.sh; the machine-wide cap then let
+    whichever batch polled first take a free slot, and newblue7's five reorderings held all three slots for ~3 h while
+    bigblue3 and bigblue2 waited (11888 / 5996 s of wall time for ~200 s of routing). Here one queue decides. The next
+    run is chosen by stage first -- every design's no-slow-tier run before any first spread, every first spread before
+    any reordering -- so a design that will end at zero never waits behind another design's reorderings. Within a stage
+    the design whose runs have taken longest so far goes first (longest job first, which shortens the whole run), then the
+    order the designs were given in. Routes do not depend on the order or on how many run at once (each run is its own
+    router process); only wall time does. runner(design, item, jobs) -> summaries replaces the router for the self-test;
+    stagger (s) spaces launches so run_batch.sh's machine-wide count sees each new router before the next starts."""
+    from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
+    jobs = max(1, min(3, jobs))
+    runner = runner or (lambda d, item, j: d.run(item, j))
+    running = {}
+    order = []  # (design tag, label) in launch order, for the self-test
+    with ThreadPoolExecutor(jobs) as ex:
+        while True:
+            while len(running) < jobs:
+                cand = [(d, it) for d in designs for it in d.ready]
+                if not cand:
+                    break
+                d, it = min(cand, key=lambda c: (c[1][0], -c[0].estimate(), c[0].index))
+                d.ready.remove(it)
+                d.running += 1
+                if d.t0 is None:
+                    d.t0 = time.time()
+                if running and stagger:
+                    time.sleep(stagger)
+                order.append((d.tag, it[1]))
+                running[ex.submit(runner, d, it, jobs)] = (d, it)
+            if not running:
+                break
+            finished, _ = wait(running, return_when=FIRST_COMPLETED)
+            for f in finished:
+                d, it = running.pop(f)
+                d.running -= 1
+                d.ended(it, f.result())
+                if d.done():
+                    d.result = finish(d.work, d.tag, d.recs, d.t0, jobs, d.out, d.log)
+    return order
+
+
 def portfolio(design, work, out=None, spreads=DEFAULT_SPREADS, jobs=2, router='./pd39route', settings=None, sets=None,
               log=print, noslow_first=True):
-    if ' ' in work:
-        raise SystemExit('reorder_portfolio.py: WORK_DIR must not contain a space: ' + work)
+    """One design: the same runs, in the same order, as before Part 255 (one stage at a time, the last --jobs wide)."""
+    d = Design(design, work, spreads, router, settings, sets, noslow_first, log, out)
+    schedule([d], jobs, log)
+    return d.result
+
+
+def suite(design_list, work, jobs=3, spreads=DEFAULT_SPREADS, router='./pd39route', settings=None, sets=None, log=print,
+          noslow_first=True):
+    """Several designs through one queue (Part 255): each in WORK/<design>/, its kept route in WORK/<design>.best.route.gz,
+    one line per design in WORK/suite.tsv."""
     os.makedirs(work, exist_ok=True)
-    jobs = max(1, min(3, jobs))
-    settings = settings or DEFAULT_SETTINGS
-    sets = sets or []
-    spreads = [int(x) for x in str(spreads).split(',') if x]
-    if not spreads:
-        raise SystemExit('reorder_portfolio.py: no spreads given')
-    tag = re.sub(r'[^A-Za-z0-9]+', '_', os.path.basename(design).split('.')[0])
-    bench = os.path.abspath(design)
-    if ' ' in bench:
-        link = os.path.join(work, os.path.basename(design))
-        if os.path.lexists(link):
-            os.remove(link)
-        os.symlink(bench, link)
-        bench = link
+    designs = []
+    for i, g in enumerate(design_list):
+        tag = re.sub(r'[^A-Za-z0-9]+', '_', os.path.basename(g).split('.')[0])
+        designs.append(Design(g, os.path.join(work, tag), spreads, router, settings, sets, noslow_first, log,
+                              os.path.join(work, tag + '.best.route.gz'), i))
+    tags = [d.tag for d in designs]
+    if len(set(tags)) != len(tags):
+        raise SystemExit('reorder_portfolio.py: two designs share a name: ' + ', '.join(sorted(tags)))
     t0 = time.time()
-    recs = []
-    if noslow_first:
-        log(f'{tag}: without the slow tier first')
-        recs = run_batch(work, tag, bench, router, settings, sets, [('noslow', [NOSLOW])], 1, 'noslow')
-        ns = recs[0] if recs else None
-        check_two_ended(work, tag, 'noslow', router, sets)
-        if ns and ns.get('status') == 'OK' and int(ns['of']) == 0:
-            log(f"{tag}: zero overflow without the slow tier ({float(ns['real_s']):.0f} s): no further runs")
-            return finish(work, tag, recs, t0, jobs, out, log)
-        log(f"{tag}: without the slow tier ended {ns.get('status') if ns else 'without a summary'} at overflow "
-            f"{ns.get('of') if ns else '?'}; the reorderings follow")
-    log(f'{tag}: spread {spreads[0]} first')
-    first_recs = run_batch(work, tag, bench, router, settings, sets, variants(spreads[:1]), 1, 'first')
-    recs += first_recs
-    first = first_recs[0] if first_recs else None
-    check_two_ended(work, tag, f'sp{spreads[0]}', router, sets)
-    early = bool(first) and first.get('status') == 'OK' and int(first['of']) == 0
-    if early:
-        log(f"{tag}: zero overflow at spread {spreads[0]} ({float(first['real_s']):.0f} s): no further runs")
-    elif len(spreads) > 1:
-        log(f"{tag}: spread {spreads[0]} ended {first.get('status') if first else 'without a summary'} at overflow "
-            f"{first.get('of') if first else '?'}; routing spreads {spreads[1:]}, {jobs} at a time")
-        recs += run_batch(work, tag, bench, router, settings, sets, variants(spreads[1:]), jobs, 'rest')
-    return finish(work, tag, recs, t0, jobs, out, log)
+    schedule(designs, jobs, log)
+    with open(os.path.join(work, 'suite.tsv'), 'w') as f:
+        f.write('design\truns\twall_s\tkept\tof\tmax\twl\n')
+        for d in designs:
+            best, recs, wall = d.result
+            f.write(f"{d.tag}\t{len(recs)}\t{wall:.0f}\t" + (f"{desc(best)}\t{best['of']}\t{best['max']}\t{best['wl']}"
+                                                              if best else 'nothing\t\t\t') + '\n')
+        f.write(f'# {len(designs)} designs in {time.time() - t0:.0f} s wall, {jobs} runs at a time\n')
+    return [d.result for d in designs]
 
 
 def desc(r):
@@ -204,6 +314,35 @@ def selftest():
     check(b is not None and b['name'] == 'a_sp68', 'selection: overflow, then max overflow, then wirelength, among '
           'status=OK only (a lower-overflow run that failed its checks is never kept)')
     check(best_of(recs[4:]) is None, 'selection: nothing kept when no run passed its checks')
+    # the shared queue (Part 255), with a stand-in for the router: each run's outcome and time are given per design
+    outcome = {'zeroA': {'noslow': (0, 300)}, 'resB': {'noslow': (40, 100), 'sp64': (30, 150), 'sp56': (20, 160),
+                                                         'sp80': (25, 170)},
+               'zeroC': {'noslow': (0, 50)}, 'resD': {'noslow': (90, 900), 'sp64': (60, 1500), 'sp56': (50, 1400),
+                                                        'sp80': (70, 1600)}}
+
+    def fake(d, item, jobs):
+        of, t = outcome[d.tag][item[1]]
+        return [parse_summary(f'{d.tag}_{item[1]} status=OK of={of} max=2 wl={1000 + of} eval_of={of} eval_max=2 '
+                              f'eval_wl={1000 + of} 2d=1 real_s={t} cpu_s={t} rss_mb=1')]
+    with tempfile.TemporaryDirectory(prefix='reorder_queue_') as tmp:
+        designs = [Design(os.path.join(tmp, f'{n}.x.gr'), os.path.join(tmp, n), '64,56,80', './pd39route', None, None,
+                          True, lambda s: None, None, i) for i, n in enumerate(['zeroA', 'resB', 'zeroC', 'resD'])]
+        real_check = globals()['check_two_ended']
+        globals()['check_two_ended'] = lambda *a: None  # the stand-in leaves no router stderr to check
+        try:
+            order = schedule(designs, 1, runner=fake, stagger=0)
+        finally:
+            globals()['check_two_ended'] = real_check
+        want = [('zeroA', 'noslow'), ('resB', 'noslow'), ('zeroC', 'noslow'), ('resD', 'noslow'),  # stage 0, given order
+                ('resD', 'sp64'), ('resB', 'sp64'),                                                # stage 1, longest first
+                ('resD', 'sp56'), ('resD', 'sp80'), ('resB', 'sp56'), ('resB', 'sp80')]            # stage 2, longest first
+        check(order == want, 'queue: every no-slow-tier run first, then first spreads, then reorderings, longest design '
+              'first within a stage: ' + ' '.join(f'{t}/{l}' for t, l in order))
+        kept = {d.tag: (desc(d.result[0]), len(d.result[1])) for d in designs}
+        check(kept == {'zeroA': ('no slow tier', 1), 'zeroC': ('no slow tier', 1), 'resB': ('spread 56', 4),
+                       'resD': ('spread 56', 4)}, f'queue: each design keeps its own best, zero designs run once: {kept}')
+        check(all(os.path.exists(os.path.join(d.work, 'portfolio.tsv')) for d in designs),
+              'queue: every design writes its own portfolio.tsv')
     # end to end on two small synthetic designs (the router's own short test settings)
     router = './pd39route'
     for cand in sorted((f for f in os.listdir(GR) if re.fullmatch(r'pd39route(\.p\d+\w*)?', f)), reverse=True):
@@ -276,8 +415,9 @@ def main():
         def error(self, message):  # collected below, with every other problem, instead of ending at the first
             raise ValueError(message)
     ap = Parser(description=__doc__.split('\n\n')[0], allow_abbrev=False)  # an abbreviation is not an option
-    ap.add_argument('design', help='the ISPD 2008 design (.gr)')
-    ap.add_argument('work', help='folder for the runs, their checks and portfolio.tsv (no spaces)')
+    ap.add_argument('paths', nargs='+', metavar='PATH',
+                    help='one or more ISPD 2008 designs (.gr), then the folder for the runs, their checks and portfolio.tsv '
+                         '(no spaces); with several designs, one subfolder each and suite.tsv')
     ap.add_argument('--out', help='write the kept route here (.gz: compressed)')
     ap.add_argument('--spreads', default=DEFAULT_SPREADS,
                     help='slow-tier spreads to try, first one alone (default %(default)s)')
@@ -297,10 +437,22 @@ def main():
         p.stop_if_any(ap.format_usage())
     for u in unknown:
         p.add(f'unknown option {u}' if u.startswith('-') else f'unexpected argument {u}')
-    p.need_file(a.design, 'DESIGN.gr')
-    p.need_workdir(a.work, 'WORK_DIR')
+    designs, work = a.paths[:-1], a.paths[-1]
+    if not designs:
+        p.add('give at least one design and then WORK_DIR')
+    for g in designs:
+        p.need_file(g, 'DESIGN.gr')
+    tags = [re.sub(r'[^A-Za-z0-9]+', '_', os.path.basename(g).split('.')[0]) for g in designs]
+    if len(set(tags)) != len(tags):
+        p.add('two designs share a name: ' + ', '.join(sorted(tags)))
+    if ' ' in os.path.abspath(work):
+        p.add(f'WORK_DIR must not contain a space (job lines are split on spaces): {work}')
+    p.need_workdir(work, 'WORK_DIR')
     if a.out:
-        p.need_output(a.out, '--out')
+        if len(designs) > 1:
+            p.add('--out is for one design; with several, each kept route goes in WORK_DIR/<design>.best.route.gz')
+        else:
+            p.need_output(a.out, '--out')
     try:
         if not all(int(x) >= 0 for x in a.spreads.split(',')) or not a.spreads.split(','):
             raise ValueError
@@ -334,9 +486,13 @@ def main():
     def log(s):
         print(f'{time.strftime("%Y-%m-%d %H:%M:%S")} {s}', flush=True)
 
-    best, _, _ = portfolio(a.design, os.path.abspath(a.work), out=a.out, spreads=a.spreads, jobs=a.jobs, router=a.router,
-                           settings=a.settings, sets=a.sets, log=log, noslow_first=a.noslow_first)
-    raise SystemExit(0 if best else 1)
+    if len(designs) == 1:
+        best, _, _ = portfolio(designs[0], os.path.abspath(work), out=a.out, spreads=a.spreads, jobs=a.jobs,
+                               router=a.router, settings=a.settings, sets=a.sets, log=log, noslow_first=a.noslow_first)
+        raise SystemExit(0 if best else 1)
+    results = suite(designs, os.path.abspath(work), jobs=a.jobs, spreads=a.spreads, router=a.router, settings=a.settings,
+                    sets=a.sets, log=log, noslow_first=a.noslow_first)
+    raise SystemExit(0 if all(r[0] for r in results) else 1)
 
 
 if __name__ == '__main__':

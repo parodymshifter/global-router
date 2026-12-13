@@ -362,7 +362,10 @@ over-capacity edges, so a pass is 9 pieces around the same spot, and heaviest-tr
 run as before and that run competes with them. All sixteen (Part 249): the twelve zero-overflow designs (now including
 newblue1) route 65% faster with 0.05-0.40% less wire; newblue3 31384 and newblue4 132 (reorderings alone 31402 / 134);
 bigblue4 130 and newblue7 56 unchanged -- the slow tier still earns its time there (without it 142 / 76).
-`--no-noslow-first` gives the reorderings alone back. A differentiable router (DGR, `gr/dgr.cpp`, Part 246) as the
+`--no-noslow-first` gives the reorderings alone back. Since 2026-12-12 (Part 255) one call takes several designs (`reorder_portfolio.py A.gr B.gr ... WORK_DIR --jobs 3`)
+and runs them through one queue -- every no-slow-tier run first, then first spreads, then reorderings, longest design first
+within a stage -- so no design waits behind another's reorderings (Part 249's sixteen, replayed: the twelve zero-overflow designs
+done in 3511 s instead of 34743 s, all sixteen -27%). A differentiable router (DGR, `gr/dgr.cpp`, Part 246) as the
 first stage matched our pattern stage on every design tried and is not in the flow.
 
 **2026-10-14: the ISPD 2025 standard is `./pd39route @standard.env @standard24.env @fast24.env

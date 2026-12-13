@@ -19815,3 +19815,55 @@ and, on that evidence, no score. mempool_cluster was never run with the gradient
 (**unverified**: same family, ~3x the size). mempool_tile_wrap keeps it (it gained there: visible -2.51 -> -2.57, blind
 -3.36 -> -3.62). Self-test: `selftest_grad_beside` checks both names skipped, `--grad` / `--grad-only` overriding,
 mempool_tile_wrap and ariane kept, `--no-grad` still off.
+
+## Part 255 -- several 2008 designs share one queue: no design waits behind another's reorderings
+
+**2026-12-12 19:32 (the user: "fix the 2008 driver's scheduler").** Part 249 ran its sixteen designs through a one-off
+driver (`GlobalRouterRuns/p249/run.py`): three `reorder_portfolio.py` processes side by side, each feeding its own
+`run_batch.sh`. `run_batch.sh`'s cap of three routers is machine-wide, so a free slot went to whichever batch polled first.
+newblue7's five reorderings held all three slots for about 3 h, while bigblue3 and bigblue2 waited: 11888 s and 5996 s of
+wall time for 199 s and 211 s of routing.
+
+**Change** (`gr/reorder_portfolio.py`). Each design's portfolio is now a `Design` with three stages, as before:
+- stage 0: the no-slow-tier run;
+- stage 1: the first spread, if stage 0 ended above zero;
+- stage 2: the other spreads, if stage 1 ended above zero.
+
+`schedule()` runs every design's runs through one queue of `--jobs` slots (at most 3). The next run is chosen by:
+1. stage first: every design's no-slow-tier run before any first spread, and every first spread before any reordering;
+2. within a stage, the design whose runs have taken longest so far (longest job first, which shortens the whole run);
+3. then the order the designs were given in.
+
+Launches are 6 s apart, so `run_batch.sh`'s machine-wide count sees each new router before the next starts. The command
+line takes several designs: `reorder_portfolio.py DESIGN.gr [DESIGN.gr ...] WORK_DIR`. Each design goes in
+`WORK_DIR/<design>/`, its kept route in `WORK_DIR/<design>.best.route.gz`, and `WORK_DIR/suite.tsv` has one line per
+design. `--out` is refused with several designs, and so are two designs with the same name. With one design the runs are
+the same, in the same order, as before. Routes never depended on order: each run is its own router process.
+
+**Checks.**
+- **Self-test** (`--selftest`, PASS): a queue case with a stand-in router (four designs, two of them residues, `--jobs 1`)
+  checks the launch order and each design's kept run. On a copy with the stage rule removed it fails, launching zeroC's
+  run after resB's three reorderings. The old end-to-end cases on synthetic designs still pass.
+- **Replay of Part 249** (`GlobalRouterRuns/p255/replay249.py`, `replay249.tsv`): the real `schedule()` with each run
+  replaced by a sleep of its recorded `real_s` (scale 1/1000), `--jobs 3`, Part 249's design order:
+
+| | Part 249 (side-by-side portfolios) | one queue (replay) |
+|---|---|---|
+| the twelve zero-overflow designs all done | 34743 s | **3511 s** |
+| bigblue3 / bigblue2 done | 31450 / 31237 s | 2167 / 2289 s |
+| newblue7 done | 33812 s | 15414 s |
+| newblue3 / bigblue4 / newblue4 done | 12250 / 16445 / 25241 s | 19458 / 22289 / 25430 s |
+| all sixteen | 34743 s | **25438 s** (-27%) |
+
+  The replay's 25438 s is close to the floor of the routing work spread over three slots (about 24660 s: 73977 s of
+  recorded routing / 3). Scope: the recorded times were measured beside whatever else Part 249 ran; a real run's times
+  will differ somewhat. The replay omits each run's checks (`gr_verify`, `eval2008.pl`), which Part 249's wall times
+  include. newblue3 and bigblue4 finish later than in Part 249, because the zero-overflow designs now go before their
+  reorderings.
+- **Real run, three designs** (`GlobalRouterRuns/p255/real3.log`; `--jobs 3`, `--router ./pd39route.p248`, Part 249's
+  build): adaptec2, newblue1 and newblue2 in 301 s of wall time, all at zero. Each kept route is byte-identical to
+  Part 249's (`cmp` of the decompressed routes).
+- **Input checks:** a missing design, a repeated name and `--out` with several designs are reported together before any
+  run.
+
+The 2008 flow itself is unchanged. To run all sixteen, pass all sixteen to one `reorder_portfolio.py`, with `--jobs 3`.
