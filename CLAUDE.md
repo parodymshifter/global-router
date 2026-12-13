@@ -342,7 +342,8 @@ best-response descent, then the piecewise exact tree choice (`--lns`): pieces of
 each over-capacity edge choose exactly among their candidate trees plus one fresh tree (HiGHS MIP), every other net
 fixed. `gr/cg_merge.py` puts the window back and the late-stage restart (`PD3ROUTE_LA_FROM=...
 PD19ROUTE_RECLAIM_FALLBACK=0 PD5ROUTE_REGION=0` on the 2008 standard) finishes it; legal, `eval2008.pl`-cross-checked:
-max 420, wirelength 10693492 (`GlobalRouterRuns/p233/p233_lns3.route.gz`). Path: 31402 -> 31160 (master and
+max 420, wirelength 10693492 (`GlobalRouterRuns/p233/p233_lns3.route.gz`; its final restart replays byte-identical on
+`gr/pd39route.p233r`, a rebuild of that day's source, Part 260; the HiGHS steps before it **unverified**). Path: 31402 -> 31160 (master and
 rounding) -> 30954 -> 30924 -> 30914 (three master-and-search rounds, each seeded from the last). The exact choice over
 the whole window found nothing in 1 h; 3000-net pieces mostly hit their time limit and did worse (30938); the last
 round stopped by itself at a local optimum, so further gains need a different neighbourhood or start, not more time.
@@ -352,7 +353,7 @@ before it was 90 (max 8, wirelength 24740030), from Part 212's hotspot flow
 (`GlobalRouterRuns/p212/flow/bigblue4/bigblue4_late_repair.route.xz`), not the reorderings portfolio's 130. Part 233's
 method, unchanged, on windows of 40 x 40 and 60 x 60 tiles around its only hotspot (all 90 units on 15 edges, x 204-211,
 y 132-147): 90 -> 88 in the first round; a second round seeded from the 88 found no piece that gains in either window.
-Best route `GlobalRouterRuns/p234/p234_r2w60.route.gz`: 88, max 8, wirelength 24710892 (-0.12%), legal,
+Best route (its final restart replays byte-identical, Part 260) `GlobalRouterRuns/p234/p234_r2w60.route.gz`: 88, max 8, wirelength 24710892 (-0.12%), legal,
 `eval2008.pl`-cross-checked. It gained far less than on newblue3 (-488) because the neighbourhood is small: ~8
 over-capacity edges, so a pass is 9 pieces around the same spot, and heaviest-tree rounding repaired only to 142-160.
 
