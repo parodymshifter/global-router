@@ -1032,6 +1032,12 @@ agent knew from scratch just to keep going. Two rules follow from that:
   format), and the settings files' `override` lines. A new interaction must be expressed in one of those forms --
   a refusal whose message names both settings, or a `kNeeds` row -- so it is documented and checked; rerun
   `python3 gr/settings_doc.py` (CI fails if `SETTINGS.md` is stale).
+- **`USAGE.md` and `SETTINGS.md` have HTML versions, `USAGE.html` and `SETTINGS.html`** (the user, 2026-12-13): generated
+  by `gr/docs_html.py`, cross-linked (a bar naming both pages and the Glossary, links between the two files, every setting
+  name linked to its row, each glossary word linked to its entry). `gr/settings_doc.py` rewrites both whenever it rewrites
+  `SETTINGS.md`; after editing `USAGE.md`, run `python3 gr/docs_html.py`. CI (`gr/settings_check.py`) fails if a page is
+  stale. The Glossary (`gr/settings_glossary.md`) is written for a reader of 10-11 with no background: no jargon from chip
+  design, electricity, computing or maths without its own plain entry; `settings_doc.JARGON` lists the words checked (CI).
 - Write a new router binary to a fresh file (`rm` it first, or build to a new name): copying over an
   existing binary in place leaves macOS's code-signature cache stale and later launches are killed
   at once (Part 134: three mempool_cluster runs and a test run lost that way).

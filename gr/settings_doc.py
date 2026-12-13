@@ -253,6 +253,34 @@ def render():
     return '\n'.join(out) + '\n'
 
 
+# Words from chip design, electricity, computing or maths that a reader with no background may not know (the user,
+# 2026-12-13: the glossary must not lean on the field's jargon; a needed term gets its own entry). Any of these used
+# anywhere in the glossary must also name (part of) an entry. Add a word here when an entry starts using it.
+JARGON = ['signal', 'current', 'charge', 'circuit', 'logic', 'clock', 'register', 'design', 'benchmark', 'net', 'pin',
+          'grid', 'tile', 'gcell', 'edge', 'track', 'capacity', 'demand', 'overflow', 'congestion', 'hotspot', 'layer',
+          'via', 'layer assignment', 'access point', 'wirelength', 'detour', 'route', 'routing', 'router', 'cost',
+          'price', 'pattern', 'maze', 'heuristic', 'margin', 'expansion', 'heap', 'tree', 'steiner', 'topology',
+          'piece', 'stage', 'pass', 'round', 'iteration', 'run', 'flow', 'rip-up', 'negotiat', 'history', 'lifo',
+          'epsilon', 'threshold', 'exponent', 'slack', 'lagrang', 'virtual capacity', 'tier', 'escalat', 'revert',
+          'region stage', 'refinement', 'anneal', 'evict', 'cooldown', 'damping', 'reclaim', 'fallback', 'portfolio',
+          'variant', 'plateau', 'program', 'source code', 'file', 'data', 'byte', 'processor', 'cpu', 'core', 'thread',
+          'memory', 'graph', 'log', 'terminal', 'launcher', 'environment variable', 'hash', 'sha-256', 'profiler',
+          'instruments', 'random', 'seed', 'shuffle', 'gpu', 'metal', 'cuda', 'batch', 'round-robin', 'dag', 'conflict',
+          'deterministic', 'formula', 'estimate', 'additive', 'multiplicative', 'ratio', 'multiplier', 'percentile',
+          'ispd', 'file format', 'evaluator', 'score', 'openroad', 'delay', 'timing path', 'endpoint', 'wns', 'tns',
+          'critical', 'driver', 'sink', 'timing class', 'resistance', 'capacitance', 'elmore', 'gradient', 'arc',
+          'power', 'switching activity', 'setting', 'override', 'seal', 'record line']
+
+
+def glossary_problems(text=None):
+    """Jargon used in the glossary without an entry of its own; an empty list when every such word has one."""
+    if text is None:
+        text = open(os.path.join(HERE, 'settings_glossary.md')).read()
+    names = ' | '.join(re.findall(r'^\*\*(.+?)\.\*\*', text, re.M)).lower()
+    body = text.lower()
+    return [w for w in JARGON if re.search(r'(?<![a-z])' + re.escape(w), body) and w not in names]
+
+
 def main():
     text = render()
     if '--check' in sys.argv:
@@ -264,6 +292,8 @@ def main():
         return 0
     open(OUT, 'w').write(text)
     print(f'settings_doc: wrote {OUT}')
+    import docs_html  # the HTML versions of USAGE.md and SETTINGS.md follow every rewrite (the user, 2026-12-13)
+    print('docs_html: wrote ' + ', '.join(docs_html.write()))
     return 0
 
 

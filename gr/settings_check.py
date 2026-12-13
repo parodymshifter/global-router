@@ -68,6 +68,11 @@ def main():
     cur = open(settings_doc.OUT).read() if os.path.exists(settings_doc.OUT) else ''
     if cur != settings_doc.render():
         bad.append('SETTINGS.md is out of date (python3 gr/settings_doc.py rewrites it)')
+    for w in settings_doc.glossary_problems():
+        bad.append(f'gr/settings_glossary.md uses "{w}" but has no entry for it (give it its own plain-language entry)')
+    import docs_html
+    for page in docs_html.stale():
+        bad.append(f'{page} is out of date (python3 gr/docs_html.py rewrites it)')
     for b in bad:
         print('FAIL', b)
     kinds = {}
