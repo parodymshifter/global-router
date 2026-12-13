@@ -1,7 +1,7 @@
 # Using the Global Router
 
 How to build the router, get the benchmarks, run the three standard flows, and check the results. Every setting is
-listed with its default in [`SETTINGS.md`](SETTINGS.md), which is generated from the router's own settings table. Why
+listed with its default in [`SETTINGS.md`](SETTINGS.md) (its Glossary explains every technical word in plain language), which is generated from the router's own settings table. Why
 each mechanism exists, and what it was measured to do, is in `HISTORY_COST_SWEEP.md`, cited by Part number throughout.
 
 ## What is current

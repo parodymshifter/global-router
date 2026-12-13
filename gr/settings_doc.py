@@ -6,6 +6,8 @@
   python3 gr/settings_doc.py --check    exit 1 if SETTINGS.md differs from what the table generates (CI runs this
                                         through gr/settings_check.py, so the reference cannot drift from the router)
 
+The Glossary at the end comes from gr/settings_glossary.md (plain language, for readers with no background).
+
 For each setting: its kind (what values it takes), its default (kDefaults), its one-line meaning (kTable), the words a
 Text setting allows, and the value each standard settings file gives it. Standard library only.
 
@@ -211,7 +213,8 @@ def render():
            '@fast24.env` to `standard.env`; ISPD 2025 adds `@standard25.env` to those.',
            '- **Implications** of a value are in the Part named in each meaning: `HISTORY_COST_SWEEP.md` records what '
            'it was measured to do.',
-           '- `./pd39route --settings` prints this table, with what the current environment sets.', '',
+           '- `./pd39route --settings` prints this table, with what the current environment sets.',
+           '- New to chips or routing? The **Glossary** at the end explains every technical word in plain language.', '',
            '## Kinds', '', '| kind | value |', '|---|---|']
     out += [f'| {k.lower()} | {v} |' for k, v in KINDS.items()]
     groups = {}
@@ -241,6 +244,9 @@ def render():
             f'{len(inter)} settings have direct interactions.']
     for n, lines in inter.items():
         out += ['', f'### `{n}`', ''] + [f'- {x}' for x in lines]
+    # 2026-12-13 (the user): a glossary of every technical term, for a reader with no background (10-11 years old),
+    # kept in gr/settings_glossary.md and placed here, so the generated file always carries it
+    out += [''] + open(os.path.join(HERE, 'settings_glossary.md')).read().rstrip('\n').split('\n')
     unknown = sorted(k for k in env if k not in {r['name'] for r in rows})
     if unknown:
         out += ['', 'Names set in the settings files that are not router settings: ' + ', '.join(unknown)]
