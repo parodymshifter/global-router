@@ -19796,3 +19796,14 @@ slack classes put the worst nets at full weight. (Inference, **unverified**: a s
 3. The 99th percentile of G does not tell which designs want gradient weight. Visible NVDLA and mempool_group both have
    tiny G: NVDLA loses on overflow when weighted, while mempool_group needs the weight for timing.
 4. mempool_cluster is not run.
+
+**Addendum, 2026-12-12 19:15 -- no gradient ladder on the mempool designs (the user, 19:11: "Skip the gradient ladder
+on the mempool designs").** `timing_loop.py` skips the gradient ladder on `mempool_group` and `mempool_cluster`
+(`GRAD_SKIP`, by the design folder's name, visible and blind alike; `grad_wanted()`): the Elmore stage runs the slack
+classes' ladder only, and the run's checks no longer ask for `grad_arcs.py` or the Liberty folder there. `--grad` (or
+`--grad-only`) runs it on them anyway; `--no-grad` still turns it off everywhere. Basis: the table above -- on
+mempool_group it lost at every K at either floor, so skipping it saves ~1 h per design (visible 4079 s, blind 3566 s)
+and, on that evidence, no score. mempool_cluster was never run with the gradient ladder; skipping it there is by analogy
+(**unverified**: same family, ~3x the size). mempool_tile_wrap keeps it (it gained there: visible -2.51 -> -2.57, blind
+-3.36 -> -3.62). Self-test: `selftest_grad_beside` checks both names skipped, `--grad` / `--grad-only` overriding,
+mempool_tile_wrap and ariane kept, `--no-grad` still off.

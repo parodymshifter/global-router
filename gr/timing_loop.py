@@ -139,6 +139,20 @@ GRAD = 0.05
 GRAD_REF_MIN = 0.1  # Part 254: --grad-ref-min R, the gradient's weight scale at least R (score per ns of delay);
 # 0.1 the default since 2026-12-12 (the user), 0 gives Part 253's own-percentile scale back
 GRAD_ONLY = False  # Part 254: --grad-only, the gradient's ladder alone (an experiment: the slack classes' skipped)
+# Part 254 (the user, 2026-12-12): designs whose gradient ladder is not run -- on mempool_group it lost at every K at
+# either scale (visible -15.0015 vs the slack ladder's -15.9740, blind -2.9514 vs -3.0407) for ~1 h per design;
+# mempool_cluster (never run with it) is skipped with it. --grad runs the gradient ladder on them anyway.
+GRAD_SKIP = ('mempool_group', 'mempool_cluster')
+
+
+def grad_wanted(d, opts):
+    """Part 254: whether the Elmore stage runs the gradient ladder for design folder d (None: unknown) -- not with
+    --no-grad, nor on a GRAD_SKIP design unless --grad or --grad-only asks for it."""
+    if '--no-grad' in opts:
+        return False
+    if '--grad' in opts or '--grad-only' in opts or d is None:
+        return True
+    return not any(os.path.basename(x.rstrip('/')) in GRAD_SKIP for x in (d, os.path.realpath(d)))
 ACTIVITY = True  # Part 245 (the user, 2026-12-10: standard): the multipliers made from the unbiased route; --no-activity off
 SAVED = ('tag', 'k3', 'kp', 'src', 'of', 'opens', 'wns', 'tns', 'power', 'slack_nets', 'slack_unmatched', 'classed',
          'slack_skipped', 'slack_badpoints', 'by_session')
@@ -1044,6 +1058,12 @@ def selftest_grad_beside(t):
         ok &= '--grad-ref-min' not in was[2]('/d', None, 'replace', '/r', 70, 0, '/t')
         GRAD_REF_MIN = 0.0
         ok &= '--grad-ref-min' not in was[2]('/d', None, 'replace', '/r', 70, 0, '/t', '/g')
+        # Part 254 (the user, 2026-12-12): no gradient ladder on the mempool_group / mempool_cluster designs unless asked
+        ok &= not grad_wanted('/x/blind/mempool_group', {}) and not grad_wanted('/x/visible/mempool_cluster/', {})
+        ok &= grad_wanted('/x/blind/mempool_group', {'--grad': None})
+        ok &= grad_wanted('/x/visible/mempool_cluster', {'--grad-only': None})
+        ok &= grad_wanted('/x/blind/mempool_tile_wrap', {}) and grad_wanted('/x/visible/ariane', {})
+        ok &= not grad_wanted('/x/visible/ariane', {'--no-grad': None}) and grad_wanted(None, {})
         GRAD = 0.05  # the real grad_file on a folder with no design: a warning and None, never an exception
         ok &= real_grad_file(os.path.join(t, 'nodesign'), t, 10) is None
     finally:
@@ -1409,7 +1429,7 @@ def check_run(argv):
     for f, what in ((MULTI_TCL, 'the scoring script'), (SLACK_TCL, 'the slack script'),
                     (os.path.join(GR, 'elmore_rows.py'), 'the Elmore rows script')):
         p.need_file(f, what)
-    if '--no-grad' not in opts:  # Part 253
+    if grad_wanted(d, opts):  # Part 253 (Part 254: not on a GRAD_SKIP design)
         p.need_file(os.path.join(GR, 'grad_arcs.py'), 'the arc gradient script')
         p.need_dir(GRAD_LIB_DIR, "the Liberty folder the arc gradient reads (grad_arcs.py's default --lib-dir)")
     envs = [os.path.join(GR, f) for f in ('standard.env', 'standard24.env', 'fast24.env', 'standard25.env')]
@@ -1477,7 +1497,9 @@ def main():
     # 2026-11-21: on by default at ELMORE_LADDER; --elmore 0 turns it off; blind mempool_tile_wrap 0.4879 -> 0.1768 at
     # K 70, blind ariane 1.4605 -> 1.4368 at K 35, blind mempool_group 1.2959 -> 1.0946 at K 140)
     global ELMORE_GIVEN, TREE, SESSION_BIN, GRAD
-    GRAD = None if '--no-grad' in opts else float(opts.get('--grad-gamma', 0.05))  # Part 253 (--grad: the default)
+    GRAD = float(opts.get('--grad-gamma', 0.05)) if grad_wanted(d, opts) else None  # Part 253 (--grad: the default)
+    if GRAD is None and '--no-grad' not in opts:
+        print(f"{name}: no gradient ladder on {name} (Part 254: it lost on mempool_group; --grad runs it)", flush=True)
     global GRAD_REF_MIN, GRAD_ONLY
     GRAD_REF_MIN = float(opts.get('--grad-ref-min', GRAD_REF_MIN))  # Part 254
     GRAD_ONLY = '--grad-only' in opts
