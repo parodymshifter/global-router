@@ -226,8 +226,8 @@ It was built by `~/Code/GlobalRouterRuns/audit/step4.py` from `inventory.tsv`, `
 files; `report.tsv` there adds each record's step-1 checks.
 
 **Summary: 43 records.**
-- 41 replay exactly: 39 routes byte-identical, plus 13 ISPD 2024 runs whose whole trace is identical (no route was
-  kept for them).
+- 41 replay exactly: 28 routes byte-identical (18 ISPD 2008, 10 ISPD 2025), plus 13 ISPD 2024 runs whose whole trace
+  is identical (no route was kept for them).
 - 2 are not replayed: visible mempool_cluster (pending) and blind mempool_cluster (**unverified**).
 - No check flagged any record. No record differs, so no Part needs a correction.
 
