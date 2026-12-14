@@ -11931,8 +11931,11 @@ bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
   // across nets (the same contents, flat where it was nested).
   struct LaScratch {
     std::vector<int> parentEdge, q, childStart, childList, choiceOff, choiceFlat, choiceTmp, bestRootChoice, stack,
-        rangeChoice;
-    std::vector<char> visited, rangeOk, vdReady;
+        rangeChoice, rangeOrder;
+    std::vector<char> visited, rangeOk, vdReady, vdNonneg;
+    std::vector<uint32_t> rangeCov;
+    std::vector<double> runBest;
+    std::vector<int> runLayer;
     std::vector<double> dp, rangeBase;
     std::vector<std::pair<int, int>> rangeTable;
     std::vector<std::array<std::pair<double, double>, 2>> vdTerm;
@@ -12109,10 +12112,12 @@ bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
   std::vector<std::array<std::pair<double, double>, 2>> &vdTerm = sc.vdTerm;
   std::vector<uint8_t> &vdCount = sc.vdCount;
   std::vector<char> &vdReady = sc.vdReady;
+  std::vector<char> &vdNonneg = sc.vdNonneg; // Part 264: every term's product at the node is >= 0
   if (vdCache) {
     vdTerm.resize(static_cast<size_t>(n) * L);
     vdCount.assign(static_cast<size_t>(n) * L, 0);
     vdReady.assign(n, 0);
+    vdNonneg.assign(n, 1);
   }
   auto vdFill = [&](int u, int x, int y) {
     for (int z = 1; z < L; ++z) {
@@ -12129,6 +12134,8 @@ bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
           t = {kLaOverflowPenalty * hh, static_cast<double>(uu - capT)};
         else
           t = {kLaBalance * static_cast<double>(uu) / static_cast<double>(std::max<long long>(1, capT)), 1.0};
+        if (!(t.first * t.second >= 0))
+          vdNonneg[u] = 0;
         vdTerm[slot][vdCount[slot]++] = t;
       });
     }
@@ -12144,41 +12151,66 @@ bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
   std::vector<double> &rangeBase = sc.rangeBase;
   std::vector<char> &rangeOk = sc.rangeOk;
   std::vector<int> &rangeChoice = sc.rangeChoice;
+  // Part 264: the same table by a running minimum -- for each lo, each child's first cheapest layer in [lo, hi] as hi
+  // grows (the scan's own first minimum), so a node costs O(L^2 x children) instead of O(L^3 x children); each
+  // range's base is the same sum in the same order (span cost, then the children in order). Also kept per range: the
+  // set of layers the children chose (rangeCov, a bit mask), and the feasible ranges sorted by base (rangeOrder).
+  std::vector<uint32_t> &rangeCov = sc.rangeCov;
+  std::vector<int> &rangeOrder = sc.rangeOrder;
+  std::vector<double> &runBest = sc.runBest;
+  std::vector<int> &runLayer = sc.runLayer;
   auto fillRanges = [&](int u, int x, int y, const IntSpan &children) {
     rangeNode = u;
     rangeKids = children.size();
-    rangeBase.assign(static_cast<size_t>(L) * L, 0.0);
-    rangeOk.assign(static_cast<size_t>(L) * L, 0);
-    rangeChoice.assign(static_cast<size_t>(L) * L * rangeKids, 0);
-    for (int lo = 0; lo < L; ++lo)
+    const size_t LL = static_cast<size_t>(L) * L;
+    rangeBase.assign(LL, 0.0);
+    rangeOk.assign(LL, 0);
+    rangeCov.assign(LL, 0);
+    rangeChoice.assign(LL * rangeKids, 0);
+    runBest.resize(rangeKids);
+    runLayer.resize(rangeKids);
+    for (int lo = 0; lo < L; ++lo) {
+      for (size_t k = 0; k < rangeKids; ++k) {
+        runBest[k] = kInf;
+        runLayer[k] = 0;
+      }
       for (int hi = lo; hi < L; ++hi) {
         size_t rs = static_cast<size_t>(lo) * L + hi;
         double total = spanCost(x, y, lo, hi);
         bool feasible = true;
         int *choice = rangeKids ? &rangeChoice[rs * rangeKids] : nullptr;
-        for (size_t k = 0; k < children.size(); ++k) {
-          int ce = children[k];
-          double best = kInf;
-          int bestLayer = 0;
-          for (int cl = lo; cl <= hi; ++cl) {
-            if (dpAt(ce, cl) >= kInf)
-              continue;
-            if (dpAt(ce, cl) < best) {
-              best = dpAt(ce, cl);
-              bestLayer = cl;
-            }
+        uint32_t cov = 0;
+        for (size_t k = 0; k < rangeKids; ++k) {
+          const double d = dpAt(children[k], hi);
+          if (d < kInf && d < runBest[k]) {
+            runBest[k] = d;
+            runLayer[k] = hi;
           }
-          if (best >= kInf) {
+        }
+        for (size_t k = 0; k < rangeKids; ++k) {
+          if (runBest[k] >= kInf) {
             feasible = false;
             break;
           }
-          total += best;
-          choice[k] = bestLayer;
+          total += runBest[k];
+          choice[k] = runLayer[k];
+          cov |= 1u << runLayer[k];
         }
         rangeBase[rs] = total;
         rangeOk[rs] = feasible;
+        rangeCov[rs] = cov;
       }
+    }
+    rangeOrder.clear();
+    for (int rs = 0; rs < static_cast<int>(LL); ++rs)
+      if (rangeOk[rs])
+        rangeOrder.push_back(rs);
+    std::stable_sort(rangeOrder.begin(), rangeOrder.end(), [&](int a, int b) { return rangeBase[a] < rangeBase[b]; });
   };
+  // Part 264: the ranges are tried cheapest base first, and a parent layer stops at the first base above its best
+  // total: the via-demand terms added to a base are never negative (vdNonneg; a node with a negative term is tried in
+  // full), so no later range can win. Equal totals keep the lowest (lo, hi) -- the range the lexicographic scan with
+  // strict < kept -- so the answer is the same, bit for bit. The covered-layer test is one AND (rangeCov).
   auto resolveNode = [&](int u, int x, int y, int ref, const IntSpan &children, double &outTotal,
                           Range &outRange, std::vector<int> &outChoice) -> bool {
     if (vdCache && !vdReady[u])
@@ -12187,46 +12219,44 @@ bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
       fillRanges(u, x, y, children);
     outTotal = kInf;
     bool any = false;
+    int bestRs = -1;
     int loMax = ref, hiMin = ref;
     if (nodePinRange && (*nodePinRange)[u].first >= 0) {
       loMax = std::min(loMax, (*nodePinRange)[u].first);
       hiMin = std::max(hiMin, (*nodePinRange)[u].second);
     }
-    for (int lo = 0; lo <= loMax; ++lo) {
-      for (int hi = hiMin; hi < L; ++hi) {
-        size_t rs = static_cast<size_t>(lo) * L + hi;
-        if (!rangeOk[rs])
-          continue;
-        double total = rangeBase[rs];
-        const int *choice = rangeKids ? &rangeChoice[rs * rangeKids] : nullptr;
-        // pd33route: the stack's via demand (PD33ROUTE_VIA_DEMAND), priced
-        // like a wire tile (nthuCost): every layer z in [max(lo, 1), hi)
-        // that no edge at this node covers -- the parent edge (ref, except
-        // at the root, whose ref is virtual) or a child's chosen layer --
-        // charges its two layer-z edges at (x, y). The children choose
-        // first, independently; the term then prices that choice.
-        if (nthuCost && gViaDemand.on)
-          for (int z = std::max(lo, 1); z < hi; ++z) {
-            if (u != 0 && z == ref)
-              continue;
-            bool cov = false;
-            for (size_t k = 0; k < children.size() && !cov; ++k)
-              cov = choice[k] == z;
-            if (cov)
-              continue;
-            {
-              size_t slot = static_cast<size_t>(u) * L + z;
-              for (int k = 0; k < vdCount[slot]; ++k)
-                total += vdTerm[slot][k].first * vdTerm[slot][k].second;
-            }
-          }
-        any = true;
-        if (total < outTotal) {
-          outTotal = total;
-          outRange = {lo, hi};
-          outChoice.assign(choice, choice + rangeKids);
+    const bool stop = !vdCache || vdNonneg[u];
+    for (int rs : rangeOrder) {
+      const int lo = rs / L, hi = rs % L;
+      if (lo > loMax || hi < hiMin)
+        continue;
+      any = true;
+      if (stop && rangeBase[rs] > outTotal)
+        break;
+      double total = rangeBase[rs];
+      // pd33route: the stack's via demand (PD33ROUTE_VIA_DEMAND), priced
+      // like a wire tile (nthuCost): every layer z in [max(lo, 1), hi)
+      // that no edge at this node covers -- the parent edge (ref, except
+      // at the root, whose ref is virtual) or a child's chosen layer --
+      // charges its two layer-z edges at (x, y). The children choose
+      // first, independently; the term then prices that choice.
+      if (vdCache)
+        for (int z = std::max(lo, 1); z < hi; ++z) {
+          if ((u != 0 && z == ref) || ((rangeCov[rs] >> z) & 1u))
+            continue;
+          size_t slot = static_cast<size_t>(u) * L + z;
+          for (int k = 0; k < vdCount[slot]; ++k)
+            total += vdTerm[slot][k].first * vdTerm[slot][k].second;
         }
+      if (total < outTotal || (bestRs >= 0 && total == outTotal && rs < bestRs)) {
+        outTotal = total;
+        bestRs = rs;
       }
+    }
+    if (bestRs >= 0) {
+      outRange = {bestRs / L, bestRs % L};
+      const int *choice = rangeKids ? &rangeChoice[static_cast<size_t>(bestRs) * rangeKids] : nullptr;
+      outChoice.assign(choice, choice + rangeKids);
     }
     return any;
   };
