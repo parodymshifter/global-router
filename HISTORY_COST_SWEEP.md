@@ -20274,3 +20274,8 @@ variation of green". Part 93's maps covered only adaptec1 and bigblue2 at zero, 
 Share of tiles exactly full (deep amber): bigblue1 35.6%, bigblue2 24.3%, adaptec1 21.8%, adaptec5 17.2%,
 newblue6 16.8%, newblue5 10.8%, adaptec3 8.8%, newblue1 8.2%, adaptec2 6.7%, newblue2 3.9%, adaptec4 3.2%,
 bigblue3 2.2%. Share 25% full or less: from 9.2% (bigblue1) to 68.7% (bigblue3).
+
+**Published** (the user, 2026-12-13 21:55: "copy the page into the repository so it's public"):
+`recaps/congestion-maps/zero-overflow/` (page and its 24 images, 4.1 MB), built by `recaps/build_zero_maps.py`.
+The October maps page in the repository links to it, and the site's front page now lists both maps pages and
+Recap 11, which it had been missing (it still named Recap 10 the newest).
