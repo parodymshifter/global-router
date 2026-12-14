@@ -2130,9 +2130,9 @@ int RouterRun::work() {
   auto t1 = std::chrono::steady_clock::now();
 
   if (!gPinResH.empty()) // Part 266 (trace): evidence the reservation acted
-    std::cerr << "pin reserve: " << gPinResReads.load() << " wire-cost reads priced against a reserved capacity (sampled: edges 0, 4096, 8192, ...)\n";
+    std::cerr << "pin reserve: " << countTotal(gPinResReads, gPinResAny) << " wire-cost reads priced against a reserved capacity (counted per thread in blocks of 1024)\n";
   if (!gSeedH.empty()) // Part 210 (trace): evidence the seed acted
-    std::cerr << "price seed: " << gSeedReads.load() << " wire-cost reads paid a seeded price\n";
+    std::cerr << "price seed: " << countTotal(gSeedReads, gSeedAny) << " wire-cost reads paid a seeded price (counted per thread in blocks of 1024)\n";
   if (gSearchBidir) // Part 197 (trace)
     std::cerr << "two-ended search: " << gBidirSearches.load() << " searches, " << gBidirFwd.load()
               << " nodes settled from the sources, " << gBidirBwd.load() << " from the sinks\n";

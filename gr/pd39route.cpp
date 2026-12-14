@@ -1882,7 +1882,25 @@ bool loadPriceSeed(const std::string &path, const RoutingGrid &g, std::vector<fl
   }
   return true;
 }
-std::atomic<long long> gSeedReads{0}; // trace: present-demand cost reads that paid a seeded price
+std::atomic<long long> gSeedReads{0}; // trace: reads that paid a seeded price (see countRead)
+std::atomic<bool> gSeedAny{false};
+thread_local unsigned gSeedLocal = 0;
+// A trace counter bumped on a hot path (Part 268): one shared atomic on every read makes the threads contend, so each
+// thread counts privately and adds whole blocks of 1024; `any` records that at least one read happened (a load of a
+// line nobody writes after the first store). countTotal: the blocks counted, or 1 if a read happened but no block
+// filled -- evidence the mechanism acted, not an exact count.
+inline void countRead(std::atomic<long long> &n, std::atomic<bool> &any, unsigned &local) {
+  if (!any.load(std::memory_order_relaxed))
+    any.store(true, std::memory_order_relaxed);
+  if (++local == 1024) {
+    n.fetch_add(1024, std::memory_order_relaxed);
+    local = 0;
+  }
+}
+inline long long countTotal(const std::atomic<long long> &n, const std::atomic<bool> &any) {
+  const long long v = n.load();
+  return v > 0 ? v : (any.load() ? 1 : 0);
+}
 
 // Part 266: capacity reserved for detailed routing by pin density (PD39ROUTE_PIN_RESERVE=alpha[,p0]; ISPD 2008 only;
 // idea #16 of recaps/unexplored-2026-11-26.md, after SPRoute 2.0's soft capacity). Each tile's pin density is the
@@ -1893,7 +1911,9 @@ std::atomic<long long> gSeedReads{0}; // trace: present-demand cost reads that p
 // slow tier, region, reclaim); refinement and layer assignment price on their own.
 std::vector<int> gPinResH, gPinResV; // capacity units reserved per 2D edge; empty: off
 double gPinResAlpha = 0, gPinResP0 = 0;
-std::atomic<long long> gPinResReads{0}; // trace: reads priced against a reserved capacity, on edges whose index is a multiple of 4096
+std::atomic<long long> gPinResReads{0}; // trace: reads priced against a reserved capacity (see countRead)
+std::atomic<bool> gPinResAny{false};
+thread_local unsigned gPinResLocal = 0;
 // Fills h / v (2D edges) from the nets' pins; returns the number of edges with a reservation. maxRed: the largest.
 size_t buildPinReserve(const RoutingGrid &g, const std::vector<Net> &nets, double alpha, double p0,
                        std::vector<int> &h, std::vector<int> &v, int &maxRed) {
@@ -1970,8 +1990,7 @@ double wireCostH(const Prices &pr, size_t e, int amount) {
   int red = pr.vredH ? (*pr.vredH)[e] : 0;
   if (!gPinResH.empty() && gPinResH[e] > 0) { // Part 266: the pin-density reservation
     red += gPinResH[e];
-    if ((e & 4095) == 0) // trace, sampled: one shared counter on every read costs the threads time
-      gPinResReads.fetch_add(1, std::memory_order_relaxed);
+    countRead(gPinResReads, gPinResAny, gPinResLocal); // trace (per-thread blocks)
   }
   int cap = virtualCap(lv->capH[e], red);
   const long long d = pr.overSlack < 0 ? lv->h[e] : overClampDemand(lv->h[e], lv->capH[e], pr.overSlack); // Part 179
@@ -1979,7 +1998,7 @@ double wireCostH(const Prices &pr, size_t e, int amount) {
   double t = pr.lagH ? c + (*pr.lagH)[e] * amount : c;
   if (!gSeedH.empty() && gSeedH[e] > 0.0f) { // Part 210: the price seed
     t = std::min(kForbiddenPrice, t + gSeedScale * gSeedH[e] * amount);
-    gSeedReads.fetch_add(1, std::memory_order_relaxed);
+    countRead(gSeedReads, gSeedAny, gSeedLocal); // trace (Part 268: per-thread blocks)
   }
   if (pr.incH && (*pr.incH)[e] == pr.incStamp) { // Part 144: damping on the net's previous route
     const double wl = pdWl(pr);
@@ -1999,8 +2018,7 @@ double wireCostV(const Prices &pr, size_t e, int amount) {
   int red = pr.vredV ? (*pr.vredV)[e] : 0;
   if (!gPinResV.empty() && gPinResV[e] > 0) { // Part 266: the pin-density reservation
     red += gPinResV[e];
-    if ((e & 4095) == 0) // trace, sampled: one shared counter on every read costs the threads time
-      gPinResReads.fetch_add(1, std::memory_order_relaxed);
+    countRead(gPinResReads, gPinResAny, gPinResLocal); // trace (per-thread blocks)
   }
   int cap = virtualCap(lv->capV[e], red);
   const long long d = pr.overSlack < 0 ? lv->v[e] : overClampDemand(lv->v[e], lv->capV[e], pr.overSlack); // Part 179
@@ -2008,7 +2026,7 @@ double wireCostV(const Prices &pr, size_t e, int amount) {
   double t = pr.lagV ? c + (*pr.lagV)[e] * amount : c;
   if (!gSeedV.empty() && gSeedV[e] > 0.0f) { // Part 210: the price seed
     t = std::min(kForbiddenPrice, t + gSeedScale * gSeedV[e] * amount);
-    gSeedReads.fetch_add(1, std::memory_order_relaxed);
+    countRead(gSeedReads, gSeedAny, gSeedLocal); // trace (Part 268: per-thread blocks)
   }
   if (pr.incV && (*pr.incV)[e] == pr.incStamp) { // Part 144: damping on the net's previous route
     const double wl = pdWl(pr);
