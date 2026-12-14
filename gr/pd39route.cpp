@@ -10473,6 +10473,15 @@ void checkIndexWidth(const RoutingGrid &g) {
     fail("grid too large for 32-bit layer-edge indices");
 }
 
+// Part 264: layer assignment's and the 3D pattern pass's dynamic programs keep a via stack's covered layers as a
+// 64-bit mask, so a design may have at most 64 layers (ISPD 2008 and 2024 designs have 6 to 10).
+constexpr int kMaxLayers = 64;
+void checkLayerCount(const RoutingGrid &g) {
+  if (g.nLayers > kMaxLayers)
+    fail("the design has " + std::to_string(g.nLayers) + " layers; this router handles at most " +
+         std::to_string(kMaxLayers));
+}
+
 void undoCharge(RealUsage &ru, RealViaUsage &rvu, const NetCharge &c) {
   for (const ChargeEntry &e : c.ruH)
     ru.h[e.idx] -= e.amount;
@@ -11933,7 +11942,7 @@ bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
     std::vector<int> parentEdge, q, childStart, childList, choiceOff, choiceFlat, choiceTmp, bestRootChoice, stack,
         rangeChoice, rangeOrder;
     std::vector<char> visited, rangeOk, vdReady, vdNonneg;
-    std::vector<uint32_t> rangeCov;
+    std::vector<uint64_t> rangeCov;
     std::vector<double> runBest;
     std::vector<int> runLayer;
     std::vector<double> dp, rangeBase;
@@ -12155,7 +12164,7 @@ bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
   // grows (the scan's own first minimum), so a node costs O(L^2 x children) instead of O(L^3 x children); each
   // range's base is the same sum in the same order (span cost, then the children in order). Also kept per range: the
   // set of layers the children chose (rangeCov, a bit mask), and the feasible ranges sorted by base (rangeOrder).
-  std::vector<uint32_t> &rangeCov = sc.rangeCov;
+  std::vector<uint64_t> &rangeCov = sc.rangeCov;
   std::vector<int> &rangeOrder = sc.rangeOrder;
   std::vector<double> &runBest = sc.runBest;
   std::vector<int> &runLayer = sc.runLayer;
@@ -12179,7 +12188,7 @@ bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
         double total = spanCost(x, y, lo, hi);
         bool feasible = true;
         int *choice = rangeKids ? &rangeChoice[rs * rangeKids] : nullptr;
-        uint32_t cov = 0;
+        uint64_t cov = 0;
         for (size_t k = 0; k < rangeKids; ++k) {
           const double d = dpAt(children[k], hi);
           if (d < kInf && d < runBest[k]) {
@@ -12194,7 +12203,7 @@ bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
           }
           total += runBest[k];
           choice[k] = runLayer[k];
-          cov |= 1u << runLayer[k];
+          cov |= uint64_t(1) << runLayer[k];
         }
         rangeBase[rs] = total;
         rangeOk[rs] = feasible;
@@ -12205,7 +12214,17 @@ bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
     for (int rs = 0; rs < static_cast<int>(LL); ++rs)
       if (rangeOk[rs])
         rangeOrder.push_back(rs);
-    std::stable_sort(rangeOrder.begin(), rangeOrder.end(), [&](int a, int b) { return rangeBase[a] < rangeBase[b]; });
+    // stable insertion sort by base (at most L (L + 1) / 2 ranges): std::stable_sort's order. Part 264 timed three
+    // orderings on 38377 dumped instances (gr/gpu/la_metal_bench.mm, LA_ORDER): insertion 0.753 s, std::stable_sort
+    // 0.770 s, a heap popped only as far as each parent layer reads 0.828 s.
+    for (size_t i = 1; i < rangeOrder.size(); ++i) {
+      const int v = rangeOrder[i];
+      const double b = rangeBase[v];
+      size_t j = i;
+      for (; j > 0 && b < rangeBase[rangeOrder[j - 1]]; --j)
+        rangeOrder[j] = rangeOrder[j - 1];
+      rangeOrder[j] = v;
+    }
   };
   // Part 264: the ranges are tried cheapest base first, and a parent layer stops at the first base above its best
   // total: the via-demand terms added to a base are never negative (vdNonneg; a node with a negative term is tried in
@@ -13881,12 +13900,27 @@ double viaDemandCost(const RoutingGrid &g, const RealUsage &ru, int x, int y, in
 
 } // namespace p3d
 
+// Part 264 (trace only): PD39ROUTE_P3D_DUMP=prefix,every writes every `every`-th pattern3DNet call that reaches its
+// dynamic program as a binary instance (prefix.<n>.bin): the key nodes, pieces and alternative shapes, every run's
+// wire cost per layer and every corner's and key node's via-demand costs as this call priced them, the program's
+// result (the root's cost, each piece's best cost per first layer and the choice behind it), and the call's time in
+// three parts (tree build, dynamic program with its pricing, the rest) -- so a GPU version can be timed offline on
+// real problems (gr/gpu/p3d_metal_bench.mm). Never read by routing.
+struct P3dDump {
+  std::string prefix;
+  long long every = 0;
+  std::atomic<long long> seen{0}, written{0};
+};
+P3dDump gP3dDump;
+
 // Reroutes one net; returns true (and the new charge) if the score fell.
 bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const RealLayerPlan &lp, RoutedNet &rn,
                   NetCharge &charge, double &gainOut) {
   NetClock netClock(rn.net, kNt3D); // Part 131
   LayerBiasScope layerBias(rn.net); // Part 133
   using namespace p3d;
+  using DumpClock = std::chrono::steady_clock; // Part 264 (trace only)
+  const DumpClock::time_point dumpT0 = gP3dDump.every > 0 ? DumpClock::now() : DumpClock::time_point();
   const int L = g.nLayers;
   const double kInf = std::numeric_limits<double>::max() / 4;
   // pd36route: flat scratch, reused across nets (thread_local, for step 3),
@@ -14150,6 +14184,20 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
       gTimingTree.fellBack.fetch_add(1, std::memory_order_relaxed);
     }
   }
+  // Part 264 (trace only): is this call one PD39ROUTE_P3D_DUMP writes? (its runs' and corners' costs are kept by alt)
+  const bool p3dDumpThis =
+      gP3dDump.every > 0 && gP3dDump.seen.fetch_add(1, std::memory_order_relaxed) % gP3dDump.every == 0;
+  const DumpClock::time_point dumpT1 = p3dDumpThis ? DumpClock::now() : DumpClock::time_point();
+  static thread_local std::vector<int> dumpOff; // per alt: offset of its R x L rows
+  static thread_local std::vector<double> dumpRc, dumpVd;
+  if (p3dDumpThis) {
+    const int na = static_cast<int>(sc.cornerBegin.size()) - 1;
+    dumpOff.assign(na + 1, 0);
+    for (int a = 0; a < na; ++a)
+      dumpOff[a + 1] = dumpOff[a] + (sc.cornerBegin[a + 1] - sc.cornerBegin[a] - 1) * L;
+    dumpRc.assign(dumpOff[na], 0.0);
+    dumpVd.assign(dumpOff[na], 0.0);
+  }
   // 2. Rip the net up, then the DP (children before parents: reverse key order).
   undoCharge(ru, rvu, charge);
   const int width = rn.net->minWidth;
@@ -14181,13 +14229,80 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
   };
   sc.keyVd.assign(static_cast<size_t>(K) * L, 0.0);
   sc.keyVdReady.assign(K, 0);
-  auto resolveNode = [&](int k, int ref) {
+  // Part 264: a key's via-stack ranges do not depend on the parent layer, so they are built once per key
+  // (prepareNode): a running minimum per child finds each child's first cheapest layer in [lo, hi] as the old scan
+  // did, and the children's sum is taken in the same order. resolveNode then tries them cheapest base first and stops
+  // at the first base above its best total when every via-demand term at the key is >= 0 (adding them can only raise
+  // a total; a key with a negative or non-number term is tried in full); equal totals keep the lowest (lo, hi), the
+  // range the full lexicographic scan kept. Same cost, range and child layers as before.
+  static thread_local std::vector<double> rBase, runBest;
+  static thread_local std::vector<uint64_t> rCov;
+  static thread_local std::vector<char> rOk;
+  static thread_local std::vector<int> rOrder, rChoice, runLayer;
+  bool keyNonneg = true;
+  auto prepareNode = [&](int k) {
     long long kv = sc.keys[k];
-    int x = xOf(kv), y = yOf(kv);
     if (!sc.keyVdReady[k]) {
-      viaDemandRow(x, y, &sc.keyVd[static_cast<size_t>(k) * L]);
+      viaDemandRow(xOf(kv), yOf(kv), &sc.keyVd[static_cast<size_t>(k) * L]);
       sc.keyVdReady[k] = 1;
     }
+    const double *vd = &sc.keyVd[static_cast<size_t>(k) * L];
+    keyNonneg = true;
+    for (int z = 1; z < L; ++z)
+      keyNonneg = keyNonneg && vd[z] >= 0;
+    const int pb = sc.pieceBegin[k], nc = sc.pieceEnd[k] - pb;
+    const size_t LL = static_cast<size_t>(L) * L;
+    rBase.resize(LL);
+    rCov.resize(LL);
+    rOk.assign(LL, 0);
+    rChoice.resize(LL * static_cast<size_t>(nc));
+    runBest.resize(nc);
+    runLayer.resize(nc);
+    for (int lo = 0; lo < L; ++lo) {
+      for (int j = 0; j < nc; ++j) {
+        runBest[j] = kInf;
+        runLayer[j] = -1;
+      }
+      for (int hi = lo; hi < L; ++hi) {
+        const size_t rs = static_cast<size_t>(lo) * L + hi;
+        for (int j = 0; j < nc; ++j) {
+          const double gv = sc.G[static_cast<size_t>(pb + j) * L + hi];
+          if (gv < runBest[j]) {
+            runBest[j] = gv;
+            runLayer[j] = hi;
+          }
+        }
+        double c = viaUnit() * (hi - lo);
+        uint64_t cov = 0;
+        bool ok = true;
+        for (int j = 0; j < nc; ++j) {
+          if (runBest[j] >= kInf) {
+            ok = false;
+            break;
+          }
+          c += runBest[j];
+          cov |= uint64_t(1) << runLayer[j];
+          rChoice[rs * nc + j] = runLayer[j];
+        }
+        rBase[rs] = c;
+        rCov[rs] = cov;
+        rOk[rs] = ok;
+      }
+    }
+    rOrder.clear();
+    for (int rs = 0; rs < static_cast<int>(LL); ++rs)
+      if (rOk[rs])
+        rOrder.push_back(rs);
+    for (size_t a = 1; a < rOrder.size(); ++a) { // stable insertion sort by base
+      const int v = rOrder[a];
+      const double b = rBase[v];
+      size_t j = a;
+      for (; j > 0 && b < rBase[rOrder[j - 1]]; --j)
+        rOrder[j] = rOrder[j - 1];
+      rOrder[j] = v;
+    }
+  };
+  auto resolveNode = [&](int k, int ref) {
     const double *vd = &sc.keyVd[static_cast<size_t>(k) * L];
     int loMax = ref < L ? ref : L - 1, hiMin = ref < L ? ref : 0;
     int kn = keyNode[k];
@@ -14196,55 +14311,37 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
       hiMin = std::max(hiMin, sc.pinHi[kn]);
     }
     double bestCost = kInf;
-    int bestLo = 0, bestHi = 0;
-    const int pb = sc.pieceBegin[k], nc = sc.pieceEnd[k] - pb;
-    sc.ch.assign(nc, -1);
-    sc.bestCh.clear();
-    for (int lo = 0; lo <= loMax; ++lo)
-      for (int hi = std::max(hiMin, lo); hi < L; ++hi) {
-        double c = viaUnit() * (hi - lo);
-        std::fill(sc.ch.begin(), sc.ch.end(), -1);
-        bool ok = true;
-        for (int j = 0; j < nc && ok; ++j) {
-          double b = kInf;
-          const double *Gp = &sc.G[static_cast<size_t>(pb + j) * L];
-          for (int l = lo; l <= hi; ++l)
-            if (Gp[l] < b) {
-              b = Gp[l];
-              sc.ch[j] = l;
-            }
-          if (b >= kInf)
-            ok = false;
-          else
-            c += b;
-        }
-        if (!ok)
-          continue;
-        for (int z = std::max(lo, 1); z < hi; ++z) {
-          bool cov = ref < L && z == ref;
-          for (int l : sc.ch)
-            cov = cov || l == z;
-          if (!cov)
-            c += vd[z];
-        }
-        if (c < bestCost) {
-          bestCost = c;
-          bestLo = lo;
-          bestHi = hi;
-          sc.bestCh = sc.ch;
-        }
+    int bestRs = -1;
+    const uint64_t refBit = ref < L ? uint64_t(1) << ref : 0;
+    for (int rs : rOrder) {
+      const int lo = rs / L, hi = rs % L;
+      if (lo > loMax || hi < hiMin)
+        continue;
+      if (keyNonneg && rBase[rs] > bestCost)
+        break;
+      double c = rBase[rs];
+      const uint64_t cov = rCov[rs] | refBit;
+      for (int z = std::max(lo, 1); z < hi; ++z)
+        if (!(cov & (uint64_t(1) << z)))
+          c += vd[z];
+      if (c < bestCost || (bestRs >= 0 && c == bestCost && rs < bestRs)) {
+        bestCost = c;
+        bestRs = rs;
       }
+    }
+    const int pb = sc.pieceBegin[k], nc = sc.pieceEnd[k] - pb;
     size_t slot = static_cast<size_t>(k) * (L + 1) + ref;
     sc.nodeCost[slot] = bestCost;
-    sc.nodeLo[slot] = bestLo;
-    sc.nodeHi[slot] = bestHi;
+    sc.nodeLo[slot] = bestRs >= 0 ? bestRs / L : 0;
+    sc.nodeHi[slot] = bestRs >= 0 ? bestRs % L : 0;
     // a never-improved resolution keeps an empty choice, as NodeSol did
     int *out = &sc.childLayer[sc.childOff[k] + ref * nc];
     for (int j = 0; j < nc; ++j)
-      out[j] = sc.bestCh.empty() ? 0 : sc.bestCh[j];
+      out[j] = bestRs < 0 ? 0 : rChoice[static_cast<size_t>(bestRs) * nc + j];
   };
   // process keys in reverse BFS discovery order (children have larger indices)
   for (int k = K - 1; k >= 0; --k) {
+    prepareNode(k);
     if (k != 0)
       for (int ref = 0; ref < L; ++ref)
         resolveNode(k, ref);
@@ -14280,6 +14377,10 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
       sc.cornerVd.assign(R * L, 0.0);
       for (size_t r = 1; r < R; ++r)
         viaDemandRow(al[r].x, al[r].y, &sc.cornerVd[r * L]);
+      if (p3dDumpThis) { // Part 264 (trace only)
+        std::copy(sc.rc.begin(), sc.rc.end(), dumpRc.begin() + dumpOff[a]);
+        std::copy(sc.cornerVd.begin(), sc.cornerVd.end(), dumpVd.begin() + dumpOff[a]);
+      }
       double *ah = &sc.altH[static_cast<size_t>(a) * L * L];
       int *alay = &sc.altLay[sc.layOff[a]];
       for (int lf = 0; lf < L; ++lf) {
@@ -14332,6 +14433,73 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
         }
     }
   }
+  // Part 264 (trace only): the instance, written when the call returns (with the time of what follows the program)
+  const DumpClock::time_point dumpT2 = p3dDumpThis ? DumpClock::now() : DumpClock::time_point();
+  struct P3dDumpWriter {
+    std::function<void()> f;
+    ~P3dDumpWriter() {
+      if (f)
+        f();
+    }
+  } p3dDumpWriter;
+  if (p3dDumpThis)
+    p3dDumpWriter.f = [&]() {
+      const DumpClock::time_point t3 = DumpClock::now();
+      auto ns = [](DumpClock::duration d) {
+        return static_cast<long long>(std::chrono::duration_cast<std::chrono::nanoseconds>(d).count());
+      };
+      const long long k = gP3dDump.written.fetch_add(1, std::memory_order_relaxed);
+      std::ofstream f(gP3dDump.prefix + "." + std::to_string(k) + ".bin", std::ios::binary);
+      auto i32 = [&](int32_t v) { f.write(reinterpret_cast<const char *>(&v), sizeof v); };
+      auto f64 = [&](double v) { f.write(reinterpret_cast<const char *>(&v), sizeof v); };
+      auto i64 = [&](long long v) { f.write(reinterpret_cast<const char *>(&v), sizeof v); };
+      const int na = static_cast<int>(sc.cornerBegin.size()) - 1;
+      i32(0x31443350); // "P3D1"
+      i32(L);
+      i32(K);
+      i32(static_cast<int32_t>(P));
+      i32(na);
+      i32(mode2008() ? 1 : 0);
+      f64(viaUnit());
+      f64(kInf);
+      for (int k2 = 0; k2 < K; ++k2) {
+        const int kn = keyNode[k2];
+        i32(xOf(sc.keys[k2]));
+        i32(yOf(sc.keys[k2]));
+        i32(isPin(kn) ? sc.pinLo[kn] : -1);
+        i32(isPin(kn) ? sc.pinHi[kn] : -1);
+        i32(sc.pieceBegin[k2]);
+        i32(sc.pieceEnd[k2]);
+      }
+      for (size_t p = 0; p < P; ++p) {
+        i32(sc.pieceChild[p]);
+        i32(sc.altBegin[p]);
+      }
+      i32(sc.altBegin[P]);
+      for (int a = 0; a <= na; ++a)
+        i32(sc.cornerBegin[a]);
+      for (int c = 0; c < sc.cornerBegin[na]; ++c) {
+        i32(sc.corners[c].x);
+        i32(sc.corners[c].y);
+      }
+      for (double v : dumpRc)
+        f64(v);
+      for (double v : dumpVd)
+        f64(v);
+      for (int k2 = 0; k2 < K; ++k2)
+        for (int z = 0; z < L; ++z)
+          f64(sc.keyVd[static_cast<size_t>(k2) * L + z]);
+      f64(sc.nodeCost[static_cast<size_t>(L)]);
+      for (size_t q = 0; q < P * L; ++q)
+        f64(sc.G[q]);
+      for (size_t q = 0; q < P * L; ++q)
+        i32(sc.gAlt[q]);
+      for (size_t q = 0; q < P * L; ++q)
+        i32(sc.gLast[q]);
+      i64(ns(dumpT1 - dumpT0));
+      i64(ns(dumpT2 - dumpT1));
+      i64(ns(t3 - dumpT2));
+    };
   if (sc.nodeCost[static_cast<size_t>(0) * (L + 1) + L] >= kInf) {
     applyCharge(ru, rvu, charge);
     return false;

@@ -20441,3 +20441,81 @@ the run, `pattern3DNet`) were not scoped here.
 Files: `GlobalRouterRuns/p263/` (`la.jobs`, `la.sh`, `gpu/*.tsv`, `gpu/*.err`), the run in `runs/p263`; instances in
 `GlobalRouterTemp/p263/inst` (the every-10th sample and the 200 heaviest kept; the rest deleted after the write-up, 5.7
 GB, reproducible from `la.jobs`).
+
+## Part 264 -- the pruned dynamic programs built in; the 3D pattern passes on the GPU scoped (2026-12-14)
+
+The user, after Part 263: "build the pruned dynamic program into pd39route", then "scope the 3D pattern passes on the
+GPU too" and "build the pruned node step into the 3D pattern pass too".
+
+**Layer assignment (`layerAssignDP`, commit 178602d, then this Part).** Part 263's CPU "prune", in the router: each
+child's first cheapest layer in [lo, hi] by a running minimum over hi; a node's feasible ranges sorted by base and tried
+cheapest first, a parent layer stopping at the first base above its best total when every via-demand product at the
+node is >= 0; equal totals keep the lowest (lo, hi); the covered-layer test one AND on a 64-bit mask. Same sums in the
+same order, so the same answer. Byte-identical solutions (gzip-decompressed and `cmp`'d against `pd39route.new`, 5153b94):
+adaptec1 and newblue1 (2008 standard + `speed08.env`; newblue1's runs include layer assignment's negotiation rounds),
+mempool_tile_rank, ariane133_68 and mempool_cluster (2024 standard, 8 threads).
+
+mempool_cluster, 2024 standard, 8 threads, each run with Instruments attached (`instruments_profile.sh -a`), one after
+another on an otherwise idle Mac:
+
+| build | layer assignment wall / CPU s | its self time | pattern stage (unchanged) CPU s | run wall s |
+|---|---|---|---|---|
+| baseline (5153b94) | 114.7 / 568.3 | `resolveNode` 304.8 | 597.5 | 560.6 |
+| pruned, `std::stable_sort` | 86.7 / 423.7 | `resolveNode` 117.8 + `stable_sort` 69.9 | 511.0 | 493.6 |
+| pruned, insertion sort | 95.3 / 435.9 | `resolveNode` 183.6 (the sort inlined) | 574.2 | 529.2 |
+| pruned, heap popped on demand | 97.8 / 474.9 | `resolveNode` 224.3 | 574.6 | 532.3 |
+
+Every pruned run takes 16-25% less CPU in layer assignment than the baseline (wall 114.7 -> 86.7-97.8 s). The rows
+cannot rank the three orderings: the pattern stage, which no build changed, moved 511-598 CPU s between these runs.
+Offline, one thread, on Part 263's 38,377 dumped instances (`gr/gpu/la_metal_bench.mm`, new `LA_ORDER`; exact on all
+38,377 in every ordering): ref 1.278 s; stable sort 0.770, **insertion 0.753**, heap 0.828 s. The sort's 70 CPU s in the
+stable-sort run is the sorting itself, not its buffer: the insertion sort moved that time into `resolveNode`. The router
+keeps the insertion sort.
+
+**The 3D pattern passes on the GPU, scoped.** `PD39ROUTE_P3D_DUMP=prefix,every` (trace only; new setting, e2e-checked:
+instances written, routes unchanged) writes every `every`-th `pattern3DNet` call that reaches its dynamic program: key
+nodes, pieces, alternatives, every run's wire cost and every corner's and key node's via-demand costs as priced, the
+answer (root cost, each piece's best cost, alternative and last layer per first layer), and the call's time in three
+parts. mempool_cluster, 2024 standard, every 200th: 143,912 instances (656 MB), the run's score unchanged
+(1615288060.6214). (A one-core compile overlapped part of this run; its per-call times carry that noise.)
+`gr/gpu/p3d_metal_bench.mm` (new) ports the program line for line -- **equal to the router bit for bit on all 143,912**
+-- and runs it on the GPU (float, one SIMD group per call: a node's ranges over the lanes, a piece's (alternative, first
+layer) chains over the lanes).
+
+| (143,912 instances) | time |
+|---|---|
+| router's calls (8-thread run), all three parts | 1.942 s: tree 0.398, pricing + program 1.029, traceback + judging 0.515 |
+| the program alone, CPU, one thread | 0.447 s (23% of the call; pricing from the grid ~30%) |
+| CPU prune (node step as in layer assignment, plus an exact chain shortcut) | 0.383 s, 1.17x, equal on all |
+| GPU, all 143,912 in one dispatch | 0.038 s, 11.8x; same choices on 138,778 (96.4%), root cost within 4.6e-7 |
+
+The calls are small: median 1 piece and 2 runs, 13.5 us a call of which 3.1 us is the program; pieces > 10 are 4.2% of
+the calls and 48% of the program's time. A GPU could take at most the program's quarter of the passes (~105 s wall on
+mempool_cluster): ~20-25 s, ~5% of the run (**unverified**, an estimate from the table), and only by batching whole
+dependency-graph levels (the passes run on the same commuting graph as layer assignment), with pricing before and
+traceback after on the CPU, and float answers that differ on 3.6% of calls -- an accelerated path must match the CPU bit
+for bit, so the costs would have to become integers first. Not pursued.
+
+**The 3D pass's pruned node step, built in.** `pattern3DNet` now builds a key node's ranges once (`prepareNode`, the
+running minimum per child and the insertion sort), not once per parent layer, and `resolveNode` tries them cheapest
+first with the same exact stop and tie rule. Offline it is the 1.17x above (on the program; ~4% of a call, an
+estimate); the full runs cannot show it (3D pass CPU 446-479 s across the pruned runs against 467 s for the baseline,
+inside the noise above). Byte-identical: mempool_tile_rank, ariane133_68, newblue1 (insertion and heap orders), and
+mempool_cluster (heap order, and the final build: insertion order).
+
+**A layer limit.** Both programs keep covered layers in a 64-bit mask (178602d's was 32 bits, with no bound on the layer
+count: a design over 32 layers would have shifted past the mask). `readInputs` now refuses a design with more than 64
+layers (`checkLayerCount`), with a self-test (64 accepted, 65 refused).
+
+The final build (insertion sort in both programs, the 3D node step, the layer limit) against the baseline, byte-identical
+on mempool_tile_rank, ariane133_68, newblue1 and mempool_cluster:
+
+    record: router pd39route.p264d (/Users/bobboyd/Code/GlobalRouterTemp/p264/pd39route.p264d) sha256 4a2abee793a3169d built 2026-12-14 09:39:49; source 178602d34ce5 uncommitted: gr/pd39_run.h, gr/pd39_selftest.h, gr/pd39_settings.h, gr/pd39route.cpp; sha256 29d826d07a613415; config @standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=8 -> 44 settings sha256 3666df335efcf16d
+    baseline: record: router pd39route.new (/Users/bobboyd/Code/GlobalRouterTemp/p263/pd39route.new) sha256 1a364a366a7ff3cf built 2026-12-14 06:54:01; source 178602d34ce5; sha256 86d1781ac980a570; binary older than its source; config @standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=8 -> 44 settings sha256 3666df335efcf16d
+
+The final source is this Part's commit; the binary was built from it before the commit (hence `uncommitted` in its
+line) and is kept at that path.
+
+Files: `GlobalRouterRuns/p263/` (`ident*.jobs`, `ident*.cmp`, `ab_*.jobs`, `seq264*.sh`, `instr/mc24_*.report.md` and
+`.trace`, `gpu3d/all.tsv`), the runs in `runs/p264`; instances in `GlobalRouterTemp/p264/inst3d` (143,912) and
+`tile3d` (18,759, mempool_tile_rank).

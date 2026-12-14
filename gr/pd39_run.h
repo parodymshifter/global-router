@@ -962,6 +962,19 @@ void RouterRun::readSettings() {
     }
   });
   step([&] {
+    if (const char *v = settings::get("PD39ROUTE_P3D_DUMP"); v && *v) { // Part 264 (trace only): prefix,every
+      const std::string sv(v);
+      const size_t c = sv.rfind(',');
+      if (c == std::string::npos || c == 0)
+        fail("PD39ROUTE_P3D_DUMP must be prefix,every (got '" + sv + "')");
+      gP3dDump.prefix = sv.substr(0, c);
+      outputOk(gP3dDump.prefix + ".0.bin", "PD39ROUTE_P3D_DUMP");
+      gP3dDump.every = settings::longValue("PD39ROUTE_P3D_DUMP (every)", sv.substr(c + 1).c_str());
+      if (gP3dDump.every <= 0)
+        fail("PD39ROUTE_P3D_DUMP: every must be >= 1 (got '" + sv + "')");
+    }
+  });
+  step([&] {
     if (const char *v = settings::get("PD39ROUTE_LA_DUMP"); v && *v) { // Part 263 (trace only): prefix,every
       const std::string sv(v);
       const size_t c = sv.rfind(',');
@@ -1807,6 +1820,7 @@ void RouterRun::readInputs() {
                  std::to_string(d.nets.size()) + " nets");
   }
   step([&] { checkSegRange(d); }); // pd35route: 16-bit route records
+  step([&] { checkLayerCount(d.grid); }); // Part 264: 64-bit covered-layer masks
   if (!twoDOnly)
     step([&] { checkIndexWidth(d.grid); }); // 32-bit indices (was checked before layer assignment)
   gLowMem = lowMem == "1" || (lowMem == "auto" && d.nets.size() > kLowMemNets);

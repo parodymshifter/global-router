@@ -8313,6 +8313,33 @@ void testPriceSeed() {
 // pd39route (Part 212): PD39ROUTE_SKIP_GIANT -- dropGiantNets removes exactly the nets above kGiantNetPins and
 // records their ids, and a PD3ROUTE_LA_FROM route that still holds a dropped net has that block skipped (not a
 // failure) while every other net is read as before.
+// Part 264: the dynamic programs' covered-layer masks are 64 bits, so a design with more layers stops at input
+// (a broken input that must fail), and one at the limit passes.
+void testLayerCountLimit() {
+  RoutingGrid g;
+  g.nLayers = kMaxLayers;
+  bool okAtLimit = true;
+  bool refused = false;
+  std::string msg;
+  const bool was = gr_io::failThrows();
+  gr_io::failThrows() = true;
+  try {
+    checkLayerCount(g);
+  } catch (const gr_io::Failure &) {
+    okAtLimit = false;
+  }
+  g.nLayers = kMaxLayers + 1;
+  try {
+    checkLayerCount(g);
+  } catch (const gr_io::Failure &e) {
+    refused = true;
+    msg = e.what();
+  }
+  gr_io::failThrows() = was;
+  check(okAtLimit && refused && msg.find("65 layers") != std::string::npos,
+        "layer count: 64 layers accepted, 65 refused at input (" + msg + ")");
+}
+
 void testSkipGiant() {
   std::string gr = "grid 4 2 1\nvertical capacity 10\nhorizontal capacity 1\nminimum width 1\nminimum spacing 0\n"
                    "via spacing 0\n0 0 1 1\nnum net 2\n";
@@ -9479,6 +9506,7 @@ int run() {
   testTimingTree();
   testPriceSeed();
   testSkipGiant();
+  testLayerCountLimit();
   testSplitInteriorCrossings();
   testRefineKeepAbove();
   testRouterScoreOnePlane();

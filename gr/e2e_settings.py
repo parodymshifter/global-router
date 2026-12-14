@@ -489,6 +489,19 @@ def main():
     check('PD39ROUTE_TIMING_ROWS sets a listed net\'s layers', w_no3.get('metal3', 0) == 0 and w_no3.get('metal5', 0) > 0
           and w_no5.get('metal5', 0) == 0 and w_no5.get('metal3', 0) > 0,
           f'crit horizontal wire by layer: metal3 forbidden {w_no3}, metal5 forbidden {w_no5}')
+    # PD39ROUTE_P3D_DUMP (Part 264, trace only): the same design on the 2024 flow's settings, whose 3D pattern passes
+    # run; instances written, the solution unchanged.
+    prefix5 = os.path.join(work, 'p3ddump')
+    outs = {}
+    for tag, extra in (('p3dref', {}), ('p3ddump', {'PD39ROUTE_P3D_DUMP': prefix5 + ',1'})):
+        outs[tag] = os.path.join(work, f'rows25.{tag}.route')
+        p = subprocess.run([router, cap, net, outs[tag]], env=sealed({**b25, **extra}), capture_output=True, text=True)
+        if p.returncode != 0:
+            raise RuntimeError(f'rows25 {tag}: router exited {p.returncode}\n' + p.stderr[-2000:])
+    n3d = len([f for f in os.listdir(work) if f.startswith('p3ddump.') and f.endswith('.bin')])
+    same = open(outs['p3dref'], 'rb').read() == open(outs['p3ddump'], 'rb').read()
+    check('PD39ROUTE_P3D_DUMP writes 3D pattern instances and leaves the routes unchanged', n3d > 0 and same,
+          f'{n3d} instance files' + ('' if same else ' -- ROUTES DIFFER'))
     # Part 227: PD39ROUTE_TIMING_TREE -- the same design; the net's row forbids metal5 (so its wire is on metal3), and
     # a tree file gives it path-aware rows from layer capacitances that make metal3 ten times dearer than metal5: its
     # wire moves to metal5, and layer assignment's trace counts the tree.

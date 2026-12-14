@@ -640,6 +640,8 @@ static bool solveCpu(const Instance &I, Answer &A, bool mask) {
 //     order, stopping at the first base above the best total so far: the via-demand terms added to a base are never
 //     negative (checked per instance; an instance with a negative term is solved without the stop), so no later
 //     range can win. Ties keep layerAssignDP's choice: the lowest (lo, hi) among equal totals.
+static int gOrder = 0; // LA_ORDER: 0 stable, 1 insertion, 2 heap (Part 264)
+
 static bool solvePrune(const Instance &I, Answer &A) {
   Rooted R;
   root(I, R);
@@ -657,7 +659,8 @@ static bool solvePrune(const Instance &I, Answer &A) {
   std::vector<double> base(NR);
   std::vector<char> ok(NR);
   std::vector<uint32_t> cov(NR);
-  std::vector<int> sorted;
+  std::vector<int> sorted, heapPart;
+  auto after = [&](int a, int b) { return base[a] > base[b] || (base[a] == base[b] && a > b); };
   std::vector<double> runBest(L);
   std::vector<int> runLayer(L);
   // products a*b per (node, z), each exactly the product layerAssignDP adds
@@ -702,7 +705,24 @@ static bool solvePrune(const Instance &I, Answer &A) {
       for (int hi = lo; hi < L; ++hi)
         if (ok[lo * L + hi])
           sorted.push_back(lo * L + hi);
-    std::stable_sort(sorted.begin(), sorted.end(), [&](int a, int b) { return base[a] < base[b]; });
+    // Part 264: the order of the ranges, by LA_ORDER -- stable (std::stable_sort, the default), insertion (a stable
+    // insertion sort), heap (a min-heap by (base, rs), popped only as far as resolve reads). All give one order.
+    heapPart.clear();
+    if (gOrder == 2) {
+      heapPart.swap(sorted);
+      std::make_heap(heapPart.begin(), heapPart.end(), after);
+    } else if (gOrder == 1) {
+      for (size_t i = 1; i < sorted.size(); ++i) {
+        const int v = sorted[i];
+        const double b = base[v];
+        size_t j = i;
+        for (; j > 0 && b < base[sorted[j - 1]]; --j)
+          sorted[j] = sorted[j - 1];
+        sorted[j] = v;
+      }
+    } else {
+      std::stable_sort(sorted.begin(), sorted.end(), [&](int a, int b) { return base[a] < base[b]; });
+    }
   };
   auto resolve = [&](int u, int ref, double &outTotal, int &outRs) -> bool {
     outTotal = kInf;
@@ -712,7 +732,15 @@ static bool solvePrune(const Instance &I, Answer &A) {
       loMax = std::min(loMax, I.pinLo[u]);
       hiMin = std::max(hiMin, I.pinHi[u]);
     }
-    for (int rs : sorted) {
+    for (size_t i = 0;; ++i) {
+      if (i == sorted.size()) {
+        if (heapPart.empty())
+          break;
+        std::pop_heap(heapPart.begin(), heapPart.end(), after);
+        sorted.push_back(heapPart.back());
+        heapPart.pop_back();
+      }
+      const int rs = sorted[i];
       const int lo = rs / L, hi = rs % L;
       if (lo > loMax || hi < hiMin)
         continue;
@@ -811,6 +839,8 @@ struct GpuInst {
 
 int main(int argc, char **argv) {
   @autoreleasepool {
+    if (const char *o = getenv("LA_ORDER"))
+      gOrder = std::string(o) == "heap" ? 2 : std::string(o) == "insertion" ? 1 : 0;
     int tg = 32, batch = 0, repeat = 5;
     std::string kernelName = "simd";
     std::vector<const char *> files;
