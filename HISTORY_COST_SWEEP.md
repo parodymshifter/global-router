@@ -20519,3 +20519,10 @@ line) and is kept at that path.
 Files: `GlobalRouterRuns/p263/` (`ident*.jobs`, `ident*.cmp`, `ab_*.jobs`, `seq264*.sh`, `instr/mc24_*.report.md` and
 `.trace`, `gpu3d/all.tsv`), the runs in `runs/p264`; instances in `GlobalRouterTemp/p264/inst3d` (143,912) and
 `tile3d` (18,759, mempool_tile_rank).
+
+**Installed (2026-12-14 12:11 EST).** `gr/pd39route` rebuilt as a fresh file from 1d0b366 with the documented one-line
+build (`g++ -std=c++17 -O2 -Wall -Wextra -ffp-contract=off -pthread`); self-test PASS; routes byte-identical to
+`pd39route.p264d` on mempool_tile_rank and ariane133_68 (`GlobalRouterRuns/p263/ident5.cmp`; scores 13699408.6222 and
+19682335.5114, official evaluator agrees). Record: `router pd39route (.../gr/pd39route) sha256 08d91d4ce764ed9f built
+2026-12-14 12:10:16; source 1d0b3661f071; sha256 29d826d07a613415; config @standard.env @standard24.env @fast24.env
+PD37ROUTE_THREADS=8 -> 44 settings sha256 3666df335efcf16d`.
