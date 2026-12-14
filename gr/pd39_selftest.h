@@ -8340,6 +8340,37 @@ void testLayerCountLimit() {
         "layer count: 64 layers accepted, 65 refused at input (" + msg + ")");
 }
 
+// Part 266: the pin-density reservation. Density counts nets per tile (two pins of one net in a tile count once);
+// an edge is reserved alpha x max(0, mean density of its two tiles - p0) tracks of (1 + spacing) units; no pins,
+// alpha 0 or p0 above every density reserve nothing; virtualCap's floor keeps a reserved edge at half its capacity.
+void testPinReserve() {
+  RoutingGrid g;
+  g.nx = 3;
+  g.ny = 2;
+  g.nLayers = 1;
+  g.minSpacing = {1};
+  std::vector<Net> nets(2);
+  nets[0].pins = {Pin{1, 0, 0}, Pin{1, 0, 0}, Pin{2, 1, 0}}; // tile (1,0) once, tile (2,1) once
+  nets[1].pins = {Pin{1, 0, 0}, Pin{0, 0, 0}};               // tile (1,0) again, tile (0,0)
+  std::vector<int> h, v;
+  int mx = -1;
+  // densities: (0,0) 1, (1,0) 2, (2,0) 0, (0,1) 0, (1,1) 0, (2,1) 1; unit 2
+  size_t n = buildPinReserve(g, nets, 1.0, 0.0, h, v, mx);
+  bool ok = h.size() == 4 && v.size() == 3 && h[g.hIndex(0, 0, 0)] == 3 && h[g.hIndex(1, 0, 0)] == 2 &&
+            h[g.hIndex(0, 1, 0)] == 0 && h[g.hIndex(1, 1, 0)] == 1 && v[g.vIndex(0, 0, 0)] == 1 &&
+            v[g.vIndex(1, 0, 0)] == 2 && v[g.vIndex(2, 0, 0)] == 1 && mx == 3 && n == 6;
+  check(ok, "pin reserve: nets per tile, mean of the two tiles, alpha x tracks of (1 + spacing) units");
+  n = buildPinReserve(g, nets, 1.0, 1.5, h, v, mx); // only (0,0)-(1,0): mean 1.5 -> 0; none above 1.5
+  bool none = n == 0 && mx == 0;
+  n = buildPinReserve(g, nets, 0.0, 0.0, h, v, mx);
+  none = none && n == 0;
+  n = buildPinReserve(g, std::vector<Net>{}, 5.0, 0.0, h, v, mx);
+  none = none && n == 0 && mx == 0;
+  check(none, "pin reserve: alpha 0, no pins, or p0 above every tile reserve nothing");
+  check(virtualCap(10, 3) == 7 && virtualCap(10, 50) == 5 && virtualCap(0, 4) == 0 && virtualCap(7, 0) == 7,
+        "pin reserve: a reserved edge keeps at least half its capacity; zero capacity stays zero");
+}
+
 void testSkipGiant() {
   std::string gr = "grid 4 2 1\nvertical capacity 10\nhorizontal capacity 1\nminimum width 1\nminimum spacing 0\n"
                    "via spacing 0\n0 0 1 1\nnum net 2\n";
@@ -9507,6 +9538,7 @@ int run() {
   testPriceSeed();
   testSkipGiant();
   testLayerCountLimit();
+  testPinReserve();
   testSplitInteriorCrossings();
   testRefineKeepAbove();
   testRouterScoreOnePlane();

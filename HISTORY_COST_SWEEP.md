@@ -20553,3 +20553,33 @@ What they show (each from the file named):
   the generator side of the rule Part 212 found the router breaking.
 - Running it would also need each design's Bookshelf `.nodes`, `.nets` and `.scl` files (ISPD 2005 / 2006 placement
   contests), which were not downloaded; so whether it rebuilds our `.gr` files byte for byte is **unverified**.
+
+## Part 266 -- capacity reserved for detailed routing by pin density (idea #16)
+
+**2026-12-14 12:26 (the user: "try capacity reserved for detailed routing by pin density").** Idea #16 of
+`recaps/unexplored-2026-11-26.md` (after SPRoute 2.0's soft capacity), rated there "not recommended for the contest
+scores", since they are global-routing scores; as a pricing heuristic it might still move a residue. Built as
+`PD39ROUTE_PIN_RESERVE=alpha[,p0]` (ISPD 2008 only): a tile's pin density is the number of nets with a pin in it; a
+2D edge is priced against its capacity less alpha x max(0, mean density of its two tiles - p0) tracks (one track = 1 +
+the first layer's spacing, as the virtual capacity counts it), never below half its capacity (virtualCap's floor). Price
+only: overflow, history and every keep / stop rule read the real capacity. It reaches every present-demand stage
+(pattern, slow tier, region, reclaim). Self-test: three cases (nets per tile, nothing reserved at alpha 0 / no pins /
+p0 above every tile, the half-capacity floor); `e2e_settings.py` 70 of 70.
+
+**Screen 1: newblue4, no-slow-tier path** (`GlobalRouterRuns/p266/s1.*`, runs in `p266/runs`; Part 249's kept run:
+132, max 2, wirelength 13002520). Router `pd39route.p266` (sha256 2e0b7515e7fa0530, built 12:29:12, source 86adb2b with
+uncommitted changes -- this Part's -- source sha256 cc43433368ed1295); config `@standard.env @fast08.env @speed08.env
+PD39ROUTE_SEARCH_BIDIR=2 PD39ROUTE_REGION_COST_REROUTES=1600000 VROUTE_SLOW_ROUNDS=0` plus the reservation.
+
+| alpha | edges reserved (max units) | overflow | max | wirelength | 2D before LA | real s | CPU s |
+|---|---|---|---|---|---|---|---|
+| off | -- | 132 | 2 | 13002520 | 248162 | 652 | 1368 |
+| 0.25 | 297839 (41) | 130 | 4 | 13109484 (+0.82%) | 253340 | 1138 | 3317 |
+| 0.5 | 307411 (83) | 128 | 4 | 13192059 (+1.46%) | 260592 | 1231 | 3892 |
+
+All legal; `eval2008.pl` agrees exactly on all three. Off reproduces Part 249 byte for byte in score. The pattern stage
+ends higher with the reservation (round 4: 262024 / 267042 / 276626), as expected when nets leave pin-dense edges. -2 and
+-4 units are inside newblue4's spread (132-154 across Part 249's reorderings), max overflow doubles, wirelength rises.
+Runtime: the trace counter was one shared atomic bumped on every reserved read (597 million on the small e2e design);
+it is now sampled (one edge in 4096; `pd39route.p266b`), so these times overstate the mechanism's cost -- routes are
+unaffected by the counter.

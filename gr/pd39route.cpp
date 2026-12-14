@@ -1884,6 +1884,57 @@ bool loadPriceSeed(const std::string &path, const RoutingGrid &g, std::vector<fl
 }
 std::atomic<long long> gSeedReads{0}; // trace: present-demand cost reads that paid a seeded price
 
+// Part 266: capacity reserved for detailed routing by pin density (PD39ROUTE_PIN_RESERVE=alpha[,p0]; ISPD 2008 only;
+// idea #16 of recaps/unexplored-2026-11-26.md, after SPRoute 2.0's soft capacity). Each tile's pin density is the
+// number of nets with a pin in it; a 2D edge between tiles a and b is priced against its capacity less
+// alpha x max(0, (p_a + p_b) / 2 - p0) tracks (one track = 1 + the first layer's spacing, as the virtual capacity
+// counts it), with virtualCap's floor (never below half the real capacity). Price only: overflow, the history
+// term and every stop and keep rule still read the real capacity. Reaches every present-demand stage (pattern,
+// slow tier, region, reclaim); refinement and layer assignment price on their own.
+std::vector<int> gPinResH, gPinResV; // capacity units reserved per 2D edge; empty: off
+double gPinResAlpha = 0, gPinResP0 = 0;
+std::atomic<long long> gPinResReads{0}; // trace: reads priced against a reserved capacity, on edges whose index is a multiple of 4096
+// Fills h / v (2D edges) from the nets' pins; returns the number of edges with a reservation. maxRed: the largest.
+size_t buildPinReserve(const RoutingGrid &g, const std::vector<Net> &nets, double alpha, double p0,
+                       std::vector<int> &h, std::vector<int> &v, int &maxRed) {
+  const size_t nx = static_cast<size_t>(std::max(0, g.nx)), ny = static_cast<size_t>(std::max(0, g.ny));
+  std::vector<int> dens(nx * ny, 0);
+  std::vector<size_t> tiles;
+  for (const Net &n : nets) {
+    tiles.clear();
+    for (const Pin &p : n.pins)
+      tiles.push_back(static_cast<size_t>(p.y) * nx + static_cast<size_t>(p.x));
+    std::sort(tiles.begin(), tiles.end());
+    tiles.erase(std::unique(tiles.begin(), tiles.end()), tiles.end());
+    for (size_t t : tiles)
+      ++dens[t];
+  }
+  const double unit = 1.0 + (g.minSpacing.empty() ? 0 : g.minSpacing[0]);
+  auto red = [&](size_t a, size_t b) {
+    const double excess = std::max(0.0, 0.5 * (dens[a] + dens[b]) - p0);
+    return static_cast<int>(std::min(1e9, std::floor(alpha * excess * unit + 0.5)));
+  };
+  h.assign(ny * (nx > 0 ? nx - 1 : 0), 0);
+  v.assign((ny > 0 ? ny - 1 : 0) * nx, 0);
+  size_t edges = 0;
+  maxRed = 0;
+  for (size_t y = 0; y < ny; ++y)
+    for (size_t x = 0; x + 1 < nx; ++x) {
+      const int r = red(y * nx + x, y * nx + x + 1);
+      h[g.hIndex(static_cast<int>(x), static_cast<int>(y), 0)] = r;
+      edges += r > 0;
+      maxRed = std::max(maxRed, r);
+    }
+  for (size_t y = 0; y + 1 < ny; ++y)
+    for (size_t x = 0; x < nx; ++x) {
+      const int r = red(y * nx + x, (y + 1) * nx + x);
+      v[g.vIndex(static_cast<int>(x), static_cast<int>(y), 0)] = r;
+      edges += r > 0;
+      maxRed = std::max(maxRed, r);
+    }
+  return edges;
+}
+
 // Part 212: PD39ROUTE_SKIP_GIANT=1 (ISPD 2008 only) -- the nets the contest exempts from routing (more than
 // kGiantNetPins = 1000 pins; gr_verify and eval2008.pl skip them when their route is empty) are dropped from the design
 // right after it is read: never routed, never charged, never written. The router has routed them since its first
@@ -1916,7 +1967,13 @@ double wireCostH(const Prices &pr, size_t e, int amount) {
   if (gScore2D.on)
     return score2dCost(gScore2D.wlH[e], gScore2D.capH[e], gScore2D.nH[e], gScore2D.w, lv->h[e], amount,
                        pr.pdHistH[e]);
-  int cap = pr.vredH ? virtualCap(lv->capH[e], (*pr.vredH)[e]) : lv->capH[e];
+  int red = pr.vredH ? (*pr.vredH)[e] : 0;
+  if (!gPinResH.empty() && gPinResH[e] > 0) { // Part 266: the pin-density reservation
+    red += gPinResH[e];
+    if ((e & 4095) == 0) // trace, sampled: one shared counter on every read costs the threads time
+      gPinResReads.fetch_add(1, std::memory_order_relaxed);
+  }
+  int cap = virtualCap(lv->capH[e], red);
   const long long d = pr.overSlack < 0 ? lv->h[e] : overClampDemand(lv->h[e], lv->capH[e], pr.overSlack); // Part 179
   const double c = presentDemandCost(d, cap, amount, pr.pdHistH[e], pr.pdIter, pr.pdFactor, pdWl(pr));
   double t = pr.lagH ? c + (*pr.lagH)[e] * amount : c;
@@ -1939,7 +1996,13 @@ double wireCostV(const Prices &pr, size_t e, int amount) {
   if (gScore2D.on)
     return score2dCost(gScore2D.wlV[e], gScore2D.capV[e], gScore2D.nV[e], gScore2D.w, lv->v[e], amount,
                        pr.pdHistV[e]);
-  int cap = pr.vredV ? virtualCap(lv->capV[e], (*pr.vredV)[e]) : lv->capV[e];
+  int red = pr.vredV ? (*pr.vredV)[e] : 0;
+  if (!gPinResV.empty() && gPinResV[e] > 0) { // Part 266: the pin-density reservation
+    red += gPinResV[e];
+    if ((e & 4095) == 0) // trace, sampled: one shared counter on every read costs the threads time
+      gPinResReads.fetch_add(1, std::memory_order_relaxed);
+  }
+  int cap = virtualCap(lv->capV[e], red);
   const long long d = pr.overSlack < 0 ? lv->v[e] : overClampDemand(lv->v[e], lv->capV[e], pr.overSlack); // Part 179
   const double c = presentDemandCost(d, cap, amount, pr.pdHistV[e], pr.pdIter, pr.pdFactor, pdWl(pr));
   double t = pr.lagV ? c + (*pr.lagV)[e] * amount : c;

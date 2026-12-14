@@ -233,6 +233,15 @@ def main():
     check('PD39ROUTE_PRICE_SEED prices wire from the start',
           bool(m) and int(m.group(1)) > 0 and [strip(l) for l in la[:6]] != [strip(l) for l in lb[:6]],
           (m.group(0) if m else 'no closing price-seed line') + f'; slow round 3: {lb[3][:60] if len(lb) > 3 else "none"}')
+    # Part 266: PD39ROUTE_PIN_RESERVE -- capacity reserved by pin density, price only: its closing line counts the
+    # wire-cost reads priced against a reserved capacity (only the cost itself increments it), and the slow tier's
+    # rounds differ from the run without it.
+    b = run('slow', {'PD39ROUTE_PIN_RESERVE': '2'}, 'pinres')
+    m = re.search(r'^pin reserve: (\d+) wire-cost reads priced against a reserved capacity', b, re.M)
+    lb = lines(b, 'slow round ')
+    check('PD39ROUTE_PIN_RESERVE prices edges near pins against a reserved capacity',
+          bool(m) and int(m.group(1)) > 0 and [strip(l) for l in la[:6]] != [strip(l) for l in lb[:6]],
+          (m.group(0) if m else 'no closing pin-reserve line') + f'; slow round 3: {lb[3][:60] if len(lb) > 3 else "none"}')
     # Part 210: PD39ROUTE_REGION_ROUND0=over -- the region stage's round 0 reroutes only overflowed nets: its own
     # round-0 trace counts fewer reroutes than the default's blanket round 0 on the residue design.
     def round0(text):

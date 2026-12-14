@@ -1098,6 +1098,23 @@ void RouterRun::readSettings() {
     }
   });
   step([&] {
+    if (const char *v = settings::get("PD39ROUTE_PIN_RESERVE"); v && *v) { // Part 266: alpha[,p0]
+      const std::string sv(v);
+      const size_t comma = sv.find(',');
+      const std::string a = sv.substr(0, comma), b = comma == std::string::npos ? "0" : sv.substr(comma + 1);
+      char *e1 = nullptr, *e2 = nullptr;
+      const double alpha = std::strtod(a.c_str(), &e1), p0 = std::strtod(b.c_str(), &e2);
+      if (a.empty() || b.empty() || *e1 || *e2 || !std::isfinite(alpha) || !std::isfinite(p0) || alpha < 0 ||
+          alpha > 100 || p0 < 0 || p0 > 1e6)
+        fail("PD39ROUTE_PIN_RESERVE must be <alpha>[,p0] with alpha (tracks per pin) in [0, 100] and p0 in [0, 1e6] "
+             "(got '" + sv + "')");
+      if (g24Mode)
+        fail("PD39ROUTE_PIN_RESERVE is for ISPD 2008 designs (the present-demand cost); not for the 2024 / 2025 flows");
+      gPinResAlpha = alpha;
+      gPinResP0 = p0;
+    }
+  });
+  step([&] {
     if (const char *v = settings::get("PD7ROUTE_LA_PINS"); v) {
       std::string sv(v);
       if (sv != "0" && sv != "1")
@@ -1846,6 +1863,13 @@ void RouterRun::readInputs() {
       std::cerr << "price seed: " << listed << " edges listed in " << path << ", " << pos << " priced (max " << mx
                 << "), scale " << gSeedScale << "\n";
     });
+  if (gPinResAlpha > 0)
+    step([&] { // Part 266: after the exempt nets are dropped, so their pins do not count
+      int maxRed = 0;
+      const size_t edges = buildPinReserve(d.grid, d.nets, gPinResAlpha, gPinResP0, gPinResH, gPinResV, maxRed);
+      std::cerr << "pin reserve: " << edges << " 2D edges priced lower, up to " << maxRed
+                << " capacity units (alpha " << gPinResAlpha << " tracks per pin above " << gPinResP0 << ")\n";
+    });
   if (laFrom)
     step([&] {
       rep.nets = readRouteAs2D(d, laFrom);
@@ -2105,6 +2129,8 @@ int RouterRun::work() {
   gStages.print(std::cerr);
   auto t1 = std::chrono::steady_clock::now();
 
+  if (!gPinResH.empty()) // Part 266 (trace): evidence the reservation acted
+    std::cerr << "pin reserve: " << gPinResReads.load() << " wire-cost reads priced against a reserved capacity (sampled: edges 0, 4096, 8192, ...)\n";
   if (!gSeedH.empty()) // Part 210 (trace): evidence the seed acted
     std::cerr << "price seed: " << gSeedReads.load() << " wire-cost reads paid a seeded price\n";
   if (gSearchBidir) // Part 197 (trace)

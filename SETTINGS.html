@@ -61,7 +61,7 @@ td:first-child code { white-space: nowrap; }
 <nav class="bar"><span class="proj">Global Router</span><a href="INTRODUCTION.html">Introduction</a><a href="USAGE.html">Using the router</a><a href="SETTINGS.html" class="here">Settings reference</a><a href="SETTINGS.html#glossary">Glossary</a><a href="SETTINGS.md">Markdown source</a></nav>
 <main>
 <h1 id="pd39route-settings-reference">pd39route settings reference</h1>
-<p>Every setting <code>pd39route</code> reads: 195 in all. All are environment variables. A settings file (<code>gr/*.env</code>) is a list of them, one <code>NAME=value</code> per line. <a href="USAGE.html"><code>USAGE.md</code></a> explains how the flows load them; load a file line by line, never by sourcing it in a shell (<code>fast08.env</code>'s <a href="#PD39ROUTE_PORTFOLIO"><code>PD39ROUTE_PORTFOLIO</code></a> holds <code>;</code>).</p>
+<p>Every setting <code>pd39route</code> reads: 196 in all. All are environment variables. A settings file (<code>gr/*.env</code>) is a list of them, one <code>NAME=value</code> per line. <a href="USAGE.html"><code>USAGE.md</code></a> explains how the flows load them; load a file line by line, never by sourcing it in a shell (<code>fast08.env</code>'s <a href="#PD39ROUTE_PORTFOLIO"><code>PD39ROUTE_PORTFOLIO</code></a> holds <code>;</code>).</p>
 <ul>
 <li><strong>Checked before any work.</strong> A name with a known prefix that is not in this table, an <code>int</code> or <code>real</code> value that is not a number, a <code>flag</code> that is not 0 or 1, or a <code>text</code> word outside its set: each stops the run before it starts, with every problem listed (<code>gr/pd39_run.h</code>).</li>
 <li><strong>Default</strong> is the value used when the setting is unset. "unset (off)" means the mechanism runs only when the setting is given.</li>
@@ -402,6 +402,7 @@ td:first-child code { white-space: nowrap; }
 <tr id="PD39ROUTE_LA_DUMP"><td><a href="#PD39ROUTE_LA_DUMP"><code>PD39ROUTE_LA_DUMP</code></a></td><td>list</td><td>unset (off)</td><td>layer assignment dump: prefix,every (Part 263; trace only)</td><td></td></tr>
 <tr id="PD39ROUTE_NET_TIMES"><td><a href="#PD39ROUTE_NET_TIMES"><code>PD39ROUTE_NET_TIMES</code></a></td><td>file</td><td>unset (off)</td><td>per-net time, in the input's net order (Part 131)</td><td></td></tr>
 <tr id="PD39ROUTE_P3D_DUMP"><td><a href="#PD39ROUTE_P3D_DUMP"><code>PD39ROUTE_P3D_DUMP</code></a></td><td>list</td><td>unset (off)</td><td>3D pattern pass dump: prefix,every (Part 264; trace only)</td><td></td></tr>
+<tr id="PD39ROUTE_PIN_RESERVE"><td><a href="#PD39ROUTE_PIN_RESERVE"><code>PD39ROUTE_PIN_RESERVE</code></a></td><td>list</td><td>unset (off)</td><td>capacity reserved by pin density, price only: alpha[,p0] tracks per pin (Part 266)</td><td></td></tr>
 <tr id="PD39ROUTE_PORTFOLIO"><td><a href="#PD39ROUTE_PORTFOLIO"><code>PD39ROUTE_PORTFOLIO</code></a></td><td>list</td><td>unset (off)</td><td>the late-stage portfolio's variants, separated by ; (Parts 135, 172-185)</td><td><code>fast08.env</code>: <code>lagr=0.05;lagr=0.2;lagr=1</code><br><code>speed08.env</code>: <code>expand=120,lagr=0.2;over=0;over=0.075 (override)</code></td></tr>
 <tr id="PD39ROUTE_PORTFOLIO_DELAY"><td><a href="#PD39ROUTE_PORTFOLIO_DELAY"><code>PD39ROUTE_PORTFOLIO_DELAY</code></a></td><td>number</td><td>0 (s)</td><td>portfolio variants wait until path A has run this many seconds (Part 170)</td><td><code>speed08.env</code>: <code>300</code></td></tr>
 <tr id="PD39ROUTE_PORTFOLIO_WHEN"><td><a href="#PD39ROUTE_PORTFOLIO_WHEN"><code>PD39ROUTE_PORTFOLIO_WHEN</code></a></td><td>text</td><td>after</td><td>portfolio: after, always or speculative (Part 168)</td><td><code>fast08.env</code>: <code>after</code><br><code>speed08.env</code>: <code>speculative (override)</code></td></tr>
@@ -462,7 +463,7 @@ td:first-child code { white-space: nowrap; }
 <li><strong>Replaced by a later settings file</strong>: a standard file deliberately changes an earlier file's value, on a line marked <code>override</code> (Part 258). Any other repeat of a setting in a later file stops loading.</li>
 <li>A <code>NAME=value</code> given after the settings files (a job line, <code>--set</code>, the command line) replaces any file's value, and the log reports it.</li>
 </ul>
-<p>63 settings have direct interactions.</p>
+<p>64 settings have direct interactions.</p>
 <h3 id="nv2route-via-rounds"><a href="#NV2ROUTE_VIA_ROUNDS"><code>NV2ROUTE_VIA_ROUNDS</code></a></h3>
 <ul>
 <li><strong>Replaced by a later settings file:</strong> <code>fast24.env</code> sets <code>0</code> over <code>standard.env</code>'s <code>200</code> (an <code>override</code> line), when the files are layered as <code>@standard.env @standard24.env @fast24.env @standard25.env</code>.</li>
@@ -550,6 +551,10 @@ td:first-child code { white-space: nowrap; }
 <li><strong>Acts only when <a href="#PD39ROUTE_TIMING_LAYERS"><code>PD39ROUTE_TIMING_LAYERS</code></a> is set.</strong> Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- the timing term's resistances.</li>
 <li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_TIMING_LAYERS needs PD39ROUTE_LAYER_R=r1,...,rL (one resistance per layer)"</li>
 <li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_TIMING_TREE needs PD39ROUTE_LAYER_R and PD39ROUTE_LAYER_C with one value per layer, and PD39ROUTE_TIMING_LAYERS and PD39ROUTE_POWER_LAYERS, which read them"</li>
+</ul>
+<h3 id="pd39route-pin-reserve"><a href="#PD39ROUTE_PIN_RESERVE"><code>PD39ROUTE_PIN_RESERVE</code></a></h3>
+<ul>
+<li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_PIN_RESERVE is for ISPD 2008 designs (the present-demand cost); not for the 2024 / 2025 flows"</li>
 </ul>
 <h3 id="pd39route-portfolio"><a href="#PD39ROUTE_PORTFOLIO"><code>PD39ROUTE_PORTFOLIO</code></a></h3>
 <ul>
