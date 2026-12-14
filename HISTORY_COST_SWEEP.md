@@ -20631,3 +20631,16 @@ take their 2D edges to ~55%. The table uses walls below 0.9 (0.75 on newblue3, t
   (not additive with Part 91's cut bound >= 26264, which may already count them).
 - Next, if wanted: a targeted test needs no new router code -- write the crowded tiles' boundary edges as a price seed
   (`PD39ROUTE_PRICE_SEED`, Part 210) so through-traffic is priced off them, and rerun bigblue4 and newblue4.
+
+## Part 268 -- the crowded-tile price seed: pricing through-traffic off the most crowded pin tiles
+
+**2026-12-14 15:30 (the user: "run the crowded-tile price seed test on bigblue4 and newblue4").** Part 267 found bigblue4's
+whole 130 and newblue4's 130 of 132 on or within 2 tiles of the top 1% of pin tiles by escape pressure, with no tile
+forced. Test, with no router change: price those tiles' four boundary edges from the start of the run through the price
+seed (`PD39ROUTE_PRICE_SEED`, Part 210: scale x price x amount added to the present-demand cost in every stage that
+prices by present demand). Every net crossing such an edge pays it; a net with a pin in the tile pays it once whichever
+way it leaves, so the price mostly moves nets that pass through. `escape_diag ... --seed-out FILE [price]` (new; self-test
+case added) writes the file from the design alone: newblue4 4546 edges, bigblue4 2838 (the same sets Part 267 measured),
+price 1, run at scale 1 and 4 (a crossing then costs about 2 or 8 tiles of wire for a one-track net). Router
+`pd39route.p266b` (Part 266's build with the sampled counter; the price seed is Part 210's, unchanged); each design on its
+Part 249 path (newblue4 no slow tier, baseline 132; bigblue4 spread 64, baseline 132). Jobs `GlobalRouterRuns/p268/s1.jobs`.

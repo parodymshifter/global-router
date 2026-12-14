@@ -3,6 +3,9 @@
 //
 //   escape_diag <benchmark.gr> <solution.route> [max_ray [wall_frac]]   (gunzip -c x.route.gz | escape_diag b.gr /dev/stdin)
 //   escape_diag --selftest
+//   escape_diag <benchmark.gr> <solution.route> <max_ray> <wall_frac> --seed-out <file> [price]
+//     also writes the crowded pin tiles' boundary edges as a price-seed file for pd39route (PD39ROUTE_PRICE_SEED,
+//     Part 210: `H x y price` = the edge (x,y)-(x+1,y), `V x y price` = (x,y)-(x,y+1)); price default 1. Part 268.
 //
 // Question: does the overflow a finished route leaves sit where pins have trouble getting out -- walled in by
 // blocks (macros), or crowded with more nets than the edges around them carry? If it does, an escape stage
@@ -155,6 +158,7 @@ struct Result {
   std::vector<size_t> zEdges, zOver;
   std::vector<long long> zUnits;
   std::vector<std::vector<long long>> rayLen; // per pin tile, its four ray lengths (tests)
+  std::vector<size_t> crowdEdges;              // boundary edges of the crowded tiles (2D numbering), sorted
 };
 
 // Multi-source breadth-first distance over tiles; an edge's distance is the smaller of its two tiles'.
@@ -306,6 +310,9 @@ Result analyse(const Design &d, const Grid2 &m, int maxRay, double wallFrac = 0.
         zCrowd[e] = 1;
     }
   }
+  for (size_t e = 0; e < m.edges(); ++e)
+    if (zCrowd[e])
+      r.crowdEdges.push_back(e);
   // distances (tiles) to the nearest wall and the nearest crowded tile
   std::vector<char> wallTile(nt, 0);
   for (size_t e = 0; e < m.edges(); ++e)
@@ -458,6 +465,9 @@ int run() {
         "rays from a corner tile: the grid's edge stops two at once, the others run to it");
   check(r.walledIn == 1, "only (2,2) is walled in; a corner tile has two short rays, not three");
   check(r.overEdges == 1 && r.overUnits == 4, "one edge over capacity by 4 units");
+  // top 1% of 4 pin tiles = 1 tile: the most pressured is (2,2) (need 2 over boundary 8, the others over 40-ish)
+  check(r.crowdEdges == std::vector<size_t>({m.h(1, 2), m.h(2, 2), m.v(2, 1), m.v(2, 2)}),
+        "the seed edges are the crowded tile's four boundary edges");
   check(r.forcedTiles == 0 && r.bound() == 0, "local cut bound: (2,2) needs 2 units across a boundary of 8, none forced");
   {
     // ten more nets from (2,2) to (5,5): need 22 > 8, excess 14 on an even tile -> bound 14
@@ -482,6 +492,16 @@ int run() {
 int main(int argc, char **argv) {
   if (argc >= 2 && std::string(argv[1]) == "--selftest")
     return selftest::run();
+  std::string seedOut;
+  double seedPrice = 1;
+  if (argc >= 7 && std::string(argv[5]) == "--seed-out") {
+    seedOut = argv[6];
+    if (argc == 8)
+      seedPrice = std::atof(argv[7]);
+    if (argc > 8 || !(seedPrice > 0 && seedPrice <= 1e6))
+      fail("--seed-out <file> [price in (0, 1e6]]");
+    argc = 5;
+  }
   if (argc < 3 || argc > 5) {
     std::fprintf(stderr, "usage: escape_diag <benchmark.gr> <solution.route> [max_ray [wall_frac]] | --selftest\n");
     return 2;
@@ -502,5 +522,18 @@ int main(int argc, char **argv) {
   esc::Result r = esc::analyse(d, m, maxRay, wallFrac);
   std::printf("design %s, grid %d x %d, max ray %d, wall below %.2f of the common capacity\n", argv[1], m.nx, m.ny, maxRay, wallFrac);
   esc::print(r, m.edges());
+  if (!seedOut.empty()) {
+    std::ofstream f(seedOut);
+    f << "# escape_diag: boundary edges of the top 1% of pin tiles by escape pressure (" << argv[1] << ")\n";
+    for (size_t e : r.crowdEdges) {
+      if (e < m.nH)
+        f << "H " << e % (m.nx - 1) << " " << e / (m.nx - 1) << " " << seedPrice << "\n";
+      else
+        f << "V " << (e - m.nH) % m.nx << " " << (e - m.nH) / m.nx << " " << seedPrice << "\n";
+    }
+    if (!f)
+      fail("cannot write " + seedOut);
+    std::printf("price seed: %zu edges written to %s at price %g\n", r.crowdEdges.size(), seedOut.c_str(), seedPrice);
+  }
   return 0;
 }
