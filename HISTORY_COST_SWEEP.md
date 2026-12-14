@@ -20526,3 +20526,30 @@ build (`g++ -std=c++17 -O2 -Wall -Wextra -ffp-contract=off -pthread`); self-test
 19682335.5114, official evaluator agrees). Record: `router pd39route (.../gr/pd39route) sha256 08d91d4ce764ed9f built
 2026-12-14 12:10:16; source 1d0b3661f071; sha256 29d826d07a613415; config @standard.env @standard24.env @fast24.env
 PD37ROUTE_THREADS=8 -> 44 settings sha256 3666df335efcf16d`.
+
+## Part 265 -- where the ISPD 2008 benchmarks came from: the contest's placement files and generator (2026-12-14)
+
+The user asked to download the two files the contest page (https://www.ispd.cc/contests/08/ispd08rc.html) links beside
+the benchmarks. Both are in `GlobalRouterTemp/ispd08_place/dl` (no license, so not committed; read, not run):
+
+| File | Bytes | SHA-256 |
+|---|---|---|
+| `placement_solution.tar.gz` | 93,257,237 | `6b38a242c6a85fc977025e91bad4a72a446d66af6d503db00e556e522ec6e714` |
+| `gen_routing_benchmark.pl.gz` | 6,316 | `524dbf49e691c9abd691170e4cdb62029fc41c7592c7e5bafed26b88cf2d50a7` |
+
+What they show (each from the file named):
+- **The archive** holds 16 Bookshelf placements, one per benchmark, named exactly as our `.gr` files' first two fields
+  (`bigblue1.capo60.pl.gz`, `newblue3.kraftwerk80.pl.gz`, ...; `tar tzf`). Each is a `UCLA pl 1.0` file; bigblue1's header
+  says it was written on 25 January 2008 by the contest organizer at IBM. **No file names the placer**: "capo60" reads as
+  Capo at 60% target density, but that stays **unverified** -- the files do not settle it.
+- **The generator** (Feb 2007, 917 lines) takes `<nodes> <solution.pl> <net> <scl> <out> <tile_size>
+  <adjustment_factor%> <safe_guard_factor%> <mode=[2|3]>` (its usage line). So the rest of each benchmark's name is
+  its arguments: `bigblue1.capo60.3d.50.10.100` = mode 3, tile size 50, macro capacity adjustment 10%, safe-guard
+  100% (capacity scale). Base capacity is the tile size times the safe-guard factor, rounded up to even; metal 1/2
+  get 20% of it; tiles covered by large macros get capacity adjustments.
+- **It writes 6 layers in mode 3 only** (`$numlayer = 6`). bigblue3 and newblue7 have 8 (`grid 555 557 8`,
+  `grid 488 490 8`, and `.m8` in their names), so they came from a later version of the script than the one published.
+- **It counts nets above 1000 pins** (`$FANOUT_CLIP_THRESHOLD = 1000`, "FanoutClipped") and writes them anyway --
+  the generator side of the rule Part 212 found the router breaking.
+- Running it would also need each design's Bookshelf `.nodes`, `.nets` and `.scl` files (ISPD 2005 / 2006 placement
+  contests), which were not downloaded; so whether it rebuilds our `.gr` files byte for byte is **unverified**.
