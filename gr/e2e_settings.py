@@ -315,6 +315,13 @@ def main():
     run('residue', {**off, 'PD39ROUTE_SEARCH_DUMP': prefix3 + ',1,0'}, 'searchdump')
     nfiles = len([f for f in os.listdir(work) if f.startswith('searchdump.') and f.endswith('.bin')])
     check('PD39ROUTE_SEARCH_DUMP writes region-stage search instances', nfiles > 0, f'{nfiles} instance files')
+    # PD39ROUTE_LA_DUMP (Part 263, trace only): layer-assignment instances written, routes unchanged.
+    prefix4 = os.path.join(work, 'ladump')
+    run('residue', {**off, 'PD39ROUTE_LA_DUMP': prefix4 + ',50'}, 'ladump')
+    nla = len([f for f in os.listdir(work) if f.startswith('ladump.') and f.endswith('.bin')])
+    same = open(os.path.join(work, 'residue.ladump.route'), 'rb').read() == open(os.path.join(work, 'residue.base.route'), 'rb').read()
+    check('PD39ROUTE_LA_DUMP writes layer-assignment instances and leaves the routes unchanged', nla > 0 and same,
+          f'{nla} instance files' + ('' if same else ' -- ROUTES DIFFER'))
     # PD39ROUTE_REGION_A1 (Part 157, trace only): replay lines at the listed rounds, and the routes unchanged.
     b = run('residue', {**off, 'PD39ROUTE_REGION_A1': '0,3'}, 'a1')
     same = open(os.path.join(work, 'residue.a1.route'), 'rb').read() == open(os.path.join(work, 'residue.base.route'), 'rb').read()

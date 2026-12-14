@@ -11898,6 +11898,17 @@ bool buildNetTreeReference(const std::vector<Seg> &segs, NetTree &t, bool dropCy
 constexpr double kLaOverflowPenalty = 1e6;
 constexpr double kLaBalance = 1e-4;
 
+// Part 263 (trace only): PD39ROUTE_LA_DUMP=prefix,every writes every `every`-th layerAssignDP call that succeeds as
+// a binary instance (prefix.<n>.bin): the tree, each node's pin layers, each edge's wire cost per layer and each
+// node's via-demand terms as this call priced them, the answer, and the call's own time -- so a GPU version of the
+// dynamic program can be timed offline on real problems (gr/gpu/la_metal_bench.mm). Never read by routing.
+struct LaDump {
+  std::string prefix;
+  long long every = 0;
+  std::atomic<long long> seen{0}, written{0};
+};
+LaDump gLaDump;
+
 bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
                     const std::vector<int> &viaCap, const RealLayerPlan &lp, int width,
                     const NetTree &t, std::vector<int> &edgeLayer, int &rootLayer,
@@ -11912,6 +11923,9 @@ bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
   rootLayer = 0;
   if (t.edges.empty())
     return true; // single-tile net -- nothing to assign
+  // Part 263 (trace only): is this call one PD39ROUTE_LA_DUMP writes?
+  const bool laDumpThis = gLaDump.every > 0 && gLaDump.seen.fetch_add(1, std::memory_order_relaxed) % gLaDump.every == 0;
+  const auto laDumpT0 = laDumpThis ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point();
 
   // pd37route: every per-call table lives in per-thread scratch, reused
   // across nets (the same contents, flat where it was nested).
@@ -12291,6 +12305,64 @@ bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
       edgeLayer[ce] = sc.choiceFlat[sc.choiceOff[e] + l * children.size() + k];
       stack.push_back(ce);
     }
+  }
+  if (laDumpThis) { // Part 263 (trace only): the instance, priced again from the same (unchanged) usage
+    const long long ns =
+        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - laDumpT0).count();
+    const int m = static_cast<int>(t.edges.size());
+    const double viaUnit = nthuCost ? (gScore.on ? gScore.unitVia : 1.0) : -1.0; // -1: usage-priced vias (not dumped)
+    std::vector<double> W(static_cast<size_t>(m) * L);
+    for (int e = 0; e < m; ++e)
+      for (int l = 0; l < L; ++l)
+        W[static_cast<size_t>(e) * L + l] = wireCostForEdge(e, l);
+    if (vdCache)
+      for (int u = 0; u < n; ++u)
+        if (!vdReady[u])
+          vdFill(u, t.nodes[u].x, t.nodes[u].y);
+    const long long k = gLaDump.written.fetch_add(1, std::memory_order_relaxed);
+    std::ofstream f(gLaDump.prefix + "." + std::to_string(k) + ".bin", std::ios::binary);
+    auto i32 = [&](int32_t v) { f.write(reinterpret_cast<const char *>(&v), sizeof v); };
+    auto f64 = [&](double v) { f.write(reinterpret_cast<const char *>(&v), sizeof v); };
+    i32(0x3144414C); // "LAD1"
+    i32(L);
+    i32(n);
+    i32(m);
+    i32((vdCache ? 1 : 0) | (nodePinRange ? 2 : 0));
+    f64(viaUnit);
+    f64(kInf);
+    for (int u = 0; u < n; ++u) {
+      i32(t.nodes[u].x);
+      i32(t.nodes[u].y);
+      i32(nodePinRange ? (*nodePinRange)[u].first : -1);
+      i32(nodePinRange ? (*nodePinRange)[u].second : -1);
+    }
+    for (int e = 0; e < m; ++e) {
+      i32(t.edges[e].a);
+      i32(t.edges[e].b);
+      i32(t.edges[e].horizontal ? 1 : 0);
+    }
+    for (double w : W)
+      f64(w);
+    if (vdCache)
+      for (int u = 0; u < n; ++u)
+        for (int z = 0; z < L; ++z) {
+          const size_t slot = static_cast<size_t>(u) * L + z;
+          const int c = z == 0 ? 0 : vdCount[slot];
+          i32(c);
+          for (int j = 0; j < 2; ++j) {
+            f64(j < c ? vdTerm[slot][j].first : 0.0);
+            f64(j < c ? vdTerm[slot][j].second : 0.0);
+          }
+        }
+    i32(rootLayer);
+    f64(bestRootCost);
+    for (int e = 0; e < m; ++e)
+      i32(edgeLayer[e]);
+    for (int u = 0; u < n; ++u) {
+      i32(nodeStackRange[u].first);
+      i32(nodeStackRange[u].second);
+    }
+    f.write(reinterpret_cast<const char *>(&ns), sizeof ns);
   }
   return true;
 }
