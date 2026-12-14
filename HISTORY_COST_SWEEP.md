@@ -20663,3 +20663,17 @@ the extra rerouting its worse slow-tier congestion causes (bigblue4's slow tier 
 a shared "any read" flag (`countRead`, `countTotal`): an edge-index sample (the first fix) missed Part 210's e2e seed of
 59 edges entirely. Build `pd39route.p268` (self-test PASS, `e2e_settings.py` 70 of 70); routes do not depend on the
 counters.
+
+**Part 268 complete (2026-12-14 17:22).** bigblue4 (spread 64, baseline 132 / 24807301 / 7809 CPU s), legal,
+`eval2008.pl` agrees exactly:
+
+| run | overflow | max | wirelength | real s | CPU s |
+|---|---|---|---|---|---|
+| bigblue4, crowded-tile seed, scale 1 | 134 | 2 | 24805091 (-0.01%) | 3131 | 7822 |
+| bigblue4, crowded-tile seed, scale 4 | 132 | 2 | 24811249 (+0.02%) | 3147 | 7911 |
+
+**Verdict: no gain.** Pricing the most crowded pin tiles' boundary edges from the start leaves overflow where it was on
+both designs (newblue4 132 / 138, bigblue4 134 / 132 against 132 / 132; CPU within 1-10% of the baseline). Read with
+Part 267: the overflow sits beside crowded tiles but is not forced there and is not simply through-traffic that a fixed
+price moves away -- the routes that pay the price end with overflow in the same places (unverified by location; the
+totals are unchanged). Not adopted; `escape_diag --seed-out` stays as a tool.
