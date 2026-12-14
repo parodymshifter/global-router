@@ -9,8 +9,10 @@
 //   grview <file.grid> [title]                      interactive window
 //   grview <file.grid> --snapshot out.png [--yaw deg] [--pitch deg]
 //          [--zoom f] [--focus x y] [--size WxH] [--hide-below c] [--hscale f]
-//          [--red-lift f]
+//          [--red-lift f] [--palette classic|amber]
 //                                                   render once, no window
+//          --palette amber: violet to deep amber with no green (deep violet <= 25%,
+//          violet 25-50%, blue 50-75%, yellow 75-90%, amber 90-99%, deep amber full)
 //   grview --sequence frames.tsv --out-dir DIR [--video out.mp4] [--fps n] [--hold s] [camera options]
 //          render every frame a router's video trace lists (pd38route PD38ROUTE_FRAMES) with one camera, to
 //          DIR/fNNNN.jpg, and optionally an H.264 movie holding each frame --hold seconds (0.5) at --fps (30)
@@ -114,6 +116,7 @@ bool readChannels(const std::string &path, Grid &g, std::string &err) {
 // What a frame shows: bar height, color and glow, each from the grid or a channel.
 struct View {
   std::string height = "grid", color = "class", glow = "act";
+  std::string palette = "classic"; // class colors: "classic" or "amber" (see classColor)
   float hmax = 1, cmin = 0, cmax = 1, gmax = 1;
   float glowR = 0.0f, glowG = 0.32f, glowB = 0.40f; // added toward this tint
 };
@@ -179,6 +182,23 @@ const float kColor[7][3] = {{128 / 255.f, 64 / 255.f, 200 / 255.f}, {40 / 255.f,
                             {245 / 255.f, 130 / 255.f, 30 / 255.f}, {215 / 255.f, 30 / 255.f, 30 / 255.f},
                             {60 / 255.f, 60 / 255.f, 60 / 255.f}};
 
+// The "amber" palette (2026-12-13, the user): violet to deep amber through the spectrum with no
+// green -- deep violet <= 25%, violet 25-50%, blue 50-75%, yellow 75-90%, amber 90-99%, deep amber
+// exactly full; overflow stays red and blocked grey.
+const float kAmber[8][3] = {{70 / 255.f, 25 / 255.f, 125 / 255.f},  {140 / 255.f, 80 / 255.f, 205 / 255.f},
+                            {45 / 255.f, 95 / 255.f, 225 / 255.f},  {245 / 255.f, 215 / 255.f, 45 / 255.f},
+                            {255 / 255.f, 170 / 255.f, 0 / 255.f},  {185 / 255.f, 100 / 255.f, 0 / 255.f},
+                            {215 / 255.f, 30 / 255.f, 30 / 255.f},  {60 / 255.f, 60 / 255.f, 60 / 255.f}};
+
+// A tile's color from its class (and, for the amber palette's lowest band, its ratio).
+const float *classColor(const std::string &palette, uint8_t cls, float ratio) {
+  if (palette != "amber")
+    return kColor[cls];
+  if (cls == 0)
+    return kAmber[ratio <= 0.25f ? 0 : 1];
+  return kAmber[cls + 1];
+}
+
 struct Instance {
   float x, y, ratio, cls;
   float r, g, b, pad;
@@ -199,7 +219,7 @@ std::vector<Instance> instances(const Grid &g, const View &v = View()) {
       }
       float r, gr, b;
       if (v.color == "class") {
-        const float *c = kColor[g.cls[i]];
+        const float *c = classColor(v.palette, g.cls[i], g.ratio[i]);
         r = c[0];
         gr = c[1];
         b = c[2];
@@ -460,8 +480,10 @@ bool writeImage(std::vector<uint8_t> &px, int W, int H, const std::string &path,
   return ok;
 }
 
-bool snapshot(const Grid &g, const Camera &cam, int W, int H, const std::string &path, std::string &err) {
+bool snapshot(const Grid &g, const Camera &cam, int W, int H, const std::string &path, std::string &err,
+              const View &view = View()) {
   Offscreen off;
+  off.r.view = view;
   if (!off.init(g, W, H, err))
     return false;
   std::vector<uint8_t> px;
@@ -660,6 +682,19 @@ static int selftest() {
   check(in.size() == 6 && in[4].x == 1 && in[4].y == 1 && in[5].r > 0.8f && in[5].g < 0.2f && in[0].b > in[0].g,
         "instances: tile (1,1) at x 1 y 1, the overflowed tile red, the low tile violet");
   {
+    gv::View av;
+    av.palette = "amber";
+    std::vector<gv::Instance> a = gv::instances(g, av);
+    bool noGreen = true;
+    for (size_t k = 0; k < 5; ++k) // no non-overflow tile has green as its strongest channel
+      noGreen = noGreen && !(a[k].g > a[k].r && a[k].g > a[k].b);
+    check(noGreen && a[0].b > a[0].g && a[2].r > 0.9f && a[2].b < 0.3f && a[4].r > a[4].g && a[4].r < 0.8f &&
+              a[5].r > 0.8f && a[5].g < 0.2f,
+          "amber palette: low tile violet, 75-90% yellow, full deep amber, overflow red, no green");
+    check(gv::classColor("amber", 0, 0.1f) != gv::classColor("amber", 0, 0.4f),
+          "amber palette: <= 25% and 25-50% are different violets");
+  }
+  {
     std::ofstream f(tmp, std::ios::binary);
     f.write("GRMAP1\0\0", 8);
     int32_t d[2] = {3, 2};
@@ -824,6 +859,13 @@ int main(int argc, char **argv) {
           view.color = argv[++i];
         else if (a == "--glow" && i + 1 < argc)
           view.glow = argv[++i];
+        else if (a == "--palette" && i + 1 < argc) {
+          view.palette = argv[++i];
+          if (view.palette != "classic" && view.palette != "amber") {
+            std::cerr << "grview: --palette classic|amber\n";
+            return 2;
+          }
+        }
         else if (a == "--glow-color" && i + 1 < argc) {
           if (std::sscanf(argv[++i], "%f,%f,%f", &view.glowR, &view.glowG, &view.glowB) != 3) {
             std::cerr << "grview: --glow-color r,g,b\n";
@@ -945,6 +987,7 @@ int main(int argc, char **argv) {
     gv::Camera cam;
     cam.reset(grid);
     std::string snap, title = argc >= 3 && argv[2][0] != '-' ? argv[2] : argv[1];
+    std::string palette = "classic";
     int W = 1600, H = 1000;
     for (int i = 2; i < argc; ++i) {
       std::string a = argv[i];
@@ -967,6 +1010,13 @@ int main(int argc, char **argv) {
         cam.hscale *= static_cast<float>(next());
       else if (a == "--hide-below")
         cam.minClass = static_cast<float>(next());
+      else if (a == "--palette" && i + 1 < argc) {
+        palette = argv[++i];
+        if (palette != "classic" && palette != "amber") {
+          std::cerr << "grview: --palette classic|amber\n";
+          return 2;
+        }
+      }
       else if (a == "--red-lift")
         cam.redLift = static_cast<float>(next());
       else if (a == "--focus") {
@@ -983,7 +1033,9 @@ int main(int argc, char **argv) {
       if (std::getenv("GRVIEW_DEBUG"))
         std::fprintf(stderr, "target %.1f %.1f dist %.1f yaw %.3f pitch %.3f hscale %.2f size %dx%d\n", cam.target.x,
                      cam.target.y, cam.dist, cam.yaw, cam.pitch, cam.hscale, W, H);
-      if (!gv::snapshot(grid, cam, W, H, snap, err)) {
+      gv::View sv;
+      sv.palette = palette;
+      if (!gv::snapshot(grid, cam, W, H, snap, err, sv)) {
         std::cerr << "grview: " << err << "\n";
         return 1;
       }
@@ -1014,6 +1066,7 @@ int main(int argc, char **argv) {
     view.cam = &cam;
     view.grid = &grid;
     gv::Renderer renderer;
+    renderer.view.palette = palette;
     if (!renderer.init(dev, view.colorPixelFormat, grid, err)) {
       std::cerr << "grview: " << err << "\n";
       return 1;

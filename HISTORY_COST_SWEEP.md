@@ -20251,3 +20251,26 @@ record achieved?"). The same 41 replays were run on the current `gr/pd39route` (
 
 **The current build reproduces every replayable record.** Details: `SETTINGS_PROVENANCE_AUDIT.md`, "Follow-up".
 
+
+## Part 261 -- congestion maps of the twelve zero-overflow record routes (2026-12-13)
+
+The user (2026-12-13 21:50): fresh maps of all twelve zero-overflow designs from the record routes, "using a color
+scale ranging from violet to deep amber with gradations of the color spectrum in between except do not use any
+variation of green". Part 93's maps covered only adaptec1 and bigblue2 at zero, from 5 October routes.
+
+- **Routes.** The twelve Part 249 records (`GlobalRouterRuns/p249/<design>.best.route.gz`); each file's SHA-256
+  matches `GlobalRouterRuns/audit/inventory.tsv`.
+- **Counting.** `gr/grmap`, rebuilt from the current source (b32a7d0; source unchanged since 4245657), self-test
+  pass. It reports 2D overflow 0 on all twelve, agreeing with the recorded overflow 0.
+- **Palette.** `gr/grview --palette amber` (new; `classic` stays the default) and `gr/grid_png.py --palette amber`
+  (new; top view, one pixel per tile, standard library only). The bands: deep violet <= 25% full, violet 25-50%,
+  blue 50-75%, yellow 75-90%, amber 90-99%, deep amber exactly full; over capacity stays red and blocked grey (neither
+  occurs here). The 25% split is new, so the large mostly-empty share of each chip has two shades. Self-tests in
+  both check that no non-overflow color has green as its strongest channel.
+- **Page.** `GlobalRouterRuns/maps/zero1213/index.html` (built by `build_page.py` there): per design the 3D view,
+  the top view, a bar and table of tile shares by band, overflow, wirelength and the route hash. The Part 93 page
+  links to it.
+
+Share of tiles exactly full (deep amber): bigblue1 35.6%, bigblue2 24.3%, adaptec1 21.8%, adaptec5 17.2%,
+newblue6 16.8%, newblue5 10.8%, adaptec3 8.8%, newblue1 8.2%, adaptec2 6.7%, newblue2 3.9%, adaptec4 3.2%,
+bigblue3 2.2%. Share 25% full or less: from 9.2% (bigblue1) to 68.7% (bigblue3).
