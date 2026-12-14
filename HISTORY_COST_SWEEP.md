@@ -20583,3 +20583,51 @@ ends higher with the reservation (round 4: 262024 / 267042 / 276626), as expecte
 Runtime: the trace counter was one shared atomic bumped on every reserved read (597 million on the small e2e design);
 it is now sampled (one edge in 4096; `pd39route.p266b`), so these times overstate the mechanism's cost -- routes are
 unaffected by the counter.
+
+## Part 267 -- the ray-casting escape diagnostic: overflow sits beside crowded pin tiles, not blocks
+
+**2026-12-14 14:49 (the user: "run the ray casting escape diagnostic").** Before building an escape stage (rays cast from
+pins, used for net order, reservation along escape corridors or extra candidates), measure whether the overflow a
+finished route leaves sits where pins have trouble getting out. New analysis tool `gr/escape_diag.cpp` (reads a design
+and a route, changes nothing; self-test 12 cases including two for the bound below; in the CI matrix). On the 2D grid
+(capacity and usage summed over layers; usage charged as gr_verify does) it measures, from the design alone:
+- **Walls**: edges whose 2D capacity is below `wall_frac` of their direction's most common capacity; from every pin tile
+  a ray in each of four directions until a wall (at most 20 tiles); a pin tile is walled in if three or more rays stop
+  within 2 tiles.
+- **Escape pressure**: nets with a pin in the tile and one outside it, times one track, over the summed capacity of the
+  tile's four boundary edges; the top 1% of pin tiles are "crowded".
+- **Local cut bound**: each such net crosses its tile's boundary at least once, charging at least its width plus the
+  smallest spacing; a tile's excess over its boundary capacity is forced. Total overflow >= half the summed excess, and
+  >= the excess summed over either checkerboard colour (those tiles share no edge).
+- **Enrichment**: a zone's share of the overflow over its share of all edges (1.0 = chance).
+
+Run on Part 249's kept routes (`GlobalRouterRuns/p267/<design>.final.txt`; its 2D overflow equals each route's scored
+overflow exactly: 132, 130, 56, 31384).
+
+**There are no 2D walls at the usual threshold.** The generator cuts only metal 3 and 4 under blocks (Part 265), so no 2D
+edge falls below half its direction's capacity on any of the four designs; newblue3's 27495 zero-capacity layer edges
+take their 2D edges to ~55%. The table uses walls below 0.9 (0.75 on newblue3, the same 27495 edges either way).
+
+| | newblue4 | bigblue4 | newblue7 | newblue3 |
+|---|---|---|---|---|
+| overflow (2D) | 132 | 130 | 56 | 31384 |
+| pin tiles walled in | 39 (0.03%) | 187 (0.19%) | 425 (0.35%) | 7761 (5.27%) |
+| overflow on walled-in pins' rays | 0 | 0 | 0 | 0 |
+| overflow at distance 0-2 from a wall (enrichment at 0) | 0 (0) | 0 (0) | 0 (0) | 730 (0.04) |
+| overflow on crowded tiles' boundary edges (enrichment) | 84 (58x) | **130 (115x)** | 2 (4.4x) | 8412 (125x) |
+| overflow within 2 tiles of a crowded tile | **130 of 132** | **130 of 130** | 24 of 56 (within 5: 54) | 24754 (within 5: 31292) |
+| escape pressure, most crowded tile | 0.50 | 0.52 | 0.57 | **18.5** |
+| local cut bound | 0 | 0 | 0 | **5340** (5 tiles) |
+
+**Reading.**
+- Blockage escape is closed: on all four designs overflow is no more likely near a block than anywhere (enrichment <= 1
+  at distances 0-2), and walled-in pins' rays carry none. A ray-casting stage for blocks has nothing to work on here.
+- Pin crowding is where the overflow is: bigblue4's entire 130 and newblue4's 130 of 132 lie on or within 2 tiles of the
+  1% most crowded pin tiles; newblue3's 31292 of 31384 within 5. But on newblue4, bigblue4 and newblue7 no tile is
+  forced: the most crowded tile's own leaving nets need at most 57% of its boundary. The overflow there is pins' own
+  exits plus nets passing through or exiting neighbouring crowded tiles -- through-traffic a router could in principle
+  move (which is what Part 266's blunt reservation tried; its newblue4 result, 132 -> 128-130, was inside the spread).
+- newblue3 has 5 tiles whose own pins need up to 18.5 times their boundary capacity: >= 5340 units forced by single tiles
+  (not additive with Part 91's cut bound >= 26264, which may already count them).
+- Next, if wanted: a targeted test needs no new router code -- write the crowded tiles' boundary edges as a price seed
+  (`PD39ROUTE_PRICE_SEED`, Part 210) so through-traffic is priced off them, and rerun bigblue4 and newblue4.
