@@ -137,6 +137,10 @@ figure.shot { margin: 10px 0 0; }
 figure.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); background: var(--sheet); }
 figure.shot figcaption { font-size: 13px; color: var(--ink-soft); margin-top: 5px; }
 .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.shots.maps { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.shots.maps a { color: inherit; text-decoration: none; }
+.swatches { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--ink-soft); margin: 8px 0 4px; padding: 0; list-style: none; }
+.swatches i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 .shots > * { min-width: 0; }
 img.px { image-rendering: pixelated; }
 /* Recap 7 additions: an options ledger. */
@@ -158,7 +162,7 @@ img.px { image-rendering: pixelated; }
 <body>
 <div class="wrap">
 <header class="snap">
-  <div class="eyebrow">Recap 11 · 12 December 2026, updated 13 December · Parts 228-260, since Recap 10 (1 December)</div>
+  <div class="eyebrow">Recap 11 · 12 December 2026, updated 13 December · Parts 228-261, since Recap 10 (1 December)</div>
   <h1>Global Router Recap</h1>
   <p class="lede">The biggest gain since the Elmore stage came from power, not timing. The ISPD 2025 loop now weights
   the power term by each net's switching activity, so nets that never switch stop paying for it. Visible mempool_group
@@ -173,7 +177,8 @@ img.px { image-rendering: pixelated; }
   nothing and seals it, and the router refuses anything outside the seal. Then every record was rerun from its own
   documented build and settings. 41 of 43 reproduce exactly, and so do all 41 on today's build. The other two are the
   mempool_cluster designs, one waiting for the cloud machine and one <b>unverified</b>. The project also has a plain-language
-  introduction, a glossary and cross-linked web pages for readers new to chips.</p>
+  introduction, a glossary and cross-linked web pages for readers new to chips. And there are fresh 3D congestion maps
+  of all twelve zero-overflow designs, drawn from their record routes (Part 261).</p>
   <div class="meta">
     <span><b>2025 standard:</b> <code>python3 gr/timing_loop.py &lt;design&gt; &lt;work&gt; --out &lt;route&gt;</code>. Since Recap 10 it also adds activity-weighted power (Part 247), rows rather than the tree at K 280 / 560 (Part 230), and the gradient ladder with a weight floor of 0.1 (Parts 253-254). <code>--no-activity</code> and <code>--no-grad</code> turn the new parts off.</span>
     <span><b>2008 standard:</b> <code>python3 gr/reorder_portfolio.py &lt;design.gr&gt; &lt;work&gt; --out &lt;route&gt;</code> on <code>@standard.env @fast08.env</code> (+ <code>speed08.env</code>). It routes without the slow tier first; the reorderings run only if that ends above zero (Part 249).</span>
@@ -183,7 +188,7 @@ img.px { image-rendering: pixelated; }
 <nav class="toc" aria-label="Sections">
   <a href="#glance">At a glance</a><a href="#parts">Part by Part</a><a href="#power">Activity-weighted power</a>
   <a href="#grad">The gradient ladder</a><a href="#blind">Blind six</a><a href="#ispd08">ISPD 2008</a>
-  <a href="#audit">Records audited</a><a href="#docs">New documentation</a><a href="#closed">Ideas closed</a><a href="#cloud">The cloud machine</a><a href="#correction">Corrections</a>
+  <a href="#audit">Records audited</a><a href="#docs">New documentation</a><a href="#maps">Congestion maps</a><a href="#closed">Ideas closed</a><a href="#cloud">The cloud machine</a><a href="#correction">Corrections</a>
   <a href="#standing">Where it stands</a><a href="#limits">Limits</a><a href="#next">Next</a>
 </nav>
 
@@ -229,6 +234,7 @@ img.px { image-rendering: pixelated; }
       <tr><td class="num">257</td><td>Option clashes; ignored settings; resumes checked</td><td><span class="pill good">built</span> A setting that cannot act is logged as ignored. Every resume is checked against the run it resumes and stops on a difference. Eight option clashes found by reading were fixed.</td></tr>
       <tr><td class="num">258</td><td>No leaked or silently combined settings</td><td><span class="pill good">built</span> Clean, sealed environments for every router a flow starts; a file that replaces a value must say <code>override</code>; every record names its build and settings; a generated "How settings combine" page.</td></tr>
       <tr><td class="num">259-260</td><td>Settings provenance audit</td><td><span class="pill good">clean</span> 43 records screened, no flag; 41 replayed exactly; the current build reproduces all 41. The next section.</td></tr>
+      <tr><td class="num">261</td><td>Congestion maps of the twelve zero-overflow record routes</td><td><span class="pill good">published</span> 3D and top views in a violet-to-deep-amber palette with no green. <a href="#maps">Below</a>.</td></tr>
     </tbody>
   </table></div>
 </section>
@@ -398,6 +404,33 @@ img.px { image-rendering: pixelated; }
       "How settings combine" section and a <a href="https://parodymshifter.github.io/global-router/SETTINGS.html#glossary">glossary</a>
       in which every technical word has its own plain entry.</li>
   </ul>
+</section>
+
+<section id="maps">
+  <h2>How full the zero-overflow chips are (Part 261)</h2>
+  <p>Each picture is one of the twelve ISPD 2008 designs our router finishes with zero overflow, drawn from its record
+  route. Every tile of the chip is a bar; its height and color show how full the busiest connection out of that tile is,
+  with all metal layers added together. Nothing goes over capacity, so no bar is red. The densest is bigblue1: over a third
+  of its tiles sit exactly full, yet nothing overflows. The emptiest is bigblue3, where 69% of tiles are a quarter full or
+  less. The full page adds a top view of each chip and the share of tiles in each band:
+  <a href="https://parodymshifter.github.io/global-router/recaps/congestion-maps/zero-overflow/index.html">Zero-overflow congestion maps</a>.</p>
+  <ul class="swatches"><li><i style="background:#46197d"></i>25% full or less</li><li><i style="background:#8c50cd"></i>25-50%</li><li><i style="background:#2d5fe1"></i>50-75%</li><li><i style="background:#f5d72d"></i>75-90%</li><li><i style="background:#ffaa00"></i>90-99%</li><li><i style="background:#b96400"></i>exactly full</li></ul>
+  <div class="shots maps">
+    <a href="https://parodymshifter.github.io/global-router/recaps/congestion-maps/zero-overflow/index.html#bigblue1"><figure class="shot"><img src="congestion-maps/zero-overflow/img/3d_bigblue1.png" alt="3D congestion map of bigblue1" loading="lazy"><figcaption><b>bigblue1</b> · 35.6% of tiles exactly full</figcaption></figure></a>
+    <a href="https://parodymshifter.github.io/global-router/recaps/congestion-maps/zero-overflow/index.html#bigblue2"><figure class="shot"><img src="congestion-maps/zero-overflow/img/3d_bigblue2.png" alt="3D congestion map of bigblue2" loading="lazy"><figcaption><b>bigblue2</b> · 24.3% of tiles exactly full</figcaption></figure></a>
+    <a href="https://parodymshifter.github.io/global-router/recaps/congestion-maps/zero-overflow/index.html#adaptec1"><figure class="shot"><img src="congestion-maps/zero-overflow/img/3d_adaptec1.png" alt="3D congestion map of adaptec1" loading="lazy"><figcaption><b>adaptec1</b> · 21.8% of tiles exactly full</figcaption></figure></a>
+    <a href="https://parodymshifter.github.io/global-router/recaps/congestion-maps/zero-overflow/index.html#adaptec5"><figure class="shot"><img src="congestion-maps/zero-overflow/img/3d_adaptec5.png" alt="3D congestion map of adaptec5" loading="lazy"><figcaption><b>adaptec5</b> · 17.2% of tiles exactly full</figcaption></figure></a>
+    <a href="https://parodymshifter.github.io/global-router/recaps/congestion-maps/zero-overflow/index.html#newblue6"><figure class="shot"><img src="congestion-maps/zero-overflow/img/3d_newblue6.png" alt="3D congestion map of newblue6" loading="lazy"><figcaption><b>newblue6</b> · 16.8% of tiles exactly full</figcaption></figure></a>
+    <a href="https://parodymshifter.github.io/global-router/recaps/congestion-maps/zero-overflow/index.html#newblue5"><figure class="shot"><img src="congestion-maps/zero-overflow/img/3d_newblue5.png" alt="3D congestion map of newblue5" loading="lazy"><figcaption><b>newblue5</b> · 10.8% of tiles exactly full</figcaption></figure></a>
+    <a href="https://parodymshifter.github.io/global-router/recaps/congestion-maps/zero-overflow/index.html#adaptec3"><figure class="shot"><img src="congestion-maps/zero-overflow/img/3d_adaptec3.png" alt="3D congestion map of adaptec3" loading="lazy"><figcaption><b>adaptec3</b> · 8.8% of tiles exactly full</figcaption></figure></a>
+    <a href="https://parodymshifter.github.io/global-router/recaps/congestion-maps/zero-overflow/index.html#newblue1"><figure class="shot"><img src="congestion-maps/zero-overflow/img/3d_newblue1.png" alt="3D congestion map of newblue1" loading="lazy"><figcaption><b>newblue1</b> · 8.2% of tiles exactly full</figcaption></figure></a>
+    <a href="https://parodymshifter.github.io/global-router/recaps/congestion-maps/zero-overflow/index.html#adaptec2"><figure class="shot"><img src="congestion-maps/zero-overflow/img/3d_adaptec2.png" alt="3D congestion map of adaptec2" loading="lazy"><figcaption><b>adaptec2</b> · 6.7% of tiles exactly full</figcaption></figure></a>
+    <a href="https://parodymshifter.github.io/global-router/recaps/congestion-maps/zero-overflow/index.html#newblue2"><figure class="shot"><img src="congestion-maps/zero-overflow/img/3d_newblue2.png" alt="3D congestion map of newblue2" loading="lazy"><figcaption><b>newblue2</b> · 3.9% of tiles exactly full</figcaption></figure></a>
+    <a href="https://parodymshifter.github.io/global-router/recaps/congestion-maps/zero-overflow/index.html#adaptec4"><figure class="shot"><img src="congestion-maps/zero-overflow/img/3d_adaptec4.png" alt="3D congestion map of adaptec4" loading="lazy"><figcaption><b>adaptec4</b> · 3.2% of tiles exactly full</figcaption></figure></a>
+    <a href="https://parodymshifter.github.io/global-router/recaps/congestion-maps/zero-overflow/index.html#bigblue3"><figure class="shot"><img src="congestion-maps/zero-overflow/img/3d_bigblue3.png" alt="3D congestion map of bigblue3" loading="lazy"><figcaption><b>bigblue3</b> · 2.2% of tiles exactly full</figcaption></figure></a>
+  </div>
+  <p class="note">Counted the way the official scorer counts, by <code>gr/grmap</code>; every map has 0 overflow, as
+  recorded. Ordered by the share of tiles exactly full. Each route file's hash matches the audit's inventory.</p>
 </section>
 
 <section id="closed">
