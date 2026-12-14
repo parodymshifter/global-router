@@ -20279,3 +20279,52 @@ bigblue3 2.2%. Share 25% full or less: from 9.2% (bigblue1) to 68.7% (bigblue3).
 `recaps/congestion-maps/zero-overflow/` (page and its 24 images, 4.1 MB), built by `recaps/build_zero_maps.py`.
 The October maps page in the repository links to it, and the site's front page now lists both maps pages and
 Recap 11, which it had been missing (it still named Recap 10 the newest).
+
+## Part 262 -- maze search on the Mac's GPU (Metal): measured, closed (2026-12-14)
+
+The user (00:23 EST): "try maze search on the Metal GPU" -- idea #13 of `recaps/unexplored-2026-11-26.md`. Measured
+before building into the router (the Part 118 rule), on real searches, as Part 153 did for threads inside one search.
+
+**Instances.** `PD39ROUTE_SEARCH_DUMP=...,5000,0,all` on newblue1 with today's 2008 standard (`@standard.env @fast08.env
+@speed08.env`, two-ended search; job `GlobalRouterRuns/p262/dump.jobs`): legal, overflow 0, scored wire 4673330, 119 s;
+`record:` pd39route sha256 86ecfefb094e9019, built 2026-12-13 00:13:55, source eaa37e77566d, 52 settings sha256
+7c6a58ca4d3a6e73. Every 5000th of the run's 2188983 searches: **438 instances** (181 region stage, 250 slow tier, 7
+elsewhere; `GlobalRouterTemp/p262/inst`). They are small: the median search settles **52 nodes** (p90 1113, max
+32587); the heaviest 5% (22) hold 75% of all settled nodes.
+
+**CPU cost, Instruments** (Time Profiler attached to a second, identical run for 110 s, `p262/instr/nb1_std.report.md`):
+`bidirMSMV` inclusive 195.5 CPU s against 2376515553 nodes settled (both sides, the run's closing line) = **82 ns per
+settled node**; the slow tier ran 5.1 busy threads, the fallback 2.4.
+
+**GPU kernels** (`gr/gpu/maze_metal_bench.mm`, Apple M4 Pro, 20 GPU cores; float32 distances; each instance also
+solved by CPU Dijkstra in double, which reproduces the dumped cost on 438 of 438): (1) *sweep*: one threadgroup per
+search, rows then columns scanned both ways until nothing changes (GAMER's decomposition, scans serial per row);
+(2) *diag*: the four quadrant Gauss-Seidel sweeps over anti-diagonals (fast sweeping), one barrier per diagonal;
+(3) *nearfar*: one search per 32-lane SIMD group, near-far frontier queues, atomic minimum, pruned by the best sink
+found, so work follows the nodes reached rather than the box. **All three exact**: GPU costs within 1.7e-6 relative
+of the CPU's on every instance. Times are the best of 5-7 passes (the GPU's clock ramps from idle: single passes
+varied up to 1.5x); `p262/gpu/summaries.txt`, per-instance tables beside it.
+
+| set | router CPU (settled x 82 ns, one thread) | sweep | diag | nearfar (best Delta) | per search, one dispatch each |
+|---|---|---|---|---|---|
+| all 438 | 32.8 ms | 95.0 ms | **63.5 ms** | 177.5 ms (16 x median edge) | diag 2.29 ms (CPU mean 0.075 ms) |
+| 22 heaviest | 24.7 ms | - | **7.6 ms** | 18.3 ms | diag 2.29 ms (CPU mean 1.12 ms) |
+| 151 with boxes >= 20000 cells | 17.9 ms | - | 52.2 ms | - | - |
+| Part 153's 188 heavy region searches (one-ended era) | ~90 ms (inferred: Part 197's 15.1x fewer two-ended) | 319 ms | 165 ms | - | diag 14.4 ms |
+
+- **The whole sample: the best GPU kernel is 0.52x one CPU thread** (diag 63.5 ms vs 32.8 ms); the router has 8.
+  A sweep solves the whole box: the boxes hold 16-36x more cells than the two-ended search settles, before
+  iterations (diag median 6, sweep median 32). Near-far follows the reached nodes but relaxes 66-170x more edges
+  than the router settles nodes (thin frontiers, chains of up to 2600-10500 phases on the heavy searches).
+- **The heavy tail is the only place the GPU is faster** (3.2x one thread, batched) -- but it cannot be chosen in
+  advance: box size does not predict it (boxes >= 20000 cells settle a median 121 nodes; GPU 0.34x one thread on
+  them). Even handed over perfectly, the heaviest 5% (75% of the work: 147 of the 195.5 CPU s) would take ~38 s of
+  GPU time over the run (7.6 ms x 5000) against ~29 s of wall on the CPU's ~5 busy threads.
+- **Latency** (the sequential region stage): 2.3 ms per dispatched search against 0.075 ms mean on the CPU; 14.4 ms
+  against ~0.5 ms on Part 153's heavy region searches.
+
+**Verdict: closed on this hardware for today's search.** The two-ended search (Part 197) made the searches too small
+for any whole-box method, and work-following frontiers are too thin to fill a GPU. Published GPU maze speedups
+(GAMER: 16-20x on CUGR's coarsened maze stage, 2.7x overall) are against searches that flood their boxes. What would
+reopen it: a search that again floods whole boxes, or a GPU stage built on regular work (pattern / DAG candidates in
+large batches) rather than maze search -- see the answer of the same date in the conversation record.
