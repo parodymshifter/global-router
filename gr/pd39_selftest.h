@@ -8370,6 +8370,10 @@ void testPinReserve() {
   check(none, "pin reserve: alpha 0, no pins, or p0 above every tile reserve nothing");
   check(virtualCap(10, 3) == 7 && virtualCap(10, 50) == 5 && virtualCap(0, 4) == 0 && virtualCap(7, 0) == 7,
         "pin reserve: a reserved edge keeps at least half its capacity; zero capacity stays zero");
+  // Part 269: the 2024 / 2025 cost counts tracks; the reservation is in units of (1 + spacing) per track
+  check(pinResCapTracks(10.0, 4, 2.0) == 8.0 && pinResCapTracks(10.0, 40, 2.0) == 5.0 &&
+            pinResCapTracks(0.0, 4, 2.0) == 0.0 && pinResCapTracks(7.5, 0, 2.0) == 7.5,
+        "pin reserve (2024 cost): units to tracks, never below half, zero capacity and no reservation unchanged");
 }
 
 void testSkipGiant() {

@@ -20677,3 +20677,15 @@ both designs (newblue4 132 / 138, bigblue4 134 / 132 against 132 / 132; CPU with
 Part 267: the overflow sits beside crowded tiles but is not forced there and is not simply through-traffic that a fixed
 price moves away -- the routes that pay the price end with overflow in the same places (unverified by location; the
 totals are unchanged). Not adopted; `escape_diag --seed-out` stays as a tool.
+
+## Part 269 -- the pin-density reservation on ISPD 2024 designs
+
+**2026-12-14 17:28 (the user: "try the pin-density reservation on a 2024 design after 21:30 tonight").** The 2024 / 2025
+flows price wire with the score-aware cost (Part 102's `score2dCost`), which counts capacity C in tracks summed over the
+routable layers. `PD39ROUTE_PIN_RESERVE` now reaches it: C is priced as max(C - reserved / (1 + spacing), C / 2)
+(`pinResCapTracks`; self-test case added), counted by the same per-thread trace; the setting is no longer refused on 2024 /
+2025 designs. `e2e_settings.py`: a new 2024 check on its own small design (one track per layer; ten nets share a pin GCell,
+one net runs through it) -- the solution changes and the closing line counts reads; 71 of 71. Build `pd39route.p269`
+(self-test PASS). A code check on mempool_tile_rank (alpha 0.5): 270888 2D edges reserved, up to 10 units. Scheduled for
+21:30 (`GlobalRouterRuns/p269/s1.sh`, under `caffeinate`): ariane133_68, bsg_chip and nvdla, each off / 0.25 / 0.5 / 1,
+scored by the official evaluator; off must reproduce Part 123's scores (19682336, 111837415, 48027559).

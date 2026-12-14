@@ -342,7 +342,7 @@ Every setting `pd39route` reads: 196 in all. All are environment variables. A se
 | `PD39ROUTE_LA_DUMP` | list | unset (off) | layer assignment dump: prefix,every (Part 263; trace only) |  |
 | `PD39ROUTE_NET_TIMES` | file | unset (off) | per-net time, in the input's net order (Part 131) |  |
 | `PD39ROUTE_P3D_DUMP` | list | unset (off) | 3D pattern pass dump: prefix,every (Part 264; trace only) |  |
-| `PD39ROUTE_PIN_RESERVE` | list | unset (off) | capacity reserved by pin density, price only: alpha[,p0] tracks per pin (Part 266) |  |
+| `PD39ROUTE_PIN_RESERVE` | list | unset (off) | capacity reserved by pin density, price only: alpha[,p0] tracks per pin (Parts 266, 269) |  |
 | `PD39ROUTE_PORTFOLIO` | list | unset (off) | the late-stage portfolio's variants, separated by ; (Parts 135, 172-185) | `fast08.env`: `lagr=0.05;lagr=0.2;lagr=1`<br>`speed08.env`: `expand=120,lagr=0.2;over=0;over=0.075 (override)` |
 | `PD39ROUTE_PORTFOLIO_DELAY` | number | 0 (s) | portfolio variants wait until path A has run this many seconds (Part 170) | `speed08.env`: `300` |
 | `PD39ROUTE_PORTFOLIO_WHEN` | text | after | portfolio: after, always or speculative (Part 168) | `fast08.env`: `after`<br>`speed08.env`: `speculative (override)` |
@@ -404,7 +404,7 @@ Every setting below acts together with another one. Each entry says, in plain wo
 - **Replaced by a later settings file**: a standard file deliberately changes an earlier file's value, on a line marked `override` (Part 258). Any other repeat of a setting in a later file stops loading.
 - A `NAME=value` given after the settings files (a job line, `--set`, the command line) replaces any file's value, and the log reports it.
 
-64 settings have direct interactions.
+63 settings have direct interactions.
 
 ### `NV2ROUTE_VIA_ROUNDS`
 
@@ -493,10 +493,6 @@ Every setting below acts together with another one. Each entry says, in plain wo
 - **Acts only when `PD39ROUTE_TIMING_LAYERS` is set.** Without it, it is ignored, and the log says so (`setting ignored:`) -- the timing term's resistances.
 - **Refused combination** -- the run stops before any work with: "PD39ROUTE_TIMING_LAYERS needs PD39ROUTE_LAYER_R=r1,...,rL (one resistance per layer)"
 - **Refused combination** -- the run stops before any work with: "PD39ROUTE_TIMING_TREE needs PD39ROUTE_LAYER_R and PD39ROUTE_LAYER_C with one value per layer, and PD39ROUTE_TIMING_LAYERS and PD39ROUTE_POWER_LAYERS, which read them"
-
-### `PD39ROUTE_PIN_RESERVE`
-
-- **Refused combination** -- the run stops before any work with: "PD39ROUTE_PIN_RESERVE is for ISPD 2008 designs (the present-demand cost); not for the 2024 / 2025 flows"
 
 ### `PD39ROUTE_PORTFOLIO`
 

@@ -511,6 +511,35 @@ def main():
     same = open(outs['p3dref'], 'rb').read() == open(outs['p3ddump'], 'rb').read()
     check('PD39ROUTE_P3D_DUMP writes 3D pattern instances and leaves the routes unchanged', n3d > 0 and same,
           f'{n3d} instance files' + ('' if same else ' -- ROUTES DIFFER'))
+    # Part 269: PD39ROUTE_PIN_RESERVE on the 2024 flow's score-aware cost. Its own small design (20 x 20 GCells, one
+    # track per layer, so the pattern stage negotiates): ten nets share a pin GCell in the middle (10, 10), one net runs straight through it along row
+    # 10. With the reservation the closing line counts reads priced against a reserved capacity, and the solution
+    # differs from the run without it.
+    cap2, net2 = os.path.join(work, 'pin25.cap'), os.path.join(work, 'pin25.net')
+    with open(cap2, 'w') as f:
+        f.write('6 20 20\n0.5 4 5 5 5 5 5 5 -1 -10 100 0.000001\n' + ' '.join(['4200'] * 19) + '\n' +
+                ' '.join(['4200'] * 19) + '\n')
+        for z, (nm, d) in enumerate([('metal1', 0), ('metal2', 1), ('metal3', 0), ('metal4', 1), ('metal5', 0), ('metal6', 1)]):
+            f.write(f'{nm} {d} 0\n')
+            for _ in range(20):
+                f.write(' '.join(['1'] * 20) + '\n')
+    with open(net2, 'w') as f:
+        f.write('thru\n(\nd0/Z, 2e-10, [(0, 2, 10)]\ns0/A, 2e-10, [(0, 18, 10)]\n)\n')
+        ends = [(10, 1), (10, 18), (1, 4), (18, 4), (1, 16), (18, 16), (4, 1), (16, 1), (4, 18), (16, 18)]
+        for i, (x, y) in enumerate(ends):
+            f.write(f'c{i}\n(\nd{i+1}/Z, 2e-10, [(0, 10, 10)]\ns{i+1}/A, 2e-10, [(0, {x}, {y})]\n)\n')
+    outs2 = {}
+    for tag, extra in (('ref', {}), ('pinres', {'PD39ROUTE_PIN_RESERVE': '1'})):
+        outs2[tag] = os.path.join(work, f'pin25.{tag}.route')
+        p = subprocess.run([router, cap2, net2, outs2[tag]], env=sealed({**b25, **extra}), capture_output=True, text=True)
+        if p.returncode != 0:
+            raise RuntimeError(f'pin25 {tag}: router exited {p.returncode}\n' + p.stderr[-2000:])
+        if tag == 'pinres':
+            m = re.search(r'^pin reserve: (\d+) wire-cost reads priced against a reserved capacity', p.stderr, re.M)
+    differs = open(outs2['ref'], 'rb').read() != open(outs2['pinres'], 'rb').read()
+    check('PD39ROUTE_PIN_RESERVE prices the 2024 score-aware cost against a reserved capacity',
+          bool(m) and int(m.group(1)) > 0 and differs,
+          (m.group(0) if m else 'no closing pin-reserve line') + ('' if differs else ' -- SOLUTION UNCHANGED'))
     # Part 227: PD39ROUTE_TIMING_TREE -- the same design; the net's row forbids metal5 (so its wire is on metal3), and
     # a tree file gives it path-aware rows from layer capacitances that make metal3 ten times dearer than metal5: its
     # wire moves to metal5, and layer assignment's trace counts the tree.

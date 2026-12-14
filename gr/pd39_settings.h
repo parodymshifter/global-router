@@ -155,7 +155,7 @@ inline constexpr Info kTable[] = {
     {"PD39ROUTE_LA_DUMP", Kind::List, "layer assignment dump: prefix,every (Part 263; trace only)"},
     {"PD39ROUTE_NET_TIMES", Kind::File, "per-net time, in the input's net order (Part 131)"},
     {"PD39ROUTE_P3D_DUMP", Kind::List, "3D pattern pass dump: prefix,every (Part 264; trace only)"},
-    {"PD39ROUTE_PIN_RESERVE", Kind::List, "capacity reserved by pin density, price only: alpha[,p0] tracks per pin (Part 266)"},
+    {"PD39ROUTE_PIN_RESERVE", Kind::List, "capacity reserved by pin density, price only: alpha[,p0] tracks per pin (Parts 266, 269)"},
     {"PD39ROUTE_PORTFOLIO", Kind::List, "the late-stage portfolio's variants, separated by ; (Parts 135, 172-185)"},
     {"PD39ROUTE_PORTFOLIO_DELAY", Kind::Number, "portfolio variants wait until path A has run this many seconds (Part 170)"},
     {"PD39ROUTE_PORTFOLIO_WHEN", Kind::Text, "portfolio: after, always or speculative (Part 168)"},

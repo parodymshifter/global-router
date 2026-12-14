@@ -1108,8 +1108,6 @@ void RouterRun::readSettings() {
           alpha > 100 || p0 < 0 || p0 > 1e6)
         fail("PD39ROUTE_PIN_RESERVE must be <alpha>[,p0] with alpha (tracks per pin) in [0, 100] and p0 in [0, 1e6] "
              "(got '" + sv + "')");
-      if (g24Mode)
-        fail("PD39ROUTE_PIN_RESERVE is for ISPD 2008 designs (the present-demand cost); not for the 2024 / 2025 flows");
       gPinResAlpha = alpha;
       gPinResP0 = p0;
     }

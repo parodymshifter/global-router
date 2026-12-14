@@ -1914,6 +1914,14 @@ double gPinResAlpha = 0, gPinResP0 = 0;
 std::atomic<long long> gPinResReads{0}; // trace: reads priced against a reserved capacity (see countRead)
 std::atomic<bool> gPinResAny{false};
 thread_local unsigned gPinResLocal = 0;
+double gPinResUnit = 2; // capacity units per track the reservation was counted in (1 + spacing of layer 1)
+// The 2024 / 2025 score-aware cost counts capacity C in tracks; `red` is in units of gPinResUnit per track. Never below
+// half of C (virtualCap's rule); zero capacity stays zero.
+double pinResCapTracks(double C, int red, double unit) {
+  if (red <= 0 || !(C > 0))
+    return C;
+  return std::max(C - static_cast<double>(red) / unit, 0.5 * C);
+}
 // Fills h / v (2D edges) from the nets' pins; returns the number of edges with a reservation. maxRed: the largest.
 size_t buildPinReserve(const RoutingGrid &g, const std::vector<Net> &nets, double alpha, double p0,
                        std::vector<int> &h, std::vector<int> &v, int &maxRed) {
@@ -1930,6 +1938,7 @@ size_t buildPinReserve(const RoutingGrid &g, const std::vector<Net> &nets, doubl
       ++dens[t];
   }
   const double unit = 1.0 + (g.minSpacing.empty() ? 0 : g.minSpacing[0]);
+  gPinResUnit = unit;
   auto red = [&](size_t a, size_t b) {
     const double excess = std::max(0.0, 0.5 * (dens[a] + dens[b]) - p0);
     return static_cast<int>(std::min(1e9, std::floor(alpha * excess * unit + 0.5)));
@@ -1984,9 +1993,15 @@ double wireCostH(const Prices &pr, size_t e, int amount) {
     return refineCost(lv->h[e], lv->capH[e], amount);
   if (pr.model == CostModel::kLambda)
     return edgeCost(pr.h[e], pr.histH[e], amount);
-  if (gScore2D.on)
-    return score2dCost(gScore2D.wlH[e], gScore2D.capH[e], gScore2D.nH[e], gScore2D.w, lv->h[e], amount,
+  if (gScore2D.on) {
+    double C = gScore2D.capH[e];
+    if (!gPinResH.empty() && gPinResH[e] > 0) { // Part 269: the pin-density reservation on the 2024 / 2025 cost
+      C = pinResCapTracks(C, gPinResH[e], gPinResUnit);
+      countRead(gPinResReads, gPinResAny, gPinResLocal);
+    }
+    return score2dCost(gScore2D.wlH[e], C, gScore2D.nH[e], gScore2D.w, lv->h[e], amount,
                        pr.pdHistH[e]);
+  }
   int red = pr.vredH ? (*pr.vredH)[e] : 0;
   if (!gPinResH.empty() && gPinResH[e] > 0) { // Part 266: the pin-density reservation
     red += gPinResH[e];
@@ -2012,9 +2027,15 @@ double wireCostV(const Prices &pr, size_t e, int amount) {
     return refineCost(lv->v[e], lv->capV[e], amount);
   if (pr.model == CostModel::kLambda)
     return edgeCost(pr.v[e], pr.histV[e], amount);
-  if (gScore2D.on)
-    return score2dCost(gScore2D.wlV[e], gScore2D.capV[e], gScore2D.nV[e], gScore2D.w, lv->v[e], amount,
+  if (gScore2D.on) {
+    double C = gScore2D.capV[e];
+    if (!gPinResV.empty() && gPinResV[e] > 0) { // Part 269: the pin-density reservation on the 2024 / 2025 cost
+      C = pinResCapTracks(C, gPinResV[e], gPinResUnit);
+      countRead(gPinResReads, gPinResAny, gPinResLocal);
+    }
+    return score2dCost(gScore2D.wlV[e], C, gScore2D.nV[e], gScore2D.w, lv->v[e], amount,
                        pr.pdHistV[e]);
+  }
   int red = pr.vredV ? (*pr.vredV)[e] : 0;
   if (!gPinResV.empty() && gPinResV[e] > 0) { // Part 266: the pin-density reservation
     red += gPinResV[e];
