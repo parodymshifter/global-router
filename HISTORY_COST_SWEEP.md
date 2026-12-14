@@ -20650,14 +20650,14 @@ Part 249 path (newblue4 no slow tier, baseline 132; bigblue4 spread 64, baseline
 | run | overflow | max | wirelength | real s | CPU s | baseline (Part 249) |
 |---|---|---|---|---|---|---|
 | newblue3, reservation 0.5, no slow tier | 31908 | 402 | 10775292 (+0.84%) | 3472 | 8519 | 31384, 10685332 |
-| bigblue4, reservation 0.5, spread 64 | 130 | 2 | 23877519 (-3.75%) | 9139 | 55006 | 132, 24807301 (1930 s) |
+| bigblue4, reservation 0.5, spread 64 | 130 | 2 | 23877519 (-3.75%) | 9139 | 55006 | 132, 24807301 (1930 s, 7809 CPU s) |
 | newblue4, crowded-tile seed, scale 1 | 132 | 2 | 13005806 (+0.03%) | 1001 | 1498 | 132, 13002520 (652 s, 1368 CPU s) |
 | newblue4, crowded-tile seed, scale 4 | 138 | 2 | 13017420 (+0.11%) | 1000 | 1506 | same |
 
 **A correction to Part 266's runtime note.** It said the reservation's runtime was overstated by its shared trace counter.
 The seeded newblue4 runs, which bump the same kind of counter ~2.2 billion times, used only ~10% more CPU than the
 baseline (1498-1506 vs 1368 CPU s); their longer wall time is mostly machine sharing (three routers at once). So the
-counter is not shown to be the cause; the reservation's extra CPU (newblue4 x2.4-2.8, bigblue4 x?) more likely comes from
+counter is not shown to be the cause; the reservation's extra CPU (newblue4 x2.4-2.8; bigblue4 x7.0, 55006 vs 7809 CPU s) more likely comes from
 the extra rerouting its worse slow-tier congestion causes (bigblue4's slow tier at round 26: 18400 vs 1594 without it)
 -- **unverified**. Both counters (the reservation's and Part 210's price seed) now count per thread in blocks of 1024 with
 a shared "any read" flag (`countRead`, `countTotal`): an edge-index sample (the first fix) missed Part 210's e2e seed of
