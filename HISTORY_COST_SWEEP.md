@@ -20326,5 +20326,12 @@ varied up to 1.5x); `p262/gpu/summaries.txt`, per-instance tables beside it.
 **Verdict: closed on this hardware for today's search.** The two-ended search (Part 197) made the searches too small
 for any whole-box method, and work-following frontiers are too thin to fill a GPU. Published GPU maze speedups
 (GAMER: 16-20x on CUGR's coarsened maze stage, 2.7x overall) are against searches that flood their boxes. What would
-reopen it: a search that again floods whole boxes, or a GPU stage built on regular work (pattern / DAG candidates in
-large batches) rather than maze search -- see the answer of the same date in the conversation record.
+reopen it: a search that again floods whole boxes, or a GPU stage built on regular work rather than maze search.
+That is how the published GPU routers get their speed (checked against the text of InstantGR, IEEE TCAD 45(1), 2026,
+DOI 10.1109/TCAD.2025.3573685): no maze search at all -- every net is routed by dynamic programming over a routing DAG
+(a pattern DAG first, then one augmented with alternative paths around congestion), in batches of nets that share no
+routing resource, where an exact overlap check on the routing graph gives "hundreds of batches" instead of "tens of
+thousands" from bounding boxes; inside a batch, DAG nodes of equal depth run together (10.7x over one thread per net);
+one NVIDIA A800 and 8 CPU threads; 2.16x faster than the ISPD 2024 winner at 1.6% better quality. Our own test of
+DAG detours (Part 235) found a fitting one-detour route as cheap as the maze's in only 0.1-0.4% of slow-tier searches,
+so that route to speed would trade quality, to be measured on the 2024 score before anything else.
