@@ -20369,3 +20369,75 @@ weeks of integration. The slow tier is 18% of the run; the regular dynamic-progr
 alone 40%, both per-net dynamic programs over a fixed tree, the shape GAP-LA and InstantGR run on GPUs). That, not maze
 search, is where a GPU could move the 2024 runtime; Part 230's lesson applies (offload the whole stage's work, tree
 building included, or the CPU side's lost parallelism eats the gain).
+
+## Part 263 -- layer assignment's dynamic program on the Mac's GPU (Metal): scoped (2026-12-14)
+
+**The user (06:50): "scope layer assignment on the Metal GPU"** -- Part 262's pointer: layer assignment and the 3D
+pattern passes are 40% of an ISPD 2024 run, per-net dynamic programs of the shape GAP-LA and InstantGR run on GPUs.
+
+**What layer assignment spends its time on.** Part 262's profile of mempool_cluster: the stage is 560 CPU s (113 s wall,
+4.94 busy threads); `layerAssignDP`'s `resolveNode` (symbol `$_6`, its signature checked with `nm`; `fillRanges`
+inlined into it) is 336 s of self time, 60% of the stage. For each tree node, each parent layer (5 of 10 match the
+edge's direction) and each via-stack range [lo, hi] (55 for 10 layers) it adds the range's via-demand terms, layer by
+layer; the wire pricing (`wireCostForEdge`, `scoreMarginal`) is a minor part.
+
+**Instances.** `PD39ROUTE_LA_DUMP=prefix,every` (new, trace only, commit 5153b94; e2e check: instances written, routes
+byte-identical) writes every `every`-th successful `layerAssignDP` call: the tree, pin layers, each edge's wire cost per
+layer and each node's via-demand terms as the call priced them, its answer, and the call's own time. mempool_cluster
+on the 2024 standard with every 25th call dumped and `PD37ROUTE_BATCH_TRACE=1` (`p263/la.jobs`): status OK, cost
+1615288060.62 -- the same score as Part 262's run, so the routes are unchanged -- 631 s (the dump writes 5.7 GB inside
+the stage: layer assignment 147 s against 113 s); `record:` pd39route.new sha256 1a364a366a7ff3cf, source 5153b9405693,
+46 settings sha256 6c8802151243d688. 383,765 instances (9,594,125 nets, one call each); the benchmark below uses every
+10th (38,377, 1 in 250 calls): 10 layers, median 4 tree nodes, mean 28, max 11,237.
+
+**Layer assignment's dependency graph** (this run's trace): 9,594,125 nets, 36.1 M dependencies, longest chain 16,270
+(n / chain 590); time-weighted critical path 61.8 s, work / 8 threads 94.2 s, simulated 8-thread schedule 122 s, run
+127 s. Per-net phase sums: tree 84 s, dynamic program 590 s, commit 69 s (CPU s; the dynamic program's includes the
+dump).
+
+**The tool** (`gr/gpu/la_metal_bench.mm`). CPU "ref": the dynamic program ported line for line in double -- its answer
+(root layer, cost, every edge's layer, every node's via stack) equals the dumped one bit for bit on **all 38,377**, so
+dump and port agree with the router. CPU "mask": the same with a range's covered layers as a bit mask (no arithmetic
+changed). GPU, in float (Apple GPUs have no double): kernel `simd_`, one SIMD group per net, nodes leaves first, each
+node's 55 ranges over the lanes and a SIMD minimum per parent layer; with a threadgroup of 64-256, several SIMD groups
+take the nodes of one tree depth at a time (InstantGR's node-level parallelism); kernel `thread_`, one thread per net.
+
+| solver (38,377 instances) | time | against CPU ref |
+|---|---|---|
+| router's own calls (pricing included; 8-thread run) | 1.817 s | -- |
+| CPU ref, one thread | 1.304 s | 1x (72% of the router's call; x 250 = 326 s, against `resolveNode`'s 336 s in Part 262) |
+| CPU mask | 1.171 s | 1.11x |
+| GPU `thread_` | 1.434 s | 0.91x |
+| GPU `simd_`, threadgroup 32 / **64** / 128 / 256 | 0.167 / **0.125** / 0.137 / 0.195 s | 7.8x / **10.4x** / 9.5x / 6.7x |
+| GPU `simd_` 32 in batches of 4096 / 1024 / 256 nets | 0.182 / 0.227 / 0.448 s | 7.2x / 5.7x / 2.9x |
+
+The GPU's float answers give the same layers as the CPU on 38,274 of 38,377 (99.73%; the 103 others, median 192 nodes,
+are float near-ties), cost within 2.4e-5. Host preparation (rooting the trees, float conversion) 0.10 s besides.
+
+**Where it breaks: the big nets.** Time is concentrated: nets over 30 nodes are 11% of the nets and 85% of the dynamic
+program's time; over 300 nodes, 1.7% and 52%; over 1000 nodes, 0.36% and 28%. The 200 heaviest (342,001 nodes) take
+0.434 s on one CPU thread, 0.085 s on the GPU batched together, but **3.25-3.65 s one per dispatch** (threadgroups 32-256):
+a single big net is 7.5-8.4x slower on the GPU than on one CPU core, because its nodes are a long chain and the extra
+SIMD groups have little to share. In the router nets cannot all go in one batch: layer assignment reads the usage
+earlier nets wrote, so a batch must follow the dependency graph -- 16,270 levels of ~590 nets on average (the batch-256
+to batch-1024 regime above, ~57-112 s of GPU time for the stage's dynamic programs, an estimate x 250), and every level
+waits for its heaviest net, at the GPU's single-net speed. The critical path is made of exactly those nets (61.8 s on
+the CPU). Splitting -- nets up to 300 nodes on the GPU (48% of the dynamic program's time), the rest on the CPU threads
+-- would take ~160 of the stage's ~560 CPU s off the CPU but leave the critical path where it is: an estimated 113 ->
+~90 s of wall time, ~4% of the run (**unverified**, an estimate from the table above), with float answers differing on
+0.3% of nets and a CPU-GPU handoff at every level. Below the 10% bar; not pursued.
+
+**What the CPU has left instead.** CPU "prune" -- the same sums in the same order, so the same answer, by a cheaper
+route: each child's cheapest layer in [lo, hi] by a running minimum over hi (O(L^2) per child instead of O(L^3)), and a
+node's ranges sorted by their base cost, a parent layer's ranges tried in that order and stopped at the first base
+above the best total so far (the via-demand terms are never negative -- checked per instance -- so no later range can
+win; ties keep the lowest (lo, hi), as the router does). **Equal to the dumped answer on all 38,377; 0.736 s, 1.77x the
+router's program**, and 1.8x in every size class (nets over 1000 nodes 0.372 -> 0.205 s), so it shortens the critical
+path as much as the rest. In the router that would be a byte-identical change to `resolveNode` and `fillRanges`;
+estimated (**unverified**) layer assignment 113 -> ~80-85 s on mempool_cluster (the dynamic program is 60% of the
+stage's CPU, and of its critical path), ~5-6% of the run. Not built: offered to the user. The 3D pattern passes (19% of
+the run, `pattern3DNet`) were not scoped here.
+
+Files: `GlobalRouterRuns/p263/` (`la.jobs`, `la.sh`, `gpu/*.tsv`, `gpu/*.err`), the run in `runs/p263`; instances in
+`GlobalRouterTemp/p263/inst` (the every-10th sample and the 200 heaviest kept; the rest deleted after the write-up, 5.7
+GB, reproducible from `la.jobs`).
