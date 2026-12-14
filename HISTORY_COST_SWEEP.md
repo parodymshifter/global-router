@@ -20335,3 +20335,37 @@ thousands" from bounding boxes; inside a batch, DAG nodes of equal depth run tog
 one NVIDIA A800 and 8 CPU threads; 2.16x faster than the ISPD 2024 winner at 1.6% better quality. Our own test of
 DAG detours (Part 235) found a fitting one-detour route as cheap as the maze's in only 0.1-0.4% of slow-tier searches,
 so that route to speed would trade quality, to be measured on the 2024 score before anything else.
+
+**ISPD 2024 (the user, 00:43: "Yes" to dumping and profiling mempool_cluster).** Today's 2024 standard (`@standard.env
+@standard24.env @fast24.env PD37ROUTE_THREADS=8`, one-ended search: Part 200 kept it for 2024) with every 200th search
+dumped and Instruments attached for the whole run (`p262/i24.jobs`, `p262/instr24/mc24.report.md`): status OK, cost
+1615288060.62 (the official evaluator's), 550 s, peak RSS 9.4 GB; `record:` pd39route sha256 86ecfefb094e9019, source
+a4a8ca7e1ebe, 45 settings sha256 312b9a4e877c7328.
+
+| stage | wall s | share | CPU s | busy threads |
+|---|---|---|---|---|
+| pattern stage | 187.1 | 34.6% | 585.8 | 3.13 |
+| escalation + slow tier (the only maze search) | 97.7 | 18.0% | 327.1 | 3.35 |
+| layer assignment | 113.4 | 21.0% | 560.4 | 4.94 |
+| 3D pattern passes 0-2 | 101.1 | 18.7% | 438.1 | 3.6-4.9 |
+| read, write | 41.9 | 7.7% | 63.5 | - |
+
+Top self time: `layerAssignDP` 17.0%, the pattern backend 10.4%, `exactSteinerTree` 5.8%, then the search
+(`multiSourceDijkstra` 5.0%, heap pop 4.4%). 2024 searches are far bigger than 2008's: 145 instances (all slow
+tier), median 18993 expansions (p90 212655, max 973515), median box 42903 cells (max 6.7 M); 20% of them hold 79% of
+the expansions. Search cost ~121 ns per expansion (the slow tier's search functions, ~266 CPU s, over ~2.2 G
+expansions scaled from the 1-in-200 sample: an estimate). All three kernels exact (145 of 145, worst 7.2e-6):
+
+| kernel | 145 searches, GPU (best of 7) | against the router (10.99 M expansions x 121 ns = 1.33 s, one thread) |
+|---|---|---|
+| sweep | 5.09 s | 0.26x one thread |
+| diag | 0.99 s | 1.3x one thread |
+| nearfar (16 x median edge) | **0.49 s** | **2.7x one thread** -- about 0.8x the slow tier's 3.35 busy threads |
+
+So on 2024 the GPU search is in the CPU's class, not past it: run beside the CPU threads it could at best take
+about half the slow tier's search work, ~40-50 s of 550 s (~8%), before float-versus-double route differences and the
+weeks of integration. The slow tier is 18% of the run; the regular dynamic-programming work InstantGR puts on its GPU
+-- the pattern stage, layer assignment and the 3D pattern passes -- is **74%** (layer assignment and the 3D passes
+alone 40%, both per-net dynamic programs over a fixed tree, the shape GAP-LA and InstantGR run on GPUs). That, not maze
+search, is where a GPU could move the 2024 runtime; Part 230's lesson applies (offload the whole stage's work, tree
+building included, or the CPU side's lost parallelism eats the gain).
