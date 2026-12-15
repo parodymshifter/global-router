@@ -20877,3 +20877,28 @@ is already at its own optimum on the seed. The masters' fractional values (80.3-
 and these three shifted ones, five neighbourhoods of 1000-net pieces all stop at 88: the gap to the fractional bound is
 not reachable by choosing among each piece's candidate trees with the rest fixed. Further gains would need pieces that
 span the hotspot and its spare room together (bigger pieces failed on newblue3, Part 233), or a different start.
+
+
+## Part 273 -- Part 233's hotspot method on newblue3's overflow outside the main window
+
+(2026-12-15 17:42 EST; the user: "run the window on the overflow outside the main hotspot".) Every round of Part 233
+used one window, x 457-517, y 638-698. On the 30914 record route (`p233/p233_lns3.route.gz`) it holds 29986 units;
+the other **928** (`p213/where_over.py`) sit in three spots the method never worked on, each a single tile with
+overflow on all four of its sides on every layer:
+
+| Spot | Tile | Nets with a pin there and one elsewhere | Capacity of its four sides (units) | Pin bound (2 units per net: width 1 + spacing 1) | Overflow on the route |
+|---|---|---|---|---|---|
+| A | (447, 458) | 310 | 320 | >= 300 | 380 |
+| B | (504, 461) | 236 | 302 (east side 62) | >= 170 | 292 |
+| C | (522, 579) | 272 | 320 | >= 224 | 256 |
+
+(Pin counts from the `.gr`, exempt nets and nets inside one tile left out; scratch script, not committed.) So at
+least 694 of the 928 are forced for any router, and the most this run can gain is **234 units (0.76%)**.
+
+Run (`p273/nb3.sh`, `chain.log`): Part 233's settings unchanged (`cgbound270`, 12 master rounds, 16 samples,
+1000-net pieces at 120 s), on 40 x 40 windows around each spot -- A x 427-466 y 438-477, B x 484-523 y 441-480, C x
+502-541 y 559-598, disjoint from each other and from the main window -- **chained**: each window's merged route seeds
+the next, so one route carries all three, then one late-stage restart (`@standard.env @fast08.env @speed08.env
+PD3ROUTE_LA_FROM=<merged C> PD19ROUTE_RECLAIM_FALLBACK=0 PD5ROUTE_REGION=0`), gr_verify and eval2008.pl.
+First sign: window A's master holds at 380 fractional from its fifth round, the route's own overflow there, so
+with every net outside fixed A has nothing to give.
