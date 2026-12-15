@@ -20744,3 +20744,35 @@ PD19ROUTE_RECLAIM_FALLBACK=0 PD5ROUTE_REGION=0` on `@standard.env @fast08.env @s
 y 55-94) and 60 x 60 (x 37-96, y 45-104), both centred on the hotspot. Restart router: `gr/pd39route` rebuilt from
 caa89c2 (self-test PASS); its code and string sections are identical to `pd39route.p269`'s, whose off runs reproduced
 Part 123 exactly (Part 269).
+
+**Round 1 (2026-12-14 23:28 -> 23:59): 132 -> 120 in both windows (-9.1%), legal, `eval2008.pl`-cross-checked.**
+
+| Window | Master (fractional) | Heaviest-tree start -> repaired | LNS | cgbound real / peak footprint | Restart: overflow / max / wirelength |
+|---|---|---|---|---|---|
+| 40 x 40 | 121.10 | 1204 -> 170 | 132 -> 120, 41 pieces (4 improved), 2 passes, 429 s | 726 s / 7.1 GB | **120 / 6 / 12982809** (-0.15%) |
+| 60 x 60 | 120.55 | 1340 -> 176 | 132 -> 120, 32 pieces (3 improved), 2 passes, 881 s | 1384 s / 7.1 GB | **120 / 4 / 12978569** (-0.18%) |
+
+- Both restarts: `gr_verify` legal, `eval2008.pl` equal on overflow, max and wirelength (`p270_w40.eval`, `p270_w60.eval`);
+  restart 113-120 s real, ~1.2 GB.
+- The master LP's fractional value (~121) sits just above where both windows ended: the window's own fractional optimum,
+  with every net outside fixed, is about 120.6-121.1, so round 1 reached roughly what this neighbourhood allows from
+  this start. As on bigblue4, heaviest-tree rounding repaired only to 170-176; the gain came from the exact pieces.
+- Max overflow rose 2 -> 4 (60 x 60) and 2 -> 6 (40 x 40). Ranking is total first; the 60 x 60 route is the better of
+  the two on max and wirelength: **120, max 4, wirelength 12978569** (`GlobalRouterRuns/p270/p270_w60.route.gz`) --
+  the best newblue4 result from a standard-flow start, -9.1% against it, below NTHU-Route 2.0's self-reported 138.
+- **Correction (2026-12-15 07:19): the seed was the wrong route, and 120 is not newblue4's record.** newblue4's record
+  is **112** (max 6, wirelength 13220733; Part 210, `p210/res1/nb4_from_repair.route.xz`, from Part 209's hotspot
+  repair), and Part 212's hotspot flow reached 114 from the portfolio's 134. Part 234 seeded bigblue4 from that
+  design's record route; Part 270's setup text above said "standard-flow best" and was not checked against the record
+  history (`grep newblue4 ... record` finds Parts 209-212). A third run was started: the 60 x 60 window seeded from
+  the 112 route (`nb4_112.route.gz`, `w60r.log`; it routed the exempt nets, which `cgbound` and `PD3ROUTE_LA_FROM`
+  both drop, `cgbound.cpp:179`, `pd39route.cpp` `dropGiantNets`).
+- Record line (`p270_w60.settings.log`): `router pd39route (/Users/bobboyd/Code/Global Router/gr/pd39route) sha256
+  6bcb2296ceb28de2 built 2026-12-14 23:27:51; source dd1b705de3e2; sha256 197b402b14acb11f; config @standard.env
+  @fast08.env @speed08.env PD3ROUTE_LA_FROM=/Users/bobboyd/Code/GlobalRouterTemp/p270/nb4_w60_merged.route
+  PD19ROUTE_RECLAIM_FALLBACK=0 PD5ROUTE_REGION=0 -> 52 settings sha256 e0455bd3f5743952`. The cgbound/HiGHS steps
+  before the restart are reproducible from `nb4.sh` and `cgbound270` but not replayed (**unverified**, as in Part 233).
+
+**Round 2 (2026-12-15 07:18):** both windows again, seeded from the 120 route (`nb4_120.route.gz` = `p270_w60.route.gz`),
+same settings (`w40b.log`, `w60b.log`).
+Plus, 07:19, the 60 x 60 window seeded from the 112 record route (`w60r.log`).
