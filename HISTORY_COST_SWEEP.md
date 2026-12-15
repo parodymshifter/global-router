@@ -20817,3 +20817,21 @@ nothing below 2). What differs now: Part 233's neighbourhood (every net outside 
 Run (`GlobalRouterRuns/p271/both.sh`, `nb7.sh` = Part 270's `nb4.sh` for newblue7, `cgbound270`, same settings): windows
 around the 2-unit edge, 40 x 40 (x 141-180, y 309-348) then 60 x 60 (x 131-190, y 299-358), one at a time (newblue7's
 grid is 488 x 490 x 8). First look (10:38): the 40 x 40 master reaches fractional 0 in round 2.
+
+**Results (10:37-12:38): no gain; newblue7 stays at 56.**
+
+| Window | Master (fractional) | Exact pieces | cgbound real / peak footprint | Restart: overflow / max / wirelength |
+|---|---|---|---|---|
+| 40 x 40 | 2 in round 1, 0 from round 2 | 2 -> 2, 1 piece, 0 improved | 86 s / 3.1 GB | 56 / 2 / 35721578 |
+| 60 x 60 | 0 from round 1 | 2 -> 2, 1 piece, 0 improved | 427 s / 3.2 GB | 56 / 2 / 35721667 |
+
+- Both restarts legal, `eval2008.pl` equal (`p271_w40.eval`, `p271_w60.eval`); restarts 238 s / 247 s real, ~3.3 GB.
+  Each window took ~57 min end to end, almost all of it `gr_verify` and `eval2008.pl` on newblue7's route (the restart
+  itself ~4 min).
+- The fractional solve reaches 0 in both windows, but the 2 units sit on one edge in one piece, and the exact choice
+  among the generated candidate trees (every net outside fixed) found nothing below 2 -- the same answer as Part 214's
+  5000-net program. The 2 units are fractionally avoidable but not with these candidates and this neighbourhood.
+- Wirelength 35741132 -> 35721578 (-0.05%, a side effect of the restart, not a target here).
+
+**Verdict:** closed without a gain. newblue7's record stays **56** (forced >= 54). Three methods have now failed on its
+last 2 units (Parts 212, 214, 271); any further attempt is worth at most -3.6%, below the 5% threshold.
