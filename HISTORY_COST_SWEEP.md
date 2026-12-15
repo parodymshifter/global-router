@@ -20698,3 +20698,29 @@ few hundred. **Verdict: not adopted.** The pin-density reservation is neutral to
 and costs 2.4-9.3x the CPU on every design. ISPD 2008's 2D capacities already leave room for pin access (Part 267: no
 overflow on walled-in pins' rays); reserving more takes capacity the residues need. Part 269 tests it on the 2024
 format, where the lowest layers carry real blocks.
+
+**Part 269 results (2026-12-14 21:32; batch started 21:30:09, 12 jobs, all OK).** Build `pd39route.p269`, settings
+`@standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=8`; scores by the official ISPD 2024 evaluator (equal to our
+own on every run). The off runs reproduce Part 123's scores exactly (19682335.5114, 111837415.4646, 48027558.6975), so the
+change is inert when the setting is unset.
+
+| design | alpha | total cost | vs off | overflow cost | overflowed GCells | real s |
+|---|---|---|---|---|---|---|
+| ariane133_68 | off | 19682335.5114 | +0.0000% | 7485206.3 | 4410 | 2.36 |
+| ariane133_68 | a0.25 | 19681466.8847 | -0.0044% | 7485098.2 | 4390 | 2.37 |
+| ariane133_68 | a0.5 | 19681416.4336 | -0.0047% | 7485447.9 | 4391 | 2.39 |
+| ariane133_68 | a1 | 19680833.9137 | -0.0076% | 7484716.5 | 4370 | 2.34 |
+| bsg_chip | off | 111837415.4646 | +0.0000% | 34616459.6 | 13718 | 16.83 |
+| bsg_chip | a0.25 | 111838560.2461 | +0.0010% | 34618512.1 | 13520 | 17.99 |
+| bsg_chip | a0.5 | 111838666.8456 | +0.0011% | 34618859.2 | 13661 | 16.72 |
+| bsg_chip | a1 | 111834754.8805 | -0.0024% | 34612487.0 | 13504 | 18.61 |
+| nvdla | off | 48027558.6975 | +0.0000% | 22367482.9 | 10921 | 6.92 |
+| nvdla | a0.25 | 48027079.3766 | -0.0010% | 22368508.4 | 10938 | 6.6 |
+| nvdla | a0.5 | 48028784.5222 | +0.0026% | 22369749.0 | 10866 | 5.34 |
+| nvdla | a1 | 48029274.5631 | +0.0036% | 22369338.7 | 10812 | 5.02 |
+**Verdict: no effect.** Every change is under 0.01% of the score (best: ariane133_68 at alpha 1, -0.0076%; worst: nvdla
+at alpha 1, +0.0036%), the same size as Part 123's quality-neutral perturbations (+-0.003%), and no design improves at
+every alpha. Overflowed GCells fall 0.5-1.5% at alpha 1 on all three, but the overflow cost barely moves: the reservation
+moves which GCells hold a little overflow, not how much. Runtime unchanged. Not adopted; the setting stays available.
+With Parts 266-268 this closes the pin-access line: on neither contest format does pricing capacity near pins, by
+density (266, 269) or by crowding (268), buy anything measurable.
