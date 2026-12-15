@@ -20776,3 +20776,17 @@ Part 123 exactly (Part 269).
 **Round 2 (2026-12-15 07:18):** both windows again, seeded from the 120 route (`nb4_120.route.gz` = `p270_w60.route.gz`),
 same settings (`w40b.log`, `w60b.log`).
 Plus, 07:19, the 60 x 60 window seeded from the 112 record route (`w60r.log`).
+
+**Round 2 from 120 (07:18-07:38): nothing.** 40 x 40: 120 -> 120 (LNS pieces gained nothing), restart 120 / max 6 /
+12976358; 60 x 60: 120 -> 120 (0 of 20 pieces improved), restart 120 / max 6 / 12975831. Both legal, `eval2008.pl`
+equal. Round 1's 120 / max 4 stays the better 120.
+
+**From the 112 record, 60 x 60 (07:19-07:48): 112 -> 110**, max 6, wirelength 13147332 (-0.55%), legal,
+`eval2008.pl` equal (`p270_w60r.*`). Master 108.81 fractional; heaviest-tree start 1014 -> repaired 182; LNS 112 -> 110,
+31 pieces (1 improved), 2 passes, 651 s; cgbound 1175 s real, 6.8 GB peak footprint. **newblue4's new record: 110, max 6**
+(Part 209/210's other 110 had max 8 and was not kept). -1.8% vs 112: below the 5% threshold. Record line
+(`p270_w60r.settings.log`): same router build and settings as round 1's, with
+`PD3ROUTE_LA_FROM=/Users/bobboyd/Code/GlobalRouterTemp/p270/nb4_w60r_merged.route`.
+
+**Round 2 from 110 (07:48, the user: "run a second round if it beats 112"):** both windows seeded from
+`nb4_110.route.gz` (= `p270_w60r.route.gz`), `w40c.log`, `w60c.log`.
