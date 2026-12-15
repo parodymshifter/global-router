@@ -20853,3 +20853,27 @@ H 0.04-0.19, V 0.10-0.23 in x 188-247), **north and west have room** (y 161-200:
 Run (15:36, `GlobalRouterRuns/p272/bb4.sh` = Part 271's script for bigblue4, `cgbound270`, Part 233's settings
 unchanged), three windows seeded from the 88, at once (Part 234: ~2.8 GB each): **nw60** x 160-219, y 128-187 (hotspot in
 its south-east); **n60** x 178-237, y 125-184 (hotspot near its south edge); **nw80** x 150-229, y 122-201.
+
+### Results (2026-12-15 16:39 EST)
+
+All three windows ran in parallel from the 88 record (`p234/p234_r2w60.route.gz`), each to its own late-stage restart,
+gr_verify and eval2008.pl. Router build in every run's `record:` line: pd39route sha256 6bcb2296ceb28de2, built
+2026-12-14 23:27:51, source c2f94d1b6458; config `@standard.env @fast08.env @speed08.env PD3ROUTE_LA_FROM=<merged>
+PD19ROUTE_RECLAIM_FALLBACK=0 PD5ROUTE_REGION=0`.
+
+| Window | Tiles | Master (fractional), last round | Heaviest -> repaired | Exact pieces | cgbound time / peak footprint | Restart: overflow / max / wirelength |
+|---|---|---|---|---|---|---|
+| nw60 | x 160-219, y 128-187 | 82.52 | 478 -> 160 | 9, 0 improved | 950 s / 2.9 GB | 88 / 8 / 24705187 |
+| n60 | x 178-237, y 125-184 | 80.27 | 802 -> 152 | 9, 0 improved | 1091 s / 3.5 GB | 88 / 8 / 24706696 |
+| nw80 | x 150-229, y 122-201 | 82.49 | 676 -> 160 | 9, 0 improved | 1657 s / 2.9 GB | 88 / 8 / 24705218 |
+
+Every route legal; eval2008.pl agrees with gr_verify on all three numbers for all three. Every exact piece solved to
+optimality (0.6-57 s, none at its 120 s limit) and found nothing below 88: each piece, with every net outside it fixed,
+is already at its own optimum on the seed. The masters' fractional values (80.3-82.5) sit 5.5-7.7 below 88, as Part
+234's centred windows did (~82); moving the window toward spare capacity lowered the fractional value by at most ~2
+(n60) and did not turn any of it into a route. Wirelength -0.02% (24710892 -> 24705187), noise.
+
+**Verdict:** no gain. bigblue4's record stays 88 (`p234/p234_r2w60.route.gz`). Across Part 234's two centred windows
+and these three shifted ones, five neighbourhoods of 1000-net pieces all stop at 88: the gap to the fractional bound is
+not reachable by choosing among each piece's candidate trees with the rest fixed. Further gains would need pieces that
+span the hotspot and its spare room together (bigger pieces failed on newblue3, Part 233), or a different start.
