@@ -20835,3 +20835,21 @@ grid is 488 x 490 x 8). First look (10:38): the 40 x 40 master reaches fractiona
 
 **Verdict:** closed without a gain. newblue7's record stays **56** (forced >= 54). Three methods have now failed on its
 last 2 units (Parts 212, 214, 271); any further attempt is worth at most -3.6%, below the 5% threshold.
+
+
+## Part 272 -- Part 233's hotspot method on bigblue4's record route, windows shifted to the spare side
+
+**2026-12-15 15:34 (the user chose "a window placed differently" after being told Part 234's second round already ran
+the method from this route, unchanged, with no gain).** Record route, from a search of this file: **88**, max 8,
+wirelength 24710892 (`p234/p234_r2w60.route.gz`). Part 234's masters sat at ~82 fractional, so up to ~6 units (-6.8%)
+may be reachable.
+
+Where the 88 sits (`p213/where_over.py`): 24 edges, all in x 205-210, y 133-146 (H 205,140 four layers +4 each;
+V 208,137 +6/+8/+8/+8; V 207,146 +4 x 4; H 210,140-142). Spare capacity around it (scratch script: 1 - use/cap of the
+2D sum over layers, 20 x 20 blocks of the 88 route, x 148-267 y 80-200): **south of the hotspot is nearly full** (y 80-120:
+H 0.04-0.19, V 0.10-0.23 in x 188-247), **north and west have room** (y 161-200: 0.55-0.78 in x 168-227; x 148-187, y
+141-160: H 0.65-0.73, V 0.52-0.58). Part 234's windows were centred on the hotspot, so half of each was the full south.
+
+Run (15:36, `GlobalRouterRuns/p272/bb4.sh` = Part 271's script for bigblue4, `cgbound270`, Part 233's settings
+unchanged), three windows seeded from the 88, at once (Part 234: ~2.8 GB each): **nw60** x 160-219, y 128-187 (hotspot in
+its south-east); **n60** x 178-237, y 125-184 (hotspot near its south edge); **nw80** x 150-229, y 122-201.
