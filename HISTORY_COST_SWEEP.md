@@ -20790,3 +20790,14 @@ equal. Round 1's 120 / max 4 stays the better 120.
 
 **Round 2 from 110 (07:48, the user: "run a second round if it beats 112"):** both windows seeded from
 `nb4_110.route.gz` (= `p270_w60r.route.gz`), `w40c.log`, `w60c.log`.
+
+**Round 2 from 110 (07:48-08:08): nothing; Part 270 ends at 110.** 40 x 40: master 109.78, LNS 110 -> 110 (0 of 15
+pieces), restart 110 / max 6 / 13143840; 60 x 60: master 109.86, LNS 110 -> 110 (0 of 13 pieces), restart 110 / max 6 /
+13143499. Both legal, `eval2008.pl` equal; cgbound 241 s / 0.8 GB and 653 s / 3.6 GB. The masters' fractional values
+(~109.8) leave under one unit of room in either window, so the method has reached its local optimum here, as on
+bigblue4 (Part 234) and newblue3 (Part 233's last round).
+
+**Verdict.** newblue4's record moves **112 -> 110** (max 6; best of the four 110 routes on wirelength: `p270_w60c`,
+13143499, -0.58% vs the 112 route), -1.8%: below the 5% threshold, and off the standard flow, like Parts 233 and 234.
+From the standard flow's 132 the same method reaches 120 (-9.1%) but stops there, 10 above the record. Lessons: seed
+from the record route (the correction above), and one round from a good start captures nearly all of the gain.
