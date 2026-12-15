@@ -20689,3 +20689,12 @@ one net runs through it) -- the solution changes and the closing line counts rea
 (self-test PASS). A code check on mempool_tile_rank (alpha 0.5): 270888 2D edges reserved, up to 10 units. Scheduled for
 21:30 (`GlobalRouterRuns/p269/s1.sh`, under `caffeinate`): ariane133_68, bsg_chip and nvdla, each off / 0.25 / 0.5 / 1,
 scored by the official evaluator; off must reproduce Part 123's scores (19682336, 111837415, 48027559).
+
+**Part 266 complete (2026-12-14 19:57).** newblue7, spread 64, alpha 0.5: **78**, max 2, wirelength 35723515 (-0.05%),
+21917 s real / 153212 CPU s, legal, `eval2008.pl` agrees -- against Part 249's 56 / 35741132 (3072 s, 16437 CPU s).
+Its slow tier converged far slower (round 39: 9344 vs 2350) and its region stage ran 961+ rounds against the baseline's
+few hundred. **Verdict: not adopted.** The pin-density reservation is neutral to slightly better on the small residues
+(newblue4 128-130 vs 132, bigblue4 130 vs 132, both inside their spreads), worse on newblue3 (+524) and newblue7 (+22),
+and costs 2.4-9.3x the CPU on every design. ISPD 2008's 2D capacities already leave room for pin access (Part 267: no
+overflow on walled-in pins' rays); reserving more takes capacity the residues need. Part 269 tests it on the 2024
+format, where the lowest layers carry real blocks.
