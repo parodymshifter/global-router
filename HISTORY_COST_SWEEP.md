@@ -20724,3 +20724,23 @@ every alpha. Overflowed GCells fall 0.5-1.5% at alpha 1 on all three, but the ov
 moves which GCells hold a little overflow, not how much. Runtime unchanged. Not adopted; the setting stays available.
 With Parts 266-268 this closes the pin-access line: on neither contest format does pricing capacity near pins, by
 density (266, 269) or by crowding (268), buy anything measurable.
+
+## Part 270 -- Part 233's hotspot method on newblue4
+
+**2026-12-14 23:25 (the user: "run the newblue3 hotspot method on newblue4").** The same day the user moved the bar for a
+significant result to **5% in any scoring parameter** (overflow, max overflow, wirelength, a contest score or its terms;
+was 10%, Part 236 era).
+
+Seed: newblue4's standard-flow best, **132**, max 2, wirelength 13002520 (Part 249's no-slow-tier run,
+`p249/newblue4/newblue4_noslow.route.gz`). `hotspot_cg.py --margin 10 --union` (first lines only): all 132 units are 2D
+overflow on **64** 2D edges, inside x 58-76, y 67-82; none outside. That is four times bigblue4's 15 edges (Part 234),
+so a pass has more pieces to seed from. Caveat from Part 91: newblue4's residue is pin-bound (98.4% of its tightest
+cut), so the master LP may show little fractional room.
+
+Run (23:28, `GlobalRouterRuns/p270/nb4.sh`, `w40.log`, `w60.log`): Part 234's setting exactly -- `cgbound` as of e30b64b
+(`cgbound270` = Part 234's `cgbound234`), 12 master rounds, `--smooth 0.5 --age 5`, 16 samples, `--fix-outside 1`, then
+`--lns 7200 --lns-nets 1000 --lns-piece-time 120`; `cg_merge.py` and the late-stage restart (`PD3ROUTE_LA_FROM=...
+PD19ROUTE_RECLAIM_FALLBACK=0 PD5ROUTE_REGION=0` on `@standard.env @fast08.env @speed08.env`). Windows 40 x 40 (x 47-86,
+y 55-94) and 60 x 60 (x 37-96, y 45-104), both centred on the hotspot. Restart router: `gr/pd39route` rebuilt from
+caa89c2 (self-test PASS); its code and string sections are identical to `pd39route.p269`'s, whose off runs reproduced
+Part 123 exactly (Part 269).
