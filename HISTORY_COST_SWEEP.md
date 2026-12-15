@@ -20729,7 +20729,7 @@ density (266, 269) or by crowding (268), buy anything measurable.
 
 **2026-12-14 23:25 (the user: "run the newblue3 hotspot method on newblue4").** The same day the user moved the bar for a
 significant result to **5% in any scoring parameter** (overflow, max overflow, wirelength, a contest score or its terms;
-was 10%, Part 236 era).
+was 10% since 2026-12-07).
 
 Seed: newblue4's standard-flow best, **132**, max 2, wirelength 13002520 (Part 249's no-slow-tier run,
 `p249/newblue4/newblue4_noslow.route.gz`). `hotspot_cg.py --margin 10 --union` (first lines only): all 132 units are 2D
