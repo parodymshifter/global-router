@@ -20902,3 +20902,22 @@ the next, so one route carries all three, then one late-stage restart (`@standar
 PD3ROUTE_LA_FROM=<merged C> PD19ROUTE_RECLAIM_FALLBACK=0 PD5ROUTE_REGION=0`), gr_verify and eval2008.pl.
 First sign: window A's master holds at 380 fractional from its fifth round, the route's own overflow there, so
 with every net outside fixed A has nothing to give.
+
+### Results (2026-12-15 18:04 EST)
+
+| Window | Master (fractional), last round | Heaviest -> repaired | Exact pieces | cgbound time / peak footprint | Window's overflow |
+|---|---|---|---|---|---|
+| A | 380 (bound 364) | 1476 -> 382 | 4, 0 improved | 66 s / 1.6 GB | 380 -> 380 |
+| B | 292 (bound 282) | 2808 -> 294 | 4, 0 improved | 580 s / 4.1 GB | 292 -> 292 |
+| C | 256 | 1674 -> 256 | 3, 0 improved | 132 s / 5.0 GB | 256 -> 256 |
+
+Restart (`p273_chain`): **30914**, max 420, wirelength 10691320 (-0.02%), legal; eval2008.pl agrees on all three.
+Record line: pd39route sha256 6bcb2296ceb28de2, built 2026-12-14 23:27:51, source 88677709753f.
+
+In every window the master's fractional optimum equals the route's own overflow there: with every net outside the
+window fixed, no fractional routing does better, so no integer one can. The spots are pin-bound tiles, and the 234
+units above the pin bound need nets outside these 40 x 40 windows to move -- which `--fix-outside 1` forbids. Total
+run 22 min.
+
+**Verdict:** no gain; newblue3's record stays 30914 (`p233/p233_lns3.route.gz`). With Part 233's rounds, both the main
+window and the three outside spots are now at the method's optimum for this route.
