@@ -20801,3 +20801,19 @@ bigblue4 (Part 234) and newblue3 (Part 233's last round).
 13143499, -0.58% vs the 112 route), -1.8%: below the 5% threshold, and off the standard flow, like Parts 233 and 234.
 From the standard flow's 132 the same method reaches 120 (-9.1%) but stops there, 10 above the record. Lessons: seed
 from the record route (the correction above), and one round from a good start captures nearly all of the gain.
+
+
+## Part 271 -- Part 233's hotspot method on newblue7's record route
+
+**2026-12-15 10:37 (the user: "run the hotspot method on newblue7 from its record route", confirmed after the ceiling
+below was reported).** Record route, from a search of this file for newblue7's record history: **56**, max 2,
+wirelength 35741132 (Part 212's spread-64 single run, `p212/nb7_skip_sp64.route.xz`; legal, `eval2008.pl` equal).
+Ceiling: 54 of the 56 sit in the main hotspot (x 221-228, y 245-250), whose fractional optimum is exactly 54 and equals
+the cut bound (Parts 91, 213), so the method cannot gain there; the other **2** are on one edge, H (161, 329), where a
+20-tile `cgbound` reached fractional 0 (Part 213). Best possible here: 56 -> 54 (-3.6%, below the 5% threshold). Tried
+before on those 2 units: Part 212's hotspot flow (no repair) and Part 214's 5000-net neighbourhood program (time limit,
+nothing below 2). What differs now: Part 233's neighbourhood (every net outside the window fixed, pieces of 1000 nets).
+
+Run (`GlobalRouterRuns/p271/both.sh`, `nb7.sh` = Part 270's `nb4.sh` for newblue7, `cgbound270`, same settings): windows
+around the 2-unit edge, 40 x 40 (x 141-180, y 309-348) then 60 x 60 (x 131-190, y 299-358), one at a time (newblue7's
+grid is 488 x 490 x 8). First look (10:38): the 40 x 40 master reaches fractional 0 in round 2.
