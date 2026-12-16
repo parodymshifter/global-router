@@ -5,6 +5,10 @@
 //
 //   g24_verify <design.cap> <design.net> <solution>   score + legality
 //   g24_verify --selftest
+//   g24_verify <design.cap> <design.net> <solution> --demand out.txt
+//     also writes each GCell's demand in tracks ((2 x wire + via) / 2, half tracks halved), laid out as the
+//     .cap's capacity rows: layer by layer, ySize rows of xSize values (Part 278: a .cap with a set of nets'
+//     demand taken off, so the other nets can be routed around them exactly).
 //   g24_verify <design.cap> <design.net> <solution> --grid out.grid [max_side [max|mean]]
 //     also writes a per-GCell congestion grid for the 3D viewer
 //     (gpu/grview.mm; grmap.cpp's GRMAP1 format): each GCell's worst
@@ -271,6 +275,22 @@ public:
     }
     rep.total = rep.overflowCost + rep.viaCost + rep.wlCost;
     return rep;
+  }
+
+  // Part 278, after score(): the demand rows described in the file header.
+  std::string demandText() const {
+    std::string o;
+    char buf[32];
+    for (int z = 0; z < r_.nLayers; ++z)
+      for (int y = 0; y < r_.ySize; ++y) {
+        for (int x = 0; x < r_.xSize; ++x) {
+          size_t i = idx(z, x, y);
+          std::snprintf(buf, sizeof buf, x ? " %g" : "%g", (2.0 * wire_[i] + viaDemand_[i]) / 2.0);
+          o += buf;
+        }
+        o += '\n';
+      }
+    return o;
   }
 
   // After score(): the per-GCell grid described in the file header.
@@ -541,6 +561,21 @@ void testHandComputedFixture() {
   check(std::fabs(rep.total - 469.0728130381069) < 1e-9 && rep.legal(), "total 469.0728..., legal");
   check(rep.overflowedGcells == 1 && std::fabs(rep.maxOverflowTracks - 0.5) < 1e-12,
         "one GCell over capacity -- the zero-capacity one -- by half a track");
+  {
+    // Part 278: the demand rows. M2: netA's wire on x 0-2 of row 0 (x 3 is the run's end, [lo, hi)), netB's
+    // uncovered layer-1 vias half a track on x 0 and 1 of rows 1 and 2. M3: netB's wire on column 1, y 1.
+    Resources r2;
+    std::vector<Net> n2;
+    std::istringstream c2(kCap), nn(kNet), s2(kSol);
+    readResources(c2, r2, err);
+    readNets(nn, n2, err);
+    Scorer sc(r2);
+    sc.score(n2, s2);
+    check(sc.demandText() == "0 0 0 0\n0 0 0 0\n0 0 0 0\n"
+                             "1 1 1 0\n0.5 0.5 0 0\n0.5 0.5 0 0\n"
+                             "0 0 0 0\n0 1 0 0\n0 0 0 0\n",
+          "demand rows in tracks, laid out as the .cap's capacity rows (got:\n" + sc.demandText() + ")");
+  }
 }
 
 void testBrokenSolutionsAreCaught() {
@@ -681,6 +716,11 @@ int main(int argc, char **argv) {
   std::string gridPath;
   int maxSide = 0;
   bool meanPool = false;
+  std::string demandPath;
+  if (argc == 6 && std::string(argv[4]) == "--demand") { // Part 278
+    demandPath = argv[5];
+    argc = 4;
+  }
   if (argc >= 6 && argc <= 8 && std::string(argv[4]) == "--grid") {
     gridPath = argv[5];
     if (argc >= 7)
@@ -696,8 +736,8 @@ int main(int argc, char **argv) {
     argc = 4;
   }
   if (argc != 4) {
-    std::cerr << "usage: " << argv[0] << " <design.cap> <design.net> <solution>\n       " << argv[0]
-              << " --selftest\n";
+    std::cerr << "usage: " << argv[0] << " <design.cap> <design.net> <solution> [--grid out.grid [max_side [max|mean]] | "
+                 "--demand out.txt]\n       " << argv[0] << " --selftest\n";
     return 2;
   }
   g24::Resources r;
@@ -716,6 +756,15 @@ int main(int argc, char **argv) {
   g24::Scorer sc(r);
   g24::Report rep = sc.score(nets, sf);
   g24::print(rep);
+  if (!demandPath.empty()) {
+    std::ofstream o(demandPath);
+    o << sc.demandText();
+    if (!o) {
+      std::cerr << "cannot write " << demandPath << "\n";
+      return 2;
+    }
+    std::printf("demand rows written to %s\n", demandPath.c_str());
+  }
   if (!gridPath.empty()) {
     g24::Scorer::Grid gr = sc.congestionGrid(maxSide, meanPool);
     if (!g24::writeGrid(gr, gridPath)) {
