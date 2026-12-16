@@ -109,7 +109,7 @@ def components(def_path):
             on = True
         elif line.startswith('END COMPONENTS'):
             break
-        elif on and line.startswith('- '):
+        elif on and line.lstrip().startswith('- '):  # Part 277: OpenROAD's write_def indents these lines
             a = line.split()
             comp[a[1].replace('\\', '')] = a[2]
     return comp
@@ -294,7 +294,8 @@ def selftest():
                          ' pin (Z) {\n  direction : output;\n  timing () {\n   cell_rise (t) {\n'
                          '    index_1 ("0.1, 0.2, 0.3");\n    index_2 ("0, 10");\n'
                          '    values ("0.01, 0.03", \\\n     "0.02, 0.05", \\\n     "0.03, 0.07");\n   }\n  }\n }\n}\n')
-    open(os.path.join(d, 'tiny.def'), 'w').write('COMPONENTS 2 ;\n- u1 BUF ;\n- u2 BUF ;\nEND COMPONENTS\n')
+    # Part 277: u2 written the way OpenROAD's write_def does (indented); the sink's capacitance and the rows depend on it
+    open(os.path.join(d, 'tiny.def'), 'w').write('COMPONENTS 2 ;\n- u1 BUF ;\n    - u2 BUF + PLACED ( 0 0 ) N ;\nEND COMPONENTS\n')
     open(os.path.join(d, 'tiny.cap'), 'w').write('3 4 4\n0.5 4 5 5 5 -1 -10 100 0.000001\n4200 4200 4200\n4200 4200 4200\n')
     open(os.path.join(d, 'tiny.net'), 'w').write(
         'a\n(\nu1/Z, -2e-10, [(0, 0, 0)]\nu2/A, -2e-10, [(0, 3, 1)]\n)\nb\n(\nu2/Z, 1e-10, [(0, 1, 1)]\nu1/A, 1e-10, [(0, 2, 1)]\n)\n')

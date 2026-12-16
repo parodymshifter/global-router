@@ -21041,3 +21041,15 @@ contest's `ariane.cap`), then `gr/timing_loop.py` (the 2025 standard flow, ~15 m
 49% (`report_design_area`); two densities: **d60** (0.60) and **d70** (0.70, the placer's default). **Baseline**
 (`base.sh`): the same flow on the contest's own files, started when the first re-placement ends (at most 3 heavy runs:
 Part 275's w100 is still running).
+
+**A parser bug, found during the run and fixed (00:54).** The Elmore stage of the d60 / d70 loops reported every classed
+net "without a library driver" (21225 of 21225, 19519 of 19519): `gr/elmore_rows.py`'s `components()` read the DEF's
+cell types only from lines starting `- ` in column 0, the way Innovus writes them; OpenROAD's `write_def` indents them
+(`    - FE_OCPC13936_FE_RN_5_0 INV_X4 + SOURCE TIMING ...`), so on any OpenROAD-written DEF every driver fell back to the
+median resistance and every sink to the default capacitance. Fixed (`line.lstrip().startswith('- ')`); the self-test's
+tiny DEF now writes its second cell indented -- it fails on the old parser (rows 64.25 / 47.5 / 22 vs 79.25 / 57.5 / 27)
+and passes on the fix. Contest DEFs are not indented, so no earlier result is affected (`grep` of `gr/*.py`: no other
+script parses COMPONENTS). The d60 / d70 loops were stopped and rerun from the start (first attempts kept as
+`*_try2`; the first try had stopped at `timing_loop.py`'s check that `--out`'s folder exists -- the script now creates
+it). The baseline (`orig`, 00:52) is unaffected and kept running; d60 restarted at 00:54, d70 starts when the baseline or
+d60 ends (at most 3 heavy runs).
