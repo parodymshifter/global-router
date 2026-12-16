@@ -21053,3 +21053,25 @@ script parses COMPONENTS). The d60 / d70 loops were stopped and rerun from the s
 `*_try2`; the first try had stopped at `timing_loop.py`'s check that `--out`'s folder exists -- the script now creates
 it). The baseline (`orig`, 00:52) is unaffected and kept running; d60 restarted at 00:54, d70 starts when the baseline or
 d60 ends (at most 3 heavy runs).
+
+**Results** (2026-12-16 01:05-01:21; router `gr/pd39route` sha256 6bcb2296ceb28de2, built 2026-12-14 23:27:51, config
+`@standard.env @standard24.env @fast24.env @standard25.env` via `timing_loop.py` defaults -- each loop's `record:` line
+is in `GlobalRouterRuns/p277/<tag>_loop.log`). All three placements score with the same contest weights (-10, -100,
+300, 3e-7) and the same endpoint count (20218, OpenROAD's registers + outputs: the netlist is unchanged), so their
+absolute components compare directly:
+
+| placement | unbiased: overflow cost / WNS / TNS | best route | overflow cost | WNS | TNS | power | contest score vs contest placement's best | time |
+|---|---|---|---|---|---|---|---|---|
+| contest (Innovus) | 5766546 / -0.508 / -1463 | k540rm3e280d (delta -4.3212; visible ariane's record -4.32) | 6450795 | -0.3705 | -825.6 | 0.646075 | 0 | 809 s |
+| d60 (gpl, 0.60) | 5882445 / -0.690 / -3925 | k540rm7e280d (delta -16.8128) | 7466009 (+15.7%) | -0.3827 | -1051.5 | 0.646011 | **+1.525** (WNS +0.122, TNS +1.117, power -0.019, overflow +0.305) | 935 s |
+| d70 (gpl, 0.70) | 5910587 / -0.693 / -3243 | k540rp1m8e280d (delta -13.8119) | 7767533 (+20.4%) | -0.3821 | -976.1 | 0.645869 | **+1.194** (WNS +0.116, TNS +0.744, power -0.062, overflow +0.395) | 928 s |
+
+Peak footprint 0.54 / 0.59 / 0.56 GB. **OpenROAD's placer as run here loses to the contest placement on every term but
+power**, by 1.2-1.5 contest-score units (lower is better). The unbiased routes show where: total negative slack 2.2-2.7x
+the contest placement's, at 2-2.5% more overflow cost; the flow's timing stages recover most of it (hence the large
+deltas against their own unbiased routes), but the best routes still carry 15.7-20.4% more overflow cost. Two reasons,
+both checked in the run: `-timing_driven` was off (it is a flag, off by default, `src/gpl/src/replace.tcl`), and a fresh
+placement discards what the netlist was tuned for (845 of ariane's cells are Innovus optimization's `FE_` insertions,
+and gate sizes were chosen for the contest placement's wire lengths) -- re-tuning would be a design change, which this
+experiment excludes. Next candidates (not started): timing-driven placement (netlist checked unchanged after it), and
+an incremental placement from the contest's with padding where our router's best route overflows.
