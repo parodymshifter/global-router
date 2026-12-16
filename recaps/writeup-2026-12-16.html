@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Global Router Results</title>
+<meta name="claude:search" content="A results write-up of a research global router for chip design: what was built, its scores on the ISPD 2008, 2024 and 2025 contest benchmarks against published results, what made the difference, what did not work, limits and how to reproduce it. A research summary or technical report.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column with wide tables in their own scroll boxes;
+   a snapshot header, then sections in the order a later recap repeats. */
+:root {
+  --paper: #f6f7f5;
+  --sheet: #ffffff;
+  --ink: #1b2124;
+  --ink-soft: #4d585c;
+  --rule: #d9dedc;
+  --trace: #0b6e72;        /* routing-trace teal: the accent */
+  --trace-soft: #d7ecec;
+  --good: #23743e;
+  --good-bg: #e2f2e6;
+  --warn: #8a5a00;
+  --warn-bg: #f8edd6;
+  --bad: #9b2c2c;
+  --bad-bg: #f7e1e1;
+  --bar: #0b6e72;
+  --bar-neg: #7c8b8f;
+  --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #121617; --sheet: #191e20; --ink: #e5eae9; --ink-soft: #a3aeb0; --rule: #2e3739;
+    --trace: #5cc3c5; --trace-soft: #173638; --good: #79d394; --good-bg: #17301f; --warn: #e2b55a;
+    --warn-bg: #352a13; --bad: #f08c8c; --bad-bg: #3a1c1c; --bar: #5cc3c5; --bar-neg: #6c7a7e;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #121617; --sheet: #191e20; --ink: #e5eae9; --ink-soft: #a3aeb0; --rule: #2e3739;
+  --trace: #5cc3c5; --trace-soft: #173638; --good: #79d394; --good-bg: #17301f; --warn: #e2b55a;
+  --warn-bg: #352a13; --bad: #f08c8c; --bad-bg: #3a1c1c; --bar: #5cc3c5; --bar-neg: #6c7a7e;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--paper); color: var(--ink); font-family: var(--font-body);
+  font-size: 16px; line-height: 1.6; padding-inline: 16px; padding-block: 0 64px;
+}
+.wrap { max-width: 980px; margin: 0 auto; }
+header.snap { padding-block: 40px 28px; border-bottom: 2px solid var(--ink); }
+.eyebrow { font-family: var(--font-mono); font-size: 12.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--trace); }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(30px, 5vw, 44px); line-height: 1.1; margin: 6px 0 10px; text-wrap: balance; }
+h2 { font-family: var(--font-display); font-weight: 600; font-size: 25px; line-height: 1.2; margin: 0 0 14px; text-wrap: balance; }
+h3 { font-family: var(--font-display); font-weight: 600; font-size: 18px; margin: 22px 0 8px; }
+p, li { max-width: 70ch; }
+p { margin: 0 0 12px; }
+ul, ol { margin: 0 0 12px; padding-left: 22px; }
+li { margin-bottom: 6px; }
+.lede { color: var(--ink-soft); font-size: 17px; max-width: 68ch; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 16px; font-size: 14px; color: var(--ink-soft); }
+.meta b { color: var(--ink); font-weight: 600; }
+code, .mono { font-family: var(--font-mono); font-size: .9em; }
+section { padding-block: 34px 6px; border-bottom: 1px solid var(--rule); }
+section:last-of-type { border-bottom: 0; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 6px 16px; padding-block: 14px; font-size: 14px; border-bottom: 1px solid var(--rule); }
+a { color: var(--trace); }
+nav.toc a { color: var(--trace); text-decoration: none; }
+nav.toc a:hover, nav.toc a:focus-visible { text-decoration: underline; }
+a:focus-visible { outline: 2px solid var(--trace); outline-offset: 2px; }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+.tile { background: var(--sheet); border: 1px solid var(--rule); padding: 16px 18px; }
+.tile .fig { font-family: var(--font-display); font-weight: 700; font-size: 30px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tile .lab { font-size: 14px; color: var(--ink-soft); margin-top: 6px; }
+
+.tablebox { overflow-x: auto; background: var(--sheet); border: 1px solid var(--rule); margin: 8px 0 10px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--font-body); font-weight: 600; font-size: 12.5px; letter-spacing: .03em; color: var(--ink-soft); background: var(--paper); white-space: nowrap; }
+td.num, th.num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+tbody tr:last-child td { border-bottom: 0; }
+.note { font-size: 13.5px; color: var(--ink-soft); max-width: 90ch; }
+
+.pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 3px; white-space: nowrap; }
+.pill.good { color: var(--good); background: var(--good-bg); }
+.pill.warn { color: var(--warn); background: var(--warn-bg); }
+.pill.bad { color: var(--bad); background: var(--bad-bg); }
+.pill.info { color: var(--trace); background: var(--trace-soft); }
+
+.findings { display: grid; gap: 14px; }
+.finding { background: var(--sheet); border: 1px solid var(--rule); padding: 16px 20px; }
+.finding h3 { margin-top: 0; }
+
+.bars td { vertical-align: middle; }
+.barcell { min-width: 120px; }
+.bar { position: relative; height: 14px; background: var(--paper); border: 1px solid var(--rule); }
+.bar span { position: absolute; top: 0; bottom: 0; left: 0; background: var(--bar); }
+.bar span.neg { background: var(--bar-neg); }
+.barval { font-family: var(--font-mono); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.pending { font-size: 12.5px; color: var(--ink-soft); font-style: italic; }
+
+.twocol { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+.twocol > div { min-width: 0; }
+details { background: var(--sheet); border: 1px solid var(--rule); padding: 10px 16px; margin-top: 10px; }
+details summary { cursor: pointer; font-weight: 600; }
+pre { overflow-x: auto; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; background: var(--paper); border: 1px solid var(--rule); padding: 12px; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+/* Additions for the comparison with the 1 October recap. */
+.delta { font-family: var(--font-mono); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.delta.down { color: var(--good); }
+.delta.same { color: var(--ink-soft); }
+td.was { color: var(--ink-soft); }
+.dumb { background: var(--sheet); border: 1px solid var(--rule); padding: 14px 16px 8px; margin: 8px 0 10px; overflow-x: auto; }
+.dumb-inner { min-width: 520px; }
+.drow { display: grid; grid-template-columns: 84px 1fr 118px; align-items: center; gap: 10px; height: 24px; font-size: 13px; }
+.drow .nm { font-family: var(--font-mono); font-size: 12.5px; }
+.drow .vals { font-family: var(--font-mono); font-size: 12px; color: var(--ink-soft); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.track { position: relative; height: 24px; }
+.track .zero { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--ink-soft); opacity: .6; }
+.track .grid { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--rule); }
+.track .link { position: absolute; top: 11px; height: 2px; background: var(--bar); opacity: .45; }
+.track .dot { position: absolute; top: 7px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; }
+.track .dot.was { background: var(--sheet); border: 2px solid var(--bar-neg); }
+.track .dot.now { background: var(--bar); border: 2px solid var(--bar); }
+.axis { display: grid; grid-template-columns: 84px 1fr 118px; gap: 10px; font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-soft); }
+.axis .ticks { position: relative; height: 18px; }
+.axis .ticks span { position: absolute; transform: translateX(-50%); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink-soft); margin-top: 8px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.legend i.was { border: 2px solid var(--bar-neg); background: var(--sheet); }
+.legend i.now { border: 2px solid var(--bar); background: var(--bar); }
+figure.shot { margin: 10px 0 0; }
+figure.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); background: var(--sheet); }
+figure.shot figcaption { font-size: 13px; color: var(--ink-soft); margin-top: 5px; }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.shots.maps { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.shots.maps a { color: inherit; text-decoration: none; }
+.swatches { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--ink-soft); margin: 8px 0 4px; padding: 0; list-style: none; }
+.swatches i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.shots > * { min-width: 0; }
+img.px { image-rendering: pixelated; }
+/* Recap 7 additions: an options ledger. */
+.opt { background: var(--sheet); border: 1px solid var(--rule); padding: 14px 18px; }
+.opt h3 { margin: 0 0 6px; }
+.opt p { margin: 0 0 8px; }
+.opt .why { font-size: 14px; color: var(--ink-soft); }
+.opts { display: grid; gap: 12px; }
+.src { font-size: 13px; color: var(--ink-soft); }
+.callout { background: var(--trace-soft); border-left: 3px solid var(--trace); padding: 12px 16px; margin: 10px 0 14px; }
+.callout p:last-child { margin-bottom: 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="snap">
+  <div class="eyebrow">Global router &middot; results write-up &middot; 16 December 2026</div>
+  <h1>Global Router Results</h1>
+  <p class="lede">A research global router built from 4 September to 16 December 2026: one negotiated-congestion core,
+  run on the ISPD 2008, 2024 and 2025 contest benchmarks. This page collects what it scores against published results,
+  what made the difference, what did not work, and what is still open.</p>
+  <div class="meta">
+    <span><b>Source</b> <code>HISTORY_COST_SWEEP.md</code> Parts 1&ndash;278, commit <code>d6c7f49</code></span>
+    <span><b>2008</b> legal; <code>gr_verify</code> and <code>eval2008.pl</code> agree</span>
+    <span><b>2024 / 2025</b> the contest's evaluator and OpenROAD fork</span>
+    <span><b>Not submitted</b> comparisons, not rankings</span>
+  </div>
+</header>
+
+<nav class="toc">
+  <a href="#glance">At a glance</a>
+  <a href="#built">What was built</a>
+  <a href="#ispd08">ISPD 2008</a>
+  <a href="#ispd24">ISPD 2024</a>
+  <a href="#ispd25">ISPD 2025</a>
+  <a href="#mattered">What made the difference</a>
+  <a href="#didnt">What did not work</a>
+  <a href="#limits">Limits</a>
+  <a href="#repro">Reproducing</a>
+  <a href="#open">Still open</a>
+</nav>
+
+<section id="glance">
+  <h2>At a glance</h2>
+  <div class="tiles">
+    <div class="tile"><div class="fig">12 of 16</div><div class="lab">ISPD 2008 designs at zero overflow, one setting for all</div></div>
+    <div class="tile"><div class="fig">30,914</div><div class="lab">newblue3 overflow; best published 31,024</div></div>
+    <div class="tile"><div class="fig">88</div><div class="lab">bigblue4 overflow; best published 160</div></div>
+    <div class="tile"><div class="fig">6 of 6</div><div class="lab">ISPD 2024 hidden designs below the contest's best raw score</div></div>
+    <div class="tile"><div class="fig">~4.01</div><div class="lab">ISPD 2025 blind six, contest score; 1st place 8.06 (lower is better)</div></div>
+  </div>
+</section>
+
+<section id="built">
+  <h2>What was built</h2>
+  <p>The router (<code>gr/pd39route</code>, C++17, one-line <code>g++</code> build) runs the same pipeline on all three
+  contest formats:</p>
+  <ol>
+    <li><b>Pattern stage:</b> L and Z shapes for every net, batched and threaded on a dependency graph.</li>
+    <li><b>Slow tier:</b> multi-source multi-sink maze search (every tile a net already uses is a source, every
+      unconnected pin a sink), A* (two-ended on 2008), in parallel batches spread over tiles.</li>
+    <li><b>Negotiation:</b> NTHU-Route 2.0's present-demand price with a history term, every reroute kept.</li>
+    <li><b>Late stages (2008):</b> a region stage around the remaining overflow, refinement, a detour reclaim, and a
+      small portfolio of variants on their own threads.</li>
+    <li><b>Layer assignment:</b> per tile, wire capacity hard, vias as the objective, then 3D pattern passes.</li>
+  </ol>
+  <p>Around it: a flow script per contest (<code>reorder_portfolio.py</code> for 2008,
+  <code>timing_loop.py</code> for 2025, with OpenROAD measuring timing and power in the loop), strict input readers,
+  independent verifiers, and a settings table that refuses unknown or silently combined settings.</p>
+</section>
+
+<section id="ispd08">
+  <h2>ISPD 2008</h2>
+  <p>Ranked by total overflow, then maximum overflow, then wirelength. "Flow" is the standard command on every design
+  with one setting; "record" is the best legal route on record, from the off-flow hotspot re-solve (Parts 233, 234,
+  270), where it differs.</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>design</th><th class="num">flow</th><th class="num">record</th><th class="num">best published</th><th>notes</th></tr></thead>
+    <tbody>
+      <tr><td>adaptec1&ndash;5, bigblue1&ndash;3, newblue2, newblue5, newblue6</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td>wirelength &minus;0.4% to +1.8% against NTHU-Route 2.0, four designs under it (Part 212)</td></tr>
+      <tr><td>newblue1</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td>zero since Part 212</td></tr>
+      <tr><td>newblue4</td><td class="num">132</td><td class="num"><b>110</b></td><td class="num">138</td><td>Part 270; its tightest cut is 98.4% pin-bound (Part 91)</td></tr>
+      <tr><td>bigblue4</td><td class="num">130</td><td class="num"><b>88</b></td><td class="num">160</td><td>Part 234; no lower bound could be certified (Part 275)</td></tr>
+      <tr><td>newblue7</td><td class="num">56</td><td class="num">56</td><td class="num">54</td><td>at least 54 is forced for any router (Parts 91, 213)</td></tr>
+      <tr><td>newblue3</td><td class="num">31,384</td><td class="num"><b>30,914</b></td><td class="num">31,024</td><td>at least 26,264 is forced (Part 91); NTHU-Route 2.0 31,810</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">The flow (Part 249) routes without the slow tier first; a legal zero is the answer, otherwise six
+  reorderings of the slow tier run and the best is kept. The twelve zero-overflow designs take 3,328 s in all. The
+  records are off-flow: each re-solve round takes hours and needs HiGHS.</p>
+</section>
+
+<section id="ispd24">
+  <h2>ISPD 2024</h2>
+  <p>A weighted total of wirelength, vias and an exponential overflow cost, scored by the contest's evaluator. With
+  the 2024 standard (Parts 115&ndash;120, since 24 November on <code>pd39route</code>), all six hidden designs score
+  below the contest's best raw score, and they route 12&ndash;38 times faster than in Part 114.
+  <code>mempool_cluster_ranking</code> takes 461 s (Part 114: 61,017 s); the contest winner routed
+  <code>mempool_cluster</code> in 217 s against our 584 s.</p>
+</section>
+
+<section id="ispd25">
+  <h2>ISPD 2025</h2>
+  <p>The 2024 score plus timing (worst and total negative slack) and power, measured by the contest's OpenROAD fork.
+  Blind six, contest score, lower is better (from Recap 11):</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>design</th><th class="num">ours</th><th class="num">1st place</th><th class="num">2nd place</th></tr></thead>
+    <tbody>
+      <tr><td>ariane</td><td class="num">~1.4145</td><td class="num">1.7802</td><td class="num">1.6464</td></tr>
+      <tr><td>bsg_chip</td><td class="num">0.4382</td><td class="num">0.8604</td><td class="num">0.4258</td></tr>
+      <tr><td>NV_NVDLA_partition_c</td><td class="num">~1.3143</td><td class="num">1.4024</td><td class="num">1.6326</td></tr>
+      <tr><td>mempool_tile_wrap</td><td class="num">~&minus;0.2419</td><td class="num">0.3576</td><td class="num">2.0881</td></tr>
+      <tr><td>mempool_group</td><td class="num">~&minus;0.3478</td><td class="num">1.3327</td><td class="num">1.2335</td></tr>
+      <tr><td>mempool_cluster</td><td class="num">1.4372</td><td class="num">2.3273</td><td class="num">2.3707</td></tr>
+      <tr><td><b>sum</b></td><td class="num"><b>~4.01</b></td><td class="num">8.0604</td><td class="num">9.3971</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">"~" marks a score derived from the design's measured change (the contest score moves one for one with
+  it, checked in Part 217). Endpoint counts are the contest's published ones. 2nd place still beats us on bsg_chip.
+  mempool_cluster has not had the switching-activity term (it needs more memory than the 24 GB Mac).</p>
+</section>
+
+<section id="mattered">
+  <h2>What made the difference</h2>
+  <ol>
+    <li><b>Changing what the search can do beat tuning prices.</b> Multi-source multi-sink search cut overflow 21&ndash;37%
+      on the three first benchmarks; every pricing-formula variant before it moved 0.6&ndash;2.7%.</li>
+    <li><b>Search breadth.</b> Growing the maze box (margin 6 &rarr; 48 tiles) took adaptec1 from 74,984 to 31,778 at a
+      reduced budget (Part 51). Every router since <code>mroute</code> had inherited the small box without re-testing it.</li>
+    <li><b>The negotiation model as a whole.</b> Present-demand pricing and keeping every reroute: &minus;86.5% total
+      overflow (Part 60b). Either half alone made things worse.</li>
+    <li><b>Auditing the model against the contest's rules.</b> Nets over 1000 pins need not be routed; leaving them out
+      took newblue1 from 36 to 0 and bigblue4 from 332 to 132 (Part 212), more than any late-stage mechanism had.</li>
+    <li><b>Comparing stage by stage with the winner.</b> Keeping every refinement reroute above 1000 units, as
+      NTHU-Route does, took newblue3 from 33,318 to 31,434 (Part 213).</li>
+    <li><b>Exact re-solving of the last hotspots.</b> Column generation, rounding and piecewise integer programs, with
+      every outside net fixed: newblue3 31,402 &rarr; 30,914, bigblue4 90 &rarr; 88, newblue4 112 &rarr; 110.</li>
+    <li><b>For timing, the contest's own engine in the loop.</b> Slack classes from OpenROAD, an Elmore model of the
+      layers, per-net switching activity and the score's timing gradient: the blind six went from 6.12 (Part 215) to ~4.01 (Part 254).</li>
+    <li><b>Verification first.</b> Every result cross-checked by an independent scorer; 41 of 43 documented records
+      replay exactly from their recorded build and settings (Part 260).</li>
+  </ol>
+</section>
+
+<section id="didnt">
+  <h2>What did not work</h2>
+  <div class="tablebox"><table>
+    <thead><tr><th>idea</th><th>Parts</th><th>outcome</th></tr></thead>
+    <tbody>
+      <tr><td>GPU (Metal) for the pattern stage and the maze search</td><td>230, 262&ndash;264</td><td>exact but slower than the CPU threads</td></tr>
+      <tr><td>Differentiable router as the first stage</td><td>246</td><td>matched our pattern stage, never beat it</td></tr>
+      <tr><td>A one-detour tier</td><td>235</td><td>no gain</td></tr>
+      <tr><td>Cost-distance and shallow-light trees for timing</td><td>232, 238</td><td>0.1&ndash;0.6% to gain at most</td></tr>
+      <tr><td>Reserving capacity near pins; pricing crowded pin tiles</td><td>266, 268, 269</td><td>no measurable effect, 2008 or 2024</td></tr>
+      <tr><td>The hotspot re-solve beyond the records</td><td>271&ndash;274</td><td>every window already at its own optimum</td></tr>
+      <tr><td>A whole-chip lower bound for bigblue4</td><td>275</td><td>bound 0: the large nets' slack dwarfs it</td></tr>
+      <tr><td>Placement guided by the router (ariane)</td><td>277</td><td>nothing beat the contest's placement</td></tr>
+      <tr><td>Holding critical nets, rerouting the rest</td><td>278</td><td>recovers 8&ndash;12% of the bias's overflow; net &minus;0.008 / +0.18</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="limits">
+  <h2>Limits</h2>
+  <ul>
+    <li>Nothing was submitted; the 2025 blind sum is partly derived (marked "~").</li>
+    <li>Single runs carry noise: about 2 units of overflow on the 2008 residues and 1.6&ndash;3.6% of wirelength
+      (Part 78). Nondeterministic ideas are judged over several runs.</li>
+    <li>The 2008 records are off the standard flow and take hours per round; the residue designs take hours in the flow.</li>
+    <li>mempool_cluster needs a cloud machine; its blind record's replay is <b>unverified</b> (Part 260).</li>
+    <li>Global routing only: detailed routing was never measured.</li>
+  </ul>
+</section>
+
+<section id="repro">
+  <h2>Reproducing</h2>
+  <pre>python3 gr/reorder_portfolio.py DESIGN.gr WORK_DIR --out ROUTE              # ISPD 2008
+./pd39route @standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=8      # ISPD 2024 (via gr/settings_env.py)
+python3 gr/timing_loop.py DESIGN_DIR WORK_DIR --out SOLUTION                   # ISPD 2025</pre>
+  <p>Every run writes a <code>record:</code> line naming the router binary's SHA-256, the source commit and the
+  settings as given. <code>USAGE.md</code>, <code>SETTINGS.md</code> and <code>INTRODUCTION.md</code> (with HTML
+  versions) explain the commands and every setting.</p>
+</section>
+
+<section id="open">
+  <h2>Still open</h2>
+  <ul>
+    <li><b>mempool_cluster with the switching-activity term</b> (Oracle Cloud, from 24 December): the largest gain
+      not yet tried; the same term moved blind mempool_group from 0.65 to about &minus;0.35.</li>
+    <li><b>Replaying visible mempool_cluster's record</b>: the last record the settings audit has not replayed.</li>
+    <li>No other idea measured on the Mac shows a gain of 5% or more on any scoring parameter.</li>
+  </ul>
+</section>
+</div>
+</body>
+</html>
