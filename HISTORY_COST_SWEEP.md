@@ -21152,3 +21152,9 @@ padding each side; 18419 cells padded) and **Lr2** / **Lr4** (the random blocks,
 drawn among blocks with at least the guided median cell count, so they hold more cells). Placement-only probes: Lg2
 moves 10% of cells, mean 0.92 um, p99 26.5 um, max 69.9 um; Lg4 18%, mean 3.50 um, p99 73.2 um, max 138.2 um (`moved.py`).
 Netlists unchanged.
+
+**Disk** (2026-12-16, the user): at 08:11 the data volume had 3.8 GB free (each 2025 loop leaves 2.4-3.9 GB of candidate
+routes). Deleted, with the user's OK: the two stopped first attempts `tl_d60_try2` / `tl_d70_try2` (7.1 GB; nothing
+recorded from them), then the losing candidate routes of the ten finished loops (orig, d60, d70, d70ti, o05, g50, r50,
+Lg2, Lr2, Lg4) -- each keeps `best.route`, `scores.jsonl`, `run.json`, its `.err` / slack / rows files and the logs, so
+every number in this Part stays traceable, but the losing candidates can no longer be re-scored. Free space 37 GB at 08:25.
