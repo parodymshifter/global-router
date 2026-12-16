@@ -20921,3 +20921,21 @@ run 22 min.
 
 **Verdict:** no gain; newblue3's record stays 30914 (`p233/p233_lns3.route.gz`). With Part 233's rounds, both the main
 window and the three outside spots are now at the method's optimum for this route.
+
+
+## Part 274 -- Part 233's hotspot method on bigblue4 from other starting routes
+
+(2026-12-15 20:14 EST; the user: "run the hotspot method on bigblue4 from other starting routes".) Part 270 showed the
+start matters (newblue4: from 132 the method stopped at 120, from 112 at 110); on bigblue4 every run so far (Parts 234,
+272) descends from Part 212's 90. Three other legal bigblue4 routes from our own pipeline, chosen to differ in how they
+were made (Part 212's NTHU-derived `bigblue4_late_nthu` left out: a diagnostic, not our pipeline):
+
+| Seed | Source | Overflow / max / wirelength |
+|---|---|---|
+| a05 | Part 266, pin-density reservation 0.5 (`p266/runs/bb4_sp64_a05.route.gz`) | 130 / 2 / 23877519 |
+| sp80 | Part 212 reorderings portfolio, spread 80 (`p212/pf/bigblue4/bigblue4_sp80.route.xz`) | 130 / 2 / 24817311 |
+| noslow | Part 249, no slow tier (`p249/bigblue4/bigblue4_noslow.route.gz`) | 142 / 2 / 23026029 |
+
+All three seeds' overflow lies in x 204-211, y 132-146 (`p213/where_over.py`), all of it inside Part 234's centred 60 x
+60 window (x 178-237, y 110-169), used for every seed. Settings as Part 272 (`p274/bb4.sh`), the three in parallel,
+each to its own late-stage restart, gr_verify and eval2008.pl.
