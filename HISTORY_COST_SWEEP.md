@@ -20984,6 +20984,23 @@ y 90-189: 10001 nodes, 96248 nets). If the converged fractional optimum is near 
 there; if it is well below, room may exist (a region relaxation reaching a value does not prove a chip routing does).
 
 
+**Results** (all three ended; `GlobalRouterRuns/p275/<w>.out` / `.err`):
+
+| window | rounds | master (a fractional routing, an upper bound on the relaxed optimum) | large-net slack | certified lower bound | time | peak footprint |
+|---|---|---|---|---|---|---|
+| w40 | 17, converged | 131.9 | 1953 | **0** | 457 s | 2.7 GB |
+| w60 | 19, converged | 138.5 | 2078 | **0** | 1559 s | 2.7 GB |
+| w100 | 16 of 40, stopped at the 3 h limit | 138.3 | 2083 | **0** | 11571 s | 2.8 GB |
+
+**Inconclusive.** The certified bound is the master value minus the large-net slack: for nets with more than `--exact`
+(7) pin nodes the priced tree is only the exact tree of a subset of their pins, and the column is a heuristic tree, so
+the bound gives up demand x (heuristic tree - subset tree) per such net (`cgbound.cpp` header, Part 224). On bigblue4
+that slack (~2000) dwarfs the master (~135), so the bound is 0 in every window; and the master itself is above the
+integral record (88) because its large-net columns are heuristic trees -- it is not a lower bound. newblue7's exact 54
+(Part 213) came from a window where few large nets cross. **This method cannot say whether bigblue4 has 5% left**; an
+answer would need exact pricing for the large nets (Dreyfus-Wagner is exponential in pins -- not tried) or another
+bound (Part 91's cut bound forces none of bigblue4's overflow). Part 275 closed.
+
 ## Part 276 -- regenerating an ISPD 2025 design's .cap / .net from a new placement (`gr/g25_capnet.py`)
 
 The user (2026-12-16), step 1 of a placement-in-the-loop experiment: "start the .cap/.net writer for ariane". A placer
