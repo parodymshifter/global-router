@@ -21183,3 +21183,40 @@ legalization alone +0.10, broad incremental +0.85 to +0.92 (router guidance cut 
 local padding +0.84 to +8.61 (guidance harmful). The contest placement was made together with the netlist's timing
 tuning, and every move away from it pays in timing first. The writer (Part 276) and these scripts stay for any later
 placement work; the router-guided placement idea is not supported on this design.
+
+
+## Part 278 -- how much overflow cost the timing bias adds, on all twelve 2025 designs
+
+2026-12-16 (the user). No runs: `GlobalRouterRuns/p278/bias_overflow.py` reads finished loops' tables (`loop.tsv`;
+visible mempool_cluster's `scores.jsonl` with its `.cap` weights and OpenROAD's 1443997 endpoints) and, for each, splits
+the best's score change from its unbiased route into the overflow term `w3 * (of_best - of_base)` and the rest. The
+overflow term is what the bias gives back: an upper bound on what carrying the critical nets with no added overflow
+could gain at the same timing (not a measured gain). Output `GlobalRouterRuns/p278/bias_overflow.txt`.
+
+| design | loop | best | of base | of best | of +% | of term | delta | share |
+|---|---|---|---|---|---|---|---|---|
+| visible ariane | p247 | k540rm3e560 | 5766546 | 7040706 | +22.1% | +0.3822 | -4.2695 | 9.0% |
+| blind ariane | p247 | k180im1e50t | 4282877 | 4336199 | +1.2% | +0.0213 | -0.2903 | 7.3% |
+| visible bsg_chip | p247 | k540rp1m10e560 | 20774378 | 30240994 | +45.6% | +0.3787 | -2.4773 | 15.3% |
+| blind bsg_chip | p247 | k180ie35t | 20978878 | 20997925 | +0.1% | +0.0004 | -0.2359 | 0.2% |
+| visible NVDLA | p247 | k540rp1e280 | 12986821 | 14259173 | +9.8% | +0.1909 | -6.4569 | 3.0% |
+| blind NVDLA | p247 | k20r | 13131862 | 13201339 | +0.5% | +0.0069 | -1.4391 | 0.5% |
+| visible mempool_tile_wrap | p247 | k180rp1m25e35t | 1944791 | 2881964 | +48.2% | +0.6560 | -2.5105 | 26.1% |
+| blind mempool_tile_wrap | p247 | k180rp1m8e70t | 1663313 | 2568262 | +54.4% | +0.9049 | -3.3564 | 27.0% |
+| visible mempool_group | p245o1 | k180ip4e35t | 44308312 | 124366379 | +180.7% | +2.4017 | -15.9740 | 15.0% |
+| blind mempool_group | p245o2 | k180rp1m36e35t | 41954409 | 69334687 | +65.3% | +1.0952 | -3.0407 | 36.0% |
+| visible mempool_cluster | p243 | k20im15e50t | 178597927 | 194468718 | +8.9% | +0.0794 | -0.8166 | 9.7% |
+| blind mempool_cluster | p189 | k20ip1m1 | 193948795 | 302096332 | +55.8% | +1.0815 | -1.3643 | 79.3% |
+| all twelve | | | | | | +7.1992 | -42.2314 | 17.0% |
+
+Scope: the p247 loops are Part 247's (switching activity, before Part 253's gradient ladder), so on ariane, bsg_chip,
+NVDLA and mempool_tile_wrap the best differs slightly from today's records (within ~0.3 of delta); blind mempool_cluster's
+loop is Part 189's, from before the Elmore stage (its record 1.4372 came from a later reuse -- that best's overflow is
+**unverified** here). Visible ariane's p247 best (+22.1%) differs from Part 277's rerun of the standard (+11.9%,
+k540rm3e280d) because the gradient ladder changed the best.
+
+Reading: on ariane, bsg_chip and NVDLA the bias gives back 0-15% of its gain as overflow (blind designs under 8%), so
+cheaper critical nets have little to win there. On the mempool designs it gives back 15-79%: blind mempool_tile_wrap
+0.90, blind mempool_group 1.10, blind mempool_cluster 1.08 (old loop) -- together 3.08, against the blind six's ~4.02
+total. Even a third of that recovered would move the blind six by ~1.0 (~25%). How much is recoverable is **unverified**:
+the bound assumes the same timing at the unbiased overflow, which no mechanism here has shown.
