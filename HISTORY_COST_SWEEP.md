@@ -21075,3 +21075,28 @@ placement discards what the netlist was tuned for (845 of ariane's cells are Inn
 and gate sizes were chosen for the contest placement's wire lengths) -- re-tuning would be a design change, which this
 experiment excludes. Next candidates (not started): timing-driven placement (netlist checked unchanged after it), and
 an incremental placement from the contest's with padding where our router's best route overflows.
+
+**Timing-driven, incremental, router-guided** (the user, 01:23 and 01:29: "rerun d70 with timing-driven placement and
+-incremental", then "figure out a test that actually generates a meaningful test of the incremental placer method and
+execute it"). Scripts in `GlobalRouterRuns/p277` (`step2ti.sh`, `step2hm.sh`, `hotmap.py`, `netcheck.py`, `moved.py`,
+`place_*.tcl`).
+- **d70ti** (`-timing_driven -incremental -routability_driven -density 0.70 -keep_resize_below_overflow 0`, from the
+  contest placement): the fork's default keeps resizer changes below overflow 0.3 (`replace.cpp`,
+  `keepResizeBelowOverflow_ = 0.3`) -- a design change, so 0. The contest placement's density overflow at 0.70 was
+  already 0.071, under gpl's stop target (0.10): one Nesterov iteration, one timing-driven pass, and the only movement
+  is legalization's (mean 1.18 um, max 9.3 um; 93% of cells moved). A near no-op, kept as the legalization-only control.
+- **The test**: the same placer settings with `-overflow 0.05` (so the placer runs), three variants. **g50**: soft
+  partial placement blockages at max density 60% on the 10 x 10-GCell blocks where the contest placement's best route
+  overflows most -- the fewest blocks covering 50% of the route's approximate per-GCell overflow (140 of 5929 blocks;
+  `hotmap.py`: wire demand per GCell and layer, vias not counted, ranking only). gpl honours a partial blockage as
+  density (`placerBase.cpp`, `getMaxDensity`); legalization skips soft ones (dpl `Grid.cpp`), and the blockages are
+  stripped from the DEF before routing. **r50**: the same 140 blocks at random among blocks holding at least the guided
+  blocks' median cell count (seed 1; they cover 17.1% of the overflow -- overflow is widespread). **o05**: no blockages.
+  Netlist checked unchanged on every run (`netcheck.py`: instances, cells and signal-net pins; VDD / VSS excluded --
+  OpenROAD's write_def lists their top-level pin, checked on d70).
+- **Finding before any score**: the fork's `-incremental` is not local. With everything placed it unlocks all cells and
+  runs Nesterov from their positions (`doIncrementalPlace`); g50 moved cells a **median 82 um** from the contest
+  placement (mean 102, p99 314, max 765 um; 93% of cells more than 20 um). Placement-only probes with a 10-100x stronger
+  initial density penalty (`-init_density_penalty 0.001 / 0.01`) still moved them a median 45 / 42 um. So the three
+  variants compare guidance at the same broad re-placement, not a local adjustment; a local test would pad the hot
+  cells for legalization only (dpl `set_placement_padding`), which honours per-instance padding.
