@@ -214,32 +214,74 @@ img.px { image-rendering: pixelated; }
 
 <section id="ispd08">
   <h2>ISPD 2008</h2>
-  <p>Ranked by total overflow, then maximum overflow, then wirelength. "Flow" is the standard command on every design
-  with one setting; "record" is the best legal route on record, from the off-flow hotspot re-solve (Parts 233, 234,
-  270), where it differs.</p>
+  <p>Ranked by total overflow, then maximum overflow, then wirelength. <b>Flow</b> is the standard command (Part 249)
+  with one setting for every design. <b>Best on record</b> is the best legal route from the off-flow hotspot re-solve,
+  where it differs. Wirelength is the contest's scored wirelength (vias count one tile each); every number below is
+  legal and agreed by <code>gr_verify</code> and <code>eval2008.pl</code>.</p>
   <div class="tablebox"><table>
-    <thead><tr><th>design</th><th class="num">flow</th><th class="num">record</th><th class="num">best published</th><th>notes</th></tr></thead>
+    <thead><tr><th>design</th><th class="num">flow: overflow</th><th class="num">flow: wirelength</th><th class="num">vs NTHU</th><th class="num">record: overflow</th><th class="num">record: wirelength</th><th class="num">vs NTHU</th><th>Parts</th><th class="num">NTHU-Route 2.0: overflow</th><th class="num">NTHU: wirelength (10<sup>5</sup>)</th><th class="num">best published overflow</th></tr></thead>
     <tbody>
-      <tr><td>adaptec1&ndash;5, bigblue1&ndash;3, newblue2, newblue5, newblue6</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td>wirelength &minus;0.4% to +1.8% against NTHU-Route 2.0, four designs under it (Part 212)</td></tr>
-      <tr><td>newblue1</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td>zero since Part 212</td></tr>
-      <tr><td>newblue4</td><td class="num">132</td><td class="num"><b>110</b></td><td class="num">138</td><td>Part 270; its tightest cut is 98.4% pin-bound (Part 91)</td></tr>
-      <tr><td>bigblue4</td><td class="num">130</td><td class="num"><b>88</b></td><td class="num">160</td><td>Part 234; no lower bound could be certified (Part 275)</td></tr>
-      <tr><td>newblue7</td><td class="num">56</td><td class="num">56</td><td class="num">54</td><td>at least 54 is forced for any router (Parts 91, 213)</td></tr>
-      <tr><td>newblue3</td><td class="num">31,384</td><td class="num"><b>30,914</b></td><td class="num">31,024</td><td>at least 26,264 is forced (Part 91); NTHU-Route 2.0 31,810</td></tr>
+      <tr><td>adaptec1</td><td class="num">0</td><td class="num">5,372,350</td><td class="num">+0.2%</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td></td><td class="num">0</td><td class="num">53.6</td><td class="num">0</td></tr>
+      <tr><td>adaptec2</td><td class="num">0</td><td class="num">5,219,306</td><td class="num">-0.4%</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td></td><td class="num">0</td><td class="num">52.4</td><td class="num">0</td></tr>
+      <tr><td>adaptec3</td><td class="num">0</td><td class="num">13,057,346</td><td class="num">-0.7%</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td></td><td class="num">0</td><td class="num">131.5</td><td class="num">0</td></tr>
+      <tr><td>adaptec4</td><td class="num">0</td><td class="num">12,155,588</td><td class="num">-0.2%</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td></td><td class="num">0</td><td class="num">121.8</td><td class="num">0</td></tr>
+      <tr><td>adaptec5</td><td class="num">0</td><td class="num">15,535,337</td><td class="num">-0.0%</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td></td><td class="num">0</td><td class="num">155.4</td><td class="num">0</td></tr>
+      <tr><td>bigblue1</td><td class="num">0</td><td class="num">5,663,537</td><td class="num">+1.7%</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td></td><td class="num">0</td><td class="num">55.7</td><td class="num">0</td></tr>
+      <tr><td>bigblue2</td><td class="num">0</td><td class="num">9,052,989</td><td class="num">+0.6%</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td></td><td class="num">86</td><td class="num">90.0</td><td class="num">0</td></tr>
+      <tr><td>bigblue3</td><td class="num">0</td><td class="num">13,103,543</td><td class="num">+0.3%</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td></td><td class="num">32</td><td class="num">130.7</td><td class="num">0</td></tr>
+      <tr><td>newblue1</td><td class="num">0</td><td class="num">4,671,162</td><td class="num">+1.5%</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td></td><td class="num">164</td><td class="num">46.0</td><td class="num">0</td></tr>
+      <tr><td>newblue2</td><td class="num">0</td><td class="num">7,569,423</td><td class="num">-0.3%</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td></td><td class="num">0</td><td class="num">75.9</td><td class="num">0</td></tr>
+      <tr><td>newblue5</td><td class="num">0</td><td class="num">23,150,324</td><td class="num">+0.0%</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td></td><td class="num">18</td><td class="num">231.4</td><td class="num">0</td></tr>
+      <tr><td>newblue6</td><td class="num">0</td><td class="num">17,777,288</td><td class="num">+0.5%</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td class="num">&mdash;</td><td></td><td class="num">0</td><td class="num">176.9</td><td class="num">0</td></tr>
+      <tr><td>newblue4</td><td class="num">132</td><td class="num">13,002,520</td><td class="num">+0.9%</td><td class="num"><b>110</b></td><td class="num">13,143,499</td><td class="num">+2.0%</td><td>270</td><td class="num">222</td><td class="num">128.9</td><td class="num">138</td></tr>
+      <tr><td>bigblue4</td><td class="num">130</td><td class="num">24,817,311</td><td class="num">+8.8%</td><td class="num"><b>88</b></td><td class="num">24,705,187</td><td class="num">+8.4%</td><td>234, 272</td><td class="num">256</td><td class="num">228.0</td><td class="num">160</td></tr>
+      <tr><td>newblue7</td><td class="num">56</td><td class="num">35,741,132</td><td class="num">+0.6%</td><td class="num"><b>56</b></td><td class="num">35,721,578</td><td class="num">+0.6%</td><td>271</td><td class="num">68</td><td class="num">355.2</td><td class="num">54</td></tr>
+      <tr><td>newblue3</td><td class="num">31,384</td><td class="num">10,685,332</td><td class="num">+0.5%</td><td class="num"><b>30,914</b></td><td class="num">10,691,320</td><td class="num">+0.6%</td><td>233, 273</td><td class="num">31,810</td><td class="num">106.3</td><td class="num">31,024</td></tr>
     </tbody>
   </table></div>
-  <p class="note">The flow (Part 249) routes without the slow tier first; a legal zero is the answer, otherwise six
-  reorderings of the slow tier run and the best is kept. The twelve zero-overflow designs take 3,328 s in all. The
-  records are off-flow: each re-solve round takes hours and needs HiGHS.</p>
+  <p class="note">NTHU-Route 2.0's numbers are from LMgr's re-run table (Part 75), given there to 0.1 &times; 10<sup>5</sup>,
+  so each "vs NTHU" carries about &plusmn;0.1%. Where NTHU-Route ends over capacity (bigblue2, bigblue3, newblue1, newblue5
+  and the four residues) the two wirelengths are not like for like: a route with more overflow can be shorter. On the
+  twelve zero-overflow designs ours is &minus;0.7% to +1.7% against it: four shorter, two equal within that rounding. Lower bounds: at
+  least 26,264 of newblue3's overflow and 54 of newblue7's are forced for any router (Parts 91, 213); newblue4's tightest
+  cut is 98.4% pin-bound (Part 91); no bound could be certified for bigblue4 (Part 275). The records for bigblue4,
+  newblue3 and newblue7 include this week's reruns, which kept the overflow and found shorter routes (Parts 271&ndash;273).
+  The twelve zero-overflow designs take 3,328 s in all; the records are off-flow and take hours per round.</p>
 </section>
 
 <section id="ispd24">
   <h2>ISPD 2024</h2>
-  <p>A weighted total of wirelength, vias and an exponential overflow cost, scored by the contest's evaluator. With
-  the 2024 standard (Parts 115&ndash;120, since 24 November on <code>pd39route</code>), all six hidden designs score
-  below the contest's best raw score, and they route 12&ndash;38 times faster than in Part 114.
-  <code>mempool_cluster_ranking</code> takes 461 s (Part 114: 61,017 s); the contest winner routed
-  <code>mempool_cluster</code> in 217 s against our 584 s.</p>
+  <p>A weighted total of wirelength, vias and an exponential overflow cost, lower is better, scored by the contest's
+  evaluator (our <code>g24_verify</code> agrees exactly). Ours: <code>pd39route</code> with the 2024 standard,
+  8 threads, on the M4 Pro Mac (Part 123, scores re-measured on 24 November).</p>
+  <h3>Hidden designs, against the contest's best raw score</h3>
+  <div class="tablebox"><table>
+    <thead><tr><th>design</th><th class="num">ours</th><th class="num">contest's best</th><th>held by</th><th class="num">ours vs best</th><th class="num">our time (s)</th></tr></thead>
+    <tbody>
+      <tr><td>ariane_68_rank</td><td class="num">22,499,096</td><td class="num">22,602,876</td><td>1st</td><td class="num"><b>&minus;0.46%</b></td><td class="num">4.3</td></tr>
+      <tr><td>bsg_chip_rank</td><td class="num">109,400,663</td><td class="num">110,986,781</td><td>2nd (best of the top three)</td><td class="num"><b>&minus;1.43%</b></td><td class="num">16.6</td></tr>
+      <tr><td>nvdla_rank</td><td class="num">42,950,544</td><td class="num">43,195,979</td><td>1st</td><td class="num"><b>&minus;0.57%</b></td><td class="num">5.7</td></tr>
+      <tr><td>mempool_tile_rank</td><td class="num">13,699,409</td><td class="num">13,827,142</td><td>1st</td><td class="num"><b>&minus;0.92%</b></td><td class="num">2.6</td></tr>
+      <tr><td>mempool_group_rank</td><td class="num">381,374,576</td><td class="num">383,637,652</td><td>1st</td><td class="num"><b>&minus;0.59%</b></td><td class="num">66</td></tr>
+      <tr><td>mempool_cluster_ranking</td><td class="num">1,771,989,624</td><td class="num">1,782,191,834</td><td>1st</td><td class="num"><b>&minus;0.57%</b></td><td class="num">490.3</td></tr>
+    </tbody>
+  </table></div>
+  <h3>Public designs</h3>
+  <div class="tablebox"><table>
+    <thead><tr><th>design</th><th class="num">ours</th><th class="num">our time (s)</th></tr></thead>
+    <tbody>
+      <tr><td>mempool_tile</td><td class="num">15,106,426</td><td class="num">2.9</td></tr>
+      <tr><td>ariane133_68</td><td class="num">19,682,336</td><td class="num">2.9</td></tr>
+      <tr><td>ariane133_51</td><td class="num">22,386,813</td><td class="num">3.1</td></tr>
+      <tr><td>nvdla</td><td class="num">48,027,559</td><td class="num">5.8</td></tr>
+      <tr><td>bsg_chip</td><td class="num">111,837,415</td><td class="num">18.3</td></tr>
+      <tr><td>mempool_group</td><td class="num">396,208,042</td><td class="num">65.5</td></tr>
+      <tr><td>mempool_cluster</td><td class="num">1,615,288,061</td><td class="num">604.5</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">The contest's best raw scores are from Parts 104, 105 and 109 (on bsg_chip_rank the best of the top
+  three was 2nd place's). Part 115 measured the public designs 1.5&ndash;3.7% below the best beta-round score; the beta
+  scores are not re-checked here. The contest winner routed <code>mempool_cluster</code> in 217 s against our 605 s.</p>
 </section>
 
 <section id="ispd25">
