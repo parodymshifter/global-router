@@ -21025,3 +21025,19 @@ truncated reference). mempool_tile_wrap, mempool_group and mempool_cluster not y
 the dump is Tcl and the vote is Python, so time and memory there are **unverified**).
 
 Next (step 2, not started): re-place ariane with OpenROAD's placer, regenerate with this writer, and route.
+
+
+## Part 277 -- step 2: ariane re-placed by OpenROAD's placer, routed by the 2025 standard flow
+
+The user (2026-12-16): "start step 2 on ariane". Does a fresh OpenROAD placement, at the same die, netlist and memory
+macros, route better or worse than the contest's (Innovus) placement under our router? This is the baseline any
+router-guided placement must beat.
+
+**Setup** (00:33, `GlobalRouterRuns/p277/step2.sh <tag> <density>`): the contest fork's `global_placement
+-routability_driven -density D` (routability on RUDY -- the default; `-routability_use_grt` would call the fork's
+global router, which does not route), `detailed_placement`, `check_placement`; the 133 memory macros are FIXED in the
+contest DEF and stay put; then `gr/g25_capnet.py` (Part 276) writes the `.cap` / `.net` (design weights from the
+contest's `ariane.cap`), then `gr/timing_loop.py` (the 2025 standard flow, ~15 min on ariane). Ariane's utilization is
+49% (`report_design_area`); two densities: **d60** (0.60) and **d70** (0.70, the placer's default). **Baseline**
+(`base.sh`): the same flow on the contest's own files, started when the first re-placement ends (at most 3 heavy runs:
+Part 275's w100 is still running).
