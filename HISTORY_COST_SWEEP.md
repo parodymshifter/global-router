@@ -21158,3 +21158,28 @@ routes). Deleted, with the user's OK: the two stopped first attempts `tl_d60_try
 recorded from them), then the losing candidate routes of the ten finished loops (orig, d60, d70, d70ti, o05, g50, r50,
 Lg2, Lr2, Lg4) -- each keeps `best.route`, `scores.jsonl`, `run.json`, its `.err` / slack / rows files and the logs, so
 every number in this Part stays traceable, but the losing candidates can no longer be re-scored. Free space 37 GB at 08:25.
+
+**Local results** (07:59-08:29; `compare.py orig d70ti Lg2 Lr2 Lg4 Lr4`; one run each, netlists unchanged):
+
+| variant | cells moved (share / mean / p99) | overflow cost | WNS | TNS | unbiased TNS | contest score vs contest placement |
+|---|---|---|---|---|---|---|
+| contest | 0 | 6450795 | -0.3705 | -825.6 | -1463 | 0 |
+| Lg2 (guided, 2 sites) | 10% / 0.92 / 26.5 um | 8211225 (+27.3%) | -0.4437 | -1159.0 | -3039 | **+2.848** |
+| Lr2 (random, 2 sites) | 15% / 0.82 / 16.8 um | 7386728 (+14.5%) | -0.3812 | -917.8 | -1884 | +0.841 |
+| Lg4 (guided, 4 sites) | 18% / 3.50 / 73.2 um | 8540463 (+32.4%) | -0.6107 | -1964.9 | -6847 | **+8.609** |
+| Lr4 (random, 4 sites) | 27% / 3.31 / 62.0 um | 6732228 (+4.4%) | -0.4926 | -1173.7 | -2915 | +3.050 |
+
+**The local version fails, and guidance makes it worse.** Every padded variant loses to the contest placement, and the
+guided ones lose most: padding the cells in the blocks where our route overflowed *raised* overflow cost 27-32% (random
+blocks: +4 to +15%) and wrecked timing (unbiased TNS 2.1-4.7x the contest placement's). With few cells moving (10-18%,
+mean 0.9-3.5 um), the damage is concentrated: the hot blocks hold dense, tightly connected logic, and pushing it apart
+stretches exactly the nets that were already congested and timing-critical, into neighbours that are hot too (the 140
+blocks cluster). **Not verified**: which nets got longer and where the new overflow sits -- an inference from the
+numbers. It agrees with Part 189's finding that 83-94% of a 2025 design's overflow cost is the idle-GCell floor set by
+the capacity file, which spreading cells cannot lower.
+
+**Part 277 conclusion.** On ariane, no placement change tried here beats the contest's: fresh placement +1.19 to +1.53,
+legalization alone +0.10, broad incremental +0.85 to +0.92 (router guidance cut overflow 5-6% there but cost timing),
+local padding +0.84 to +8.61 (guidance harmful). The contest placement was made together with the netlist's timing
+tuning, and every move away from it pays in timing first. The writer (Part 276) and these scripts stay for any later
+placement work; the router-guided placement idea is not supported on this design.
