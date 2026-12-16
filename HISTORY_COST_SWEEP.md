@@ -21142,3 +21142,13 @@ g50 r50`; all netlists unchanged; one run per variant):
 - So the test answers: router guidance moves overflow the right way (-5 to -6% vs controls), but gpl's incremental mode
   is a global re-placement here, and the timing it costs dwarfs the gain. A local adjustment (legalization-only padding
   of the hot blocks' cells, dpl `set_placement_padding`) is the remaining test of the idea, not run.
+
+**The local version** (the user, 07:56: "Run the local version"). No gpl: the contest placement is legalized
+(`detailed_placement`) with padding on the cells whose origin lies in the chosen blocks (`padtcl.py` ->
+`dpl::set_padding_inst`, the same per-instance padding `set_placement_padding -instances` sets), so only cells near the
+hot blocks move. On an already legal placement with no padding, legalization moves nothing, so the control without
+padding is the contest placement itself. Four variants, from 07:59: **Lg2** / **Lg4** (guided blocks, 2 / 4 sites of
+padding each side; 18419 cells padded) and **Lr2** / **Lr4** (the random blocks, 23405 cells padded -- random blocks were
+drawn among blocks with at least the guided median cell count, so they hold more cells). Placement-only probes: Lg2
+moves 10% of cells, mean 0.92 um, p99 26.5 um, max 69.9 um; Lg4 18%, mean 3.50 um, p99 73.2 um, max 138.2 um (`moved.py`).
+Netlists unchanged.
