@@ -20959,3 +20959,26 @@ Unlike on the 88 route, nearly every piece hit its 120 s limit (145 of 155), so 
 optimum -- a longer piece time would lower them further, but not below the estimates, which are all above 88. noslow's
 route is the shortest at 118 (22998427, -6.9% wire against the record's 24710892), but with 30 more units of overflow.
 Not adopted; the starting route of the 88 record stays the best basin found for this method on bigblue4.
+
+
+## Part 275 -- does bigblue4 have room below 88 for any method? Whole-chip-valid fractional bounds
+
+The user (2026-12-15), after a literature check of recent theory (discrepancy rounding, Bansal-Jiang 2025; first-order LP
+solvers, PDLP): check whether our HiGHS has the PDLP solver, and run a whole-design bound on bigblue4.
+
+**PDLP in our HiGHS** (checked: `brew list --versions highs` -> 1.16.0; `/opt/homebrew/include/highs/pdlp/` holds
+`CupdlpWrapper.h` and `HiPdlpWrapper.h`; `lp_data` defines `kPdlpString` / `kHiPdlpString` and the `pdlp_*` options;
+`HConfig.h` has `CUPDLP_GPU` and `HIPO` undefined): **PDLP is built in, CPU only** -- no GPU path on this Mac (HiGHS's GPU
+PDLP needs CUDA). `cgbound` does not offer it yet (`--solver ipm|simplex`).
+
+**Why a new bound is needed.** Every estimate quoted for bigblue4 so far (Parts 234, 272, 274: ~80-101) comes from
+`--fix-outside 1`, where every net outside the window keeps its route -- a restricted problem, not a lower bound for the
+chip. Part 91's cut bound forces none of bigblue4's overflow (tightest cut 89.3%). No whole-chip-valid fractional bound for
+bigblue4 is on record (grep of this file for bigblue4 with bound / cgbound after Part 212: none).
+
+**Run** (23:45, `GlobalRouterRuns/p275/bound.sh`; `cgbound270` in its default model, `--fix-outside 0`: tiles outside the
+window merge into one free node, so the result is valid for the whole chip; Part 213's method, which gave newblue7's
+exact 54; `--rounds 40 --time 10800 --threads 4`), three windows around the hotspot (x 204-211, y 132-147):
+w40 (x 187-226, y 120-159: 1601 nodes, 17555 nets), w60 (x 177-236, y 110-169: 3601 nodes, 29490 nets), w100 (x 157-256,
+y 90-189: 10001 nodes, 96248 nets). If the converged fractional optimum is near 88, no method can find 5% (4.4 units)
+there; if it is well below, room may exist (a region relaxation reaching a value does not prove a chip routing does).
