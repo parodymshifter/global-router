@@ -21100,3 +21100,28 @@ execute it"). Scripts in `GlobalRouterRuns/p277` (`step2ti.sh`, `step2hm.sh`, `h
   initial density penalty (`-init_density_penalty 0.001 / 0.01`) still moved them a median 45 / 42 um. So the three
   variants compare guidance at the same broad re-placement, not a local adjustment; a local test would pad the hot
   cells for legalization only (dpl `set_placement_padding`), which honours per-instance padding.
+
+**Results** (01:31-02:05, same router build and flow as above; `python3 GlobalRouterRuns/p277/compare.py orig d70ti o05
+g50 r50`; all netlists unchanged; one run per variant):
+
+| variant | cells moved from the contest placement (median / mean) | best route's overflow cost | WNS | TNS | contest score vs contest placement | of which overflow | of which TNS / WNS |
+|---|---|---|---|---|---|---|---|
+| contest | 0 | 6450795 | -0.3705 | -825.6 | 0 | 0 | 0 / 0 |
+| d70ti (legalization only) | 0.76 / 1.18 um | 6772859 (+5.0%) | -0.3729 | -825.2 | **+0.104** | +0.097 | -0.002 / +0.024 |
+| o05 (no blockages) | 62 / 85 um | 7632734 (+18.3%) | -0.3753 | -932.6 | +0.873 | +0.355 | +0.529 / +0.048 |
+| **g50 (guided)** | 82 / 102 um | **7223375 (+12.0%)** | -0.3819 | -942.4 | +0.915 | **+0.232** | +0.578 / +0.114 |
+| r50 (random) | 60 / 86 um | 7714038 (+19.6%) | -0.3710 | -931.7 | +0.853 | +0.379 | +0.525 / +0.005 |
+
+- **The guidance works on what it targets**: g50's overflow cost is 5.4% below o05's and 6.4% below r50's, at the same
+  placer settings and the same amount of blocking -- the blockages placed where our route overflowed, not blocking as
+  such, made the difference (r50 is no better than o05). One run each: run-to-run noise of this flow on a re-placed
+  design is not measured, so the 5-6% is **unverified** as a repeatable effect.
+- **It does not win on the score**: g50's worst slack is worse (+0.114 vs +0.005-0.048), so its total (+0.915) is the
+  worst of the three broad variants (+0.853 to +0.915) -- pushing cells out of hot blocks lengthened some critical paths.
+- **All three broad variants lose to legalization alone (+0.104)** by 0.75-0.81, almost all of it timing: gpl's
+  `-incremental` moved cells a median 60-82 um, and their unbiased routes' TNS (-3205 to -3264) is 2.1-2.2x the contest
+  placement's (-1463) -- the same loss as a fresh placement (d70: -3243). The netlist's tuning for the contest placement
+  (Innovus `FE_` cells, gate sizes) is what a broad re-placement throws away.
+- So the test answers: router guidance moves overflow the right way (-5 to -6% vs controls), but gpl's incremental mode
+  is a global re-placement here, and the timing it costs dwarfs the gain. A local adjustment (legalization-only padding
+  of the hot blocks' cells, dpl `set_placement_padding`) is the remaining test of the idea, not run.
