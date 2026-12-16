@@ -21220,3 +21220,34 @@ cheaper critical nets have little to win there. On the mempool designs it gives 
 0.90, blind mempool_group 1.10, blind mempool_cluster 1.08 (old loop) -- together 3.08, against the blind six's ~4.02
 total. Even a third of that recovered would move the blind six by ~1.0 (~25%). How much is recoverable is **unverified**:
 the bound assumes the same timing at the unbiased overflow, which no mechanism here has shown.
+
+**The test: critical nets held, the rest rerouted around them** (the user, 10:47: "yes check and run it on
+mempool_tile_wrap"). pd39route has no setting that holds nets fixed (`gr/pd39_settings.h`: the only restart,
+`PD3ROUTE_LA_FROM`, reruns every net's layer assignment), so it is built outside the router:
+`GlobalRouterRuns/p278/fixnets.py`. Critical = every net in the slack file the best was routed with (visible: 17295 of
+136120, `merged25.slack`; blind: 10322 of 135814, `merged8.slack`). Their demand per GCell comes from the new
+`g24_verify --demand` (commit ea550b7, self-tested); it is taken off the `.cap`'s capacities (a GCell that would fall
+to <= 0.001 is left at 0: 89738 visible, 46947 blind), which leaves the evaluator's overflow cost of the other nets
+exactly as in the full design everywhere else (`exp(0.5 (d_rest/2 + d_fix/2 - c))`). The other nets are rerouted by
+`gr/pd39route` with timing_loop's candidate environment at kp 1 (the best's power term, multipliers re-indexed) and no
+timing classes; the critical nets are copied from the best; base, best and merged are scored by the contest evaluator
+and one fresh OpenROAD session. Check: the GCell conversion of the best scores 2881963.9118 in g24_verify against the
+loop's evaluator 2881964 (visible) and 2568261.65 / 2568262 (blind).
+
+| design | route | overflow cost | WNS | TNS | power | delta vs base |
+|---|---|---|---|---|---|---|
+| visible mempool_tile_wrap | base | 1944791 | -0.6904 | -3559.7 | 0.145520 | 0 |
+| | best (k180rp1m25e35t) | 2881964 | -0.4491 | -1932.0 | 0.138625 | -2.5105 |
+| | merged | 2768747 (-3.9%) | -0.4499 | -1971.6 | 0.139425 | **-2.3283** (+0.18 vs best) |
+| blind mempool_tile_wrap | base | 1663313 | -0.5864 | -2521.0 | 0.145452 | 0 |
+| | best (k180rp1m8e70t) | 2568262 | -0.3329 | -1282.5 | 0.138275 | -3.3564 |
+| | merged | 2493857 (-2.9%) | -0.3329 | -1283.4 | 0.138922 | **-3.3640** (-0.0076 vs best) |
+
+All legal (0 open nets). Each run ~80 s (the reroute itself 2 s), peak 0.59 GB.
+
+Result: rerouting the other nets recovers only 8-12% of the overflow the bias added (visible 113217 of 937173, blind
+74405 of 904949): most of the bias's extra overflow is the critical nets' own wire, not other nets pushed around them.
+What it recovers is paid back in power (+0.5%: the reroute's detours) and, on visible, timing (TNS -1932 -> -1972: nets
+outside the classes that the detours made slower). Blind gains 0.0076 (0.2%, about twice the session's power-reading
+noise); visible loses 0.18. Not adopted. The lever Part 278's table points at is the critical nets' own overflow, which
+only a cheaper way of carrying them (not their neighbours yielding) could recover -- the K ladder already trades it.
