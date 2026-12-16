@@ -20939,3 +20939,23 @@ were made (Part 212's NTHU-derived `bigblue4_late_nthu` left out: a diagnostic, 
 All three seeds' overflow lies in x 204-211, y 132-146 (`p213/where_over.py`), all of it inside Part 234's centred 60 x
 60 window (x 178-237, y 110-169), used for every seed. Settings as Part 272 (`p274/bb4.sh`), the three in parallel,
 each to its own late-stage restart, gr_verify and eval2008.pl.
+
+**Results (2026-12-15, all three ended 22:30-23:07).** No start reaches the record: bigblue4 stays at **88**.
+
+| Seed | Start | Master (fractional) | Heaviest rounding -> repaired | Exact pieces (improved, at time limit) | After pieces | Restart: overflow / max / wirelength |
+|---|---|---|---|---|---|---|
+| a05 | 130 | 100.77 | 1190 -> 174, seed repaired 126 | 35 (4, 35), 2 passes | 114 | **114** / 6 / 23805789 |
+| sp80 | 130 | 89.21 | 1082 -> 178, seed repaired 128 | 61 (5, 53), 3 passes | 118 | 118 / 4 / 24739254 |
+| noslow | 142 | 91.84 | 1586 -> 156, seed repaired 142 | 59 (8, 57), 3 passes, stopped at the 7200 s budget | 118 | 118 / 6 / 22998427 |
+
+All three restarts legal, `eval2008.pl` agrees on overflow, max overflow and wirelength. cgbound 5194 / 7831 / 8432 s wall,
+peak footprint 3.5 / 3.7 / 3.7 GB; restart 184-278 s, peak RSS 2.2-2.5 GB. Record lines (each run's `p274_<tag>.settings.log`):
+pd39route sha256 6bcb2296ceb28de2, built 2026-12-14 23:27:51, source 7da3b8d05984, config `@standard.env @fast08.env
+@speed08.env PD3ROUTE_LA_FROM=<merged> PD19ROUTE_RECLAIM_FALLBACK=0 PD5ROUTE_REGION=0`.
+
+What it shows: from a different start the method does move further than from the 88 (-12 to -24 units, against 0), but
+every start's fractional estimate (89-101) is already above the record, so no rounding of these windows could reach 88.
+Unlike on the 88 route, nearly every piece hit its 120 s limit (145 of 155), so these runs ended short of their own
+optimum -- a longer piece time would lower them further, but not below the estimates, which are all above 88. noslow's
+route is the shortest at 118 (22998427, -6.9% wire against the record's 24710892), but with 30 more units of overflow.
+Not adopted; the starting route of the 88 record stays the best basin found for this method on bigblue4.
