@@ -20982,3 +20982,46 @@ exact 54; `--rounds 40 --time 10800 --threads 4`), three windows around the hots
 w40 (x 187-226, y 120-159: 1601 nodes, 17555 nets), w60 (x 177-236, y 110-169: 3601 nodes, 29490 nets), w100 (x 157-256,
 y 90-189: 10001 nodes, 96248 nets). If the converged fractional optimum is near 88, no method can find 5% (4.4 units)
 there; if it is well below, room may exist (a region relaxation reaching a value does not prove a chip routing does).
+
+
+## Part 276 -- regenerating an ISPD 2025 design's .cap / .net from a new placement (`gr/g25_capnet.py`)
+
+The user (2026-12-16), step 1 of a placement-in-the-loop experiment: "start the .cap/.net writer for ariane". A placer
+changes the DEF; our router reads only the contest's `.cap` / `.net`, so both must be regenerated from any DEF exactly as
+the contest made them. The test that the writer is right: on each contest design's own DEF it must reproduce the
+contest's files.
+
+**What the contest used, found by reproducing it** (all on the contest's OpenROAD fork, `~/Code/OpenROAD_ISPD25`, commit
+1a29dad):
+- **.cap**: the fork itself. `global_route -capacity_file F` calls `FastRouteCore::saveCapacity`
+  (`src/grt/src/fastroute/src/utility.cpp`), which writes every GCell capacity; the fork's `globalRoute` never routes
+  (`findRouting` commented out) and then crashes (signal 11) -- harmless once the file is complete, which the writer
+  checks. Two edits turn the fork's file into the contest's: trailing spaces stripped (the fork writes one after every
+  number), and the cost line's four extra design weights (ariane `-10 -100 300 0.0000003`; the fork writes only the
+  length, via and 10 overflow weights) copied from the contest's file (`--weights-from`: they do not depend on placement).
+- **.net**: the fork's `saveNet` is a stub, so the writer dumps pins from OpenROAD and applies the global router's own
+  rule (`GlobalRouter::findPins` without detailed-router access points): per pin, the lowest routing layer's boxes, each
+  box's middle mapped to a GCell, most votes wins (strict >, first on ties), then `pinOverlapsWithSingleTrack` (float32,
+  the last box's GCell, the layer's preferred-direction tracks) may move it -- the vote alone matched 442973 of 443077
+  ariane cell pins; with the track rule, all. Net selection: signal nets with two or more pins **whose name does not
+  contain "clk"**, sorted by name; STA's clock-source nets (ariane right, NVDLA 82 extra, bsg_chip 24 extra and 2
+  missing) and STA's clock network (NVDLA 48 extra, bsg_chip 25 extra and 12 missing) both disagree with the contest;
+  the name rule matches it exactly on all three designs. Pins: the driver first, then the rest in database order.
+  Slack: STA's raw vertex slack after `estimate_parasitics -placement`, in seconds, `%g`; `get_property ... slack_max`
+  rounds to 6 decimals in ns and loses digits (88474 ariane lines wrong that way); unconstrained pins 1e+30.
+
+**Checked** (`python3 gr/g25_capnet.py --def ... --sdc ... --weights-from <contest .cap> --cap ... --net ...
+--expect-cap <contest .cap> --expect-net <contest .net>`, on the contest's own DEF):
+
+| design | .cap | .net | time | peak footprint |
+|---|---|---|---|---|
+| ariane | identical | identical | 21 s | 0.63 GB |
+| NV_NVDLA_partition_c | identical | identical | 34 s | 1.03 GB |
+| bsg_chip | identical | identical except 4 pins' slack in the 6th significant digit (5.71728e-10 vs 5.71729e-10) | 134 s | 4.2 GB |
+
+bsg_chip's 4 lines are floating-point noise between STA runs (the contest's files were made on another machine; not
+investigated further). `--expect-*` exits 1 on any difference and names the first differing line (checked with a
+truncated reference). mempool_tile_wrap, mempool_group and mempool_cluster not yet run (their DEFs are 2.3 GB and up;
+the dump is Tcl and the vote is Python, so time and memory there are **unverified**).
+
+Next (step 2, not started): re-place ariane with OpenROAD's placer, regenerate with this writer, and route.
