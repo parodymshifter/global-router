@@ -20,6 +20,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location('rd', os.path.join(HERE, 'region_dump_analysis.py'))
+assert spec is not None and spec.loader is not None
 rd = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(rd)
 P124 = os.path.expanduser('~/Code/GlobalRouterRuns/runs/p124/p124_fast_')

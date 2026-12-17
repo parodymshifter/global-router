@@ -39,6 +39,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  mypy:
+    name: Python type check (mypy)
+    # Every tracked Python script, under mypy.ini at the top of the repository (2026-12-17). The version is
+    # pinned so a new mypy release cannot fail the job on its own; raise it deliberately.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install mypy
+        run: |
+          python3 -m venv "$RUNNER_TEMP/mypy"
+          "$RUNNER_TEMP/mypy/bin/pip" install -q mypy==2.5.0
+      - name: Type check
+        run: '"$RUNNER_TEMP/mypy/bin/mypy" $(git ls-files "*.py")'
+
   static-analysis:
     name: Static analysis (clang-tidy, cppcheck)
     runs-on: ubuntu-latest

@@ -4,9 +4,9 @@ usage: build_replay.py <frames.tsv> <out.html> <title> <eyebrow> <views comma li
 Views: congestion, layers, vias, search (images at img/<view>/fNNNN.jpg)."""
 import csv, json, sys
 
-tsv, out, title, eyebrow, views, hold = sys.argv[1:7]
+tsv, out, title, eyebrow, views_arg, hold = sys.argv[1:7]
 lede = " ".join(sys.argv[7:])
-views = views.split(",")
+views = views_arg.split(",")
 rows = list(csv.DictReader(open(tsv), delimiter="\t"))
 frames = [{"stage": r["stage"], "label": r["label"], "t": round(float(r["seconds"]), 2), "ov": int(r["overflow2d"]),
            "ch": int(r["changed"])} for r in rows]

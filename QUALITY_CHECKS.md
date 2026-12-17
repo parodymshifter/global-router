@@ -10,6 +10,7 @@ setting at its top; since 2026-11-24 -- from 2026-10-14 to then it still checked
 
 | Job | What it does | When it runs |
 |---|---|---|
+| Python type check | mypy reads every tracked Python script (`mypy.ini` at the top of the repository; `gr/timing_loop.py` is left out, see there) | every push, every pull request, nightly |
 | Static analysis | clang-tidy and cppcheck read the code and list likely mistakes | every push, every pull request, nightly |
 | Sanitizers | Builds the router so it stops on memory errors and bad math, then runs the self-tests and a routed test design | every push, every pull request, nightly |
 | Same routes on every platform | Builds `ROUTER` on Linux and macOS, routes a test design on each, and compares the routes | every push, every pull request, nightly |
@@ -77,6 +78,12 @@ Static analysis (installed on the Mac since 2026-11-24 with `brew install llvm c
     cppcheck --enable=warning,performance,portability --std=c++17 --max-configs=1 --inline-suppr --suppress=missingIncludeSystem pd39route.cpp
     shellcheck *.sh
     ruff check *.py
+
+Python type check (mypy, installed in its own environment since 2026-12-17; the version CI pins):
+
+    python3 -m venv ~/Code/GlobalRouterTemp/mypy-venv
+    ~/Code/GlobalRouterTemp/mypy-venv/bin/pip install mypy==2.5.0
+    ~/Code/GlobalRouterTemp/mypy-venv/bin/mypy $(git ls-files '*.py')
 
 Valgrind does not work well on current Macs.
 Use the GitHub job for that one.

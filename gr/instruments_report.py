@@ -30,7 +30,7 @@ def export(trace, schema):
     return out.stdout
 
 
-BY_ID = {}
+BY_ID: dict[str, ET.Element] = {}
 
 
 def rows(xml_bytes):
@@ -94,7 +94,7 @@ def text_int(e):
         return 0
 
 
-BINARIES = {}  # name -> (path, load address), from the frames' binary elements
+BINARIES: dict[str | None, tuple[str | None, str | None]] = {}  # name -> (path, load address), from the frames' binary elements
 
 
 def frames(bt):

@@ -35,6 +35,7 @@ for d in DESIGNS:
     sha = hashlib.sha256(open(route, "rb").read()).hexdigest()[:16]
     log = open(os.path.join(RUNS, d + ".log")).read()
     m = re.search(r"kept .*?overflow (\d+) \(max (\d+)\), wirelength (\d+)", log)
+    assert m, d
     first = open(os.path.join(O, d + ".txt")).readline().strip()
     assert first.endswith("2D overflow 0"), d
     rows.append(dict(d=d, nx=nx, ny=ny, counts=counts, sha=sha, ov=m.group(1), mx=m.group(2), wl=int(m.group(3))))

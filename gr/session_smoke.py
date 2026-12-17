@@ -19,6 +19,7 @@ WORK_DIR must not contain a space (OpenROAD sources its script unquoted).
 import os
 import shutil
 import sys
+from typing import Optional
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -125,7 +126,7 @@ if __name__ == '__main__':
     a = sys.argv[1:]
     if a == ['--selftest']:
         sys.exit(0 if selftest() else 1)
-    session_bin = tl.OPENROAD_INC
+    session_bin: Optional[str] = tl.OPENROAD_INC
     if '--no-session' in a:
         a.remove('--no-session')
         session_bin = None

@@ -149,7 +149,8 @@ if __name__ == '__main__':
         k = a.index('--list'); listing = a[k + 1]; del a[k:k + 2]
     if len(a) != 5:
         sys.exit(__doc__)
-    out = measure(*a, listing=listing)
+    binary, route, design_dir, slack_file, mode = a
+    out = measure(binary, route, design_dir, slack_file, mode, listing=listing)
     print(report(out, 'classed'))
     for c in (3, 2, 1):
         print(report([o for o in out if o['cls'] == c], f'class {c}'))

@@ -367,7 +367,8 @@ if __name__ == '__main__':
         k = a.index('--list'); listing = a[k + 1]; del a[k:k + 2]
     if len(a) != 4:
         sys.exit(__doc__)
-    rows = measure(*a, top=top, listing=listing)
+    route, design_dir, slack_file, mode = a
+    rows = measure(route, design_dir, slack_file, mode, top=top, listing=listing)
     print(summary(rows, 'classed'))
     if top:
         print(summary(rows[:top], f'top {top}'))
