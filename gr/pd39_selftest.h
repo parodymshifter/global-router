@@ -8075,7 +8075,10 @@ void testTimingLayerBiasPicksUpperMetal() {
           "power multiplier file: 0 accepted, an unlisted net keeps 1");
     {
       std::vector<float> tm;
-      check(!loadTimingMult(pf, 4, tm, listed, err), "the timing multiplier file still refuses 0 (" + err + ")");
+      // Load first, then build the message: in one call, the order the two arguments are evaluated is unspecified
+      // (g++ built the message before the load filled err, clang after), and the error names a per-process temp path.
+      const bool refused = !loadTimingMult(pf, 4, tm, listed, err);
+      check(refused, "the timing multiplier file still refuses 0" + (refused ? std::string() : " (" + err + ")"));
       std::ofstream f(pf);
       f << "0 -1\n";
     }
