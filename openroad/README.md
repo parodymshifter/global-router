@@ -29,7 +29,10 @@ bash ~/Code/OpenROAD_ISPD25/logs/build.sh
 - Homebrew packages: `bison flex tcl-tk@8 or-tools qt@5 boost swig fmt eigen spdlog yaml-cpp cmake ninja`. All
   were installed here on 2026-11-26.
 - CUDD in `~/.local` (`libcudd.a`).
-- `timing_loop.py` expects the binary at `~/Code/OpenROAD_ISPD25/build/src/openroad`.
+- `timing_loop.py` expects the binary at `~/Code/OpenROAD_ISPD25/build/src/openroad`. If an executable
+  `openroad.pinned` sits beside it (same for the session build below), that is run instead: a two-line launcher that
+  sets `DYLD_LIBRARY_PATH` to a folder holding the Homebrew libraries the build was linked against. A Homebrew upgrade
+  otherwise stops the binary loading (protobuf 36.2 to 37.0, 2026-12-17). Delete the launcher after a rebuild.
 
 **Not checked:** a rebuild from these files on another machine. The patch, the OpenSTA edit and the build script
 are each checked against this machine's tree, as described above.

@@ -80,7 +80,14 @@ import settings_env  # Part 258: settings files, clean and sealed environments
 
 GR = os.path.dirname(os.path.abspath(__file__))
 EVAL_DIR = os.path.expanduser('~/Code/GlobalRouterRuns/ispd25eval')       # NanGate45 libraries, setRC.tcl
-OPENROAD = os.path.expanduser('~/Code/OpenROAD_ISPD25/build/src/openroad')  # the contest's fork
+def pinned(path):
+    """A build's `<binary>.pinned` launcher where there is one (the binary run against its own copy of the Homebrew
+    libraries it was built with; openroad/README.md), otherwise the binary."""
+    path = os.path.expanduser(path)
+    return path + '.pinned' if os.access(path + '.pinned', os.X_OK) else path
+
+
+OPENROAD = pinned('~/Code/OpenROAD_ISPD25/build/src/openroad')  # the contest's fork
 EVALUATOR = os.path.join(EVAL_DIR, 'evaluator')                             # the contest's congestion score
 MULTI_TCL = os.path.join(GR, 'timing_loop.tcl')
 SLACK_TCL = os.path.join(GR, 'timing_slack.tcl')
@@ -106,7 +113,7 @@ ELMORE_LADDER_TREE = [35, 50, 70, 100, 140]
 TREE = True  # Part 227 (the user, 2026-12-01: standard): the Elmore stage adds PD39ROUTE_TIMING_TREE (--rows: off)
 # Part 227, #2 (the user, 2026-12-01: standard): the patched fork (replace_global_route_segments, GR_POWER_CACHE,
 # GR_TNS_RESUM) built in its own tree; `--no-session` gives the fresh sessions back
-OPENROAD_INC = os.path.expanduser('~/Code/OpenROAD_ISPD25_inc/build/src/openroad')
+OPENROAD_INC = pinned('~/Code/OpenROAD_ISPD25_inc/build/src/openroad')
 SESSION_BIN, SESSION = None, None  # the long-lived session's binary (None: fresh sessions), and its running session
 # Part 215 (the user, 2026-11-23: test; 2026-11-24: standard): refinement's rounds without a new best before it stops
 # (--patience P; 0: the first such round stops it, the standard until 2026-11-24). Visible mempool_tile_wrap's classic
@@ -1522,7 +1529,8 @@ def manifest_now(d, opts, ks, power, grad_on):
     return {
         'design': design_fingerprint(d), 'router': sha256_file(ROUTER),
         'router_settings': router_settings(ROUTER, settings_env.clean_env(base)),
-        'openroad': sha256_file(OPENROAD), 'evaluator': sha256_file(EVALUATOR),
+        'openroad': sha256_file(OPENROAD.removesuffix('.pinned')),  # the binary, not its launcher
+        'evaluator': sha256_file(EVALUATOR),
         'scripts': {f: sha256_file(os.path.join(GR, f)) for f in MANIFEST_SCRIPTS},
         'endpoints': N_ENDPOINTS, 'power': power, 'rows_activity': ROWS_ACTIVITY,
         'grad': {'gamma': GRAD, 'ref_min': GRAD_REF_MIN} if grad_on else None,

@@ -38,6 +38,8 @@ import tempfile
 
 EVAL_DIR = os.path.expanduser('~/Code/GlobalRouterRuns/ispd25eval')
 OPENROAD = os.path.expanduser('~/Code/OpenROAD_ISPD25/build/src/openroad')
+if os.access(OPENROAD + '.pinned', os.X_OK):  # the binary with its own copies of its Homebrew libraries
+    OPENROAD += '.pinned'
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 def f32(x):
