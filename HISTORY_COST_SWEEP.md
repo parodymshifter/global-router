@@ -21251,3 +21251,10 @@ What it recovers is paid back in power (+0.5%: the reroute's detours) and, on vi
 outside the classes that the detours made slower). Blind gains 0.0076 (0.2%, about twice the session's power-reading
 noise); visible loses 0.18. Not adopted. The lever Part 278's table points at is the critical nets' own overflow, which
 only a cheaper way of carrying them (not their neighbours yielding) could recover -- the K ladder already trades it.
+
+**Disk** (2026-12-17, the user): 851 losing candidate route files (`*.route`, `*.route.xz`, `*.route.gz`, `*.guide`) deleted from
+`~/Code/GlobalRouterTemp` folders p232, p243, p245a2, p245a3, p245o1, p245o2, p245o3, p246, p247, p248, p250, p253, p253b, p254,
+p254mg, p256, p257, p277, p278 (about 62 GB; GlobalRouterTemp 96 -> 34 GB, free space 55 -> 116 GB). Every record route of those
+Parts was already in `~/Code/GlobalRouterRuns` (p245, p247, p250, p253, p254, p254/mg checked first). Kept: every scores.jsonl (57),
+loop.tsv (26), slack file (586), log and run.json -- a `--resume` / `--reuse` of these loops now reroutes instead of reusing candidates.
+Not touched: p233, p234, p270-p274 (the merged routes the 2008 records were finished from), `ispd25` (the 2025 inputs), p262-p264 and p276.
