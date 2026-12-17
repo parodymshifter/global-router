@@ -21298,3 +21298,55 @@ Environment note: a Homebrew upgrade on 2026-12-17 10:43 replaced protobuf 36.2 
 builds stopped loading. The scoring here used `~/Code/OpenROAD_ISPD25/build/src/openroad.pinned`, a wrapper running the
 unmodified binary against its 127 original Homebrew libraries (copied from that morning's Time Machine snapshot). It
 reproduces both records' recorded WNS, TNS and power exactly. `timing_loop.py` still points at the broken path.
+
+## Part 280: ISPD 2024 against every published score found (2026-12-17)
+
+Question: is the 2024 result publishable? All 13 designs that fit this machine, rerun on current main, one at a time,
+standard flow, scored by the official evaluator, and compared with the per-design raw scores in three papers.
+
+`record:` router pd39route.p280 sha256 317cd2afb7c86a95, built 2026-12-17 14:48:40; source 4c52aaf0a43e, source sha256
+24a640c8b5805536; config `@standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=8` -> 44 settings sha256
+3666df335efcf16d. One configuration for all designs. Mac M4 Pro, 24 GB, no GPU. Wall time is the whole process (read,
+route, write); one sample each; the two cluster designs ran under memory pressure (7.9 GB swap in use).
+
+Every design: 0 open nets, 0 incomplete. All 13 scores equal Part 123's pd39route scores to the unit.
+
+| design | ours | best published | by | difference | wall s | peak footprint GB |
+|---|---:|---:|---|---:|---:|---:|
+| ariane133_51 | 22386813 | 22484547 | HeLEM-GR | -0.43% | 3.6 | 0.47 |
+| ariane133_68 | 19682336 | 19714965 | GANGR | -0.17% | 3.4 | 0.42 |
+| ariane_68_rank | 22499096 | 22539569 | GANGR | -0.18% | 5.1 | 0.47 |
+| mempool_tile | 15106426 | 15124499 | InstantGR, GANGR's rerun | -0.12% | 3.9 | 0.26 |
+| mempool_tile_rank | 13699409 | 13772197 | InstantGR, GANGR's rerun | -0.53% | 3.1 | 0.23 |
+| nvdla | 48027559 | 47979984 | InstantGR, GANGR's rerun | +0.10% | 8.1 | 0.97 |
+| nvdla_rank | 42950544 | 43031318 | HeLEM-GR | -0.19% | 7.2 | 0.81 |
+| bsg_chip | 111837415 | 112463498 | GANGR | -0.56% | 24.0 | 1.83 |
+| bsg_chip_rank | 109400663 | 109840647 | InstantGR, GANGR's rerun | -0.40% | 23.3 | 1.79 |
+| mempool_group | 396208042 | 396514188 | HeLEM-GR | -0.08% | 95.3 | 5.02 |
+| mempool_group_rank | 381374576 | 381952598 | HeLEM-GR | -0.15% | 94.6 | 5.10 |
+| mempool_cluster | 1615288061 | 1616064157 | HeLEM-GR | -0.05% | 630.2 | 21.52 |
+| mempool_cluster_ranking | 1771989624 | 1775052604 | HeLEM-GR | -0.17% | 486.9 | 23.77 |
+
+| against | better on | geometric mean |
+|---|---|---:|
+| the best published score of each design | 12 of 13 | -0.23% |
+| contest 1st place | 13 of 13 | -0.90% |
+| contest 2nd place | 13 of 13 | -2.43% |
+| contest 3rd place | 13 of 13 | -1.22% |
+| HeLEM-GR (ICCAD 2024) | 13 of 13 | -0.35% |
+| InstantGR (ICCAD 2024) | 11 of 12 | -0.32% |
+| GANGR (arXiv 2511.17665) | 12 of 12 | -0.52% |
+
+Sources: HeLEM-GR preprint Table 1 (also the three winners' binaries on their machine), InstantGR Table 3, GANGR Table II
+(InstantGR rerun and GANGR); InstantGR and GANGR do not report ariane133_51. Numbers and script:
+`GlobalRouterRuns/p280/compare.py`, `results.tsv`.
+
+Limits for any claim:
+- tera_cluster (2 designs, 59M nets) not run: not downloaded, and not expected to fit 24 GB (inference: mempool_cluster,
+  10.6M nets, already peaks at 22-24 GB). It is where HeLEM-GR's and InstantGR's largest gains are.
+- Quality only. The GPU routers are much faster on large designs (mempool_cluster: HeLEM-GR 74 s on an A100, ours 630 s),
+  and runtimes are on different hardware.
+- Our settings were developed while measuring on these same designs, the `_rank` ones included (hidden during the
+  contest, public since). There is no held-out set here.
+- "Best published" covers the sources above. Searches for later results found none; the InstantGR journal version could
+  not be read, so its numbers are **unverified**.
