@@ -13874,6 +13874,52 @@ std::vector<size_t> laNetOrder(const std::vector<size_t> &pins, const std::vecto
   return order;
 }
 
+// pd39route (Part 279): PD39ROUTE_LA_FIRST=<file> -- the nets listed go first in layer assignment's order (round 0
+// and the 3D passes share it), in the file's own order; every other net follows in NTHU's order. One net index (the
+// .net's order) per line; '#' lines are comments. Empty: off, byte-identical.
+std::vector<int32_t> gLaFirstRank; // per net id: its line's rank, or -1; empty: off
+bool loadLaFirst(const std::string &path, size_t nNets, std::vector<int32_t> &rank, size_t &listed, std::string &err) {
+  std::ifstream in(path);
+  if (!in) {
+    err = "cannot open " + path;
+    return false;
+  }
+  rank.assign(nNets, -1);
+  listed = 0;
+  std::string line;
+  size_t lineNo = 0;
+  while (std::getline(in, line)) {
+    ++lineNo;
+    if (line.empty() || line[0] == '#')
+      continue;
+    std::istringstream ls(line);
+    long long idx = -1;
+    std::string rest;
+    if (!(ls >> idx) || (ls >> rest) || idx < 0 || static_cast<size_t>(idx) >= nNets ||
+        rank[static_cast<size_t>(idx)] >= 0) {
+      err = path + ":" + std::to_string(lineNo) + ": expected one net index 0.." +
+            std::to_string(static_cast<long long>(nNets) - 1) + ", each net once, got '" + line + "'";
+      return false;
+    }
+    rank[static_cast<size_t>(idx)] = static_cast<int32_t>(listed++);
+  }
+  return true;
+}
+// `order` holds positions, ids[position] the net's id. Listed nets move to the front by rank, the rest keep their
+// order. Returns how many moved to the front.
+size_t laApplyFirst(std::vector<size_t> &order, const std::vector<long long> &ids, const std::vector<int32_t> &rank) {
+  auto rankOf = [&](size_t i) {
+    const long long id = ids[i];
+    const int32_t r = id >= 0 && static_cast<size_t>(id) < rank.size() ? rank[static_cast<size_t>(id)] : -1;
+    return r < 0 ? std::numeric_limits<int32_t>::max() : r;
+  };
+  std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return rankOf(a) < rankOf(b); });
+  size_t n = 0;
+  while (n < order.size() && rankOf(order[n]) != std::numeric_limits<int32_t>::max())
+    ++n;
+  return n;
+}
+
 // pd35route: the joint 3D pattern reroute (PD35ROUTE_PATTERN3D=k passes;
 // ISPD 2024 score path only; see the file header). Per net: the route's
 // 2D wires form a tree (cycle edges dropped, non-pin leaves pruned); its
@@ -15167,6 +15213,16 @@ ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<Ro
           tileEdges[i] += std::abs(sg.x2 - sg.x1) + std::abs(sg.y2 - sg.y1);
     }
     order = laNetOrder(pins, tileEdges);
+    if (!gLaFirstRank.empty()) { // Part 279
+      std::vector<long long> ids(nets.size());
+      for (size_t i = 0; i < nets.size(); ++i)
+        ids[i] = nets[i].net->id;
+      const size_t n = laApplyFirst(order, ids, gLaFirstRank);
+      std::cerr << "layer assignment: " << n << " listed nets first";
+      if (n)
+        std::cerr << ", starting with net " << ids[order[0]];
+      std::cerr << "\n";
+    }
   }
   // pd37route: one net's round-0 assignment (the loop body before),
   // touching nothing outside netBoxOf(net) but its own entries.

@@ -21258,3 +21258,43 @@ p254mg, p256, p257, p277, p278 (about 62 GB; GlobalRouterTemp 96 -> 34 GB, free 
 Parts was already in `~/Code/GlobalRouterRuns` (p245, p247, p250, p253, p254, p254/mg checked first). Kept: every scores.jsonl (57),
 loop.tsv (26), slack file (586), log and run.json -- a `--resume` / `--reuse` of these loops now reroutes instead of reusing candidates.
 Not touched: p233, p234, p270-p274 (the merged routes the 2008 records were finished from), `ispd25` (the 2025 inputs), p262-p264 and p276.
+
+## Part 279: ISPD 2025 layer assignment with nets ordered by critical-path count -- no gain (2026-12-17)
+
+Question (the user, after the literature search): GAP-LA (arXiv 2507.13375) orders layer assignment by how many
+critical paths cross each net, and its ablation credits the ordering with a large WNS gain. Our order is NTHU-Route's
+geometric one (pins per tile edge) and had never used path counts.
+
+Mechanism: `PD39ROUTE_LA_FIRST=<file>`, off by default. The listed nets go first, in the file's order, in the order
+that round 0 and the 3D pattern passes share; the rest keep NTHU's order. Self-test and e2e check added (72 of 72).
+With it unset, `gr/pd39route.p279` (sha256 8ff17592cae05972, aea5e4d plus this Part's source) reproduces both record
+routes below byte for byte.
+
+Method: visible ariane (record of Part 253) and visible mempool_tile_wrap (record of Part 254), each at its record
+settings, rows and tree unchanged; only the order differs. Failing paths (worst path per failing endpoint) from
+OpenROAD on the record route. Arms:
+- `paths`: nets on more than 3 of the paths with slack below 0.7 x WNS, most paths first (ariane 552, tile 1183);
+- `slack`: the same number of nets, worst slack first (overlap with `paths`: 228 of 552, 470 of 1183);
+- `rand1..3`: the same number of nets drawn at random from all nets on failing paths, the noise floor.
+All arms scored in one OpenROAD session per design, contest score change from the design's unbiased route (lower is
+better). Some listed nets have no wire in layer assignment (ariane paths: 542 of 552 moved; tile paths: 1101 of 1183).
+
+| arm | ariane score | vs record | mempool_tile_wrap score | vs record |
+|---|---|---|---|---|
+| current order (record) | -4.3212 | | -2.5743 | |
+| paths | -4.3112 | 0.23% worse | -2.5804 | 0.24% better |
+| slack | -4.3126 | 0.20% worse | -2.5775 | 0.13% better |
+| rand1 | -4.3212 | 0.00% | -2.5742 | 0.00% worse |
+| rand2 | -4.3281 | 0.16% better | -2.5691 | 0.20% worse |
+| rand3 | -4.3367 | 0.36% better | -2.5732 | 0.04% worse |
+
+Conclusion: no usable effect. The largest gain from path count is 0.24% against a 5% bar, and on ariane two of three
+random orderings beat it. WNS got slightly worse under `paths` on both designs; tile's TNS improved 0.9%. Not extended
+to other designs. Scope: two designs, one threshold, ordering applied on top of already tuned per-net layer rows (which
+may already give these nets what an early turn would); GAP-LA's batching and look-ahead were not tested. No record
+changes. Files: `GlobalRouterRuns/p279/`.
+
+Environment note: a Homebrew upgrade on 2026-12-17 10:43 replaced protobuf 36.2 with 37.0 and both contest OpenROAD
+builds stopped loading. The scoring here used `~/Code/OpenROAD_ISPD25/build/src/openroad.pinned`, a wrapper running the
+unmodified binary against its 127 original Homebrew libraries (copied from that morning's Time Machine snapshot). It
+reproduces both records' recorded WNS, TNS and power exactly. `timing_loop.py` still points at the broken path.

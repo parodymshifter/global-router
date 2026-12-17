@@ -8757,6 +8757,33 @@ void testTimingRowsFile() {
   gTiming = keep;
 }
 
+// Part 279: PD39ROUTE_LA_FIRST -- listed nets first in the file's order, the rest as they were.
+void testLaFirst() {
+  const std::string path = "pd39route_selftest_lafirst.txt";
+  auto write = [&](const char *text) {
+    std::ofstream f(path);
+    f << text;
+  };
+  std::vector<int32_t> rank;
+  size_t listed = 0;
+  std::string err;
+  write("# most critical first\n3\n1\n");
+  bool ok = loadLaFirst(path, 5, rank, listed, err) && listed == 2 && rank == std::vector<int32_t>({-1, 1, -1, 0, -1});
+  check(ok, "nets-first file: each listed net gets its line's rank");
+  // positions 0..4 hold ids 4, 3, 2, 1, 0; NTHU's order of positions is 2, 0, 4, 3, 1
+  std::vector<size_t> order{2, 0, 4, 3, 1};
+  check(laApplyFirst(order, {4, 3, 2, 1, 0}, rank) == 2 && order == std::vector<size_t>({1, 3, 2, 0, 4}),
+        "nets-first order: by id not position, file order first, the others keep theirs");
+  bool bad = true;
+  for (const char *text : {"5\n", "-1\n", "x\n", "1 2\n", "1\n1\n"}) {
+    write(text);
+    bad = bad && !loadLaFirst(path, 5, rank, listed, err);
+  }
+  check(bad, "nets-first file: index out of range, negative, a non-number, two on a line, a net twice refused");
+  std::remove(path.c_str());
+  check(!loadLaFirst("pd39route_selftest_no_such_file.txt", 5, rank, listed, err), "nets-first file: a missing file refused");
+}
+
 // pd39route (Part 133): buildNetTree equals buildNetTreeReference -- nodes
 // (order included), edges, adjacency and the return value -- on 3000 random
 // nets: rectilinear walks with repeated and overlapping legs (cycles), a few
@@ -9542,6 +9569,7 @@ int run() {
   testSlackOverrideFile();
   testTimingMultFile();
   testTimingRowsFile();
+  testLaFirst();
   testTimingTree();
   testPriceSeed();
   testSkipGiant();

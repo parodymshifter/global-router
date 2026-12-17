@@ -498,6 +498,21 @@ def main():
     check('PD39ROUTE_TIMING_ROWS sets a listed net\'s layers', w_no3.get('metal3', 0) == 0 and w_no3.get('metal5', 0) > 0
           and w_no5.get('metal5', 0) == 0 and w_no5.get('metal3', 0) > 0,
           f'crit horizontal wire by layer: metal3 forbidden {w_no3}, metal5 forbidden {w_no5}')
+    # Part 279: PD39ROUTE_LA_FIRST -- the same design; net 7 listed: layer assignment's own trace line, written only
+    # when it reorders, names it as the first net. Without the setting there is no such line.
+    firstf = os.path.join(work, 'rows25.first')
+    with open(firstf, 'w') as f:
+        f.write('7\n3\n')
+    errs = {}
+    for tag, extra in (('off', {}), ('on', {'PD39ROUTE_LA_FIRST': firstf})):
+        p = subprocess.run([router, cap, net, os.path.join(work, f'rows25.first{tag}.route')], env=sealed({**b25, **extra}),
+                           capture_output=True, text=True)
+        if p.returncode != 0:
+            raise RuntimeError(f'rows25 first{tag}: router exited {p.returncode}\n' + p.stderr[-2000:])
+        errs[tag] = p.stderr
+    m = re.search(r'^layer assignment: (\d+) listed nets first, starting with net (\d+)$', errs['on'], re.MULTILINE)
+    check('PD39ROUTE_LA_FIRST puts the listed nets first in layer assignment', bool(m) and m.groups() == ('2', '7')
+          and 'listed nets first' not in errs['off'], f'trace {m.group(0) if m else None}')
     # PD39ROUTE_P3D_DUMP (Part 264, trace only): the same design on the 2024 flow's settings, whose 3D pattern passes
     # run; instances written, the solution unchanged.
     prefix5 = os.path.join(work, 'p3ddump')

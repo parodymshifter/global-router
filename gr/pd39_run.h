@@ -1711,6 +1711,13 @@ void RouterRun::readInputs() {
                     << " nets, " << sinksN << " sinks, GCell " << gTimingTree.um << " um, kp " << gTimingTree.kp
                     << "; " << unbiased << " of them unclassed and without a row (not biased, so not used)\n";
         }
+        if (const char *ff = settings::get("PD39ROUTE_LA_FIRST"); ff && *ff) { // Part 279: nets first in layer assignment
+          std::string err;
+          size_t listed = 0;
+          if (!loadLaFirst(ff, gTiming.cls.size(), gLaFirstRank, listed, err))
+            fail(std::string("PD39ROUTE_LA_FIRST: ") + err);
+          std::cerr << "ISPD 2025 layer assignment order: " << listed << " nets first, from " << ff << "\n";
+        }
         if (const char *pf = settings::get("PD39ROUTE_POWER_MULT"); pf && *pf) { // Part 245: the power term per net
           if (!(gTiming.kp > 0) && !(gTimingTree.on() && gTimingTree.kp > 0))
             fail("PD39ROUTE_POWER_MULT needs a power term to scale: PD39ROUTE_POWER_LAYERS > 0 (or a "
