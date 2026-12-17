@@ -146,11 +146,9 @@ def heuristics(w, h, hc, vc, T, hs):
                 m, cr = 1 << 60, INF
                 for sx, sy in pairs:
                     d = abs(x - sx) + abs(y - sy)
-                    if d < m:
-                        m = d
+                    m = min(m, d)
                     v = abs(P[x] - P[sx]) + abs(Q[y] - Q[sy])
-                    if v < cr:
-                        cr = v
+                    cr = min(cr, v)
             manh[y * w + x] = hs * m
             colrow[y * w + x] = cr
     # ring: Chebyshev distance to the sinks' bounding box
@@ -159,7 +157,7 @@ def heuristics(w, h, hc, vc, T, hs):
     def ringof(x, y):
         dx = bx0 - x if x < bx0 else x - bx1 if x > bx1 else 0
         dy = by0 - y if y < by0 else y - by1 if y > by1 else 0
-        return dx if dx > dy else dy
+        return max(dy, dx)
 
     R = [ringof(i % w, i // w) for i in range(n)]
     maxr = max(R)
@@ -220,7 +218,7 @@ def analyse(path):
                 dx = bx0 - x if x < bx0 else x - bx1 if x > bx1 else 0
                 dy = by0 - y if y < by0 else y - by1 if y > by1 else 0
                 e = T_ + hs * (dx + dy)
-                hp[v] = e if e > manh[v] else manh[v]
+                hp[v] = max(manh[v], e)
         cands.append((f'perim{b}', hp))
         out[f'perim{b}_T'] = T_ / Cs if Cs > 0 else 0.0
     for name, hh in cands:

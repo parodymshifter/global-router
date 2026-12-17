@@ -71,7 +71,7 @@ def score(bench, route, name):
                        text=True).stdout
 
     def field(label):
-        m = re.search(r'^\s*' + label + r'\s+(\d+)', v, re.M)
+        m = re.search(r'^\s*' + label + r'\s+(\d+)', v, re.MULTILINE)
         return int(m.group(1)) if m else None
 
     rec = {'name': name, 'of': field('total overflow'), 'max': field('max overflow'), 'wl': field('scored wirelength')}
@@ -138,8 +138,7 @@ def flow(design, base, work, out=None, router='./pd39route', settings=None, sets
         if starts:
             jobfile = os.path.join(work, tag + '.late.jobs')
             with open(jobfile, 'w') as f:
-                for name, start in starts:
-                    f.write(' '.join([f'{tag}_{name}', bench, router] + settings + [f'PD3ROUTE_LA_FROM={start}'] + sets) + '\n')
+                f.writelines(' '.join([f'{tag}_{name}', bench, router] + settings + [f'PD3ROUTE_LA_FROM={start}'] + sets) + '\n' for name, start in starts)
             env = dict(os.environ, MAX_JOBS=str(min(2, len(starts))))
             with open(os.path.join(work, tag + '.late.log'), 'w') as lg:
                 subprocess.run([os.path.join(GR, 'run_batch.sh'), jobfile, work], cwd=GR, env=env, stdout=lg,

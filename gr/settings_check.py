@@ -31,7 +31,7 @@ def main():
     i = src.find('void testSettingsRegistry() {')
     if i >= 0:
         src = src[:i] + src[src.index('\n}\n', i) + 3:]
-    table = re.findall(r'^\s*\{"([A-Z][A-Z0-9_]*)", Kind::(\w+), "', head, re.M)
+    table = re.findall(r'^\s*\{"([A-Z][A-Z0-9_]*)", Kind::(\w+), "', head, re.MULTILINE)
     names = [n for n, _ in table]
     used = set(re.findall(r'"([A-Z][A-Z0-9]*ROUTE_[A-Z0-9_]+)"', src))
     used |= set(re.findall(r'settings::get\("(GR_[A-Z0-9_]+)"\)', src))  # Part 258: GR_SETTINGS_SEAL
@@ -60,7 +60,7 @@ def main():
         except settings_env.Clash as e:
             bad.append(str(e))
     # 2026-11-26: every setting's default (kDefaults, same names in the same order) and SETTINGS.md generated from both
-    dnames = re.findall(r'^\s*\{"([A-Z][A-Z0-9_]*)", "(?:[^"\\]|\\.)*"\},\s*$', head, re.M)
+    dnames = re.findall(r'^\s*\{"([A-Z][A-Z0-9_]*)", "(?:[^"\\]|\\.)*"\},\s*$', head, re.MULTILINE)
     if dnames != names:
         bad.append('kDefaults does not list the same names as kTable in the same order')
     sys.path.insert(0, HERE)

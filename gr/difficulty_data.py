@@ -67,7 +67,7 @@ def read_text(path):
 
 
 def num(pattern, text):
-    m = re.search(pattern, text, re.M)
+    m = re.search(pattern, text, re.MULTILINE)
     return float(m.group(1)) if m else None
 
 
@@ -130,7 +130,7 @@ def sta_of(s, n):
     if gain is None:  # before Part 188's loops
         gain = num(r'^# best \S+ delta ([-+\d.]+)', loop)
     wns, tns = num(r'^wns (\S+)', t), num(r'^tns (\S+)', t)
-    pw = re.search(r'^Total\s+\S+\s+\S+\s+\S+\s+(\S+)', t, re.M)
+    pw = re.search(r'^Total\s+\S+\s+\S+\s+\S+\s+(\S+)', t, re.MULTILINE)
     return dict(wns=wns, tns_ep=tns / ep if tns is not None and ep else None, power=float(pw.group(1)) if pw else None,
                 loop_gain=-gain if gain is not None else None)
 

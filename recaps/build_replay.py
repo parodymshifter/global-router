@@ -2,7 +2,9 @@
 """Build a Router Replay page.
 usage: build_replay.py <frames.tsv> <out.html> <title> <eyebrow> <views comma list> <hold seconds> <lede...>
 Views: congestion, layers, vias, search (images at img/<view>/fNNNN.jpg)."""
-import csv, json, sys
+import csv
+import json
+import sys
 
 tsv, out, title, eyebrow, views_arg, hold = sys.argv[1:7]
 lede = " ".join(sys.argv[7:])

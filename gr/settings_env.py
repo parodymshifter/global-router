@@ -65,7 +65,7 @@ class Clash(Exception):
 
 
 def find_file(item):
-    path = item[1:] if item.startswith('@') else item
+    path = item.removeprefix('@')
     if not os.path.isfile(path) and os.path.isfile(os.path.join(HERE, path)):
         path = os.path.join(HERE, path)
     if not os.path.isfile(path):

@@ -30,9 +30,9 @@ def main():
     new = json.load(open(a.new))
     nb = new["best"]
     print("### Router timing: %s" % new["router"])
-    print("")
+    print()
     print("%s, %s, %s" % (new["compiler"], new["platform"], new.get("cpu", "unknown CPU")))
-    print("")
+    print()
     problems = []
     if not new["legal"]:
         problems.append("the routed output is not legal (see verify*.txt)")
@@ -48,7 +48,7 @@ def main():
 
     if old is None:
         print("No earlier result to compare with; this run becomes the first data point.")
-        print("")
+        print()
         print("| metric | this run |")
         print("|---|---|")
         for k, label in (("cpu_s", "CPU seconds"), ("wall_s", "wall seconds"), ("rss_mb", "peak memory MB"),
@@ -63,7 +63,7 @@ def main():
             print("| %s | %s | %s | %+.1f%% |" % (label, ob[k], nb[k], pct(nb[k], ob[k])))
         for k, label in (("overflow", "total overflow"), ("wirelength", "scored wirelength")):
             print("| %s | %s | %s | %s |" % (label, ob[k], nb[k], "same" if ob[k] == nb[k] else "CHANGED"))
-        print("")
+        print()
         if not same_platform:
             print("The earlier run used a different compiler or platform, or CPU, so timings are not compared strictly.")
         else:
@@ -73,7 +73,7 @@ def main():
                 problems.append("peak memory grew %.1f%% (limit %.0f%%)" % (pct(nb["rss_mb"], ob["rss_mb"]), a.rss_limit))
             if (nb["overflow"], nb["wirelength"]) != (ob["overflow"], ob["wirelength"]):
                 print("Behaviour change: the routes differ from the earlier run (overflow or wirelength moved).")
-                print("")
+                print()
 
     if problems:
         print("**Problems:**")

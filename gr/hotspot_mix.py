@@ -174,8 +174,7 @@ def main():
             mx = defaultdict(int)
             for c in cand[n]:
                 for e, a_ in c[0].items():
-                    if a_ > mx[e]:
-                        mx[e] = a_
+                    mx[e] = max(mx[e], a_)
             for e, a_ in mx.items():
                 worst[e] += a_
         hot = {e for e, a_ in worst.items() if use[e] + a_ > cap_of(g, e)}
@@ -186,8 +185,7 @@ def main():
         vid = {}
         with open(lp, 'w') as f:
             f.write('Minimize\n obj:')
-            for i in eid.values():
-                f.write(f' + o{i}')
+            f.writelines(f' + o{i}' for i in eid.values())
             for ni, n in enumerate(multi):
                 for k, c in enumerate(cand[n]):
                     vid[(n, k)] = f'x{ni}_{k}'

@@ -16,7 +16,11 @@ alone. Read archived routes with `xz -dc` (or `gunzip -c` for ones not yet conve
 
   nice -n 19 python3 gr/archive_compact.py [--dry-run]
 """
-import hashlib, os, subprocess, sys, time
+import hashlib
+import os
+import subprocess
+import sys
+import time
 
 ROOT = os.path.expanduser('~/Code/GlobalRouterRuns')
 HASHES = os.path.join(ROOT, 'ARCHIVE_HASHES.tsv')
@@ -37,8 +41,7 @@ def log(msg):
 
 def stem(path):
     for s in ('.gz', '.xz'):
-        if path.endswith(s):
-            path = path[:-len(s)]
+        path = path.removesuffix(s)
     for s in KINDS:
         if path.endswith(s):
             return path[:-len(s)]
@@ -47,8 +50,7 @@ def stem(path):
 
 def kind(path):
     for s in ('.gz', '.xz'):
-        if path.endswith(s):
-            path = path[:-len(s)]
+        path = path.removesuffix(s)
     for s in KINDS:
         if path.endswith(s):
             return s

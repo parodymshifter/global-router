@@ -39,7 +39,7 @@ import time
 from collections import defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import hotspot_mix as hm  # noqa: E402
+import hotspot_mix as hm
 
 EPS = 1e-5  # wirelength tie-break per edge (overflow units)
 
@@ -747,9 +747,7 @@ def main():
                         x[a[0]] = v
                     elif section == 1 and a[0][0] == 'q':
                         margin += v
-                    elif section == 2 and a[0][0] == 'm':
-                        pi[hot[int(a[0][1:])]] += min(1.0, abs(v))
-                    elif section == 2 and a[0][0] == 'c':
+                    elif section == 2 and a[0][0] == 'm' or section == 2 and a[0][0] == 'c':
                         pi[hot[int(a[0][1:])]] += min(1.0, abs(v))
                     elif section == 2 and a[0][0] == 'h':
                         pi[hot[int(a[0][1:])]] += 0.5 * min(1.0, abs(v))

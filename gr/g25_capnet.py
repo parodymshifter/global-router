@@ -27,7 +27,14 @@ slack in the 6th significant digit (5.71728e-10 vs 5.71729e-10: floating-point n
 Usage: python3 gr/g25_capnet.py --def D.def --sdc D.sdc --weights-from REF.cap --cap OUT.cap --net OUT.net
        [--work DIR] [--eval-dir DIR] [--openroad BIN] [--expect-cap REF.cap --expect-net REF.net]
 """
-import argparse, collections, math, os, re, struct, subprocess, sys, tempfile
+import argparse
+import collections
+import math
+import os
+import struct
+import subprocess
+import sys
+import tempfile
 
 EVAL_DIR = os.path.expanduser('~/Code/GlobalRouterRuns/ispd25eval')
 OPENROAD = os.path.expanduser('~/Code/OpenROAD_ISPD25/build/src/openroad')

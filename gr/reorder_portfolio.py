@@ -54,7 +54,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import settings_env  # noqa: E402  Part 258: one loader, clean and sealed environments
+import settings_env  # Part 258: one loader, clean and sealed environments
 
 GR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_SPREADS = '64,56,80,68,60,72'
@@ -128,8 +128,7 @@ def variants(spreads):
 def run_batch(work, tag, bench, router, settings, sets, runs, jobs, part):
     jobfile = os.path.join(work, f'{tag}.{part}.jobs')
     with open(jobfile, 'w') as f:
-        for label, extra in runs:
-            f.write(' '.join([f'{tag}_{label}', bench, router] + settings + SEARCH + extra + sets) + '\n')
+        f.writelines(' '.join([f'{tag}_{label}', bench, router] + settings + SEARCH + extra + sets) + '\n' for label, extra in runs)
     env = dict(os.environ, MAX_JOBS=str(jobs))
     with open(os.path.join(work, f'{tag}.{part}.log'), 'w') as log:
         subprocess.run([os.path.join(GR, 'run_batch.sh'), jobfile, work], cwd=GR, env=env, stdout=log,
@@ -139,7 +138,7 @@ def run_batch(work, tag, bench, router, settings, sets, runs, jobs, part):
     for line in open(jobfile + '.summary'):
         r = parse_summary(line)
         if r['name'] in labels:
-            r['spread'] = labels[r['name']][2:] if labels[r['name']].startswith('sp') else labels[r['name']]
+            r['spread'] = labels[r['name']].removeprefix('sp')
             recs.append(r)
     return recs
 
@@ -191,7 +190,7 @@ class Design:
         """A run ended: keep its summary and decide what this design runs next."""
         stage, label, _ = item
         for r in recs:
-            r.setdefault('spread', label[2:] if label.startswith('sp') else label)
+            r.setdefault('spread', label.removeprefix('sp'))
         self.recs += recs
         rec = recs[0] if recs else None
         what = 'without the slow tier' if label == 'noslow' else f'at spread {label[2:]}'
@@ -229,7 +228,7 @@ def schedule(designs, jobs, log=print, runner=None, stagger=6.0):
     order the designs were given in. Routes do not depend on the order or on how many run at once (each run is its own
     router process); only wall time does. runner(design, item, jobs) -> summaries replaces the router for the self-test;
     stagger (s) spaces launches so run_batch.sh's machine-wide count sees each new router before the next starts."""
-    from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
+    from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
     jobs = max(1, min(3, jobs))
     runner = runner or (lambda d, item, j: d.run(item, j))
     running = {}
@@ -302,7 +301,7 @@ def check_two_ended(work, tag, label, router, sets):
     """The router must be a build that has the two-ended search: an older one ignores the setting without a word."""
     err = os.path.join(work, f'{tag}_{label}.stderr')
     if any(x.startswith('PD39ROUTE_SEARCH_BIDIR=') and not x.endswith('=0') for x in SEARCH + sets) and not (
-            os.path.exists(err) and re.search(r'^two-ended search: \d+ searches', open(err, errors='replace').read(), re.M)):
+            os.path.exists(err) and re.search(r'^two-ended search: \d+ searches', open(err, errors='replace').read(), re.MULTILINE)):
         raise SystemExit(f'reorder_portfolio.py: {router} did not search from both ends (no "two-ended search:" line in '
                          f'{err}): pass --router a build with PD39ROUTE_SEARCH_BIDIR')
 
@@ -312,8 +311,7 @@ def finish(work, tag, recs, t0, jobs, out, log):
     best = best_of(recs)
     with open(os.path.join(work, 'portfolio.tsv'), 'w') as f:
         f.write('spread\t' + '\t'.join(FIELDS) + '\tkept\n')
-        for r in recs:
-            f.write(f"{r['spread']}\t" + '\t'.join(r.get(k, '') for k in FIELDS) + f"\t{'kept' if r is best else ''}\n")
+        f.writelines(f"{r['spread']}\t" + '\t'.join(r.get(k, '') for k in FIELDS) + f"\t{'kept' if r is best else ''}\n" for r in recs)
         f.write(f"# {tag}: {len(recs)} runs in {wall:.0f} s wall ({jobs} at a time after the first); kept "
                 + (f"{desc(best)}: overflow {best['of']}, max {best['max']}, wirelength {best['wl']}" if best
                    else 'nothing (no run with status=OK)') + '\n')

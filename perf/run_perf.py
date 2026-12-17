@@ -58,7 +58,7 @@ def cpu_model():
 
 def parse_verify(text):
     def num(label):
-        m = re.search(r"^\s*" + re.escape(label) + r"\s+(-?\d+)", text, re.M)
+        m = re.search(r"^\s*" + re.escape(label) + r"\s+(-?\d+)", text, re.MULTILINE)
         return int(m.group(1)) if m else None
 
     return {

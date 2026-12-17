@@ -16,8 +16,8 @@ times their weight; "busy threads" is that CPU time over the stage's wall time.
 """
 import argparse
 import bisect
-import re
 import collections
+import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET

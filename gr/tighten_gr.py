@@ -118,8 +118,8 @@ def main():
                 P[y + 1][x + 1] = r + P[y][x + 1] + P[y + 1][x] - P[y][x]
         side = max(2, int(a.side * min(nx, ny)))
         best, bx, by = -1.0, 0, 0
-        for y in range(0, ny - side + 1):
-            for x in range(0, nx - side + 1):
+        for y in range(ny - side + 1):
+            for x in range(nx - side + 1):
                 s = P[y + side][x + side] - P[y][x + side] - P[y + side][x] + P[y][x]
                 if s > best:
                     best, bx, by = s, x, y

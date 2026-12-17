@@ -25,7 +25,7 @@ OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(os.path
                                                          'conversations')
 RESULT_LINES, LINE_CHARS, INPUT_LINES = 12, 300, 40
 TAG = re.compile(r'<(system-reminder|local-command-stdout|local-command-caveat|command-message|command-args|'
-                 r'user-prompt-submit-hook|task-notification)>.*?</\1>', re.S)
+                 r'user-prompt-submit-hook|task-notification)>.*?</\1>', re.DOTALL)
 
 
 def local(ts):

@@ -19,11 +19,10 @@ WORK_DIR must not contain a space (OpenROAD sources its script unquoted).
 import os
 import shutil
 import sys
-from typing import Optional
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import timing_loop as tl  # noqa: E402
+import timing_loop as tl
 
 TOL = {'tns': 1e-6, 'wns': 1e-6, 'power': 1e-4}
 # a net's slack is printed to 1e-6 ns; after REPLACE the session's incremental timing can differ from a fresh session's
@@ -126,7 +125,7 @@ if __name__ == '__main__':
     a = sys.argv[1:]
     if a == ['--selftest']:
         sys.exit(0 if selftest() else 1)
-    session_bin: Optional[str] = tl.OPENROAD_INC
+    session_bin: str | None = tl.OPENROAD_INC
     if '--no-session' in a:
         a.remove('--no-session')
         session_bin = None

@@ -24,7 +24,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import settings_env  # noqa: E402  Part 258: the one parser of settings files
+import settings_env  # Part 258: the one parser of settings files
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -68,10 +68,10 @@ FAMILIES = [  # name prefix -> which mechanism (the router generation that intro
 def table():
     head = open(os.path.join(HERE, 'pd39_settings.h')).read()
     rows = []
-    for m in re.finditer(r'^\s*\{"([A-Z0-9_]+)", Kind::(\w+), ' + STR + r'(?:, ' + STR + r')?\},\s*$', head, re.M):
+    for m in re.finditer(r'^\s*\{"([A-Z0-9_]+)", Kind::(\w+), ' + STR + r'(?:, ' + STR + r')?\},\s*$', head, re.MULTILINE):
         rows.append({'name': m.group(1), 'kind': m.group(2), 'meaning': m.group(3).replace('\\"', '"'),
                      'allowed': m.group(4)})
-    defaults = dict(re.findall(r'^\s*\{"([A-Z0-9_]+)", ' + STR + r'\},\s*$', head, re.M))
+    defaults = dict(re.findall(r'^\s*\{"([A-Z0-9_]+)", ' + STR + r'\},\s*$', head, re.MULTILINE))
     for r in rows:
         r['default'] = defaults.get(r['name'], '?').replace('\\"', '"').replace("\\'", "'")
     return rows
@@ -175,7 +175,7 @@ def interactions(names):
         add(p, f'**`{p}={off}`{also} switches off what these settings control** ({why}): '
                + ', '.join(f'`{c}`' for c in kids) + '. A set one then changes nothing and is logged as ignored.')
     for (p, why), kids in ons.items():
-        add(p, f'**Unlocks** ' + ', '.join(f'`{c}`' for c in kids) + f' ({why}): they act only when this setting is '
+        add(p, '**Unlocks** ' + ', '.join(f'`{c}`' for c in kids) + f' ({why}): they act only when this setting is '
                'set, and are logged as ignored otherwise.')
     for (k, nf, new, of, old), sts in reps.items():
         add(k, f'**Replaced by a later settings file:** `{nf}` sets `{new}` over `{of}`\'s `{old}` (an `override` '
@@ -283,7 +283,7 @@ def glossary_problems(text=None):
         body = text + '\n' + (open(intro).read() if os.path.exists(intro) else '')
     else:
         body = text
-    names = ' | '.join(re.findall(r'^\*\*(.+?)\.\*\*', text, re.M)).lower()
+    names = ' | '.join(re.findall(r'^\*\*(.+?)\.\*\*', text, re.MULTILINE)).lower()
     body = re.sub(r'`[^`]*`', '', body).lower()  # file and setting names are not words to explain
     return [w for w in JARGON if re.search(r'(?<![a-z])' + re.escape(w), body) and w not in names]
 

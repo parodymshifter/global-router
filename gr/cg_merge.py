@@ -23,7 +23,7 @@ import sys
 from collections import defaultdict, deque
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import hotspot_mix as hm  # noqa: E402
+import hotspot_mix as hm
 
 
 def pin_tiles(gr_path, g, want):

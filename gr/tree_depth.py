@@ -23,7 +23,7 @@ from collections import deque
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import elmore_rows  # noqa: E402
+import elmore_rows
 
 
 def route_nets(path, want):
@@ -147,8 +147,7 @@ def measure(route, design_dir, slack_file, mode, top=None, listing=None):
     if listing:
         with open(listing, 'w') as f:
             f.write('index\tnet\tclass\tslack\tsinks\tcrit_manhattan\tcrit_path\tworst_sink_detour\tsinks_off_route\n')
-            for r in rows:
-                f.write('\t'.join(str(v) for v in r) + '\n')
+            f.writelines('\t'.join(str(v) for v in r) + '\n' for r in rows)
     return rows
 
 

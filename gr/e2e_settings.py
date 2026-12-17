@@ -20,7 +20,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import settings_env  # noqa: E402  Part 258
+import settings_env  # Part 258
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SHORT = {'VROUTE_FAST_ROUNDS': '6', 'VROUTE_SLOW_ROUNDS': '30', 'PD5ROUTE_REGION_ROUNDS': '40',
@@ -160,7 +160,7 @@ def main():
         b = run('residue', {**off, var: val}, var.lower())
         check(f'{var} changes the region stage', lines(b, 'region round ') != rr0 and len(rr0) > 0)
     b = run('residue', {**off, 'PD39ROUTE_REGION_WALL_H': '8'}, 'wallh')
-    pops = lambda t: sum(int(m.group(1)) for m in re.finditer(r'^region round \d+: .*?pops (\d+)\)', t, re.M))
+    pops = lambda t: sum(int(m.group(1)) for m in re.finditer(r'^region round \d+: .*?pops (\d+)\)', t, re.MULTILINE))
     check('PD39ROUTE_REGION_WALL_H runs in the region stage and cuts its search work',
           any(' wall-h B 8 ' in l for l in lines(b, 'region round ')) and pops(b) < pops(base_res),
           f'region pops {pops(b)} vs {pops(base_res)}')
@@ -209,13 +209,13 @@ def main():
     def slow_pops(text):
         return sum(int(m.group(1)) for l in lines(text, 'slow round ') for m in [re.search(r' pops (\d+)', l)] if m)
     b = run('slow', {'PD39ROUTE_SEARCH_BIDIR': '1'}, 'bidir')
-    m = re.search(r'^two-ended search: (\d+) searches, (\d+) nodes settled from the sources, (\d+) from the sinks', b, re.M)
+    m = re.search(r'^two-ended search: (\d+) searches, (\d+) nodes settled from the sources, (\d+) from the sinks', b, re.MULTILINE)
     pb, p0 = slow_pops(b), slow_pops(run('slow', {}, 'base'))
     # Part 199: value 2 adds the heuristic to both ends -- fewer slow-tier expansions again than value 1 on this design
     c = run('slow', {'PD39ROUTE_SEARCH_BIDIR': '2'}, 'bidir2')
     pc = slow_pops(c)
     check('PD39ROUTE_SEARCH_BIDIR=2 adds the heuristic to both ends',
-          bool(re.search(r'^two-ended search: \d+ searches', c, re.M)) and 0 < pc < pb, f'slow-tier pops {pc} vs {pb} (value 1)')
+          bool(re.search(r'^two-ended search: \d+ searches', c, re.MULTILINE)) and 0 < pc < pb, f'slow-tier pops {pc} vs {pb} (value 1)')
     check('PD39ROUTE_SEARCH_BIDIR searches from both ends, slow tier included',
           bool(m) and int(m.group(1)) > 0 and int(m.group(3)) > 0 and 0 < pb < p0,
           (m.group(0)[:90] if m else 'no two-ended line') + f'; slow-tier pops {pb} vs {p0}')
@@ -226,7 +226,7 @@ def main():
     with open(seed, 'w') as f:
         f.write('# e2e: one row\n' + ''.join(f'H {x} 30 1\n' for x in range(59)))
     b = run('slow', {'PD39ROUTE_PRICE_SEED': seed + ',4'}, 'seed')
-    m = re.search(r'^price seed: (\d+) wire-cost reads paid a seeded price', b, re.M)
+    m = re.search(r'^price seed: (\d+) wire-cost reads paid a seeded price', b, re.MULTILINE)
     a = run('slow', {}, 'base')
     strip = lambda l: l.split(' overflow ')[1].split(' (')[0] if ' overflow ' in l else l
     la, lb = lines(a, 'slow round '), lines(b, 'slow round ')
@@ -237,7 +237,7 @@ def main():
     # wire-cost reads priced against a reserved capacity (only the cost itself increments it), and the slow tier's
     # rounds differ from the run without it.
     b = run('slow', {'PD39ROUTE_PIN_RESERVE': '2'}, 'pinres')
-    m = re.search(r'^pin reserve: (\d+) wire-cost reads priced against a reserved capacity', b, re.M)
+    m = re.search(r'^pin reserve: (\d+) wire-cost reads priced against a reserved capacity', b, re.MULTILINE)
     lb = lines(b, 'slow round ')
     check('PD39ROUTE_PIN_RESERVE prices edges near pins against a reserved capacity',
           bool(m) and int(m.group(1)) > 0 and [strip(l) for l in la[:6]] != [strip(l) for l in lb[:6]],
@@ -245,7 +245,7 @@ def main():
     # Part 210: PD39ROUTE_REGION_ROUND0=over -- the region stage's round 0 reroutes only overflowed nets: its own
     # round-0 trace counts fewer reroutes than the default's blanket round 0 on the residue design.
     def round0(text):
-        m = re.search(r'^region round 0: 2D overflow \d+ \(rerouted (\d+)', text, re.M)
+        m = re.search(r'^region round 0: 2D overflow \d+ \(rerouted (\d+)', text, re.MULTILINE)
         return int(m.group(1)) if m else None
     b = run('residue', {**off, 'PD39ROUTE_REGION_ROUND0': 'over'}, 'round0over')
     a = run('residue', {**off}, 'base')
@@ -269,14 +269,14 @@ def main():
     heads = lambda tag: [l.split()[0] for l in open(os.path.join(work, f'giant.{tag}.route')) if l[:1].isalpha()]
     ha, hb = heads('base'), heads('skipgiant')
     check('PD39ROUTE_SKIP_GIANT leaves the exempt net unrouted',
-          re.search(r'^skip giant nets: 1 nets with more than 1000 pins', b, re.M) is not None and 'gbig' in ha and
+          re.search(r'^skip giant nets: 1 nets with more than 1000 pins', b, re.MULTILINE) is not None and 'gbig' in ha and
           'gbig' not in hb and len(hb) == len(ha) - 1, f'route blocks {len(hb)} vs {len(ha)}; gbig written: '
           f'{"gbig" in hb} vs {"gbig" in ha}')
     # Part 235: PD39ROUTE_DETOUR_PROBE=1 (trace only) -- its own report line counts sampled maze piece reroutes, and
     # the route is byte for byte the route without it.
     a = run('hard', {**off}, 'probeoff')
     b = run('hard', {**off, 'PD39ROUTE_DETOUR_PROBE': '1'}, 'probe1')
-    m = re.search(r'^detour probe: 1 in 1, (\d+) maze piece reroutes sampled', b, re.M)
+    m = re.search(r'^detour probe: 1 in 1, (\d+) maze piece reroutes sampled', b, re.MULTILINE)
     same = open(os.path.join(work, 'hard.probeoff.route')).read() == open(os.path.join(work, 'hard.probe1.route')).read()
     check('PD39ROUTE_DETOUR_PROBE prices sampled maze reroutes and leaves the route unchanged',
           m is not None and int(m.group(1)) > 0 and same and 'detour probe:' not in a,
@@ -285,7 +285,7 @@ def main():
     # and the route is byte for byte the route without it.
     b = run('residue', {**off, 'PD39ROUTE_REGION_SPEC': '8'}, 'spec8')
     a = run('residue', {**off}, 'base')
-    m = re.search(r'^region spec round \d+: (\d+) reroutes, .*; B 8: replayed \d+ ', b, re.M)
+    m = re.search(r'^region spec round \d+: (\d+) reroutes, .*; B 8: replayed \d+ ', b, re.MULTILINE)
     same = open(os.path.join(work, 'residue.base.route')).read() == open(os.path.join(work, 'residue.spec8.route')).read()
     check('PD39ROUTE_REGION_SPEC tallies the region stage and leaves the route unchanged',
           m is not None and int(m.group(1)) > 0 and same and 'region spec' not in a,
@@ -296,13 +296,13 @@ def main():
     b = run('hard', {**off, 'PD39ROUTE_REFINE_KEEP_ABOVE': '1'}, 'keepabove1')
     c = run('hard', {**off, 'PD39ROUTE_REFINE_KEEP_ABOVE': '1000000000'}, 'keepabovehuge')
     a = run('hard', {**off, 'PD39ROUTE_REFINE_KEEP_ABOVE': '0'}, 'keepaboveoff')  # fast08.env sets it (Part 213)
-    rv = lambda t: [m.group(1) for m in re.finditer(r'^refine iter \d+ margin \d+: .*reverted (\d+)\)', t, re.M)]
+    rv = lambda t: [m.group(1) for m in re.finditer(r'^refine iter \d+ margin \d+: .*reverted (\d+)\)', t, re.MULTILINE)]
     check('PD39ROUTE_REFINE_KEEP_ABOVE keeps every reroute above N',
-          re.search(r'^refinement: entering at \d+ units of 2D overflow, keeping every reroute', b, re.M) is not None
+          re.search(r'^refinement: entering at \d+ units of 2D overflow, keeping every reroute', b, re.MULTILINE) is not None
           and rv(b) and all(v == '0' for v in rv(b)) and any(v != '0' for v in rv(a)),
           f'reverted per iteration {rv(b)[:4]} vs {rv(a)[:4]}')
     check('PD39ROUTE_REFINE_KEEP_ABOVE leaves revert below N',
-          re.search(r'^refinement: entering at \d+ units of 2D overflow, acceptance unchanged', c, re.M) is not None
+          re.search(r'^refinement: entering at \d+ units of 2D overflow, acceptance unchanged', c, re.MULTILINE) is not None
           and rv(c) == rv(a), f'{rv(c)[:4]} vs {rv(a)[:4]}')
     # Part 193: PD39ROUTE_SLOW_SEARCHES -- batches must also hold K nets needing a search: the slow rounds' own trace
     # counts fewer batches than without.
@@ -315,7 +315,7 @@ def main():
     # the run makes fewer batches than without it (not necessarily more than the ungated quota: once routes differ,
     # batch counts do too).
     c = run('slow', {'PD39ROUTE_SLOW_SEARCHES': '200,2000'}, 'slowsearchesgate')
-    m = re.search(r'^slow tier search quota: from round (\d+) ', c, re.M)
+    m = re.search(r'^slow tier search quota: from round (\d+) ', c, re.MULTILINE)
     nc = slow_batches(c)
     check('PD39ROUTE_SLOW_SEARCHES=K,below opens the quota mid-tier', bool(m) and int(m.group(1)) > 0 and nc < nb0,
           (m.group(0) if m else 'no quota line') + f'; {nc} batches (ungated {nb}, none {nb0})')
@@ -429,14 +429,14 @@ def main():
         check('refused at start-up: ' + ' + '.join(combo), p.returncode != 0 and needle in p.stderr,
               f'exit {p.returncode}')
     b = run('residue', {**off, 'PD39ROUTE_REFINE_SHIFT': '2'}, 'shift')
-    m = re.search(r'^refine shift: k 2 radius 2: (\d+) legal nets', b, re.M)
+    m = re.search(r'^refine shift: k 2 radius 2: (\d+) legal nets', b, re.MULTILINE)
     check('PD39ROUTE_REFINE_SHIFT runs before refinement', bool(m), m.group(0) if m else 'no refine shift line')
     # Part 191: PD39ROUTE_REFINE_EVICT -- blocker eviction chains before refinement's first iteration: the pass's
     # own per-pass trace line (written only while it runs) and its summary after refinement.
     b = run('residue', {**off, 'PD39ROUTE_REFINE_EVICT': '50,10,8,1'}, 'evict')
-    m = re.search(r'^refine evict: pass 0: (\d+) overflowed nets tried', b, re.M)
+    m = re.search(r'^refine evict: pass 0: (\d+) overflowed nets tried', b, re.MULTILINE)
     check('PD39ROUTE_REFINE_EVICT runs before refinement', bool(m) and int(m.group(1)) > 0 and
-          bool(re.search(r'^refine evict: 2D overflow \d+ -> \d+', b, re.M)), m.group(0) if m else 'no refine evict line')
+          bool(re.search(r'^refine evict: 2D overflow \d+ -> \d+', b, re.MULTILINE)), m.group(0) if m else 'no refine evict line')
     b = run('residue', {**off, 'PD39ROUTE_REFINE_ANNEAL': '5,0.9'}, 'anneal')
     check('PD39ROUTE_REFINE_ANNEAL runs in refinement', any(' anneal T ' in l for l in lines(b, 'refine iter ')))
     # Part 168: PD39ROUTE_REFINE_STOP=1 -- refinement stops at its first iteration without gain (residue design,
@@ -535,7 +535,7 @@ def main():
         if p.returncode != 0:
             raise RuntimeError(f'pin25 {tag}: router exited {p.returncode}\n' + p.stderr[-2000:])
         if tag == 'pinres':
-            m = re.search(r'^pin reserve: (\d+) wire-cost reads priced against a reserved capacity', p.stderr, re.M)
+            m = re.search(r'^pin reserve: (\d+) wire-cost reads priced against a reserved capacity', p.stderr, re.MULTILINE)
     differs = open(outs2['ref'], 'rb').read() != open(outs2['pinres'], 'rb').read()
     check('PD39ROUTE_PIN_RESERVE prices the 2024 score-aware cost against a reserved capacity',
           bool(m) and int(m.group(1)) > 0 and differs,
@@ -552,7 +552,7 @@ def main():
                        env=sealed({**b25, **rc, 'PD39ROUTE_TIMING_ROWS': rows['no5'], 'PD39ROUTE_TIMING_TREE': tree}),
                        capture_output=True, text=True)
     w_tree = run25({**rc, 'PD39ROUTE_TIMING_ROWS': rows['no5'], 'PD39ROUTE_TIMING_TREE': tree}, 'treeon')
-    m = re.search(r'^layer assignment round 0: path-aware timing rows on (\d+) net trees, (\d+) fell back', p.stderr, re.M)
+    m = re.search(r'^layer assignment round 0: path-aware timing rows on (\d+) net trees, (\d+) fell back', p.stderr, re.MULTILINE)
     check('PD39ROUTE_TIMING_TREE gives a listed net path-aware rows', bool(m) and m.group(1) != '0' and
           w_rows.get('metal3', 0) > 0 and w_rows.get('metal5', 0) == 0 and w_tree.get('metal5', 0) > 0 and
           w_tree.get('metal3', 0) == 0,
@@ -579,7 +579,7 @@ def main():
     pk = {'PD39ROUTE_POWER_LAYERS': '50', 'PD39ROUTE_LAYER_C': '1,1,10,1,1,1'}
     w_pk, _ = wire25(pk, 'uniform')
     w_pm, err = wire25({**pk, 'PD39ROUTE_POWER_MULT': pmf}, 'mult')
-    m = re.search(r'^ISPD 2025 power: per-net multipliers from \S+: 12 nets listed, 12 at 0', err, re.M)
+    m = re.search(r'^ISPD 2025 power: per-net multipliers from \S+: 12 nets listed, 12 at 0', err, re.MULTILINE)
     check('PD39ROUTE_POWER_MULT scales a listed net\'s power term', bool(m) and w_pk.get('metal3', 0) == 0 and
           w_pm.get('metal3', 0) > 0, f'trace {m.group(0)[:60] if m else None}; unclassed horizontal wire by layer: uniform '
           f'power term {w_pk}, multipliers 0 {w_pm}')

@@ -18,7 +18,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from search_bound_sim import load, dijkstra, stage_of, INF  # noqa: E402
+from search_bound_sim import INF, dijkstra, load, stage_of
 
 
 def bidir(w, h, hc, vc, S, T):
@@ -159,8 +159,7 @@ def main():
     if a.out:
         with open(a.out, 'w') as f:
             f.write('file\tbox\trouter_pops\tok\tbidir_fwd\tbidir_bwd\tone_ended_fwd\tone_ended_bwd\tsources\tsinks\tstage\tastar_fwd\tastar_bwd\n')
-            for r in rows:
-                f.write(f"{r['file']}\t{r['box']}\t{r['pops']:.0f}\t{int(r['ok'])}\t{r['f']}\t{r['b']}\t{r['fwd']}\t{r['bwd']}\t{r['ns']}\t{r['nt']}\t{r['stage']}\t{r['af']}\t{r['ab']}\n")
+            f.writelines(f"{r['file']}\t{r['box']}\t{r['pops']:.0f}\t{int(r['ok'])}\t{r['f']}\t{r['b']}\t{r['fwd']}\t{r['bwd']}\t{r['ns']}\t{r['nt']}\t{r['stage']}\t{r['af']}\t{r['ab']}\n" for r in rows)
     P = sum(r['pops'] for r in rows)
     B = sum(r['f'] + r['b'] for r in rows)
     print(f"{n} instances, {sum(r['ok'] for r in rows)} reproduce the found cost (bidirectional)")

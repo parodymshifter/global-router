@@ -8,7 +8,11 @@ maps/zero1213); <out dir> gets index.html, and its img/ must already hold 3d_<de
 (gr/grview --palette amber) and 2d_<design>.png (gr/grid_png.py --palette amber). The record routes
 are read from the run archive's p249 folder for their hash, overflow and wirelength.
 """
-import hashlib, os, re, struct, sys
+import hashlib
+import os
+import re
+import sys
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gr"))
 import grid_png
 

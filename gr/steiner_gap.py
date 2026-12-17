@@ -23,8 +23,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import elmore_rows  # noqa: E402
-import tree_depth  # noqa: E402
+import elmore_rows
+import tree_depth
 
 
 def steps2d(segs, g):
@@ -108,8 +108,7 @@ def measure(binary, route, design_dir, slack_file, mode, listing=None):
         keys = ['i', 'net', 'cls', 'k', 'hpwl', 'mst', 'rsmt', 'how', 'lb', 'steps', 'cw', 'cp', 'rd']
         with open(listing, 'w') as f:
             f.write('\t'.join(keys) + '\n')
-            for o in out:
-                f.write('\t'.join(str(o[x]) for x in keys) + '\n')
+            f.writelines('\t'.join(str(o[x]) for x in keys) + '\n' for o in out)
     return out
 
 

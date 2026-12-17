@@ -95,7 +95,7 @@ def main():
         if r['osc']:
             rounds, sh = r['osc']
             osc = ' / '.join('-' if x is None else f'{x:.2f}' for x in sh) + f' ({rounds} rounds)'
-        print(f'{r["parent"]:9s} {r["var"]:7s} {r["of"]:8d} {wl:>14s} {str(r["d2"]):>7s} {tm:>15s} {r["kept"]:>4s}  '
+        print(f'{r["parent"]:9s} {r["var"]:7s} {r["of"]:8d} {wl:>14s} {r["d2"]!s:>7s} {tm:>15s} {r["kept"]:>4s}  '
               f'{pf:45s} {osc}')
 
 

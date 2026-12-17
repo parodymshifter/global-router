@@ -181,10 +181,8 @@ def blocks(lines, here, used, toc):
 
 def cells(row):
     row = row.strip()
-    if row.startswith('|'):
-        row = row[1:]
-    if row.endswith('|'):
-        row = row[:-1]
+    row = row.removeprefix('|')
+    row = row.removesuffix('|')
     return [c.strip() for c in re.split(r'(?<!\\)\|', row)]
 
 
@@ -247,7 +245,7 @@ def glossary_aliases():
     """Glossary entry names (and each part of a combined name) -> the entry's anchor, from gr/settings_glossary.md."""
     aliases = {}
     text = open(os.path.join(HERE, 'settings_glossary.md')).read()
-    for raw in re.findall(r'^\*\*(.+?)\.\*\*', text, re.M):
+    for raw in re.findall(r'^\*\*(.+?)\.\*\*', text, re.MULTILINE):
         name = raw.replace('\\', '').lower()
         ident = 'g-' + re.sub(r'[^a-z0-9]+', '-', name).strip('-')
         aliases.setdefault(name, ident)
@@ -262,7 +260,7 @@ def link_italics(body, aliases, page):
     """Each italic word that names a glossary entry links to it (on another page, to SETTINGS.html#entry)."""
     def link(m):
         word = re.sub(r'<[^>]+>', '', m.group(1)).lower()
-        for w in (word, word[:-1] if word.endswith('s') else word, word[:-2] if word.endswith('es') else word,
+        for w in (word, word.removesuffix('s'), word.removesuffix('es'),
                   word + 's'):
             if w in aliases:
                 return f'<a href="{page}#{aliases[w]}"><em>{m.group(1)}</em></a>'
