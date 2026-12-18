@@ -6451,14 +6451,11 @@ void testWallAwareHeuristic() {
 // exception of either kind (std::exception, anything else) and an empty function are each caught, and each failure names what it was writing.
 void testGuardedFlushSurvivesAThrowingFlush() {
   int ran = 0;
-  guardedFlush([&] { ++ran; }, "a counter");
-  check(ran == 1, "guardedFlush runs the flush once");
-  bool survived = false;
-  guardedFlush([] { throw std::runtime_error("disk full"); }, "a trace");
-  guardedFlush([] { throw 7; }, "a trace");
-  guardedFlush(std::function<void()>{}, "an unset flush");
-  survived = true;
-  check(survived, "guardedFlush returns when the flush throws, throws a non-exception, or is empty");
+  check(guardedFlush([&] { ++ran; }, "a counter", false) && ran == 1, "guardedFlush runs the flush once and reports success");
+  const bool a = guardedFlush([] { throw std::runtime_error("disk full"); }, "a trace", false);
+  const bool b = guardedFlush([] { throw 7; }, "a trace", false);
+  const bool c = guardedFlush(std::function<void()>{}, "an unset flush", false);
+  check(!a && !b && !c, "guardedFlush returns false, and does not end the program, when the flush throws, throws a non-exception, or is empty");
 }
 
 void testBidirSearch() {

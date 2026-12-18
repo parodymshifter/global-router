@@ -1569,14 +1569,20 @@ struct CostSettings {
 // place of a good libm (self-tested).
 // Runs a cleanup function from a destructor. An exception leaving a destructor ends the program, so catch it and say so on stderr
 // (never silently): what was being written, and why. Used by the three trace writers that flush as a scope ends (R4, 2026-12-17).
-static void guardedFlush(const std::function<void()> &f, const char *what) noexcept {
+// Returns whether the flush completed. `warn` false is for the self-test: the warning's text names the exception, which differs between
+// the Linux and macOS standard libraries, and CI compares the self-test's output across the two.
+static bool guardedFlush(const std::function<void()> &f, const char *what, bool warn = true) noexcept {
   try {
     f();
+    return true;
   } catch (const std::exception &e) {
-    std::fprintf(stderr, "warning: could not write %s: %s\n", what, e.what());
+    if (warn)
+      std::fprintf(stderr, "warning: could not write %s: %s\n", what, e.what());
   } catch (...) {
-    std::fprintf(stderr, "warning: could not write %s\n", what);
+    if (warn)
+      std::fprintf(stderr, "warning: could not write %s\n", what);
   }
+  return false;
 }
 
 namespace detmath {
