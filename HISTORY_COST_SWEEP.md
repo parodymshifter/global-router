@@ -20732,7 +20732,7 @@ significant result to **5% in any scoring parameter** (overflow, max overflow, w
 was 10% since 2026-12-07).
 
 Seed: newblue4's standard-flow best, **132**, max 2, wirelength 13002520 (Part 249's no-slow-tier run,
-`p249/newblue4/newblue4_noslow.route.gz`). `hotspot_cg.py --margin 10 --union` (first lines only): all 132 units are 2D
+`p246/d5/ctl_noslow_newblue4.route.gz` (identical content to `p249/newblue4/newblue4_noslow.route.gz`, which was removed as a duplicate on 2026-12-18; see ARCHIVE_MANIFEST.tsv in the run archive)). `hotspot_cg.py --margin 10 --union` (first lines only): all 132 units are 2D
 overflow on **64** 2D edges, inside x 58-76, y 67-82; none outside. That is four times bigblue4's 15 edges (Part 234),
 so a pass has more pieces to seed from. Caveat from Part 91: newblue4's residue is pin-bound (98.4% of its tightest
 cut), so the master LP may show little fractional room.
@@ -20934,7 +20934,7 @@ were made (Part 212's NTHU-derived `bigblue4_late_nthu` left out: a diagnostic, 
 |---|---|---|
 | a05 | Part 266, pin-density reservation 0.5 (`p266/runs/bb4_sp64_a05.route.gz`) | 130 / 2 / 23877519 |
 | sp80 | Part 212 reorderings portfolio, spread 80 (`p212/pf/bigblue4/bigblue4_sp80.route.xz`) | 130 / 2 / 24817311 |
-| noslow | Part 249, no slow tier (`p249/bigblue4/bigblue4_noslow.route.gz`) | 142 / 2 / 23026029 |
+| noslow | Part 249, no slow tier (`p248/a/ns_bigblue4.route.gz` (identical content to `p249/bigblue4/bigblue4_noslow.route.gz`, which was removed as a duplicate on 2026-12-18; see ARCHIVE_MANIFEST.tsv in the run archive)) | 142 / 2 / 23026029 |
 
 All three seeds' overflow lies in x 204-211, y 132-146 (`p213/where_over.py`), all of it inside Part 234's centred 60 x
 60 window (x 178-237, y 110-169), used for every seed. Settings as Part 272 (`p274/bb4.sh`), the three in parallel,

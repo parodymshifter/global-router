@@ -6,8 +6,11 @@
 <maps dir> holds <design>.grid and <design>.txt from gr/grmap for each design (the run archive's
 maps/zero1213); <out dir> gets index.html, and its img/ must already hold 3d_<design>.png
 (gr/grview --palette amber) and 2d_<design>.png (gr/grid_png.py --palette amber). The record routes
-are read from the run archive's p249 folder for their hash, overflow and wirelength.
+are read from the run archive for their hash (ROUTE_FILE) and the p249 folder's logs for overflow and wirelength.
+The p249/<design>.best.route.gz files were removed as duplicates on 2026-12-18 (gr/archive_compact.py); ROUTE_FILE names
+the identical files that were kept (ARCHIVE_MANIFEST.tsv in the run archive).
 """
+import gzip
 import hashlib
 import os
 import re
@@ -17,7 +20,22 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import grid_png
 
 O, OUT = sys.argv[1], sys.argv[2]
-RUNS = os.path.expanduser("~/Code/GlobalRouterRuns/p249")
+ROOT = os.path.expanduser("~/Code/GlobalRouterRuns")
+RUNS = os.path.join(ROOT, "p249")
+ROUTE_FILE = {
+    "adaptec1": "p246/d4/ctl_noslow_adaptec1.route.gz",
+    "adaptec2": "p248/a/ns_adaptec2.route.gz",
+    "adaptec3": "p248/a/ns_adaptec3.route.gz",
+    "adaptec4": "p248/a/ns_adaptec4.route.gz",
+    "adaptec5": "p248/a/ns_adaptec5.route.gz",
+    "bigblue1": "p248/a/ns_bigblue1.route.gz",
+    "bigblue2": "p248/a/ns_bigblue2.route.gz",
+    "bigblue3": "p248/a/ns_bigblue3.route.gz",
+    "newblue1": "p248/a/ns_newblue1.route.gz",
+    "newblue2": "p248/a/ns_newblue2.route.gz",
+    "newblue5": "p248/a/ns_newblue5.route.gz",
+    "newblue6": "p248/a/ns_newblue6.route.gz",
+}
 DESIGNS = ["adaptec1", "adaptec2", "adaptec3", "adaptec4", "adaptec5", "bigblue1", "bigblue2", "bigblue3",
            "newblue1", "newblue2", "newblue5", "newblue6"]
 BANDS = ["deep violet: 25% full or less", "violet: 25-50%", "blue: 50-75%", "yellow: 75-90%",
@@ -35,14 +53,14 @@ for d in DESIGNS:
     counts = [0] * 8
     for i in range(nx * ny):
         counts[band(cls[i], ratio[i])] += 1
-    route = os.path.join(RUNS, d + ".best.route.gz")
-    sha = hashlib.sha256(open(route, "rb").read()).hexdigest()[:16]
+    route = os.path.join(ROOT, ROUTE_FILE[d])
+    sha = hashlib.sha256(gzip.open(route, "rb").read()).hexdigest()[:16]  # of the uncompressed route: the same for any copy
     log = open(os.path.join(RUNS, d + ".log")).read()
     m = re.search(r"kept .*?overflow (\d+) \(max (\d+)\), wirelength (\d+)", log)
     assert m, d
     first = open(os.path.join(O, d + ".txt")).readline().strip()
     assert first.endswith("2D overflow 0"), d
-    rows.append(dict(d=d, nx=nx, ny=ny, counts=counts, sha=sha, ov=m.group(1), mx=m.group(2), wl=int(m.group(3))))
+    rows.append(dict(d=d, route_file=ROUTE_FILE[d], nx=nx, ny=ny, counts=counts, sha=sha, ov=m.group(1), mx=m.group(2), wl=int(m.group(3))))
 
 def bar(counts):
     n = sum(counts)
@@ -64,7 +82,7 @@ for r in rows:
     sections.append("""
 <section id="{d}">
   <h2>{d}</h2>
-  <p class="meta">{nx} &times; {ny} tiles &middot; overflow {ov} (max {mx}) &middot; wirelength {wl:,} &middot; {full:.1f}% of tiles exactly full &middot; route <code>p249/{d}.best.route.gz</code> in the run archive (SHA-256 {sha}&hellip;)</p>
+  <p class="meta">{nx} &times; {ny} tiles &middot; overflow {ov} (max {mx}) &middot; wirelength {wl:,} &middot; {full:.1f}% of tiles exactly full &middot; route <code>{route_file}</code> in the run archive (SHA-256 of the uncompressed file {sha}&hellip;)</p>
   {bar}
   <div class="views">
     <figure class="wide"><img src="img/3d_{d}.png" alt="3D congestion view of {d}" loading="lazy"><figcaption>Whole chip, 3D: bar height is the busiest connection's use over its capacity</figcaption></figure>
