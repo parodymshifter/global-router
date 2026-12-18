@@ -98,8 +98,9 @@ struct Net {
 };
 
 inline std::string trimEnd(std::string s) {
-  while (!s.empty() && (s.back() == '\r' || s.back() == '\n' || s.back() == ' ' || s.back() == '\t'))
+  while (!s.empty() && (s.back() == '\r' || s.back() == '\n' || s.back() == ' ' || s.back() == '\t')) {
     s.pop_back();
+  }
   return s;
 }
 
@@ -109,39 +110,47 @@ inline bool parsePpaWeights(const std::string &rest, Resources &r, std::string &
   std::istringstream ss(rest);
   std::vector<double> w;
   double v;
-  while (ss >> v)
+  while (ss >> v) {
     w.push_back(v);
+  }
   ss.clear();
   std::string junk;
   if (ss >> junk) {
     err = "bad .cap cost line (unexpected '" + junk + "' after the overflow costs)";
     return false;
   }
-  if (w.empty())
+  if (w.empty()) {
     return true;
+  }
   if (w.size() != 4) {
     err = "bad .cap cost line: " + std::to_string(w.size()) +
           " values after the overflow costs (an ISPD 2025 .cap has the 4 PPA weights)";
     return false;
   }
   r.ppa = true;
-  for (int k = 0; k < 4; ++k)
+  for (int k = 0; k < 4; ++k) {
     r.ppaWeight[k] = w[static_cast<size_t>(k)];
+  }
   return true;
 }
 
 // ISPD 2025: solutions are in DEF units, so the GCells must be uniform
 // squares; their size is the pitch.
 inline bool setGcellDbu(Resources &r, std::string &err) {
-  if (!r.ppa)
+  if (!r.ppa) {
     return true;
+  }
   long long p = r.xPitch.empty() ? (r.yPitch.empty() ? 0 : r.yPitch[0]) : r.xPitch[0];
-  for (long long q : r.xPitch)
-    if (q != p)
+  for (long long q : r.xPitch) {
+    if (q != p) {
       p = -1;
-  for (long long q : r.yPitch)
-    if (q != p)
+    }
+  }
+  for (long long q : r.yPitch) {
+    if (q != p) {
       p = -1;
+    }
+  }
   if (p <= 0) {
     err = "ISPD 2025 .cap: GCell pitches are not one uniform size (needed for DEF-unit output)";
     return false;
@@ -158,19 +167,22 @@ inline bool setGcellDbu(Resources &r, std::string &err) {
 inline size_t pinLinePrefix(const std::string &line, bool &hasValue, double &value) {
   hasValue = false;
   size_t p = line.find("[(");
-  if (p == std::string::npos || p == 0)
+  if (p == std::string::npos || p == 0) {
     return 0;
+  }
   std::string pre = line.substr(0, p);
-  while (!pre.empty() && (pre.back() == ' ' || pre.back() == '\t' || pre.back() == ','))
+  while (!pre.empty() && (pre.back() == ' ' || pre.back() == '\t' || pre.back() == ',')) {
     pre.pop_back();
+  }
   size_t c = pre.rfind(',');
   if (c != std::string::npos) {
     const char *b = pre.c_str() + c + 1;
     char *e = nullptr;
     double v = std::strtod(b, &e);
     if (e != b) {
-      while (*e == ' ' || *e == '\t')
+      while (*e == ' ' || *e == '\t') {
         ++e;
+      }
       if (*e == '\0') {
         value = v;
         hasValue = true;
@@ -182,8 +194,9 @@ inline size_t pinLinePrefix(const std::string &line, bool &hasValue, double &val
 
 // ISPD 2025: keep net.timing aligned with net.pins once any pin has a value.
 inline void notePinTiming(Net &n, bool hasValue, double value) {
-  if (!hasValue && n.timing.empty())
+  if (!hasValue && n.timing.empty()) {
     return;
+  }
   n.timing.resize(n.pins.size() - 1, std::numeric_limits<float>::quiet_NaN());
   n.timing.push_back(hasValue ? static_cast<float>(value) : std::numeric_limits<float>::quiet_NaN());
 }
@@ -191,9 +204,11 @@ inline void notePinTiming(Net &n, bool hasValue, double value) {
 // Part 155 (HISTORY_COST_SWEEP.md): the strict checks both readers share, so the iostream readers (g24_verify)
 // and the FastText ones (the routers) accept exactly the same files.
 inline bool blankText(const std::string &t) {
-  for (char c : t)
-    if (c != ' ' && c != '\t' && c != '\r' && c != '\n' && c != '\v' && c != '\f')
+  for (char c : t) {
+    if (c != ' ' && c != '\t' && c != '\r' && c != '\n' && c != '\v' && c != '\f') {
       return false;
+    }
+  }
   return true;
 }
 inline bool costOk(double v) { return std::isfinite(v) && v >= 0; }
@@ -205,21 +220,24 @@ inline bool checkResourceHeader(const Resources &r, std::string &err) {
     err = "bad .cap cost line (the wire and via unit costs must be finite and >= 0)";
     return false;
   }
-  for (int z = 0; z < r.nLayers; ++z)
+  for (int z = 0; z < r.nLayers; ++z) {
     if (!costOk(r.overflowCost[static_cast<size_t>(z)])) {
       err = "bad .cap overflow costs (layer " + std::to_string(z) + "'s must be finite and >= 0)";
       return false;
     }
-  for (int k = 0; k < 4; ++k)
+  }
+  for (int k = 0; k < 4; ++k) {
     if (!std::isfinite(r.ppaWeight[k])) {
       err = "bad .cap cost line (a PPA weight is not finite)";
       return false;
     }
+  }
   return true;
 }
 inline bool checkPitch(long long p, const char *which, size_t i, std::string &err) {
-  if (p >= 1)
+  if (p >= 1) {
     return true;
+  }
   err = std::string("bad .cap ") + which + " pitch (" + std::to_string(p) + " at GCell " + std::to_string(i) +
         "; pitches must be >= 1)";
   return false;
@@ -237,8 +255,9 @@ inline bool checkLayerLine(const Layer &L, int z, std::string &err) {
   return true;
 }
 inline bool checkCapacity(double c, int z, int x, int y, std::string &err) {
-  if (costOk(c))
+  if (costOk(c)) {
     return true;
+  }
   err = "bad .cap capacity on layer " + std::to_string(z) + " at GCell (" + std::to_string(x) + ", " +
         std::to_string(y) + "): capacities must be finite and >= 0";
   return false;
@@ -263,33 +282,40 @@ inline bool readResources(std::istream &in, Resources &r, std::string &err) {
     return false;
   }
   r.overflowCost.resize(r.nLayers);
-  for (double &c : r.overflowCost)
+  for (double &c : r.overflowCost) {
     if (!(in >> c)) {
       err = "bad .cap overflow costs";
       return false;
     }
+  }
   {
     std::string rest;
     std::getline(in, rest);
-    if (!parsePpaWeights(rest, r, err) || !checkResourceHeader(r, err))
+    if (!parsePpaWeights(rest, r, err) || !checkResourceHeader(r, err)) {
       return false;
+    }
   }
   r.xPitch.resize(r.xSize - 1);
   r.yPitch.resize(r.ySize - 1);
-  for (long long &p : r.xPitch)
+  for (long long &p : r.xPitch) {
     if (!(in >> p)) {
       err = "bad .cap horizontal pitch";
       return false;
-    } else if (!checkPitch(p, "horizontal", static_cast<size_t>(&p - r.xPitch.data()), err))
+    } else if (!checkPitch(p, "horizontal", static_cast<size_t>(&p - r.xPitch.data()), err)) {
       return false;
-  for (long long &p : r.yPitch)
+    }
+  }
+  for (long long &p : r.yPitch) {
     if (!(in >> p)) {
       err = "bad .cap vertical pitch";
       return false;
-    } else if (!checkPitch(p, "vertical", static_cast<size_t>(&p - r.yPitch.data()), err))
+    } else if (!checkPitch(p, "vertical", static_cast<size_t>(&p - r.yPitch.data()), err)) {
       return false;
-  if (!setGcellDbu(r, err))
+    }
+  }
+  if (!setGcellDbu(r, err)) {
     return false;
+  }
   r.layers.resize(r.nLayers);
   r.cap.assign(static_cast<size_t>(r.nLayers) * r.ySize * r.xSize, 0.0);
   for (int z = 0; z < r.nLayers; ++z) {
@@ -298,19 +324,22 @@ inline bool readResources(std::istream &in, Resources &r, std::string &err) {
       err = "bad .cap layer line for layer " + std::to_string(z);
       return false;
     }
-    if (!checkLayerLine(L, z, err))
+    if (!checkLayerLine(L, z, err)) {
       return false;
-    for (int y = 0; y < r.ySize; ++y)
+    }
+    for (int y = 0; y < r.ySize; ++y) {
       for (int x = 0; x < r.xSize; ++x) {
         double c;
         if (!(in >> c)) {
           err = "short capacity table on layer " + std::to_string(z);
           return false;
         }
-        if (!checkCapacity(c, z, x, y, err))
+        if (!checkCapacity(c, z, x, y, err)) {
           return false;
+        }
         r.cap[(static_cast<size_t>(z) * r.ySize + y) * r.xSize + x] = c;
       }
+    }
   }
   std::string extra;
   if (in >> extra) {
@@ -331,8 +360,9 @@ inline bool readResources(std::istream &in, Resources &r, std::string &err) {
 inline bool parseAccessList(const std::string &l, size_t i, std::vector<Access> &pin, std::string &why) {
   const size_t n = l.size();
   auto ws = [&]() {
-    while (i < n && (l[i] == ' ' || l[i] == '\t'))
+    while (i < n && (l[i] == ' ' || l[i] == '\t')) {
       ++i;
+    }
   };
   auto num = [&](int &v) {
     ws();
@@ -341,13 +371,15 @@ inline bool parseAccessList(const std::string &l, size_t i, std::vector<Access> 
       neg = l[i] == '-';
       ++i;
     }
-    if (i >= n || l[i] < '0' || l[i] > '9')
+    if (i >= n || l[i] < '0' || l[i] > '9') {
       return false;
+    }
     long long r = 0;
     while (i < n && l[i] >= '0' && l[i] <= '9') {
       r = r * 10 + (l[i++] - '0');
-      if (r > INT_MAX)
+      if (r > INT_MAX) {
         return false;
+      }
     }
     v = static_cast<int>(neg ? -r : r);
     return true;
@@ -375,10 +407,12 @@ inline bool parseAccessList(const std::string &l, size_t i, std::vector<Access> 
       return false;
     }
     pin.push_back({x, y, z});
-    if (lit(','))
+    if (lit(',')) {
       continue;
-    if (lit(']'))
+    }
+    if (lit(']')) {
       break;
+    }
     why = "expected ',' or ']' after an access point at column " + std::to_string(i + 1);
     return false;
   }
@@ -397,15 +431,18 @@ public:
   int line(const std::string &l, Net &out, std::string &err) {
     ++lineNo_;
     size_t b = 0;
-    while (b < l.size() && (l[b] == ' ' || l[b] == '\t'))
+    while (b < l.size() && (l[b] == ' ' || l[b] == '\t')) {
       ++b;
-    if (b == l.size())
+    }
+    if (b == l.size()) {
       return 0; // blank
+    }
     const bool paren = l.find('(') != std::string::npos || l.find(')') != std::string::npos;
     if (state_ == kName) {
-      if (paren || l.length() <= 1)
+      if (paren || l.length() <= 1) {
         return fault(err, l.find('[') != std::string::npos ? "pin line before any net name"
                                                             : "expected a net name, found '" + l + "'");
+      }
       out.name = l;
       out.pins.clear();
       out.timing.clear();
@@ -414,27 +451,31 @@ public:
       return 0;
     }
     if (state_ == kOpen) {
-      if (l.compare(b, std::string::npos, "(") != 0)
+      if (l.compare(b, std::string::npos, "(") != 0) {
         return fault(err, "net " + out.name + ": expected '(' after the net name, found '" + l + "'");
+      }
       state_ = kPins;
       return 0;
     }
     if (l.compare(b, std::string::npos, ")") == 0) {
-      if (out.pins.empty())
+      if (out.pins.empty()) {
         return fault(err, "net " + out.name + " has no pins");
+      }
       names_.push_back({hashName(out.name), nameLine_});
       state_ = kName;
       return 1;
     }
-    if (l.find('[') == std::string::npos)
+    if (l.find('[') == std::string::npos) {
       return fault(err, "net " + out.name + ": expected a pin line or ')', found '" + l + "'");
+    }
     bool hasValue = false;
     double value = 0;
     const size_t from = pinLinePrefix(l, hasValue, value); // ISPD 2025: skip "name, value, "
     std::vector<Access> pin;
     std::string why;
-    if (!parseAccessList(l, from, pin, why))
+    if (!parseAccessList(l, from, pin, why)) {
       return fault(err, "net " + out.name + ": " + why);
+    }
     out.pins.push_back(std::move(pin));
     notePinTiming(out, hasValue, value);
     return 0;
@@ -446,12 +487,13 @@ public:
       return false;
     }
     std::sort(names_.begin(), names_.end());
-    for (size_t k = 1; k < names_.size(); ++k)
+    for (size_t k = 1; k < names_.size(); ++k) {
       if (names_[k].first == names_[k - 1].first) {
         err = "the net names on lines " + std::to_string(names_[k - 1].second) + " and " +
               std::to_string(names_[k].second) + " are the same";
         return false;
       }
+    }
     return true;
   }
 
@@ -487,8 +529,9 @@ public:
     std::string line;
     while (std::getline(in_, line)) {
       const int r = grammar_.line(trimEnd(line), out, err);
-      if (r != 0)
+      if (r != 0) {
         return r > 0;
+      }
     }
     grammar_.end(out, err);
     return false;
@@ -515,12 +558,14 @@ public:
   FastText(const FastText &) = delete;
   FastText &operator=(const FastText &) = delete;
   ~FastText() {
-    if (f_)
+    if (f_) {
       std::fclose(f_);
+    }
   }
   bool open(const std::string &path) {
-    if (f_) // a second open starts afresh (2026-11-24, code review F5: the old handle leaked)
+    if (f_) { // a second open starts afresh (2026-11-24, code review F5: the old handle leaked)
       std::fclose(f_);
+    }
     pos_ = len_ = 0;
     f_ = std::fopen(path.c_str(), "rb");
     return f_ != nullptr;
@@ -534,8 +579,9 @@ public:
       get();
       c = peek();
     }
-    if (c < '0' || c > '9')
+    if (c < '0' || c > '9') {
       return false;
+    }
     long long r = 0;
     while (c >= '0' && c <= '9') {
       r = r * 10 + (c - '0');
@@ -547,8 +593,9 @@ public:
   }
   bool readInt(int &v) {
     long long w;
-    if (!readInt(w) || w < INT_MIN || w > INT_MAX)
+    if (!readInt(w) || w < INT_MIN || w > INT_MAX) {
       return false;
+    }
     v = static_cast<int>(w);
     return true;
   }
@@ -563,8 +610,9 @@ public:
       get();
       c = peek();
     }
-    if (n == 0)
+    if (n == 0) {
       return false;
+    }
     tok[n] = 0;
     char *end = nullptr;
     v = std::strtod(tok, &end);
@@ -585,8 +633,9 @@ public:
     line.clear();
     bool any = false;
     while (true) {
-      if (pos_ == len_ && !fill())
+      if (pos_ == len_ && !fill()) {
         return any;
+      }
       any = true;
       const char *b = buf_.data() + pos_, *e = buf_.data() + len_;
       const char *nl = static_cast<const char *>(std::memchr(b, '\n', static_cast<size_t>(e - b)));
@@ -603,25 +652,29 @@ public:
 private:
   static bool isSpace(int c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f'; }
   bool fill() {
-    if (!f_)
+    if (!f_) {
       return false;
-    if (buf_.empty())
+    }
+    if (buf_.empty()) {
       buf_.resize(1 << 22);
+    }
     len_ = std::fread(buf_.data(), 1, buf_.size(), f_);
     pos_ = 0;
     return len_ > 0;
   }
   int peek() {
-    if (pos_ == len_ && !fill())
+    if (pos_ == len_ && !fill()) {
       return EOF;
+    }
     return static_cast<unsigned char>(buf_[pos_]);
   }
   void get() { ++pos_; }
   void skipSpace() {
     while (true) {
       int c = peek();
-      if (c == EOF || !isSpace(c))
+      if (c == EOF || !isSpace(c)) {
         return;
+      }
       get();
     }
   }
@@ -651,33 +704,40 @@ inline bool readResourcesFast(FastText &in, Resources &r, std::string &err) {
     return false;
   }
   r.overflowCost.resize(r.nLayers);
-  for (double &c : r.overflowCost)
+  for (double &c : r.overflowCost) {
     if (!in.readDouble(c)) {
       err = "bad .cap overflow costs";
       return false;
     }
+  }
   {
     std::string rest;
     in.getline(rest);
-    if (!parsePpaWeights(rest, r, err) || !checkResourceHeader(r, err))
+    if (!parsePpaWeights(rest, r, err) || !checkResourceHeader(r, err)) {
       return false;
+    }
   }
   r.xPitch.resize(r.xSize - 1);
   r.yPitch.resize(r.ySize - 1);
-  for (long long &p : r.xPitch)
+  for (long long &p : r.xPitch) {
     if (!in.readInt(p)) {
       err = "bad .cap horizontal pitch";
       return false;
-    } else if (!checkPitch(p, "horizontal", static_cast<size_t>(&p - r.xPitch.data()), err))
+    } else if (!checkPitch(p, "horizontal", static_cast<size_t>(&p - r.xPitch.data()), err)) {
       return false;
-  for (long long &p : r.yPitch)
+    }
+  }
+  for (long long &p : r.yPitch) {
     if (!in.readInt(p)) {
       err = "bad .cap vertical pitch";
       return false;
-    } else if (!checkPitch(p, "vertical", static_cast<size_t>(&p - r.yPitch.data()), err))
+    } else if (!checkPitch(p, "vertical", static_cast<size_t>(&p - r.yPitch.data()), err)) {
       return false;
-  if (!setGcellDbu(r, err))
+    }
+  }
+  if (!setGcellDbu(r, err)) {
     return false;
+  }
   r.layers.resize(r.nLayers);
   r.cap.assign(static_cast<size_t>(r.nLayers) * r.ySize * r.xSize, 0.0);
   for (int z = 0; z < r.nLayers; ++z) {
@@ -686,19 +746,22 @@ inline bool readResourcesFast(FastText &in, Resources &r, std::string &err) {
       err = "bad .cap layer line for layer " + std::to_string(z);
       return false;
     }
-    if (!checkLayerLine(L, z, err))
+    if (!checkLayerLine(L, z, err)) {
       return false;
-    for (int y = 0; y < r.ySize; ++y)
+    }
+    for (int y = 0; y < r.ySize; ++y) {
       for (int x = 0; x < r.xSize; ++x) {
         double c;
         if (!in.readDouble(c)) {
           err = "short capacity table on layer " + std::to_string(z);
           return false;
         }
-        if (!checkCapacity(c, z, x, y, err))
+        if (!checkCapacity(c, z, x, y, err)) {
           return false;
+        }
         r.cap[(static_cast<size_t>(z) * r.ySize + y) * r.xSize + x] = c;
       }
+    }
   }
   std::string extra;
   if (in.readToken(extra)) {
@@ -716,8 +779,9 @@ public:
     while (in_.getline(line_)) {
       line_ = trimEnd(std::move(line_));
       const int r = grammar_.line(line_, out, err);
-      if (r != 0)
+      if (r != 0) {
         return r > 0;
+      }
     }
     grammar_.end(out, err);
     return false;
@@ -732,25 +796,30 @@ private:
 inline bool readNets(std::istream &in, std::vector<Net> &nets, std::string &err) {
   NetStream ns(in);
   Net n;
-  while (ns.next(n, err))
+  while (ns.next(n, err)) {
     nets.push_back(std::move(n));
+  }
   return err.empty();
 }
 
 // Every access point inside the grid (the evaluator indexes without checks).
 inline bool checkAccessPointsNet(const Resources &r, const Net &n, std::string &err) {
-  for (const std::vector<Access> &p : n.pins)
-    for (const Access &a : p)
+  for (const std::vector<Access> &p : n.pins) {
+    for (const Access &a : p) {
       if (a.x < 0 || a.x >= r.xSize || a.y < 0 || a.y >= r.ySize || a.z < 0 || a.z >= r.nLayers) {
         err = "net " + n.name + ": access point outside the grid";
         return false;
       }
+    }
+  }
   return true;
 }
 inline bool checkAccessPoints(const Resources &r, const std::vector<Net> &nets, std::string &err) {
-  for (const Net &n : nets)
-    if (!checkAccessPointsNet(r, n, err))
+  for (const Net &n : nets) {
+    if (!checkAccessPointsNet(r, n, err)) {
       return false;
+    }
+  }
   return true;
 }
 
@@ -767,16 +836,18 @@ inline bool checkAccessPoints(const Resources &r, const std::vector<Net> &nets, 
 inline void chooseAccessPointsNet(Net &n) {
   {
     const size_t k = n.pins.size();
-    if (k == 0)
+    if (k == 0) {
       return;
+    }
     int x0 = n.pins[0][0].x, x1 = x0, y0 = n.pins[0][0].y, y1 = y0;
-    for (const auto &p : n.pins)
+    for (const auto &p : n.pins) {
       for (const Access &a : p) {
         x0 = std::min(x0, a.x);
         x1 = std::max(x1, a.x);
         y0 = std::min(y0, a.y);
         y1 = std::max(y1, a.y);
       }
+    }
     const int cx2 = x0 + x1, cy2 = y0 + y1;
     auto dist = [&](const Access &a) { return std::abs(2 * a.x - cx2) + std::abs(2 * a.y - cy2); };
     std::vector<size_t> pick(k, 0);
@@ -802,31 +873,38 @@ inline void chooseAccessPointsNet(Net &n) {
         size_t i = k;
         while (i > 0) {
           --i;
-          if (++idx[i] < n.pins[i].size())
+          if (++idx[i] < n.pins[i].size()) {
             break;
+          }
           idx[i] = 0;
           if (i == 0) {
             i = k + 1; // done
             break;
           }
         }
-        if (i == k + 1)
+        if (i == k + 1) {
           break;
+        }
       }
     } else {
-      for (size_t i = 0; i < k; ++i)
-        for (size_t j = 1; j < n.pins[i].size(); ++j)
-          if (dist(n.pins[i][j]) < dist(n.pins[i][pick[i]]))
+      for (size_t i = 0; i < k; ++i) {
+        for (size_t j = 1; j < n.pins[i].size(); ++j) {
+          if (dist(n.pins[i][j]) < dist(n.pins[i][pick[i]])) {
             pick[i] = j;
+          }
+        }
+      }
     }
-    for (size_t i = 0; i < k; ++i)
+    for (size_t i = 0; i < k; ++i) {
       std::swap(n.pins[i][0], n.pins[i][pick[i]]);
+    }
   }
 }
 inline std::vector<Net> chooseAccessPoints(const std::vector<Net> &nets) {
   std::vector<Net> out = nets;
-  for (Net &n : out)
+  for (Net &n : out) {
     chooseAccessPointsNet(n);
+  }
   return out;
 }
 
@@ -837,13 +915,15 @@ inline int halfTracks(double tracks) { return tracks <= 0 ? 0 : static_cast<int>
 // writes the solution from the netlist itself, never needs it).
 inline void appendDesignNet(gr_io::Design &d, const Net &net, size_t id, bool keepName = true) {
   gr_io::Net n;
-  if (keepName)
+  if (keepName) {
     n.name = net.name;
+  }
   n.id = static_cast<long long>(id);
   n.minWidth = 1;
   n.pins.reserve(net.pins.size());
-  for (const std::vector<Access> &p : net.pins)
+  for (const std::vector<Access> &p : net.pins) {
     n.pins.push_back(gr_io::Pin{p[0].x, p[0].y, p[0].z});
+  }
   d.nets.push_back(std::move(n));
 }
 
@@ -861,18 +941,23 @@ inline gr_io::Design toDesign(const Resources &r, const std::vector<Net> &nets, 
   g.minSpacing.assign(r.nLayers, 1);
   g.viaSpacing.assign(r.nLayers, 0);
   std::vector<std::vector<int>> pinsBelow(r.nLayers);
-  if (reserve > 0)
+  if (reserve > 0) {
     for (int z = 1; z <= reserveLayers && z < r.nLayers; ++z) {
       pinsBelow[z].assign(static_cast<size_t>(r.xSize) * r.ySize, 0);
-      for (const Net &n : nets)
-        for (const std::vector<Access> &p : n.pins)
-          if (p[0].z < z)
+      for (const Net &n : nets) {
+        for (const std::vector<Access> &p : n.pins) {
+          if (p[0].z < z) {
             ++pinsBelow[z][static_cast<size_t>(p[0].y) * r.xSize + p[0].x];
+          }
+        }
+      }
     }
+  }
   auto edgeCap = [&](int z, int x, int y) {
     int c = halfTracks(r.capacity(z, x, y));
-    if (pinsBelow[z].empty())
+    if (pinsBelow[z].empty()) {
       return c;
+    }
     bool h = r.layers[z].dir == 0;
     int pins = pinsBelow[z][static_cast<size_t>(y) * r.xSize + x] +
                pinsBelow[z][static_cast<size_t>(h ? y : y + 1) * r.xSize + (h ? x + 1 : x)];
@@ -883,28 +968,34 @@ inline gr_io::Design toDesign(const Resources &r, const std::vector<Net> &nets, 
   for (int z = 1; z < r.nLayers; ++z) {
     std::map<int, long long> count;
     bool h = r.layers[z].dir == 0;
-    for (int y = 0; y < (h ? r.ySize : r.ySize - 1); ++y)
-      for (int x = 0; x < (h ? r.xSize - 1 : r.xSize); ++x)
+    for (int y = 0; y < (h ? r.ySize : r.ySize - 1); ++y) {
+      for (int x = 0; x < (h ? r.xSize - 1 : r.xSize); ++x) {
         ++count[edgeCap(z, x, y)];
+      }
+    }
     long long best = -1;
     int def = 0;
-    for (const auto &kv : count)
+    for (const auto &kv : count) {
       if (kv.first > 0 && kv.second > best) {
         best = kv.second;
         def = kv.first;
       }
+    }
     (h ? g.hCapLayer : g.vCapLayer)[z] = def;
   }
   g.allocate();
   for (int z = 1; z < r.nLayers; ++z) {
     bool h = r.layers[z].dir == 0;
-    for (int y = 0; y < (h ? r.ySize : r.ySize - 1); ++y)
-      for (int x = 0; x < (h ? r.xSize - 1 : r.xSize); ++x)
+    for (int y = 0; y < (h ? r.ySize : r.ySize - 1); ++y) {
+      for (int x = 0; x < (h ? r.xSize - 1 : r.xSize); ++x) {
         (h ? g.hcap[g.hIndex(x, y, z)] : g.vcap[g.vIndex(x, y, z)]) = edgeCap(z, x, y);
+      }
+    }
   }
   d.nets.reserve(nets.size());
-  for (size_t i = 0; i < nets.size(); ++i)
+  for (size_t i = 0; i < nets.size(); ++i) {
     appendDesignNet(d, nets[i], i);
+  }
   return d;
 }
 
@@ -920,8 +1011,9 @@ inline void writeGr(const gr_io::Design &d, std::ostream &o) {
   const gr_io::RoutingGrid &g = d.grid;
   auto row = [&](const char *label, const std::vector<int> &v) {
     o << label;
-    for (int x : v)
+    for (int x : v) {
       o << " " << x;
+    }
     o << "\n";
   };
   o << "grid " << g.nx << " " << g.ny << " " << g.nLayers << "\n";
@@ -933,27 +1025,32 @@ inline void writeGr(const gr_io::Design &d, std::ostream &o) {
   o << g.llx << " " << g.lly << " " << g.tileW << " " << g.tileH << "\nnum net " << d.nets.size() << "\n";
   for (const gr_io::Net &n : d.nets) {
     o << n.name << " " << n.id << " " << n.pins.size() << " " << n.minWidth << "\n";
-    for (const gr_io::Pin &p : n.pins)
+    for (const gr_io::Pin &p : n.pins) {
       o << g.llx + p.x * g.tileW + g.tileW / 2 << " " << g.lly + p.y * g.tileH + g.tileH / 2 << " " << p.layer + 1
         << "\n";
+    }
   }
   std::ostringstream adj;
   long long count = 0;
   for (int l = 0; l < g.nLayers; ++l) {
-    for (int y = 0; y < g.ny; ++y)
-      for (int x = 0; x + 1 < g.nx; ++x)
+    for (int y = 0; y < g.ny; ++y) {
+      for (int x = 0; x + 1 < g.nx; ++x) {
         if (g.hcap[g.hIndex(x, y, l)] != g.hCapLayer[l]) {
           adj << x << " " << y << " " << l + 1 << " " << x + 1 << " " << y << " " << l + 1 << " "
               << g.hcap[g.hIndex(x, y, l)] << "\n";
           ++count;
         }
-    for (int y = 0; y + 1 < g.ny; ++y)
-      for (int x = 0; x < g.nx; ++x)
+      }
+    }
+    for (int y = 0; y + 1 < g.ny; ++y) {
+      for (int x = 0; x < g.nx; ++x) {
         if (g.vcap[g.vIndex(x, y, l)] != g.vCapLayer[l]) {
           adj << x << " " << y << " " << l + 1 << " " << x << " " << y + 1 << " " << l + 1 << " "
               << g.vcap[g.vIndex(x, y, l)] << "\n";
           ++count;
         }
+      }
+    }
   }
   o << count << "\n" << adj.str();
 }
@@ -987,8 +1084,9 @@ inline void appendSeg25(const Resources &r, const Seg &g, std::string &o, Soluti
     point(g.xh, g.yh, g.zh);
     o.push_back('\n');
     ++rep.wires;
-    if (g.zl == 0)
+    if (g.zl == 0) {
       ++rep.layer0Wires;
+    }
     return;
   }
   for (int z = g.zl; z < g.zh; ++z) {
@@ -1018,12 +1116,15 @@ inline void emitNetSolution(const Resources &r, const Net &n, const std::vector<
   std::set<std::tuple<int, int, int>> covered; // (x, y, z)
   auto cover = [&](const Seg &g) {
     if (g.zl == g.zh) {
-      for (int x = g.xl; x <= g.xh; ++x)
-        for (int y = g.yl; y <= g.yh; ++y)
+      for (int x = g.xl; x <= g.xh; ++x) {
+        for (int y = g.yl; y <= g.yh; ++y) {
           covered.insert({x, y, g.zl});
+        }
+      }
     } else {
-      for (int z = g.zl; z <= g.zh; ++z)
+      for (int z = g.zl; z <= g.zh; ++z) {
         covered.insert({g.xl, g.yl, z});
+      }
     }
   };
   for (const Seg &g : netSegs) {
@@ -1040,16 +1141,18 @@ inline void emitNetSolution(const Resources &r, const Net &n, const std::vector<
     if (!n.pins.empty()) {
       const Access &a0 = n.pins[0][0];
       int zl = a0.z, zh = a0.z;
-      for (const std::vector<Access> &p : n.pins)
+      for (const std::vector<Access> &p : n.pins) {
         if (p[0].x == a0.x && p[0].y == a0.y) {
           zl = std::min(zl, p[0].z);
           zh = std::max(zh, p[0].z);
         }
+      }
       if (zh == zl) {
-        if (zh + 1 < r.nLayers)
+        if (zh + 1 < r.nLayers) {
           ++zh;
-        else
+        } else {
           --zl;
+        }
       }
       Seg v{a0.x, a0.y, zl, a0.x, a0.y, zh};
       out.push_back(v);
@@ -1058,17 +1161,22 @@ inline void emitNetSolution(const Resources &r, const Net &n, const std::vector<
   }
   for (const std::vector<Access> &p : n.pins) {
     bool ok = false;
-    for (const Access &a : p)
+    for (const Access &a : p) {
       ok = ok || covered.count({a.x, a.y, a.z});
-    if (ok)
+    }
+    if (ok) {
       continue;
+    }
     const Access &a = p[0];
     int best = -1;
-    for (int z = 0; z < r.nLayers; ++z)
-      if (covered.count({a.x, a.y, z}) && (best < 0 || std::abs(z - a.z) < std::abs(best - a.z)))
+    for (int z = 0; z < r.nLayers; ++z) {
+      if (covered.count({a.x, a.y, z}) && (best < 0 || std::abs(z - a.z) < std::abs(best - a.z))) {
         best = z;
-    if (best < 0)
+      }
+    }
+    if (best < 0) {
       best = a.z + 1 < r.nLayers ? a.z + 1 : a.z - 1; // nothing here at all: a lone via (still open)
+    }
     Seg v{a.x, a.y, std::min(a.z, best), a.x, a.y, std::max(a.z, best)};
     out.push_back(v);
     cover(v);
@@ -1077,16 +1185,18 @@ inline void emitNetSolution(const Resources &r, const Net &n, const std::vector<
   o << n.name << "\n(\n";
   if (r.ppa) { // ISPD 2025
     std::string t;
-    for (const Seg &g : out)
+    for (const Seg &g : out) {
       appendSeg25(r, g, t, rep);
+    }
     o << t;
   } else {
     for (const Seg &g : out) {
       o << g.xl << " " << g.yl << " " << g.zl << " " << g.xh << " " << g.yh << " " << g.zh << "\n";
-      if (g.zl == g.zh)
+      if (g.zl == g.zh) {
         ++rep.wires;
-      else
+      } else {
         ++rep.vias;
+      }
     }
   }
   o << ")\n";
@@ -1105,10 +1215,12 @@ inline void appendInt(std::string &o, long long v) {
     b[n++] = static_cast<char>('0' + u % 10);
     u /= 10;
   } while (u);
-  if (neg)
+  if (neg) {
     o.push_back('-');
-  while (n)
+  }
+  while (n) {
     o.push_back(b[--n]);
+  }
 }
 inline void emitNetSolutionFast(const Resources &r, const Net &n, const std::vector<Seg> &netSegs, std::string &o,
                                 SolutionReport &rep) {
@@ -1119,18 +1231,21 @@ inline void emitNetSolutionFast(const Resources &r, const Net &n, const std::vec
   // GCell on every layer
   std::vector<Access> q;
   for (const std::vector<Access> &p : n.pins) {
-    for (const Access &a : p)
+    for (const Access &a : p) {
       q.push_back(a);
-    for (int z = 0; z < r.nLayers; ++z)
+    }
+    for (int z = 0; z < r.nLayers; ++z) {
       q.push_back({p[0].x, p[0].y, z});
+    }
   }
   auto key = [](int x, int y, int z) {
     return (static_cast<uint64_t>(static_cast<uint32_t>(x)) << 40) ^ (static_cast<uint64_t>(static_cast<uint32_t>(y)) << 16) ^
            static_cast<uint64_t>(static_cast<uint32_t>(z));
   };
   std::vector<uint64_t> qk(q.size());
-  for (size_t i = 0; i < q.size(); ++i)
+  for (size_t i = 0; i < q.size(); ++i) {
     qk[i] = key(q[i].x, q[i].y, q[i].z);
+  }
   std::sort(qk.begin(), qk.end());
   qk.erase(std::unique(qk.begin(), qk.end()), qk.end());
   std::vector<char> cov(qk.size(), 0);
@@ -1145,8 +1260,9 @@ inline void emitNetSolutionFast(const Resources &r, const Net &n, const std::vec
       const Access &a = q[i];
       bool in = g.zl == g.zh ? (a.z == g.zl && a.x >= g.xl && a.x <= g.xh && a.y >= g.yl && a.y <= g.yh)
                              : (a.x == g.xl && a.y == g.yl && a.z >= g.zl && a.z <= g.zh);
-      if (in)
+      if (in) {
         cov[static_cast<size_t>(idxOf(a.x, a.y, a.z))] = 1;
+      }
     }
   };
   auto covered = [&](int x, int y, int z) {
@@ -1167,16 +1283,18 @@ inline void emitNetSolutionFast(const Resources &r, const Net &n, const std::vec
     if (!n.pins.empty()) {
       const Access &a0 = n.pins[0][0];
       int zl = a0.z, zh = a0.z;
-      for (const std::vector<Access> &p : n.pins)
+      for (const std::vector<Access> &p : n.pins) {
         if (p[0].x == a0.x && p[0].y == a0.y) {
           zl = std::min(zl, p[0].z);
           zh = std::max(zh, p[0].z);
         }
+      }
       if (zh == zl) {
-        if (zh + 1 < r.nLayers)
+        if (zh + 1 < r.nLayers) {
           ++zh;
-        else
+        } else {
           --zl;
+        }
       }
       Seg v{a0.x, a0.y, zl, a0.x, a0.y, zh};
       out.push_back(v);
@@ -1185,17 +1303,22 @@ inline void emitNetSolutionFast(const Resources &r, const Net &n, const std::vec
   }
   for (const std::vector<Access> &p : n.pins) {
     bool ok = false;
-    for (const Access &a : p)
+    for (const Access &a : p) {
       ok = ok || covered(a.x, a.y, a.z);
-    if (ok)
+    }
+    if (ok) {
       continue;
+    }
     const Access &a = p[0];
     int best = -1;
-    for (int z = 0; z < r.nLayers; ++z)
-      if (covered(a.x, a.y, z) && (best < 0 || std::abs(z - a.z) < std::abs(best - a.z)))
+    for (int z = 0; z < r.nLayers; ++z) {
+      if (covered(a.x, a.y, z) && (best < 0 || std::abs(z - a.z) < std::abs(best - a.z))) {
         best = z;
-    if (best < 0)
+      }
+    }
+    if (best < 0) {
       best = a.z + 1 < r.nLayers ? a.z + 1 : a.z - 1;
+    }
     Seg v{a.x, a.y, std::min(a.z, best), a.x, a.y, std::max(a.z, best)};
     out.push_back(v);
     cover(v);
@@ -1204,8 +1327,9 @@ inline void emitNetSolutionFast(const Resources &r, const Net &n, const std::vec
   o += n.name;
   o += "\n(\n";
   if (r.ppa) { // ISPD 2025
-    for (const Seg &g : out)
+    for (const Seg &g : out) {
       appendSeg25(r, g, o, rep);
+    }
     o += ")\n";
     return;
   }
@@ -1222,10 +1346,11 @@ inline void emitNetSolutionFast(const Resources &r, const Net &n, const std::vec
     o.push_back(' ');
     appendInt(o, g.zh);
     o.push_back('\n');
-    if (g.zl == g.zh)
+    if (g.zl == g.zh) {
       ++rep.wires;
-    else
+    } else {
       ++rep.vias;
+    }
   }
   o += ")\n";
 }
@@ -1240,8 +1365,9 @@ inline SolutionReport convertSolution(const Resources &r, const std::vector<Net>
   while (std::getline(sol, line)) {
     line = trimEnd(line);
     size_t b = line.find_first_not_of(" \t");
-    if (b == std::string::npos)
+    if (b == std::string::npos) {
       continue;
+    }
     std::string s = line.substr(b);
     if (s == "!") {
       cur = -1;
@@ -1249,8 +1375,9 @@ inline SolutionReport convertSolution(const Resources &r, const std::vector<Net>
     }
     if (s[0] == '(') {
       long long x1, y1, l1, x2, y2, l2;
-      if (cur < 0 || std::sscanf(s.c_str(), "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6)
+      if (cur < 0 || std::sscanf(s.c_str(), "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6) {
         continue;
+      }
       int ax = tile(x1), ay = tile(y1), az = static_cast<int>(l1) - 1, bx = tile(x2), by = tile(y2),
           bz = static_cast<int>(l2) - 1;
       segs[static_cast<size_t>(cur)].push_back(
@@ -1261,12 +1388,14 @@ inline SolutionReport convertSolution(const Resources &r, const std::vector<Net>
     std::string name;
     long long id = -1;
     hs >> name >> id;
-    if (id < 0 || id >= static_cast<long long>(nets.size()) || nets[static_cast<size_t>(id)].name != name)
+    if (id < 0 || id >= static_cast<long long>(nets.size()) || nets[static_cast<size_t>(id)].name != name) {
       gr_io::fail("solution net header '" + s + "' does not match the netlist");
+    }
     cur = id;
   }
-  for (size_t ni = 0; ni < nets.size(); ++ni)
+  for (size_t ni = 0; ni < nets.size(); ++ni) {
     emitNetSolution(r, nets[ni], segs[ni], o, rep);
+  }
   return rep;
 }
 

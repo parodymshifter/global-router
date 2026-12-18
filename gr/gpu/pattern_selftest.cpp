@@ -22,8 +22,9 @@ using namespace gpu;
 static int failures = 0;
 static void check(bool c, const std::string &what) {
   std::cout << (c ? "  ok   " : "  FAIL ") << what << "\n";
-  if (!c)
+  if (!c) {
     ++failures;
+  }
 }
 
 static uint64_t mix(uint64_t x) {
@@ -141,7 +142,7 @@ int main() {
   Case cases[] = {{2, 2, 50, 1}, {3, 40, 500, 20}, {40, 3, 500, 20}, {64, 64, 5000, 16},
                   {200, 150, 20000, 60}, {399, 399, 100000, 40}, {324, 324, 50000, 200}};
   int identical = 0, total = 0;
-  for (int s = 0; s < 3; ++s)
+  for (int s = 0; s < 3; ++s) {
     for (const Case &c : cases) {
       PatternGrid g;
       PatternBatch b;
@@ -152,6 +153,7 @@ int main() {
       ++total;
       identical += rc.best == rg.best && rc.cost == rg.cost;
     }
+  }
   check(identical == total, chosen + " vs cpu: bit-identical best index and cost on " + std::to_string(identical) + "/" +
                                 std::to_string(total) + " random batches (2x2 up to 399x399, up to 100000 pieces)");
 

@@ -67,8 +67,9 @@ struct Problem {
 
 double costOf(const Edge &e, double u) {
   double d = u - e.T;
-  if (d <= 0)
+  if (d <= 0) {
     return 0;
+  }
   return std::max(std::ceil(d / 2.0), d - e.M);
 }
 
@@ -122,8 +123,9 @@ bool readProblem(std::istream &in, Problem &p, std::string &err) {
       err = "net " + std::to_string(n) + ": weights sum to " + std::to_string(wsum) + ", not 1";
       return false;
     }
-    for (int vi : p.netVars[n]) // exact convexity
+    for (int vi : p.netVars[n]) { // exact convexity
       p.vars[vi].x /= wsum;
+    }
   }
   return true;
 }
@@ -141,74 +143,96 @@ std::vector<int> walk(Problem p, unsigned seed, double tol, WalkStats &st, bool 
   std::mt19937_64 rng(seed);
   std::normal_distribution<double> gauss(0.0, 1.0);
   std::vector<double> load(nE, 0.0);
-  for (const Var &v : p.vars)
-    for (auto [e, a] : v.use)
+  for (const Var &v : p.vars) {
+    for (auto [e, a] : v.use) {
       load[e] += a * v.x;
-  for (int e = 0; e < nE; ++e)
+    }
+  }
+  for (int e = 0; e < nE; ++e) {
     st.before += costOf(p.edges[e], p.edges[e].fixed + load[e]);
+  }
   std::vector<char> alive(nV, 0), held(nE, 0), released(nE, 0);
-  for (int i = 0; i < nV; ++i)
+  for (int i = 0; i < nV; ++i) {
     alive[i] = p.vars[i].x > kFreeze && p.vars[i].x < 1 - kFreeze;
+  }
   auto slack = [&](int e) { return static_cast<double>(p.edges[e].T) - p.edges[e].fixed - load[e]; };
   // edges at (or over) capacity in the mix start held
-  for (int e = 0; e < nE; ++e)
+  for (int e = 0; e < nE; ++e) {
     held[e] = slack(e) <= 1e-7;
+  }
   std::vector<std::vector<int>> edgeVars(nE);
-  for (int i = 0; i < nV; ++i)
-    for (auto [e, a] : p.vars[i].use)
+  for (int i = 0; i < nV; ++i) {
+    for (auto [e, a] : p.vars[i].use) {
       edgeVars[e].push_back(i);
+    }
+  }
   auto t0 = std::chrono::steady_clock::now();
   for (;;) {
     std::vector<int> av;
     std::vector<int> pos(nV, -1);
-    for (int i = 0; i < nV; ++i)
+    for (int i = 0; i < nV; ++i) {
       if (alive[i]) {
         pos[i] = static_cast<int>(av.size());
         av.push_back(i);
       }
-    if (av.empty())
+    }
+    if (av.empty()) {
       break;
+    }
     // held rows: every net with a moving weight, every held edge with a moving weight
     std::vector<int> rowNet, rowEdge;
     {
       std::vector<char> seen(p.netVars.size(), 0);
-      for (int i : av)
+      for (int i : av) {
         if (!seen[p.vars[i].net]) {
           seen[p.vars[i].net] = 1;
           rowNet.push_back(p.vars[i].net);
         }
-      for (int e = 0; e < nE; ++e)
+      }
+      for (int e = 0; e < nE; ++e) {
         if (held[e]) {
           bool any = false;
-          for (int i : edgeVars[e])
+          for (int i : edgeVars[e]) {
             if (alive[i]) {
               any = true;
               break;
             }
-          if (any)
+          }
+          if (any) {
             rowEdge.push_back(e);
+          }
         }
+      }
     }
     st.heldMax = std::max(st.heldMax, static_cast<int>(rowEdge.size()));
     const int nRows = static_cast<int>(rowNet.size() + rowEdge.size());
     // B: (moving weights) x (held rows)
     std::vector<Eigen::Triplet<double>> tr;
-    for (size_t r = 0; r < rowNet.size(); ++r)
-      for (int i : p.netVars[rowNet[r]])
-        if (alive[i])
+    for (size_t r = 0; r < rowNet.size(); ++r) {
+      for (int i : p.netVars[rowNet[r]]) {
+        if (alive[i]) {
           tr.emplace_back(pos[i], static_cast<int>(r), 1.0);
-    for (size_t r = 0; r < rowEdge.size(); ++r)
-      for (int i : edgeVars[rowEdge[r]])
-        if (alive[i])
-          for (auto [e, a] : p.vars[i].use)
-            if (e == rowEdge[r])
+        }
+      }
+    }
+    for (size_t r = 0; r < rowEdge.size(); ++r) {
+      for (int i : edgeVars[rowEdge[r]]) {
+        if (alive[i]) {
+          for (auto [e, a] : p.vars[i].use) {
+            if (e == rowEdge[r]) {
               tr.emplace_back(pos[i], static_cast<int>(rowNet.size() + r), a);
+            }
+          }
+        }
+      }
+    }
     Eigen::SparseMatrix<double> B(static_cast<int>(av.size()), nRows);
     B.setFromTriplets(tr.begin(), tr.end());
     B.makeCompressed();
     Eigen::VectorXd g(av.size());
-    for (size_t k = 0; k < av.size(); ++k)
+    for (size_t k = 0; k < av.size(); ++k) {
       g[k] = gauss(rng);
+    }
     Eigen::VectorXd d = g;
     if (nRows > 0) {
       Eigen::LeastSquaresConjugateGradient<Eigen::SparseMatrix<double>> ls;
@@ -221,19 +245,24 @@ std::vector<int> walk(Problem p, unsigned seed, double tol, WalkStats &st, bool 
     double dn = d.norm();
     // residual of the held rows along d, relative to |d|
     double res = 0;
-    if (nRows > 0 && dn > 0)
+    if (nRows > 0 && dn > 0) {
       res = (B.transpose() * d).cwiseAbs().maxCoeff() / dn;
+    }
     if (dn < 1e-7 * std::sqrt(static_cast<double>(av.size())) || res > 1e-6) {
       // no room to move (or the projection is not trustworthy): release the held edge with the least movable demand
       int best = -1;
       double bestDem = 1e300;
       for (int e : rowEdge) {
         double dem = 0;
-        for (int i : edgeVars[e])
-          if (alive[i])
-            for (auto [f, a] : p.vars[i].use)
-              if (f == e)
+        for (int i : edgeVars[e]) {
+          if (alive[i]) {
+            for (auto [f, a] : p.vars[i].use) {
+              if (f == e) {
                 dem += a;
+              }
+            }
+          }
+        }
         if (dem < bestDem) {
           bestDem = dem;
           best = e;
@@ -242,8 +271,9 @@ std::vector<int> walk(Problem p, unsigned seed, double tol, WalkStats &st, bool 
       if (best < 0) {
         // only convexity rows and still no direction: every moving net has one moving weight -- impossible with
         // exact convexity (a lone moving weight in a net is 1 minus frozen ones, so it is 0 or 1); freeze by rounding
-        for (int i : av)
+        for (int i : av) {
           alive[i] = 0;
+        }
         break;
       }
       held[best] = 0;
@@ -252,27 +282,31 @@ std::vector<int> walk(Problem p, unsigned seed, double tol, WalkStats &st, bool 
       continue;
     }
     st.maxResidual = std::max(st.maxResidual, res);
-    if (rng() & 1)
+    if (rng() & 1) {
       d = -d;
+    }
     // the longest step that keeps every weight in [0, 1] and every non-held edge at or under its capacity
     double tmax = 1e300;
     for (size_t k = 0; k < av.size(); ++k) {
       double xi = p.vars[av[k]].x;
-      if (d[k] > 1e-15)
+      if (d[k] > 1e-15) {
         tmax = std::min(tmax, (1.0 - xi) / d[k]);
-      else if (d[k] < -1e-15)
+      } else if (d[k] < -1e-15) {
         tmax = std::min(tmax, -xi / d[k]);
+      }
     }
     std::vector<double> dl(nE, 0.0);
     std::vector<int> touched;
-    for (size_t k = 0; k < av.size(); ++k)
+    for (size_t k = 0; k < av.size(); ++k) {
       for (auto [e, a] : p.vars[av[k]].use) {
-        if (dl[e] == 0.0)
+        if (dl[e] == 0.0) {
           touched.push_back(e);
+        }
         dl[e] += a * d[k];
       }
+    }
     int stopEdge = -1;
-    for (int e : touched)
+    for (int e : touched) {
       if (!held[e] && !released[e] && dl[e] > 1e-12) {
         double s = std::max(0.0, slack(e));
         if (s / dl[e] < tmax) {
@@ -280,45 +314,55 @@ std::vector<int> walk(Problem p, unsigned seed, double tol, WalkStats &st, bool 
           stopEdge = e;
         }
       }
-    if (!(tmax < 1e299))
+    }
+    if (!(tmax < 1e299)) {
       tmax = 0;
+    }
     for (size_t k = 0; k < av.size(); ++k) {
       Var &v = p.vars[av[k]];
       v.x += tmax * d[k];
-      for (auto [e, a] : v.use)
+      for (auto [e, a] : v.use) {
         load[e] += a * tmax * d[k];
+      }
     }
     for (size_t k = 0; k < av.size(); ++k) {
       Var &v = p.vars[av[k]];
       if (v.x <= kFreeze || v.x >= 1 - kFreeze) {
         double target = v.x >= 0.5 ? 1.0 : 0.0;
-        for (auto [e, a] : v.use)
+        for (auto [e, a] : v.use) {
           load[e] += a * (target - v.x);
+        }
         v.x = target;
         alive[av[k]] = 0;
       }
     }
-    if (stopEdge >= 0)
+    if (stopEdge >= 0) {
       held[stopEdge] = 1;
+    }
     ++st.steps;
-    if (trace && st.steps % 500 == 0)
+    if (trace && st.steps % 500 == 0) {
       std::cerr << "  step " << st.steps << ": " << av.size() << " weights moving, " << rowEdge.size()
                 << " edges held, " << st.released << " released ("
                 << std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() << " s)\n";
+    }
   }
   std::vector<int> choice(p.netVars.size(), 0);
   std::fill(load.begin(), load.end(), 0.0);
   for (size_t n = 0; n < p.netVars.size(); ++n) {
     int best = p.netVars[n][0];
-    for (int i : p.netVars[n])
-      if (p.vars[i].x > p.vars[best].x)
+    for (int i : p.netVars[n]) {
+      if (p.vars[i].x > p.vars[best].x) {
         best = i;
+      }
+    }
     choice[n] = p.vars[best].col;
-    for (auto [e, a] : p.vars[best].use)
+    for (auto [e, a] : p.vars[best].use) {
       load[e] += a;
+    }
   }
-  for (int e = 0; e < nE; ++e)
+  for (int e = 0; e < nE; ++e) {
     st.after += costOf(p.edges[e], p.edges[e].fixed + load[e]);
+  }
   return choice;
 }
 
@@ -329,16 +373,18 @@ std::vector<int> walk(Problem p, unsigned seed, double tol, WalkStats &st, bool 
 int failures = 0;
 void check(bool c, const std::string &what) {
   std::cout << (c ? "  ok   " : "  FAIL ") << what << "\n";
-  if (!c)
+  if (!c) {
     ++failures;
+  }
 }
 
 Problem parse(const std::string &text) {
   Problem p;
   std::istringstream in(text);
   std::string err;
-  if (!readProblem(in, p, err))
+  if (!readProblem(in, p, err)) {
     std::cout << "  (parse error: " << err << ")\n";
+  }
   return p;
 }
 
@@ -363,10 +409,12 @@ void testCoordinated() {
 // same way). Every seed must find 0.
 void testChain() {
   std::string s = "dwalk 1 4 5\n";
-  for (int e = 0; e < 5; ++e)
+  for (int e = 0; e < 5; ++e) {
     s += "E 2 0 0\n";
-  for (int i = 0; i < 4; ++i)
+  }
+  for (int i = 0; i < 4; ++i) {
     s += "N 2\nC 0.5 1 " + std::to_string(i) + " 2\nC 0.5 1 " + std::to_string(i + 1) + " 2\n";
+  }
   Problem p = parse(s);
   bool all = true;
   for (unsigned sd = 1; sd <= 20; ++sd) {
@@ -381,8 +429,9 @@ void testChain() {
 // carries two nets). The walk must return a valid choice, released at least one edge, and cost exactly 2.
 void testForced() {
   std::string s = "dwalk 1 3 2\nE 2 0 0\nE 2 0 0\n";
-  for (int i = 0; i < 3; ++i)
+  for (int i = 0; i < 3; ++i) {
     s += "N 2\nC 0.5 1 0 2\nC 0.5 1 1 2\n";
+  }
   Problem p = parse(s);
   bool ok = true;
   for (unsigned sd = 1; sd <= 10; ++sd) {
@@ -403,14 +452,16 @@ void testRandom() {
     int nE = 30, nN = 25;
     std::ostringstream s;
     s << "dwalk 1 " << nN << " " << nE << "\n";
-    for (int e = 0; e < nE; ++e)
+    for (int e = 0; e < nE; ++e) {
       s << "E " << 2 * (2 + rng() % 4) << " 1 " << 0 << "\n";
+    }
     for (int n = 0; n < nN; ++n) {
       int k = 2 + rng() % 3;
       std::vector<double> w(k);
       double tot = 0;
-      for (double &v : w)
+      for (double &v : w) {
         tot += (v = 0.1 + (rng() % 100) / 100.0);
+      }
       s << "N " << k << "\n";
       for (int c = 0; c < k; ++c) {
         int m = 2 + rng() % 5;
@@ -418,11 +469,13 @@ void testRandom() {
         std::vector<int> es;
         while (static_cast<int>(es.size()) < m) {
           int e = rng() % nE;
-          if (std::find(es.begin(), es.end(), e) == es.end())
+          if (std::find(es.begin(), es.end(), e) == es.end()) {
             es.push_back(e);
+          }
         }
-        for (int e : es)
+        for (int e : es) {
           s << " " << e << " 2";
+        }
         s << "\n";
       }
     }
@@ -430,8 +483,9 @@ void testRandom() {
     WalkStats st;
     std::vector<int> c = walk(p, 100 + trial, 1e-12, st, false);
     ok = ok && static_cast<int>(c.size()) == nN && st.maxResidual < 1e-6;
-    for (int n = 0; n < nN; ++n)
+    for (int n = 0; n < nN; ++n) {
       ok = ok && c[n] >= 0 && c[n] < static_cast<int>(p.netVars[n].size());
+    }
     worst = std::max(worst, st.maxResidual);
   }
   check(ok, "20 random instances: one column per net, held rows kept (worst relative residual " +
@@ -474,11 +528,11 @@ int main(int argc, char **argv) {
   double tol = 1e-10;
   for (int i = 3; i + 1 < argc; i += 2) {
     std::string a = argv[i];
-    if (a == "--seed")
+    if (a == "--seed") {
       seed = static_cast<unsigned>(std::stoul(argv[i + 1]));
-    else if (a == "--tol")
+    } else if (a == "--tol") {
       tol = std::stod(argv[i + 1]);
-    else {
+    } else {
       std::cerr << "unknown option " << a << "\n";
       return 2;
     }
@@ -495,16 +549,18 @@ int main(int argc, char **argv) {
     return 2;
   }
   size_t moving = 0;
-  for (const Var &v : p.vars)
+  for (const Var &v : p.vars) {
     moving += v.x > 1e-9 && v.x < 1 - 1e-9;
+  }
   std::cerr << "dwalk: " << p.netVars.size() << " nets, " << p.vars.size() << " columns (" << moving << " fractional), "
             << p.edges.size() << " edges, seed " << seed << "\n";
   WalkStats st;
   auto t0 = std::chrono::steady_clock::now();
   std::vector<int> c = walk(p, seed, tol, st, true);
   std::ofstream out(argv[2]);
-  for (int k : c)
+  for (int k : c) {
     out << k << "\n";
+  }
   std::cerr << "dwalk: cost over these edges " << st.before << " (mix) -> " << st.after << " (whole routes); "
             << st.steps << " steps, " << st.released << " edges released, at most " << st.heldMax
             << " held, worst residual " << st.maxResidual << " ("

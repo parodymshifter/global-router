@@ -102,12 +102,14 @@ std::vector<char> centerMask(const Grid &g, float hot, int window) {
   // Summed-area table of min(ratio, 1.5).
   std::vector<double> sat(static_cast<size_t>(g.nx + 1) * (g.ny + 1), 0.0);
   auto S = [&](int x, int y) -> double & { return sat[static_cast<size_t>(y) * (g.nx + 1) + x]; };
-  for (int y = 0; y < g.ny; ++y)
-    for (int x = 0; x < g.nx; ++x)
+  for (int y = 0; y < g.ny; ++y) {
+    for (int x = 0; x < g.nx; ++x) {
       S(x + 1, y + 1) = std::min(1.5, static_cast<double>(g.at(x, y))) + S(x, y + 1) + S(x + 1, y) - S(x, y);
+    }
+  }
   std::vector<char> m(g.ratio.size(), 0);
   int r = window / 2;
-  for (int y = 0; y < g.ny; ++y)
+  for (int y = 0; y < g.ny; ++y) {
     for (int x = 0; x < g.nx; ++x) {
       int x0 = std::max(0, x - r), x1 = std::min(g.nx - 1, x + r), y0 = std::max(0, y - r), y1 = std::min(g.ny - 1, y + r);
       double sum = S(x1 + 1, y1 + 1) - S(x0, y1 + 1) - S(x1 + 1, y0) + S(x0, y0);
@@ -115,6 +117,7 @@ std::vector<char> centerMask(const Grid &g, float hot, int window) {
       size_t i = static_cast<size_t>(y) * g.nx + x;
       m[i] = mean >= hot || g.cls[i] == 5;
     }
+  }
   return m;
 }
 
@@ -122,8 +125,9 @@ std::vector<Cluster> clusters(const Grid &g, const std::vector<char> &mask, int 
   std::vector<int> comp(g.ratio.size(), -1);
   std::vector<Cluster> out;
   for (size_t s = 0; s < g.ratio.size(); ++s) {
-    if (!mask[s] || comp[s] >= 0)
+    if (!mask[s] || comp[s] >= 0) {
       continue;
+    }
     Cluster c;
     int id = static_cast<int>(out.size());
     std::vector<size_t> st{s};
@@ -138,17 +142,19 @@ std::vector<Cluster> clusters(const Grid &g, const std::vector<char> &mask, int 
       c.box.y0 = std::min(c.box.y0, y);
       c.box.x1 = std::max(c.box.x1, x);
       c.box.y1 = std::max(c.box.y1, y);
-      for (int dy = -merge; dy <= merge; ++dy)
+      for (int dy = -merge; dy <= merge; ++dy) {
         for (int dx = -merge; dx <= merge; ++dx) {
           int u = x + dx, v = y + dy;
-          if (u < 0 || v < 0 || u >= g.nx || v >= g.ny)
+          if (u < 0 || v < 0 || u >= g.nx || v >= g.ny) {
             continue;
+          }
           size_t n = static_cast<size_t>(v) * g.nx + u;
           if (mask[n] && comp[n] < 0) {
             comp[n] = id;
             st.push_back(n);
           }
         }
+      }
     }
     out.push_back(c);
   }
@@ -165,12 +171,14 @@ double coolShare(const Grid &g, const Box &r, int side, float cool) {
   long long n = 0, ok = 0;
   if (side == 0 || side == 1) {
     int x = side == 0 ? r.x0 : r.x1;
-    for (int y = r.y0; y <= r.y1; ++y, ++n)
+    for (int y = r.y0; y <= r.y1; ++y, ++n) {
       ok += g.at(x, y) <= cool;
+    }
   } else {
     int y = side == 2 ? r.y0 : r.y1;
-    for (int x = r.x0; x <= r.x1; ++x, ++n)
+    for (int x = r.x0; x <= r.x1; ++x, ++n) {
       ok += g.at(x, y) <= cool;
+    }
   }
   return n ? static_cast<double>(ok) / static_cast<double>(n) : 1.0;
 }
@@ -182,8 +190,9 @@ Ring grow(const Grid &g, const Box &core, float cool, double share) {
   for (;;) {
     bool moved = false;
     for (int s = 0; s < 4; ++s) {
-      if (done[s])
+      if (done[s]) {
         continue;
+      }
       // The side sits on the rectangle's outer line; it is satisfied once
       // that line is cool enough. Start from one tile outside the core.
       if (coolShare(g, rg.rect, s, cool) >= share && !(rg.rect.x0 == core.x0 && s == 0) &&
@@ -202,8 +211,9 @@ Ring grow(const Grid &g, const Box &core, float cool, double share) {
       edge += (s == 0 || s == 2) ? -1 : 1;
       moved = true;
     }
-    if (!moved)
+    if (!moved) {
       break;
+    }
   }
   return rg;
 }
@@ -213,25 +223,28 @@ Ring grow(const Grid &g, const Box &core, float cool, double share) {
 std::vector<int> distToCool(const Grid &g, float cool) {
   std::vector<int> d(g.ratio.size(), INT_MAX);
   std::vector<size_t> q;
-  for (size_t i = 0; i < g.ratio.size(); ++i)
+  for (size_t i = 0; i < g.ratio.size(); ++i) {
     if (g.ratio[i] <= cool) {
       d[i] = 0;
       q.push_back(i);
     }
+  }
   for (size_t h = 0; h < q.size(); ++h) {
     size_t t = q[h];
     int x = static_cast<int>(t % g.nx), y = static_cast<int>(t / g.nx);
-    for (int dy = -1; dy <= 1; ++dy)
+    for (int dy = -1; dy <= 1; ++dy) {
       for (int dx = -1; dx <= 1; ++dx) {
         int u = x + dx, v = y + dy;
-        if (u < 0 || v < 0 || u >= g.nx || v >= g.ny)
+        if (u < 0 || v < 0 || u >= g.nx || v >= g.ny) {
           continue;
+        }
         size_t n = static_cast<size_t>(v) * g.nx + u;
         if (d[n] == INT_MAX) {
           d[n] = d[t] + 1;
           q.push_back(n);
         }
       }
+    }
   }
   return d;
 }
@@ -240,21 +253,26 @@ std::vector<int> distToCool(const Grid &g, float cool) {
 // distance 1..maxD from `core`; -1 where a side has no tiles at that d.
 std::vector<std::array<double, 4>> shellProfile(const Grid &g, const Box &core, int maxD) {
   std::vector<std::array<double, 4>> sum(maxD + 1, {0, 0, 0, 0}), cnt(maxD + 1, {0, 0, 0, 0});
-  for (int y = std::max(0, core.y0 - maxD); y <= std::min(g.ny - 1, core.y1 + maxD); ++y)
+  for (int y = std::max(0, core.y0 - maxD); y <= std::min(g.ny - 1, core.y1 + maxD); ++y) {
     for (int x = std::max(0, core.x0 - maxD); x <= std::min(g.nx - 1, core.x1 + maxD); ++x) {
       int dx = std::max({0, core.x0 - x, x - core.x1}), dy = std::max({0, core.y0 - y, y - core.y1});
       int d = std::max(dx, dy);
-      if (d < 1 || d > maxD)
+      if (d < 1 || d > maxD) {
         continue;
+      }
       int side = dx >= dy ? (x < core.x0 ? 0 : 1) : (y < core.y0 ? 2 : 3);
       sum[d][side] += std::min(1.5, static_cast<double>(g.at(x, y)));
       cnt[d][side] += 1;
     }
+  }
   std::vector<std::array<double, 4>> out(maxD + 1, {-1, -1, -1, -1});
-  for (int d = 1; d <= maxD; ++d)
-    for (int s = 0; s < 4; ++s)
-      if (cnt[d][s] > 0)
+  for (int d = 1; d <= maxD; ++d) {
+    for (int s = 0; s < 4; ++s) {
+      if (cnt[d][s] > 0) {
         out[d][s] = sum[d][s] / cnt[d][s];
+      }
+    }
+  }
   return out;
 }
 
@@ -262,31 +280,36 @@ std::vector<std::array<double, 4>> shellProfile(const Grid &g, const Box &core, 
 // quantiles; returns the sorted centroids.
 std::vector<double> naturalBands(std::vector<double> v, int k) {
   std::vector<double> c;
-  if (v.empty())
+  if (v.empty()) {
     return c;
+  }
   std::sort(v.begin(), v.end());
-  for (int i = 0; i < k; ++i)
+  for (int i = 0; i < k; ++i) {
     c.push_back(v[std::min(v.size() - 1, static_cast<size_t>((2.0 * i + 1) / (2.0 * k) * v.size()))]);
+  }
   for (int it = 0; it < 200; ++it) {
     std::vector<double> sum(k, 0);
     std::vector<long long> n(k, 0);
     size_t j = 0;
     for (double x : v) {
-      while (j + 1 < c.size() && std::fabs(x - c[j + 1]) < std::fabs(x - c[j]))
+      while (j + 1 < c.size() && std::fabs(x - c[j + 1]) < std::fabs(x - c[j])) {
         ++j; // v and c are sorted, so the nearest centroid only moves up
+      }
       sum[j] += x;
       ++n[j];
     }
     bool changed = false;
     for (int i = 0; i < k; ++i) {
       double nc = n[i] ? sum[i] / n[i] : c[i];
-      if (std::fabs(nc - c[i]) > 1e-9)
+      if (std::fabs(nc - c[i]) > 1e-9) {
         changed = true;
+      }
       c[i] = nc;
     }
     std::sort(c.begin(), c.end());
-    if (!changed)
+    if (!changed) {
       break;
+    }
   }
   return c;
 }
@@ -297,8 +320,9 @@ namespace selftest {
 static int failures = 0;
 static void check(bool c, const std::string &what) {
   std::cout << (c ? "  ok   " : "  FAIL ") << what << "\n";
-  if (!c)
+  if (!c) {
     ++failures;
+  }
 }
 int run() {
   std::cout << "hotring self test\n";
@@ -315,12 +339,16 @@ int run() {
     g.ratio[static_cast<size_t>(y) * 40 + x] = r;
     g.cls[static_cast<size_t>(y) * 40 + x] = static_cast<uint8_t>(c);
   };
-  for (int y = 11; y <= 18; ++y)
-    for (int x = 16; x <= 23; ++x)
+  for (int y = 11; y <= 18; ++y) {
+    for (int x = 16; x <= 23; ++x) {
       set(x, y, 0.85f, 2);
-  for (int y = 13; y <= 16; ++y)
-    for (int x = 18; x <= 21; ++x)
+    }
+  }
+  for (int y = 13; y <= 16; ++y) {
+    for (int x = 18; x <= 21; ++x) {
       set(x, y, 1.0f, 4);
+    }
+  }
   set(19, 14, 1.05f, 5);
   set(24, 15, 0.8f, 2); // one warm tile on the right's first outer line
   std::vector<Cluster> cl = clusters(g, centerMask(g, 0.95f, 1), 5);
@@ -340,14 +368,18 @@ int run() {
   check(all.rect.x1 == 25 && all.rect.x0 == 15, "all the way around: the right side moves past the warm tile, x 15-25");
   // A hotspot against the die edge: the left side stops at x 0, flagged.
   Grid e = g;
-  for (int y = 11; y <= 18; ++y)
-    for (int x = 0; x <= 3; ++x)
+  for (int y = 11; y <= 18; ++y) {
+    for (int x = 0; x <= 3; ++x) {
       e.ratio[static_cast<size_t>(y) * 40 + x] = 1.0f;
+    }
+  }
   std::vector<Cluster> ce = clusters(e, centerMask(e, 0.95f, 1), 2);
   const Cluster *edgeC = nullptr;
-  for (const Cluster &c : ce)
-    if (c.box.x0 == 0)
+  for (const Cluster &c : ce) {
+    if (c.box.x0 == 0) {
       edgeC = &c;
+    }
+  }
   Ring er = edgeC ? grow(e, edgeC->box, 0.75f, 0.9) : Ring{};
   check(edgeC && er.rect.x0 == 0 && er.edgeHit[0] && !er.edgeHit[1],
         "a hotspot touching the die edge: the left side stops at the edge, flagged");
@@ -358,19 +390,25 @@ int run() {
   s.nx = s.ny = 40;
   s.ratio.assign(1600, 0.6f);
   s.cls.assign(1600, 1);
-  for (int y = 0; y < 20; ++y)
-    for (int x = 0; x < 40; x += 3)
+  for (int y = 0; y < 20; ++y) {
+    for (int x = 0; x < 40; x += 3) {
       s.ratio[static_cast<size_t>(y) * 40 + x] = 1.0f;
-  for (int y = 25; y <= 33; ++y)
-    for (int x = 25; x <= 33; ++x)
+    }
+  }
+  for (int y = 25; y <= 33; ++y) {
+    for (int x = 25; x <= 33; ++x) {
       s.ratio[static_cast<size_t>(y) * 40 + x] = 1.0f;
+    }
+  }
   s.ratio[static_cast<size_t>(35) * 40 + 5] = 1.04f;
   s.cls[static_cast<size_t>(35) * 40 + 5] = 5;
   std::vector<char> mask = centerMask(s, 0.95f, 7);
   long long scattered = 0;
-  for (int y = 0; y < 20; ++y)
-    for (int x = 0; x < 40; ++x)
+  for (int y = 0; y < 20; ++y) {
+    for (int x = 0; x < 40; ++x) {
       scattered += mask[static_cast<size_t>(y) * 40 + x];
+    }
+  }
   check(scattered == 0 && mask[static_cast<size_t>(29) * 40 + 29] && mask[static_cast<size_t>(35) * 40 + 5],
         "window 7: scattered full tiles are not a center; the solid block's middle and the overflowed tile are");
   // Part 96: distance to cool on the first fixture: the core's middle tile
@@ -405,8 +443,9 @@ int run() {
 } // namespace selftest
 
 int main(int argc, char **argv) {
-  if (argc == 2 && std::string(argv[1]) == "--selftest")
+  if (argc == 2 && std::string(argv[1]) == "--selftest") {
     return selftest::run();
+  }
   bool profile = false;
   if (argc > 2 && std::string(argv[argc - 1]) == "--profile") {
     profile = true;
@@ -428,21 +467,26 @@ int main(int argc, char **argv) {
   std::vector<hr::Cluster> cl = hr::clusters(g, hr::centerMask(g, hot, window), merge);
   std::vector<size_t> pick;
   std::vector<size_t> bySize(cl.size());
-  for (size_t i = 0; i < cl.size(); ++i)
+  for (size_t i = 0; i < cl.size(); ++i) {
     bySize[i] = i;
+  }
   std::sort(bySize.begin(), bySize.end(), [&](size_t a, size_t b) { return cl[a].hot > cl[b].hot; });
-  for (size_t i : bySize)
-    if (cl[i].red > 0)
+  for (size_t i : bySize) {
+    if (cl[i].red > 0) {
       pick.push_back(i);
+    }
+  }
   int added = 0;
-  for (size_t i : bySize)
+  for (size_t i : bySize) {
     if (added < top && cl[i].red == 0 && cl[i].hot >= minTiles) {
       pick.push_back(i);
       ++added;
     }
+  }
   long long hotTotal = 0;
-  for (const hr::Cluster &c : cl)
+  for (const hr::Cluster &c : cl) {
     hotTotal += c.hot;
+  }
   std::printf("die %d x %d tiles; %lld center tiles (%dx%d block mean >= %.0f%%, or overflowed) in %zu clusters "
               "(merge %d); cool = <= %.0f%%\n",
               g.nx, g.ny, hotTotal, window, window, hot * 100, cl.size(), merge, cool * 100);
@@ -455,55 +499,66 @@ int main(int argc, char **argv) {
       hr::Ring r = hr::grow(g, c.box, cool, share);
       const char *sides[4] = {"left", "right", "bottom", "top"};
       std::string hits;
-      for (int s = 0; s < 4; ++s)
-        if (r.edgeHit[s])
+      for (int s = 0; s < 4; ++s) {
+        if (r.edgeHit[s]) {
           hits += std::string(hits.empty() ? "" : ",") + sides[s];
+        }
+      }
       std::printf("  %s: rect x %d-%d y %d-%d = %d x %d tiles = %.1f%% x %.1f%% of the die; band L %d R %d B %d T %d%s%s\n",
                   share < 1 ? "cool on 90% of each side" : "cool all the way around", r.rect.x0, r.rect.x1, r.rect.y0,
                   r.rect.y1, r.rect.w(), r.rect.h(), 100.0 * r.rect.w() / g.nx, 100.0 * r.rect.h() / g.ny,
                   c.box.x0 - r.rect.x0, r.rect.x1 - c.box.x1, c.box.y0 - r.rect.y0, r.rect.y1 - c.box.y1,
                   hits.empty() ? "" : "; reached the die edge without cooling: ", hits.c_str());
     }
-    if (!profile)
+    if (!profile) {
       continue;
+    }
     // Part 96: the band profile.
     static std::vector<int> dcool;
-    if (dcool.empty())
+    if (dcool.empty()) {
       dcool = hr::distToCool(g, cool);
+    }
     const int maxD = 256;
     std::vector<std::array<double, 4>> pr = hr::shellProfile(g, c.box, maxD);
     const char *sn[4] = {"left", "right", "bottom", "top"};
     for (int sd = 0; sd < 4; ++sd) {
       std::printf("  %-6s shells:", sn[sd]);
-      for (int d = 1; d <= 128; d *= 2)
-        if (pr[d][sd] >= 0)
+      for (int d = 1; d <= 128; d *= 2) {
+        if (pr[d][sd] >= 0) {
           std::printf(" d%d %.2f", d, pr[d][sd]);
+        }
+      }
       std::printf("  | first d at or below");
       for (double lv : {1.00, 0.85, 0.70, 0.55, 0.40}) {
         int at = -1;
-        for (int d = 1; d <= maxD && at < 0; ++d)
-          if (pr[d][sd] >= 0 && pr[d][sd] <= lv)
+        for (int d = 1; d <= maxD && at < 0; ++d) {
+          if (pr[d][sd] >= 0 && pr[d][sd] <= lv) {
             at = d;
-        if (at < 0)
+          }
+        }
+        if (at < 0) {
           std::printf(" %.0f%%: >%d", lv * 100, maxD);
-        else
+        } else {
           std::printf(" %.0f%%: %d", lv * 100, at);
+        }
       }
       std::printf("\n");
     }
     hr::Ring r90 = hr::grow(g, c.box, cool, 0.9);
     std::vector<int> dc, db;
     std::vector<double> inRing;
-    for (int y = r90.rect.y0; y <= r90.rect.y1; ++y)
+    for (int y = r90.rect.y0; y <= r90.rect.y1; ++y) {
       for (int x = r90.rect.x0; x <= r90.rect.x1; ++x) {
         size_t i = static_cast<size_t>(y) * g.nx + x;
         bool inCore = x >= c.box.x0 && x <= c.box.x1 && y >= c.box.y0 && y <= c.box.y1;
         (inCore ? dc : db).push_back(dcool[i] == INT_MAX ? 99999 : dcool[i]);
         inRing.push_back(std::min(1.5, static_cast<double>(g.ratio[i])));
       }
+    }
     auto pct = [](std::vector<int> v, double q) {
-      if (v.empty())
+      if (v.empty()) {
         return -1;
+      }
       std::sort(v.begin(), v.end());
       return v[std::min(v.size() - 1, static_cast<size_t>(q * v.size()))];
     };
@@ -511,11 +566,13 @@ int main(int argc, char **argv) {
                 pct(dc, 0.5), pct(dc, 0.9), pct(dc, 1.0), pct(db, 0.5), pct(db, 0.9), pct(db, 1.0));
     std::vector<double> nb = hr::naturalBands(inRing, 6);
     std::printf("  natural bands in the ring (6 groups): centroids");
-    for (double x : nb)
+    for (double x : nb) {
       std::printf(" %.2f", x);
+    }
     std::printf("; boundaries");
-    for (size_t i = 0; i + 1 < nb.size(); ++i)
+    for (size_t i = 0; i + 1 < nb.size(); ++i) {
       std::printf(" %.2f", (nb[i] + nb[i + 1]) / 2);
+    }
     std::printf("\n");
   }
   return 0;

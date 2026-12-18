@@ -13,8 +13,9 @@ namespace selftest {
 int failures = 0;
 void check(bool cond, const std::string &what) {
   std::cout << (cond ? "  ok   " : "  FAIL ") << what << "\n";
-  if (!cond)
+  if (!cond) {
     ++failures;
+  }
 }
 
 Design parse(const std::string &path, const char *text) {
@@ -33,15 +34,19 @@ bool segsConnected(const std::vector<Seg> &segs) {
   for (const Seg &s : segs) {
     bool sameLayer = s.l1 == s.l2;
     if (sameLayer && s.x1 == s.x2) {
-      for (int y = std::min(s.y1, s.y2); y <= std::max(s.y1, s.y2); ++y)
+      for (int y = std::min(s.y1, s.y2); y <= std::max(s.y1, s.y2); ++y) {
         nodes.push_back(key(s.x1, y, s.l1));
-      for (int y = std::min(s.y1, s.y2); y < std::max(s.y1, s.y2); ++y)
+      }
+      for (int y = std::min(s.y1, s.y2); y < std::max(s.y1, s.y2); ++y) {
         links.emplace_back(key(s.x1, y, s.l1), key(s.x1, y + 1, s.l1));
+      }
     } else if (sameLayer && s.y1 == s.y2) {
-      for (int x = std::min(s.x1, s.x2); x <= std::max(s.x1, s.x2); ++x)
+      for (int x = std::min(s.x1, s.x2); x <= std::max(s.x1, s.x2); ++x) {
         nodes.push_back(key(x, s.y1, s.l1));
-      for (int x = std::min(s.x1, s.x2); x < std::max(s.x1, s.x2); ++x)
+      }
+      for (int x = std::min(s.x1, s.x2); x < std::max(s.x1, s.x2); ++x) {
         links.emplace_back(key(x, s.y1, s.l1), key(x + 1, s.y1, s.l1));
+      }
     } else {
       nodes.push_back(key(s.x1, s.y1, s.l1));
       nodes.push_back(key(s.x1, s.y1, s.l2));
@@ -50,11 +55,13 @@ bool segsConnected(const std::vector<Seg> &segs) {
   }
   std::sort(nodes.begin(), nodes.end());
   nodes.erase(std::unique(nodes.begin(), nodes.end()), nodes.end());
-  if (nodes.empty())
+  if (nodes.empty()) {
     return true;
+  }
   std::vector<int> parent(nodes.size());
-  for (size_t i = 0; i < nodes.size(); ++i)
+  for (size_t i = 0; i < nodes.size(); ++i) {
     parent[i] = static_cast<int>(i);
+  }
   std::function<int(int)> find = [&](int a) {
     while (parent[a] != a) {
       parent[a] = parent[parent[a]];
@@ -67,13 +74,16 @@ bool segsConnected(const std::vector<Seg> &segs) {
   };
   for (auto &lk : links) {
     int a = find(idx(lk.first)), b = find(idx(lk.second));
-    if (a != b)
+    if (a != b) {
       parent[a] = b;
+    }
   }
   int root = find(0);
-  for (size_t i = 0; i < nodes.size(); ++i)
-    if (find(static_cast<int>(i)) != root)
+  for (size_t i = 0; i < nodes.size(); ++i) {
+    if (find(static_cast<int>(i)) != root) {
       return false;
+    }
+  }
   return true;
 }
 
@@ -369,8 +379,9 @@ void testRelaxationFullyRestoresBaselineAfterEqualCleanRounds() {
   under.h[idx] = 0;
 
   // Three dirty rounds: 1.0 -> 1.05 -> 1.10 -> 1.15.
-  for (int i = 0; i < 3; ++i)
+  for (int i = 0; i < 3; ++i) {
     updateHistory(g, pr, over, 0.05, HistMode::kAdditive, 1.0);
+  }
   check(std::abs(pr.histH[idx] - 1.15) < 1e-9,
         "three dirty rounds at step=0.05 grow history to exactly 1.15");
 
@@ -549,8 +560,9 @@ void testExponentEscalationTracksStackSizeAndRelaxesWithIt() {
   // exponents used: 1.0 (stack 0), 2.0 (stack 1), 3.0 (stack 2) ->
   // history: 2 -> 2*4=8 -> 8*8=64.
   Prices prA(g);
-  for (int i = 0; i < 3; ++i)
+  for (int i = 0; i < 3; ++i) {
     updateHistory(g, prA, over, 0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation);
+  }
   check(std::abs(prA.histH[idx] - 64.0) < 1e-6,
         "three straight dirty rounds with escalation=1.0 produce exactly "
         "2*4*8=64 (exponents 1,2,3 in turn) -- confirms escalation climbs "
@@ -559,8 +571,9 @@ void testExponentEscalationTracksStackSizeAndRelaxesWithIt() {
   // Edge B: same three dirty rounds, then two clean rounds (relaxes the
   // stack from 3 down to 1), then a fourth dirty round.
   Prices prB(g);
-  for (int i = 0; i < 3; ++i)
+  for (int i = 0; i < 3; ++i) {
     updateHistory(g, prB, over, 0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation);
+  }
   updateHistory(g, prB, under, 0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation);
   updateHistory(g, prB, under, 0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation);
   check(std::abs(prB.histH[idx] - 2.0) < 1e-6,
@@ -683,8 +696,9 @@ void testFixedTopologySlowTierStillWorksAfterTheCollapse() {
                          /*exponentEscalation=*/0.0, /*useMSMV=*/false);
   check(rep.nets.size() == 3, "all three basic nets produced a route with VROUTE_MSMV=0");
   check(rep.bestOverflow == 0, "no overflow on an uncongested design via the fixed-topology path either");
-  for (const RoutedNet &rn : rep.nets)
+  for (const RoutedNet &rn : rep.nets) {
     check(segsConnected(rn.segs), "each net routed via the fixed-topology 2D path is one component");
+  }
   // Part 215 (2026-11-24, review F2): the basic design never congests, so no net escalates and the lines above passed
   // with routeNetSlow, routeSegment and boundedDijkstra never run. A congested design (testSlowTierBestStateIsKept's
   // kind: 250 small nets on a 40 x 40 grid of capacity 2, with two fast rounds) escalates nets to the fixed-topology
@@ -713,13 +727,17 @@ void testFixedTopologySlowTierStillWorksAfterTheCollapse() {
   bool whole = slow.nets.size() == fast.nets.size() && slow.nets.size() >= 240; // 248: two nets sit in one tile
   for (const RoutedNet &rn : slow.nets) { // connected, and on every pin tile (an empty route is "connected" too)
     std::set<std::pair<int, int>> on;
-    for (const Seg &sg : rn.segs)
-      for (int x = std::min(sg.x1, sg.x2); x <= std::max(sg.x1, sg.x2); ++x)
-        for (int y = std::min(sg.y1, sg.y2); y <= std::max(sg.y1, sg.y2); ++y)
+    for (const Seg &sg : rn.segs) {
+      for (int x = std::min(sg.x1, sg.x2); x <= std::max(sg.x1, sg.x2); ++x) {
+        for (int y = std::min(sg.y1, sg.y2); y <= std::max(sg.y1, sg.y2); ++y) {
           on.insert({x, y});
+        }
+      }
+    }
     whole &= segsConnected(rn.segs) && rn.pts.size() >= 2;
-    for (const Point &pt : rn.pts)
+    for (const Point &pt : rn.pts) {
       whole &= on.count({pt.x, pt.y}) == 1;
+    }
   }
   check(fast.bestOverflow > 0 && slow.escalatedCount > 0 && searches > 0,
         "congested design, VROUTE_MSMV=0: nets escalate and the fixed-topology slow tier searches (" +
@@ -784,14 +802,16 @@ void testSteinerizationStrictlyReducesTotalSpan() {
   std::vector<std::pair<int, int>> mst = {{0, 1}, {0, 2}};
 
   int plainSpan = 0;
-  for (auto &e : mst)
+  for (auto &e : mst) {
     plainSpan += manhattan(pts[e.first], pts[e.second]);
+  }
   check(plainSpan == 25, "the plain MST's own total span is 25 (sanity)");
 
   SteinerResult sr = steinerizeTree(pts, mst);
   int steinerSpan = 0;
-  for (auto &e : sr.edges)
+  for (auto &e : sr.edges) {
     steinerSpan += manhattan(sr.pts[e.first], sr.pts[e.second]);
+  }
   check(steinerSpan == 20,
         "the real production steinerizeTree's own output totals exactly "
         "20 -- strictly less than the plain MST's 25 -- the direct, "
@@ -815,13 +835,16 @@ void testSteinerizationIsANoOpWhenTheHubIsAlreadyOptimal() {
         "the edge list is unchanged in size");
   std::vector<std::pair<int, int>> sortedOrig = mst, sortedNew = sr.edges;
   auto normalize = [](std::pair<int, int> &e) {
-    if (e.first > e.second)
+    if (e.first > e.second) {
       std::swap(e.first, e.second);
+    }
   };
-  for (auto &e : sortedOrig)
+  for (auto &e : sortedOrig) {
     normalize(e);
-  for (auto &e : sortedNew)
+  }
+  for (auto &e : sortedNew) {
     normalize(e);
+  }
   std::sort(sortedOrig.begin(), sortedOrig.end());
   std::sort(sortedNew.begin(), sortedNew.end());
   check(sortedOrig == sortedNew,
@@ -844,8 +867,9 @@ void testSteinerizedOutputIsAlwaysAValidTree() {
         "invariant holds however many nodes were Steinerized");
 
   std::vector<int> parent(sr.pts.size());
-  for (size_t i = 0; i < parent.size(); ++i)
+  for (size_t i = 0; i < parent.size(); ++i) {
     parent[i] = static_cast<int>(i);
+  }
   std::function<int(int)> find = [&](int a) {
     while (parent[a] != a) {
       parent[a] = parent[parent[a]];
@@ -856,17 +880,20 @@ void testSteinerizedOutputIsAlwaysAValidTree() {
   bool anyCycle = false;
   for (auto &e : sr.edges) {
     int ra = find(e.first), rb = find(e.second);
-    if (ra == rb)
+    if (ra == rb) {
       anyCycle = true;
-    else
+    } else {
       parent[ra] = rb;
+    }
   }
   check(!anyCycle, "no cycle was introduced by any Steinerization");
   int root = find(0);
   bool allConnected = true;
-  for (size_t i = 0; i < sr.pts.size(); ++i)
-    if (find(static_cast<int>(i)) != root)
+  for (size_t i = 0; i < sr.pts.size(); ++i) {
+    if (find(static_cast<int>(i)) != root) {
       allConnected = false;
+    }
+  }
   check(allConnected, "every point, original and Steiner both, is in one connected component");
 }
 
@@ -922,9 +949,11 @@ void testDisablingSteinerizeReproducesPlainMstTopology() {
 void testEndToEndSteinerizationReducesRealChargedWirelength() {
   auto totalSpan = [](const RunReport &rep) {
     long long total = 0;
-    for (const RoutedNet &rn : rep.nets)
-      for (const Seg &s : rn.segs)
+    for (const RoutedNet &rn : rep.nets) {
+      for (const Seg &s : rn.segs) {
         total += std::abs(s.x2 - s.x1) + std::abs(s.y2 - s.y1);
+      }
+    }
     return total;
   };
 
@@ -969,8 +998,9 @@ void testExactSteinerBeatsBothPlainMstAndCheapPassOnADegreeThreeHub() {
 
   std::vector<std::pair<int, int>> mst = mstEdges(pts);
   int plainSpan = 0;
-  for (auto &e : mst)
+  for (auto &e : mst) {
     plainSpan += manhattan(pts[e.first], pts[e.second]);
+  }
   check(plainSpan == 14, "the plain MST's own total span is 14 (sanity)");
 
   // fr3's cheap pass is a structural no-op here: node 0 (A) ends up
@@ -982,23 +1012,27 @@ void testExactSteinerBeatsBothPlainMstAndCheapPassOnADegreeThreeHub() {
         "this fixture -- the branch point is degree 3, outside its scope, "
         "confirming this really does test what the exact DP alone can do");
   int cheapSpan = 0;
-  for (auto &e : cheap.edges)
+  for (auto &e : cheap.edges) {
     cheapSpan += manhattan(cheap.pts[e.first], cheap.pts[e.second]);
+  }
   check(cheapSpan == 14, "the cheap pass's own total span is unchanged at 14");
 
   SteinerResult exact = exactSteinerTree(pts);
   int exactSpan = 0;
-  for (auto &e : exact.edges)
+  for (auto &e : exact.edges) {
     exactSpan += manhattan(exact.pts[e.first], exact.pts[e.second]);
+  }
   check(exactSpan == 10,
         "the exact Dreyfus-Wagner DP finds the true optimum, 10 -- a "
         "28.6% reduction from 14 that fr3route's cheap pass structurally "
         "cannot reach on this fixture (no degree-2 node to trigger it)");
 
   bool foundHub = false;
-  for (const Point &p : exact.pts)
-    if (p.x == 2 && p.y == 3)
+  for (const Point &p : exact.pts) {
+    if (p.x == 2 && p.y == 3) {
       foundHub = true;
+    }
+  }
   check(foundHub,
         "the reconstructed tree passes through the exact hand-derived "
         "Steiner point (2,3) -- dist to A=2, B=2, C=3, D=3, totaling 10");
@@ -1014,8 +1048,9 @@ void testExactSteinerMatchesHandVerifiedOptimaOnSmallFixtures() {
   std::vector<Point> collinear = {{0, 0}, {10, 0}, {5, 0}};
   SteinerResult r1 = exactSteinerTree(collinear);
   int span1 = 0;
-  for (auto &e : r1.edges)
+  for (auto &e : r1.edges) {
     span1 += manhattan(r1.pts[e.first], r1.pts[e.second]);
+  }
   check(span1 == 10,
         "collinear points: exact DP matches the already-optimal "
         "plain-line cost of 10, no improvement possible");
@@ -1029,14 +1064,16 @@ void testExactSteinerMatchesHandVerifiedOptimaOnSmallFixtures() {
   std::vector<Point> tri = {{0, 0}, {2, 0}, {1, 5}};
   std::vector<std::pair<int, int>> triMst = mstEdges(tri);
   int triMstSpan = 0;
-  for (auto &e : triMst)
+  for (auto &e : triMst) {
     triMstSpan += manhattan(tri[e.first], tri[e.second]);
+  }
   check(triMstSpan == 8, "this fixture's plain MST totals 8 (sanity)");
 
   SteinerResult r2 = exactSteinerTree(tri);
   int span2 = 0;
-  for (auto &e : r2.edges)
+  for (auto &e : r2.edges) {
     span2 += manhattan(r2.pts[e.first], r2.pts[e.second]);
+  }
   check(span2 == 7,
         "exact DP finds the true 3-terminal optimum, 7 -- strictly less "
         "than the plain MST's 8, matching the hand-derived median Steiner "
@@ -1051,8 +1088,9 @@ void testExactSteinerOutputIsAlwaysAValidTree() {
         "edge count is exactly one less than point count");
 
   std::vector<int> parent(sr.pts.size());
-  for (size_t i = 0; i < parent.size(); ++i)
+  for (size_t i = 0; i < parent.size(); ++i) {
     parent[i] = static_cast<int>(i);
+  }
   std::function<int(int)> find = [&](int a) {
     while (parent[a] != a) {
       parent[a] = parent[parent[a]];
@@ -1063,17 +1101,20 @@ void testExactSteinerOutputIsAlwaysAValidTree() {
   bool anyCycle = false;
   for (auto &e : sr.edges) {
     int ra = find(e.first), rb = find(e.second);
-    if (ra == rb)
+    if (ra == rb) {
       anyCycle = true;
-    else
+    } else {
       parent[ra] = rb;
+    }
   }
   check(!anyCycle, "no cycle in the exact solve's own output");
   int root = find(0);
   bool allConnected = true;
-  for (size_t i = 0; i < sr.pts.size(); ++i)
-    if (find(static_cast<int>(i)) != root)
+  for (size_t i = 0; i < sr.pts.size(); ++i) {
+    if (find(static_cast<int>(i)) != root) {
       allConnected = false;
+    }
+  }
   check(allConnected,
         "every point, original and Steiner both, is in one connected component");
 }
@@ -1119,12 +1160,14 @@ void testDegreeCapGatingExercisesFr3sFallbackExactly() {
   std::vector<std::pair<int, int>> mst = mstEdges(pts);
   SteinerResult cheap = steinerizeTree(pts, mst);
   long long cheapSpan = 0;
-  for (auto &e : cheap.edges)
+  for (auto &e : cheap.edges) {
     cheapSpan += manhattan(cheap.pts[e.first], cheap.pts[e.second]);
+  }
 
   long long routedSpan = 0;
-  for (const Seg &s : rep.nets[0].segs)
+  for (const Seg &s : rep.nets[0].segs) {
     routedSpan += std::abs(s.x2 - s.x1) + std::abs(s.y2 - s.y1);
+  }
   check(routedSpan == cheapSpan,
         "the real production pipeline's total charged wirelength for this "
         "9-pin net matches fr3route's own cheap Steinerization exactly -- "
@@ -1149,8 +1192,9 @@ void testDisablingExactSteinerAloneFallsBackToCheapPassNotPlainMst() {
         "still enabled), a 4th Steiner point is still appended -- the "
         "fallback engaged, this did not silently degrade to the plain MST");
   long long span = 0;
-  for (const Seg &s : rep.nets[0].segs)
+  for (const Seg &s : rep.nets[0].segs) {
     span += std::abs(s.x2 - s.x1) + std::abs(s.y2 - s.y1);
+  }
   check(span == 20,
         "the cheap pass alone reaches the same optimal 20 on this "
         "3-terminal fixture (the coordinate-wise median is exact for 3 "
@@ -1188,9 +1232,11 @@ netHubB 1 4 1
 void testEndToEndExactSteinerizationReducesRealChargedWirelength() {
   auto totalSpan = [](const RunReport &rep) {
     long long total = 0;
-    for (const RoutedNet &rn : rep.nets)
-      for (const Seg &s : rn.segs)
+    for (const RoutedNet &rn : rep.nets) {
+      for (const Seg &s : rn.segs) {
         total += std::abs(s.x2 - s.x1) + std::abs(s.y2 - s.y1);
+      }
+    }
     return total;
   };
 
@@ -1292,14 +1338,17 @@ void testCapacityAwareLayerChoiceReactsToRealUsageNotJustPreference() {
 
   const RoutedNet *netA = nullptr, *netB = nullptr;
   for (const RoutedNet &rn : rep.nets) {
-    if (rn.net->name == "netA")
+    if (rn.net->name == "netA") {
       netA = &rn;
-    if (rn.net->name == "netB")
+    }
+    if (rn.net->name == "netB") {
       netB = &rn;
+    }
   }
   check(netA != nullptr && netB != nullptr, "found both nets by name (sanity)");
-  if (netA == nullptr || netB == nullptr)
+  if (netA == nullptr || netB == nullptr) {
     return; // the checks below dereference both; a missing net is already reported above
+  }
 
   // Find each net's own wire leg specifically (not any via segment
   // stitchPinAccessForNet may since have added -- both nets' pins are
@@ -1307,9 +1356,11 @@ void testCapacityAwareLayerChoiceReactsToRealUsageNotJustPreference() {
   // landed on a different layer now also carries pin-access vias, which
   // is correct behavior, not this test's own concern).
   auto wireLayer = [](const RoutedNet &rn) {
-    for (const Seg &s : rn.segs)
-      if (s.l1 == s.l2 && (s.x1 != s.x2 || s.y1 != s.y2))
+    for (const Seg &s : rn.segs) {
+      if (s.l1 == s.l2 && (s.x1 != s.x2 || s.y1 != s.y2)) {
         return static_cast<int>(s.l1);
+      }
+    }
     return -1;
   };
   check(wireLayer(*netA) == 0,
@@ -1345,8 +1396,9 @@ void testDirectionPreferenceIsNeverViolated() {
   negotiateViaAssignment(d.grid, rep.nets);
   bool sawHorizontal = false, sawVertical = false;
   for (const Seg &s : rep.nets[0].segs) {
-    if (s.l1 != s.l2)
+    if (s.l1 != s.l2) {
       continue; // a via, not a wire leg -- direction is meaningless here
+    }
     if (s.y1 == s.y2) {
       sawHorizontal = true;
       check(s.l1 == 0, "a horizontal leg landed on layer 0 (the only "
@@ -1384,8 +1436,9 @@ void testViaStitchingConnectsAThreeWayLayerMismatch() {
 
   int viaCount = 0;
   for (const Seg &s : rn.segs) {
-    if (s.x1 != s.x2 || s.y1 != s.y2 || s.l1 == s.l2)
+    if (s.x1 != s.x2 || s.y1 != s.y2 || s.l1 == s.l2) {
       continue;
+    }
     check(s.x1 == 5 && s.y1 == 5, "every via sits at the hub point (5,5)");
     check(std::abs(s.l1 - s.l2) == 1, "every via is a single real-layer "
                                        "step, matching the real 'one tile "
@@ -1498,21 +1551,26 @@ void testTwodOnlyReproducesFr4routesExactSingleLayerOutput() {
   Design dWith = parse("fr5route_selftest_twod_with.gr", kTwoLayerBidirGr);
   RunReport repWith = route(dWith, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
   // FR1ROUTE_TWOD_ONLY=1 means main() skips negotiateViaAssignment() entirely.
-  for (const RoutedNet &rn : repWith.nets)
-    for (const Seg &s : rn.segs)
+  for (const RoutedNet &rn : repWith.nets) {
+    for (const Seg &s : rn.segs) {
       check(s.l1 == 0 && s.l2 == 0,
             "with negotiateViaAssignment() skipped, every segment stays on "
             "fr4route's exact placeholder layer 0 -- no vias, byte for "
             "byte what fr4route itself produces");
+    }
+  }
 
   Design dWithout = parse("fr5route_selftest_twod_without.gr", kTwoLayerBidirGr);
   RunReport repWithout = route(dWithout, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
   negotiateViaAssignment(dWithout.grid, repWithout.nets);
   bool sawLayer1 = false;
-  for (const RoutedNet &rn : repWithout.nets)
-    for (const Seg &s : rn.segs)
-      if (s.l1 == 1)
+  for (const RoutedNet &rn : repWithout.nets) {
+    for (const Seg &s : rn.segs) {
+      if (s.l1 == 1) {
         sawLayer1 = true;
+      }
+    }
+  }
   check(sawLayer1,
         "without the flag, negotiateViaAssignment() actually ran and moved at "
         "least one net's segment to real layer 1 -- the two branches "
@@ -1554,10 +1612,11 @@ void testPinAccessLayerIsAlwaysReached() {
         "the net is fully connected in 3D after pin-access stitching");
 
   auto touches = [&](int x, int y, int l) {
-    for (const Seg &s : rn.segs)
-      if ((s.x1 == x && s.y1 == y && s.l1 == l) ||
-          (s.x2 == x && s.y2 == y && s.l2 == l))
+    for (const Seg &s : rn.segs) {
+      if ((s.x1 == x && s.y1 == y && s.l1 == l) || (s.x2 == x && s.y2 == y && s.l2 == l)) {
         return true;
+      }
+    }
     return false;
   };
   check(touches(0, 0, 0), "pin A's own declared layer (index 0) is reached");
@@ -1605,11 +1664,12 @@ void testEndToEndRoutingAndLayerAssignmentProducesAConnectedThreeDResult() {
   RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
   check(rep.nets.size() == 3, "all three nets produced a route");
   negotiateViaAssignment(d.grid, rep.nets);
-  for (const RoutedNet &rn : rep.nets)
+  for (const RoutedNet &rn : rep.nets) {
     check(segsConnected(rn.segs),
           "net '" + rn.net->name +
               "' is a single connected component in full 3D after the "
               "real route() -> negotiateViaAssignment() pipeline");
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1648,10 +1708,12 @@ void testJointDPAvoidsAnAvoidableViaGreedyWouldCreate() {
         "via capacity between the two layers is tight, exactly 1 (sanity)");
 
   RealUsage ru(d.grid);
-  for (int x = 0; x < 5; ++x)
+  for (int x = 0; x < 5; ++x) {
     ru.h[d.grid.hIndex(x, 0, 1)] += 1; // layer 1 slightly more loaded for A
-  for (int y = 0; y < 5; ++y)
+  }
+  for (int y = 0; y < 5; ++y) {
     ru.v[d.grid.vIndex(5, y, 0)] += 1; // layer 0 slightly more loaded for B
+  }
 
   std::vector<Seg> segs = {{0, 0, 0, 5, 0, 0}, {5, 0, 0, 5, 5, 0}};
   NetTree t;
@@ -1676,10 +1738,12 @@ void testJointDPAvoidsAnAvoidableViaGreedyWouldCreate() {
   // via-cost awareness and picks each edge's own local optimum
   // regardless of the other.
   RealUsage ru2(d.grid);
-  for (int x = 0; x < 5; ++x)
+  for (int x = 0; x < 5; ++x) {
     ru2.h[d.grid.hIndex(x, 0, 1)] += 1;
-  for (int y = 0; y < 5; ++y)
+  }
+  for (int y = 0; y < 5; ++y) {
     ru2.v[d.grid.vIndex(5, y, 0)] += 1;
+  }
   Seg sa{0, 0, 0, 5, 0, 0}, sb{5, 0, 0, 5, 5, 0};
   assignSegmentLayer(d.grid, ru2, lp, 1, sa);
   assignSegmentLayer(d.grid, ru2, lp, 1, sb);
@@ -1703,10 +1767,12 @@ void testViaWeightKnobHasRealEffect() {
   std::vector<int> viaCap = viaCapacityPerLayerPair(d.grid);
 
   RealUsage ru(d.grid);
-  for (int x = 0; x < 5; ++x)
+  for (int x = 0; x < 5; ++x) {
     ru.h[d.grid.hIndex(x, 0, 1)] += 1;
-  for (int y = 0; y < 5; ++y)
+  }
+  for (int y = 0; y < 5; ++y) {
     ru.v[d.grid.vIndex(5, y, 0)] += 1;
+  }
 
   std::vector<Seg> segs = {{0, 0, 0, 5, 0, 0}, {5, 0, 0, 5, 5, 0}};
   NetTree t;
@@ -1753,19 +1819,23 @@ void testViaCapacityIsChargedAndInfluencesLaterDecisions() {
 
   auto runOneNet = [&]() -> bool {
     RealUsage ru(d.grid); // fresh per net -- isolates the wire-cost side
-    for (int x = 0; x < 5; ++x)
+    for (int x = 0; x < 5; ++x) {
       ru.h[d.grid.hIndex(x, 0, 1)] += 5;
-    for (int y = 0; y < 5; ++y)
+    }
+    for (int y = 0; y < 5; ++y) {
       ru.v[d.grid.vIndex(5, y, 0)] += 5;
+    }
     std::vector<Seg> segs = {{0, 0, 0, 5, 0, 0}, {5, 0, 0, 5, 5, 0}};
     NetTree t;
-    if (!buildNetTree(segs, t))
+    if (!buildNetTree(segs, t)) {
       return false;
+    }
     std::vector<int> edgeLayer;
     int rootLayer = 0;
     std::vector<std::pair<int, int>> nodeStackRange;
-    if (!layerAssignDP(d.grid, ru, rvu, viaCap, lp, 1, t, edgeLayer, rootLayer, nodeStackRange))
+    if (!layerAssignDP(d.grid, ru, rvu, viaCap, lp, 1, t, edgeLayer, rootLayer, nodeStackRange)) {
       return false;
+    }
     RoutedNet rn;
     commitNetTree(d.grid, ru, rvu, 1, t, edgeLayer, nodeStackRange, rn);
     return edgeLayer[0] != edgeLayer[1];
@@ -1820,22 +1890,30 @@ void testSharedViaStackReplacesOvercountedPairwiseChains() {
   RealViaUsage rvu(d.grid);
   std::vector<int> viaCap = viaCapacityPerLayerPair(d.grid);
   check(viaCap.size() == 5, "5 layer-pairs among 6 layers (sanity)");
-  for (int cap : viaCap)
+  for (int cap : viaCap) {
     check(cap == 10, "derived via capacity is 10 per layer-pair (sanity)");
+  }
 
   // P: (0,0)-(5,0) horizontal -- overwhelmingly prefers layer 0.
-  for (int x = 0; x < 5; ++x)
-    for (int l = 1; l < 6; ++l)
+  for (int x = 0; x < 5; ++x) {
+    for (int l = 1; l < 6; ++l) {
       ru.h[d.grid.hIndex(x, 0, l)] += 1000;
+    }
+  }
   // C1: (5,0)-(5,5) vertical -- overwhelmingly prefers layer 3.
-  for (int y = 0; y < 5; ++y)
-    for (int l = 0; l < 6; ++l)
-      if (l != 3)
+  for (int y = 0; y < 5; ++y) {
+    for (int l = 0; l < 6; ++l) {
+      if (l != 3) {
         ru.v[d.grid.vIndex(5, y, l)] += 1000;
+      }
+    }
+  }
   // C2: (5,0)-(10,0) horizontal -- overwhelmingly prefers layer 5.
-  for (int x = 5; x < 10; ++x)
-    for (int l = 0; l < 5; ++l)
+  for (int x = 5; x < 10; ++x) {
+    for (int l = 0; l < 5; ++l) {
       ru.h[d.grid.hIndex(x, 0, l)] += 1000;
+    }
+  }
 
   std::vector<Seg> segs = {
       {0, 0, 0, 5, 0, 0},  // P
@@ -1861,12 +1939,13 @@ void testSharedViaStackReplacesOvercountedPairwiseChains() {
   for (size_t i = 0; i < t.edges.size(); ++i) {
     const auto &e = t.edges[i];
     Point a = t.nodes[e.a], b = t.nodes[e.b];
-    if ((a.x == 0 && a.y == 0) || (b.x == 0 && b.y == 0))
+    if ((a.x == 0 && a.y == 0) || (b.x == 0 && b.y == 0)) {
       pLayer = edgeLayer[i];
-    else if ((a.x == 5 && a.y == 5) || (b.x == 5 && b.y == 5))
+    } else if ((a.x == 5 && a.y == 5) || (b.x == 5 && b.y == 5)) {
       c1Layer = edgeLayer[i];
-    else if ((a.x == 10 && a.y == 0) || (b.x == 10 && b.y == 0))
+    } else if ((a.x == 10 && a.y == 0) || (b.x == 10 && b.y == 0)) {
       c2Layer = edgeLayer[i];
+    }
   }
   check(pLayer == 0, "P keeps its own overwhelmingly cheapest layer, 0");
   check(c1Layer == 3,
@@ -1876,12 +1955,15 @@ void testSharedViaStackReplacesOvercountedPairwiseChains() {
   check(c2Layer == 5, "C2 keeps its own overwhelmingly cheapest layer, 5, for the same reason");
 
   int branchNode = -1;
-  for (size_t i = 0; i < t.nodes.size(); ++i)
-    if (t.nodes[i].x == 5 && t.nodes[i].y == 0)
+  for (size_t i = 0; i < t.nodes.size(); ++i) {
+    if (t.nodes[i].x == 5 && t.nodes[i].y == 0) {
       branchNode = static_cast<int>(i);
+    }
+  }
   check(branchNode >= 0, "found the branch point (5,0) (sanity)");
-  if (branchNode < 0)
+  if (branchNode < 0) {
     return; // Part 215 (review F5): indexing with -1 below would be undefined; the check above has failed already
+  }
   check(nodeStackRange[branchNode] == std::make_pair(0, 5),
         "the branch point's own resolved via-stack range is exactly "
         "[0,5] -- one shared stack spanning every layer actually used "
@@ -1894,9 +1976,11 @@ void testSharedViaStackReplacesOvercountedPairwiseChains() {
         "stack");
 
   int viaSteps = 0;
-  for (const Seg &s : rn.segs)
-    if (s.x1 == s.x2 && s.y1 == s.y2 && s.l1 != s.l2)
+  for (const Seg &s : rn.segs) {
+    if (s.x1 == s.x2 && s.y1 == s.y2 && s.l1 != s.l2) {
       ++viaSteps;
+    }
+  }
   check(viaSteps == 5,
         "exactly 5 via unit-steps were emitted at the branch point -- the "
         "true cost of one 0->5 stack. fr6route's own pairwise-chain model "
@@ -1904,8 +1988,9 @@ void testSharedViaStackReplacesOvercountedPairwiseChains() {
         "exact same solution, double-counting the shared 0->3 portion");
 
   long long totalViaUsage = 0;
-  for (long long u : rvu.usage)
+  for (long long u : rvu.usage) {
     totalViaUsage += u;
+  }
   check(totalViaUsage == 5,
         "RealViaUsage was charged exactly 5 times total, matching the "
         "shared stack -- not 8, and no layer-pair double-charged");
@@ -1947,8 +2032,9 @@ void testTreeReconstructionIsAlwaysAValidTree() {
         "4-way branch point");
 
   std::vector<int> parent(t.nodes.size());
-  for (size_t i = 0; i < parent.size(); ++i)
+  for (size_t i = 0; i < parent.size(); ++i) {
     parent[i] = static_cast<int>(i);
+  }
   std::function<int(int)> find = [&](int a) {
     while (parent[a] != a) {
       parent[a] = parent[parent[a]];
@@ -1959,17 +2045,20 @@ void testTreeReconstructionIsAlwaysAValidTree() {
   bool anyCycle = false;
   for (auto &e : t.edges) {
     int ra = find(e.a), rb = find(e.b);
-    if (ra == rb)
+    if (ra == rb) {
       anyCycle = true;
-    else
+    } else {
       parent[ra] = rb;
+    }
   }
   check(!anyCycle, "no cycle in the reconstructed tree");
   int root = find(0);
   bool allConnected = true;
-  for (size_t i = 0; i < t.nodes.size(); ++i)
-    if (find(static_cast<int>(i)) != root)
+  for (size_t i = 0; i < t.nodes.size(); ++i) {
+    if (find(static_cast<int>(i)) != root) {
       allConnected = false;
+    }
+  }
   check(allConnected, "every node is in one connected component");
 }
 
@@ -1999,20 +2088,24 @@ void testPinAccessViaIsChargedIntoRealViaUsage() {
   commitNetTree(d.grid, ru, rvu, rn.net->minWidth, t, edgeLayer, nodeStackRange, rn);
 
   long long viaUsageBefore = 0;
-  for (long long u : rvu.usage)
+  for (long long u : rvu.usage) {
     viaUsageBefore += u;
+  }
   stitchPinAccessForNetChargingVias(d.grid, rvu, rn);
   long long viaUsageAfter = 0;
-  for (long long u : rvu.usage)
+  for (long long u : rvu.usage) {
     viaUsageAfter += u;
+  }
   check(viaUsageAfter > viaUsageBefore,
         "the pin-access stitch actually charged new via usage -- "
         "entirely uncharged in fr5route");
 
   auto touches = [&](int x, int y, int l) {
-    for (const Seg &s : rn.segs)
-      if ((s.x1 == x && s.y1 == y && s.l1 == l) || (s.x2 == x && s.y2 == y && s.l2 == l))
+    for (const Seg &s : rn.segs) {
+      if ((s.x1 == x && s.y1 == y && s.l1 == l) || (s.x2 == x && s.y2 == y && s.l2 == l)) {
         return true;
+      }
+    }
     return false;
   };
   check(touches(0, 0, 0), "pin A's own declared layer is still reached");
@@ -2036,8 +2129,9 @@ void testViaAwareOffReproducesFr5routesExactBehavior() {
   RealUsage ru(dRef.grid);
   for (RoutedNet &rn : repRef.nets) {
     dropDegenerateSegs(rn);
-    for (Seg &s : rn.segs)
+    for (Seg &s : rn.segs) {
       assignSegmentLayer(dRef.grid, ru, lp, rn.net->minWidth, s);
+    }
     stitchViasForNet(rn);
     stitchPinAccessForNet(rn);
   }
@@ -2107,15 +2201,21 @@ void testChargeLogRoundTripIsExact() {
 
   undoCharge(ru, rvu, chargeA);
   bool allZero = true;
-  for (long long v : ru.h)
-    if (v != 0)
+  for (long long v : ru.h) {
+    if (v != 0) {
       allZero = false;
-  for (long long v : ru.v)
-    if (v != 0)
+    }
+  }
+  for (long long v : ru.v) {
+    if (v != 0) {
       allZero = false;
-  for (long long v : rvu.usage)
-    if (v != 0)
+    }
+  }
+  for (long long v : rvu.usage) {
+    if (v != 0) {
       allZero = false;
+    }
+  }
   check(allZero,
         "undoing the logged charge returns ru/rvu exactly to their pre-commit "
         "all-zero state -- every increment commitNetTree and "
@@ -2182,12 +2282,15 @@ void testNegotiationReducesViaOverflowASinglePassCannotFix() {
   NetTree t;
   check(buildNetTree(segs, t), "tree reconstruction succeeded (sanity)");
   int branchNode = -1;
-  for (size_t i = 0; i < t.nodes.size(); ++i)
-    if (t.nodes[i].x == 1 && t.nodes[i].y == 0)
+  for (size_t i = 0; i < t.nodes.size(); ++i) {
+    if (t.nodes[i].x == 1 && t.nodes[i].y == 0) {
       branchNode = static_cast<int>(i);
+    }
+  }
   check(branchNode >= 0, "found the branch node (1,0) (sanity)");
-  if (branchNode < 0)
+  if (branchNode < 0) {
     return; // Part 215 (review F5): nodeStackRange[-1] below would be undefined; the check above has failed
+  }
   size_t viaIdx = viaIndex(d.grid, 1, 0, 0);
 
   RealViaUsage rvu(d.grid);
@@ -2219,8 +2322,9 @@ void testNegotiationReducesViaOverflowASinglePassCannotFix() {
     check(mismatched, "round 0, net " + std::to_string(i + 1) +
                            " mismatches: spanCost stays well under the 49-unit "
                            "match threshold for every one of the 5 nets");
-    if (mismatched)
+    if (mismatched) {
       rvu.usage[viaIdx] += 1;
+    }
   }
   check(rvu.usage[viaIdx] == 5, "round 0 settles at usage 5 against capacity 1 (sanity)");
 
@@ -2243,10 +2347,11 @@ void testNegotiationReducesViaOverflowASinglePassCannotFix() {
   for (int i = 0; i < 5; ++i) {
     rvu.usage[viaIdx] -= 1; // undo this net's own prior mismatch charge
     bool mismatched = runOne();
-    if (mismatched)
+    if (mismatched) {
       rvu.usage[viaIdx] += 1;
-    else
+    } else {
       ++flips;
+    }
   }
   check(flips == 1, "exactly one net flips to match in round 1");
   check(rvu.usage[viaIdx] == 4,
@@ -2267,10 +2372,11 @@ void testNegotiationReducesViaOverflowASinglePassCannotFix() {
   for (int i = 0; i < 4; ++i) {
     rvu.usage[viaIdx] -= 1;
     bool mismatched = runOne();
-    if (mismatched)
+    if (mismatched) {
       rvu.usage[viaIdx] += 1;
-    else
+    } else {
       ++flips2;
+    }
   }
   check(flips2 == 4, "all 4 remaining nets flip to match in round 2");
   check(rvu.usage[viaIdx] == 0,
@@ -2449,8 +2555,9 @@ void testWireHistoryFixesRealOverflowASinglePassCannotFix() {
     check(pickedLayer0, "round 0, net " + std::to_string(i + 1) +
                              " picks layer 0: ratio stays well under layer 1's fixed 11/3 "
                              "for every one of the 5 nets");
-    if (pickedLayer0)
+    if (pickedLayer0) {
       ru.h[idx0] += 1;
+    }
   }
   check(ru.h[idx0] == 5, "round 0 settles at usage 5 against capacity 3 (sanity)");
   check(ru.h[idx1] == 0, "layer 1 never used in round 0 (sanity)");
@@ -2474,10 +2581,11 @@ void testWireHistoryFixesRealOverflowASinglePassCannotFix() {
   for (int i = 0; i < 5; ++i) {
     ru.h[idx0] -= 1; // undo this net's own prior layer-0 charge
     bool pickedLayer0 = runOne();
-    if (pickedLayer0)
+    if (pickedLayer0) {
       ru.h[idx0] += 1;
-    else
+    } else {
       ++flips;
+    }
   }
   check(flips == 3, "exactly 3 of the 5 nets flip to layer 1 in round 1");
   check(ru.h[idx0] == 2,
@@ -2592,12 +2700,15 @@ void testWireAwareOffReproducesNv1routesLimitAndIsNotADeadFlag() {
   RunReport repOff = route(dOff, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
   negotiateViaAssignment(dOff.grid, repOff.nets);
   unsetenv("NV2ROUTE_WIRE_AWARE");
-  for (const RoutedNet &rn : repOff.nets)
-    for (const Seg &s : rn.segs)
-      if (s.l1 == s.l2 && (s.x1 != s.x2 || s.y1 != s.y2))
+  for (const RoutedNet &rn : repOff.nets) {
+    for (const Seg &s : rn.segs) {
+      if (s.l1 == s.l2 && (s.x1 != s.x2 || s.y1 != s.y2)) {
         check(s.l1 == 0, "with wire-awareness off, every net's wire leg stays on "
                           "layer 0 -- the same round-0 decision repeated forever, "
                           "nv1route's own exact structural limitation");
+      }
+    }
+  }
 
   Design dOn = parse("nv2route_selftest_wireon.gr", kFiveNetWireContentionGr);
   RunReport repOn = route(dOn, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
@@ -2608,10 +2719,13 @@ void testWireAwareOffReproducesNv1routesLimitAndIsNotADeadFlag() {
   negotiateViaAssignment(dOn.grid, repOn.nets, /*maxRounds=*/1, 20, 1.0, HistKnobs(),
                           fastWireGrowth);
   bool sawLayer1 = false;
-  for (const RoutedNet &rn : repOn.nets)
-    for (const Seg &s : rn.segs)
-      if (s.l1 == s.l2 && (s.x1 != s.x2 || s.y1 != s.y2) && s.l1 == 1)
+  for (const RoutedNet &rn : repOn.nets) {
+    for (const Seg &s : rn.segs) {
+      if (s.l1 == s.l2 && (s.x1 != s.x2 || s.y1 != s.y2) && s.l1 == 1) {
         sawLayer1 = true;
+      }
+    }
+  }
   check(sawLayer1,
         "the SAME fixture, wire-awareness on with a fast-growing history, "
         "moves at least one net's real wire leg to layer 1 after just one "
@@ -2650,8 +2764,9 @@ void testGiantNetJoinsFastTierAndEscapesAPermanentlyCongestedCorner() {
                     "num net 2\n";
   const int giantPins = 1006; // > kGiantNetPins (1000)
   gr += "giant 1 " + std::to_string(giantPins) + " 1\n";
-  for (int i = 0; i < giantPins - 1; ++i)
+  for (int i = 0; i < giantPins - 1; ++i) {
     gr += "0 0 1\n";
+  }
   gr += "3 1 1\n";
   gr += "blocker 2 2 1\n";
   gr += "1 0 1\n";
@@ -2743,16 +2858,18 @@ void testWiderBoxFindsDetourFixedMarginCannot() {
   Prices pr(g);
   LayerPlan lp(g);
   SearchRegion region;
-  for (int y = 0; y < g.ny; ++y)
+  for (int y = 0; y < g.ny; ++y) {
     pr.h[g.hIndex(10, y, 0)] = (y == 5) ? 1.0 : 1e6;
+  }
 
   std::vector<PathNode> sources = {{5, 20, -1}};
   std::vector<Point> sinks = {{15, 20}};
   auto wallCrossingRow = [&](const MSMVResult &r) {
     for (size_t i = 1; i < r.path.size(); ++i) {
       const PathNode &a = r.path[i - 1], &b = r.path[i];
-      if (a.y == b.y && std::min(a.x, b.x) == 10 && std::max(a.x, b.x) == 11)
+      if (a.y == b.y && std::min(a.x, b.x) == 10 && std::max(a.x, b.x) == 11) {
         return a.y;
+      }
     }
     return -1;
   };
@@ -2875,8 +2992,9 @@ void testPdFactorScheduleMatchesNthu() {
   check(std::abs(pdFactorForIter(50) - 0.03312855552217531) < 1e-12, "factor(50) = 0.03313");
   check(std::abs(pdFactorForIter(80) - 0.0016759072359852079) < 1e-12, "factor(80) = 0.00168");
   bool decreasing = true;
-  for (int i = 1; i < 300; ++i)
+  for (int i = 1; i < 300; ++i) {
     decreasing = decreasing && pdFactorForIter(i + 1) < pdFactorForIter(i) && pdFactorForIter(i + 1) > 0.0;
+  }
   check(decreasing, "factor strictly decreases and stays > 0 over iterations 1..300");
 }
 
@@ -2955,11 +3073,13 @@ void testPdCostFallsTheMomentDemandLeaves() {
     before = wireCostH(pr, e, 1);
     std::vector<Seg> segs;
     std::vector<ChargeRecord> charges;
-    for (int k = 0; k < 3; ++k) // 3 nets on a capacity-2 edge: overflowed
+    for (int k = 0; k < 3; ++k) { // 3 nets on a capacity-2 edge: overflowed
       commitPath(g, pr, u, 0.5, 1, path, segs, charges);
+    }
     during = wireCostH(pr, e, 1);
-    for (const ChargeRecord &c : charges)
+    for (const ChargeRecord &c : charges) {
       undoCharge(g, u, c);
+    }
     after = wireCostH(pr, e, 1);
   };
   double pb, pd, pa, lb, ld, la;
@@ -2982,10 +3102,12 @@ void testLambdaModeIsTheInheritedCostExactly() {
   pr.histH[g.hIndex(1, 0, 0)] = 1.9;
   pr.v[g.vIndex(0, 1, 0)] = 2.2;
   bool same = true;
-  for (size_t e = 0; e < pr.h.size(); ++e)
+  for (size_t e = 0; e < pr.h.size(); ++e) {
     same = same && wireCostH(pr, e, 2) == edgeCost(pr.h[e], pr.histH[e], 2);
-  for (size_t e = 0; e < pr.v.size(); ++e)
+  }
+  for (size_t e = 0; e < pr.v.size(); ++e) {
     same = same && wireCostV(pr, e, 2) == edgeCost(pr.v[e], pr.histV[e], 2);
+  }
   check(same, "kLambda: every edge's cost is edgeCost(lambda, hist, amount), bit for bit");
   check(heuristicScale(pr) == 1.0, "kLambda: A* heuristic scale is exactly 1 (the inherited heuristic)");
 }
@@ -3020,10 +3142,11 @@ void testAStarStaysExactUnderPdPricing() {
   auto pathCost = [&](const Prices &pr, const std::vector<PathNode> &p) {
     double c = 0;
     for (size_t i = 1; i < p.size(); ++i) {
-      if (p[i].y == p[i - 1].y)
+      if (p[i].y == p[i - 1].y) {
         c += wireCostH(pr, g.hIndex(std::min(p[i].x, p[i - 1].x), p[i].y, 0), 2);
-      else
+      } else {
         c += wireCostV(pr, g.vIndex(p[i].x, std::min(p[i].y, p[i - 1].y), 0), 2);
+      }
     }
     return c;
   };
@@ -3040,8 +3163,9 @@ void testAStarStaysExactUnderPdPricing() {
       double dd = q.top().first;
       int i = q.top().second;
       q.pop();
-      if (dd > dist[i])
+      if (dd > dist[i]) {
         continue;
+      }
       int x = i % g.nx, y = i / g.nx;
       auto relax = [&](int nx2, int ny2, double w) {
         int j = ny2 * g.nx + nx2;
@@ -3050,14 +3174,23 @@ void testAStarStaysExactUnderPdPricing() {
           q.push({dist[j], j});
         }
       };
-      if (x > 0) relax(x - 1, y, wireCostH(pr, g.hIndex(x - 1, y, 0), 2));
-      if (x + 1 < g.nx) relax(x + 1, y, wireCostH(pr, g.hIndex(x, y, 0), 2));
-      if (y > 0) relax(x, y - 1, wireCostV(pr, g.vIndex(x, y - 1, 0), 2));
-      if (y + 1 < g.ny) relax(x, y + 1, wireCostV(pr, g.vIndex(x, y, 0), 2));
+      if (x > 0) {
+        relax(x - 1, y, wireCostH(pr, g.hIndex(x - 1, y, 0), 2));
+      }
+      if (x + 1 < g.nx) {
+        relax(x + 1, y, wireCostH(pr, g.hIndex(x, y, 0), 2));
+      }
+      if (y > 0) {
+        relax(x, y - 1, wireCostV(pr, g.vIndex(x, y - 1, 0), 2));
+      }
+      if (y + 1 < g.ny) {
+        relax(x, y + 1, wireCostV(pr, g.vIndex(x, y, 0), 2));
+      }
     }
     double best = std::numeric_limits<double>::infinity();
-    for (const Point &s : snk)
+    for (const Point &s : snk) {
       best = std::min(best, dist[s.y * g.nx + s.x]);
+    }
     return best;
   };
 
@@ -3081,24 +3214,29 @@ void testAStarStaysExactUnderPdPricing() {
       fill(static_cast<unsigned>(e * 2 + 1), u.h[e], pr.pdHistH[e]);
       overflowedEdges += u.h[e] > u.capH[e];
     }
-    for (size_t e = 0; e < u.v.size(); ++e)
+    for (size_t e = 0; e < u.v.size(); ++e) {
       fill(static_cast<unsigned>(e * 2), u.v[e], pr.pdHistV[e]);
+    }
     unsigned r = hsh(f + 12345);
     std::vector<PathNode> src = {{static_cast<int>(r % 30), static_cast<int>((r >> 8) % 30), -1}};
     std::vector<Point> snk = {{static_cast<int>((r >> 16) % 30), static_cast<int>((r >> 24) % 30)},
                               {static_cast<int>(hsh(r) % 30), static_cast<int>((hsh(r) >> 8) % 30)}};
-    if (snk[0].x == src[0].x && snk[0].y == src[0].y)
+    if (snk[0].x == src[0].x && snk[0].y == src[0].y) {
       snk[0].x = (snk[0].x + 7) % 30;
-    if (snk[1].x == src[0].x && snk[1].y == src[0].y)
+    }
+    if (snk[1].x == src[0].x && snk[1].y == src[0].y) {
       snk[1].y = (snk[1].y + 11) % 30;
+    }
     double ref = reference(pr, src, snk);
     MSMVResult a = multiSourceDijkstra(g, pr, lp, region, src, snk, 1, /*margin=*/60);
-    if (a.found && std::abs(pathCost(pr, a.path) - ref) <= 1e-9 * std::max(1.0, ref))
+    if (a.found && std::abs(pathCost(pr, a.path) - ref) <= 1e-9 * std::max(1.0, ref)) {
       ++exact;
+    }
     pr.heuristicScaleOverride = 1.0;
     MSMVResult b = multiSourceDijkstra(g, pr, lp, region, src, snk, 1, /*margin=*/60);
-    if (b.found && pathCost(pr, b.path) > ref * (1.0 + 1e-9) + 1e-12)
+    if (b.found && pathCost(pr, b.path) > ref * (1.0 + 1e-9) + 1e-12) {
       ++unscaledWorse;
+    }
   }
   check(overflowedEdges > 1000, "fixtures are genuinely congested (over 1000 overflowed edges across them)");
   check(exact == kFixtures, "scaled heuristic: A* finds the true minimum cost on all 30 fixtures (" +
@@ -3124,8 +3262,9 @@ void testPdRouteReachesZeroOnADetourOnlyFixture() {
   check(rep.bestOverflow == 0, "present-demand pricing reaches zero 2D overflow (got " +
                                    std::to_string(rep.bestOverflow) + ")");
   bool connected = rep.nets.size() == 3;
-  for (const RoutedNet &rn : rep.nets)
+  for (const RoutedNet &rn : rep.nets) {
     connected = connected && segsConnected(rn.segs);
+  }
   check(connected, "and every net's route is connected");
 }
 
@@ -3162,18 +3301,21 @@ void testDetMathAccuracy() {
   for (int i = -7000; i <= 7000; ++i) {
     double x = i * 0.1013;
     double a = detmath::exp(x), b = std::exp(x);
-    if (b > 0 && std::isfinite(b))
+    if (b > 0 && std::isfinite(b)) {
       worstE = std::max(worstE, std::fabs(a - b) / b);
+    }
     double y = std::exp(i * 0.0101);
     double l = detmath::log(y), lr = std::log(y);
-    if (lr != 0)
+    if (lr != 0) {
       worstL = std::max(worstL, std::fabs(l - lr) / std::fabs(lr));
+    }
     double q = detmath::pow(1.0 + (i + 7000) * 1e-4, 2.5), qr = std::pow(1.0 + (i + 7000) * 1e-4, 2.5);
     worstP = std::max(worstP, std::fabs(q - qr) / qr);
   }
   bool ok = worstE < 5e-16 && worstL < 5e-16 && worstP < 1e-14;
-  if (!ok)
+  if (!ok) {
     std::cout << "  detmath worst relative error: exp " << worstE << ", log " << worstL << ", pow " << worstP << "\n";
+  }
   check(ok, "detmath: exp and log within 5e-16, pow within 1e-14, of the platform libm (relative)");
   check(detmath::exp(0.0) == 1.0 && detmath::pow(3.0, 5.0) == 243.0 && detmath::pow(2.0, -2.0) == 0.25 &&
             detmath::exp(-800.0) == 0.0 && std::isinf(detmath::exp(800.0)) && detmath::log(1.0) == 0.0 &&
@@ -3235,9 +3377,11 @@ void testSlowTierBestStateIsKept() {
   RunReport pat = run(1, 0, none); // one pattern round: a clearly beatable start
   RunReport rep = run(1, 40, h);
   size_t bestRound = 0;
-  for (size_t r = 0; r < h.size(); ++r)
-    if (h[r].overflow < h[bestRound].overflow)
+  for (size_t r = 0; r < h.size(); ++r) {
+    if (h[r].overflow < h[bestRound].overflow) {
       bestRound = r; // the first round reaching the minimum is the one kept
+    }
+  }
   bool ranAll = h.size() == 40 && none.empty();
   check(ranAll && rep.bestOverflow == h[bestRound].overflow &&
             rep.bestOverflow * 100 <= pat.bestOverflow * 95,
@@ -3253,9 +3397,9 @@ void testSlowTierBestStateIsKept() {
 void testPdCongPowerByMultiplicationMatchesPow() {
   double worst = 0.0;
   int cases = 0;
-  for (int cap : {2, 7, 20, 90, 450})
-    for (int demand = 0; demand <= 3 * cap; demand += std::max(1, cap / 7))
-      for (int iter : {1, 5, 31, 80, 150})
+  for (int cap : {2, 7, 20, 90, 450}) {
+    for (int demand = 0; demand <= 3 * cap; demand += std::max(1, cap / 7)) {
+      for (int iter : {1, 5, 31, 80, 150}) {
         for (int hist : {1, 2, iter / 2 + 1, iter}) {
           double f = pdFactorForIter(iter);
           double cong = static_cast<double>(demand + 2) / (static_cast<double>(cap) * pdShrink(hist, iter, f));
@@ -3264,6 +3408,9 @@ void testPdCongPowerByMultiplicationMatchesPow() {
           worst = std::max(worst, std::abs(got - ref) / std::max(1.0, std::abs(ref)));
           ++cases;
         }
+      }
+    }
+  }
   check(cases > 1000, "power check covers " + std::to_string(cases) + " cost evaluations");
   check(worst <= 1e-13, "cong^5 by multiplication matches std::pow(cong, 5) to 1e-13 relative everywhere");
 }
@@ -3293,8 +3440,9 @@ void testKeepModeReachesZeroOnTheDetourOnlyFixture() {
   check(rep.bestOverflow == 0, "keep + present demand reaches zero 2D overflow (got " +
                                    std::to_string(rep.bestOverflow) + ")");
   bool connected = rep.nets.size() == 3;
-  for (const RoutedNet &rn : rep.nets)
+  for (const RoutedNet &rn : rep.nets) {
     connected = connected && segsConnected(rn.segs);
+  }
   check(connected, "and every net's route is connected");
 }
 
@@ -3320,22 +3468,27 @@ void testSplitToUnitEdgesKeepsTheTreeAndItsTiles() {
   check(buildNetTree(segs, legs) && legs.edges.size() == 2, "two-leg tree builds (sanity)");
   splitToUnitEdges(legs, unit);
   bool allUnit = true;
-  for (const NetTree::Edge &e : unit.edges)
+  for (const NetTree::Edge &e : unit.edges) {
     allUnit = allUnit && e.hi - e.lo == 1 &&
               std::abs(unit.nodes[e.a].x - unit.nodes[e.b].x) + std::abs(unit.nodes[e.a].y - unit.nodes[e.b].y) == 1;
+  }
   check(unit.edges.size() == 5 && unit.nodes.size() == 6, "5 unit edges over 6 nodes");
   check(allUnit, "every edge is one tile long and its lo/hi match its endpoints");
   std::set<std::tuple<bool, int, int>> before, after;
-  for (const NetTree::Edge &e : legs.edges)
-    for (int c = e.lo; c < e.hi; ++c)
+  for (const NetTree::Edge &e : legs.edges) {
+    for (int c = e.lo; c < e.hi; ++c) {
       before.insert({e.horizontal, e.cross, c});
-  for (const NetTree::Edge &e : unit.edges)
+    }
+  }
+  for (const NetTree::Edge &e : unit.edges) {
     after.insert({e.horizontal, e.cross, e.lo});
+  }
   check(before == after, "the unit edges cover exactly the legs' tiles");
   bool degreesOk = unit.adj.size() == 6;
   int leaves = 0;
-  for (const auto &a : unit.adj)
+  for (const auto &a : unit.adj) {
     leaves += a.size() == 1;
+  }
   check(degreesOk && leaves == 2, "a path: exactly two leaves");
 }
 
@@ -3360,14 +3513,16 @@ void testNthuLayerAssignmentSwitchesMidLegToAvoidOverflow() {
     RealViaUsage rvu(g);
     ru.h[g.hIndex(0, 0, 0)] = ru.h[g.hIndex(1, 0, 0)] = 2;
     ru.h[g.hIndex(2, 0, 1)] = ru.h[g.hIndex(3, 0, 1)] = 2;
-    for (int l = 0; l + 1 < g.nLayers; ++l)
+    for (int l = 0; l + 1 < g.nLayers; ++l) {
       rvu.usage[viaIndex(g, 2, 0, l)] = 1000;
+    }
     NetTree legs;
     buildNetTree({{0, 0, 0, 4, 0, 0}}, legs);
-    if (nthu)
+    if (nthu) {
       splitToUnitEdges(legs, t);
-    else
+    } else {
       t = legs;
+    }
     int rootLayer = 0;
     std::vector<std::pair<int, int>> ranges;
     bool ok = layerAssignDP(g, ru, rvu, viaCap, lp, 1, t, edgeLayer, rootLayer, ranges, 1.0, nullptr,
@@ -3376,9 +3531,11 @@ void testNthuLayerAssignmentSwitchesMidLegToAvoidOverflow() {
     rn.net = &d.nets[0];
     commitNetTree(g, ru, rvu, 1, t, edgeLayer, ranges, rn);
     overflow = 0;
-    for (int c = 0; c < 4; ++c)
-      for (int l = 0; l < 2; ++l)
+    for (int c = 0; c < 4; ++c) {
+      for (int l = 0; l < 2; ++l) {
         overflow += std::max<long long>(0, ru.h[g.hIndex(c, 0, l)] - g.hcap[g.hIndex(c, 0, l)]);
+      }
+    }
     return ok;
   };
   long long ovInh, ovNthu;
@@ -3389,8 +3546,9 @@ void testNthuLayerAssignmentSwitchesMidLegToAvoidOverflow() {
   check(ovInh > 0, "inherited: one layer for the whole leg must overflow (" + std::to_string(ovInh) + ")");
   check(ovNthu == 0, "nthu: switching layers mid-leg reaches zero overflow");
   bool layersRight = tNthu.edges.size() == 4;
-  for (size_t i = 0; i < tNthu.edges.size() && layersRight; ++i)
+  for (size_t i = 0; i < tNthu.edges.size() && layersRight; ++i) {
     layersRight = layNthu[i] == (tNthu.edges[i].lo < 2 ? 1 : 0);
+  }
   check(layersRight, "nthu: tile edges 0-1 on layer 1, 2-3 on layer 0 -- despite the saturated via sites");
 }
 
@@ -3423,8 +3581,9 @@ void testReadRouteAs2DProjectsWiresAndDropsVias() {
                   nets[0].segs[1].x2 == 3 && nets[0].segs[1].y2 == 3;
   check(expected, "wires (0,0)-(3,0) and (3,0)-(3,3) in tiles; both vias dropped; the stretch on two layers kept once");
   bool layer0 = true;
-  for (const Seg &sg : nets[0].segs)
+  for (const Seg &sg : nets[0].segs) {
     layer0 = layer0 && sg.l1 == 0 && sg.l2 == 0;
+  }
   check(layer0, "every projected wire is on the 2D stage's synthetic layer 0");
 }
 
@@ -3444,8 +3603,9 @@ void testSplitInteriorCrossings() {
   std::vector<Seg> tj0 = tj;
   const size_t ct = splitInteriorCrossings(tj);
   bool same = ct == 0 && tj.size() == tj0.size();
-  for (size_t i = 0; same && i < tj.size(); ++i)
+  for (size_t i = 0; same && i < tj.size(); ++i) {
     same = tj[i].x1 == tj0[i].x1 && tj[i].y1 == tj0[i].y1 && tj[i].x2 == tj0[i].x2 && tj[i].y2 == tj0[i].y2;
+  }
   check(same, "T junction (an endpoint on the other segment): unchanged");
   // NTHU-Route's newblue3 net n502836 (tiles): the vertical at x 598 crosses the rows 670 and 671 inside both
   std::vector<Seg> n = {{596, 669, 0, 596, 671, 0}, {598, 669, 0, 598, 672, 0}, {595, 669, 0, 596, 669, 0},
@@ -3467,33 +3627,40 @@ void testNthuLayerAssignmentEndToEndAndRoundTrip() {
   auto tileEdges = [](const std::vector<Seg> &segs) {
     std::set<std::tuple<bool, int, int>> out;
     for (const Seg &sg : segs) {
-      if (sg.l1 != sg.l2)
+      if (sg.l1 != sg.l2) {
         continue;
-      if (sg.y1 == sg.y2)
-        for (int x = std::min(sg.x1, sg.x2); x < std::max(sg.x1, sg.x2); ++x)
+      }
+      if (sg.y1 == sg.y2) {
+        for (int x = std::min(sg.x1, sg.x2); x < std::max(sg.x1, sg.x2); ++x) {
           out.insert({true, sg.y1, x});
-      else
-        for (int y = std::min(sg.y1, sg.y2); y < std::max(sg.y1, sg.y2); ++y)
+        }
+      } else {
+        for (int y = std::min(sg.y1, sg.y2); y < std::max(sg.y1, sg.y2); ++y) {
           out.insert({false, sg.x1, y});
+        }
+      }
     }
     return out;
   };
   std::vector<std::set<std::tuple<bool, int, int>>> twoD;
-  for (const RoutedNet &rn : rep.nets)
+  for (const RoutedNet &rn : rep.nets) {
     twoD.push_back(tileEdges(rn.segs));
+  }
   ViaNegotiationReport vr = negotiateViaAssignment(d.grid, rep.nets, 60, 20, 1.0, HistKnobs(), HistKnobs(),
                                                    LaMode::kNthu);
   bool connected = rep.nets.size() == 3;
-  for (const RoutedNet &rn : rep.nets)
+  for (const RoutedNet &rn : rep.nets) {
     connected = connected && segsConnected(rn.segs);
+  }
   check(connected, "nthu: every net is one connected component in 3D");
   check(rep.bestOverflow == 0 && vr.bestOverflow == 0, "nthu: zero 2D overflow gives zero real overflow here");
   std::string path = "pd3route_selftest_rt.route";
   writeSolution(path, d.grid, rep.nets);
   std::vector<RoutedNet> back = readRouteAs2D(d, path);
   bool same = back.size() == twoD.size();
-  for (size_t i = 0; i < back.size() && same; ++i)
+  for (size_t i = 0; i < back.size() && same; ++i) {
     same = tileEdges(back[i].segs) == twoD[i];
+  }
   check(same, "written -> projected solution has exactly the 2D stage's tile edges, net by net");
 }
 
@@ -3510,9 +3677,11 @@ void testDropCyclesKeepsARingNetAndItsPin() {
   check(buildNetTree(ring, t, true, &pins), "dropCycles reconstruction accepts it");
   check(t.nodes.size() == 5 && t.edges.size() == 4, "5 nodes (4 corners + the pin), 4 edges: a spanning tree");
   int pinNode = -1;
-  for (size_t i = 0; i < t.nodes.size(); ++i)
-    if (t.nodes[i].x == 2 && t.nodes[i].y == 0)
+  for (size_t i = 0; i < t.nodes.size(); ++i) {
+    if (t.nodes[i].x == 2 && t.nodes[i].y == 0) {
       pinNode = static_cast<int>(i);
+    }
+  }
   check(pinNode >= 0 && !t.adj[pinNode].empty(), "the mid-side pin is a node, still attached");
   NetTree loose;
   check(buildNetTree({{0, 0, 0, 4, 0, 0}, {0, 2, 0, 4, 2, 0}}, loose, true) == false,
@@ -3556,16 +3725,19 @@ void testRefineDetoursAroundFullEdgesRegardlessOfLength() {
   Design d = parse("pd4route_selftest_wall.gr", gr.c_str());
   const RoutingGrid &g = d.grid;
   Usage u(g);
-  for (int y = 1; y < g.ny; ++y)
+  for (int y = 1; y < g.ny; ++y) {
     u.h[g.hIndex(10, y, 0)] = u.capH[g.hIndex(10, y, 0)];
+  }
   LayerPlan lp(g);
   SearchRegion region;
   std::vector<PathNode> src = {{2, 5, -1}};
   std::vector<Point> snk = {{20, 5}};
   auto crossing = [&](const MSMVResult &r) {
-    for (size_t i = 1; i < r.path.size(); ++i)
-      if (r.path[i].y == r.path[i - 1].y && std::min(r.path[i].x, r.path[i - 1].x) == 10)
+    for (size_t i = 1; i < r.path.size(); ++i) {
+      if (r.path[i].y == r.path[i - 1].y && std::min(r.path[i].x, r.path[i - 1].x) == 10) {
         return r.path[i].y;
+      }
+    }
     return -1;
   };
   Prices refine(g);
@@ -3626,8 +3798,9 @@ void testRefine2DClearsTheThreeOnOneRowFixture() {
   check(rr.after == 0, "refinement reaches zero (got " + std::to_string(rr.after) + ")");
   check(totalOverflow(d.grid, usageFromCharges(d.grid, nets)) == 0, "and the returned nets really are overflow-free");
   bool connected = true;
-  for (const RoutedNet &rn : nets)
+  for (const RoutedNet &rn : nets) {
     connected = connected && segsConnected(rn.segs);
+  }
   check(connected, "every net still connects its pins");
 }
 
@@ -3709,8 +3882,9 @@ void testRegionNegotiationClearsTheThreeOnOneRowFixture() {
   check(rr.after == 0 && totalOverflow(d.grid, usageFromCharges(d.grid, nets)) == 0,
         "region negotiation reaches zero, and the returned nets really are overflow-free");
   bool connected = true;
-  for (const RoutedNet &rn : nets)
+  for (const RoutedNet &rn : nets) {
     connected = connected && segsConnected(rn.segs);
+  }
   check(connected, "every net still connects its pins");
   Usage clean = usageFromCharges(d.grid, nets);
   check(!overflowRegion(d.grid, clean, 5, b), "no overflow -> no region");
@@ -3758,22 +3932,26 @@ void testPieceRerouteMovesOnlyTheOverflowedPiece() {
   bool leftKept = true;
   for (int x = 0; x < 5; ++x) {
     bool has = false;
-    for (const Seg &sg : nets[0].segs)
+    for (const Seg &sg : nets[0].segs) {
       has = has || (sg.y1 == 2 && sg.y2 == 2 && std::min(sg.x1, sg.x2) == x && std::max(sg.x1, sg.x2) == x + 1);
+    }
     leftKept = leftKept && has;
   }
   check(leftKept, "the left piece (0,2)-(5,2) is untouched, tile edge by tile edge");
   bool usesHot = false;
-  for (const Seg &sg : nets[0].segs)
+  for (const Seg &sg : nets[0].segs) {
     usesHot = usesHot || (sg.y1 == 2 && sg.y2 == 2 && std::min(sg.x1, sg.x2) == 7);
+  }
   check(!usesHot, "the rerouted piece avoids the full tile edge");
   check(segsConnected(nets[0].segs), "the net is still one connected tree");
   Usage expect = usageFromCharges(g, nets);
   bool same = true;
-  for (size_t i = 0; i < u.h.size(); ++i)
+  for (size_t i = 0; i < u.h.size(); ++i) {
     same = same && u.h[i] == expect.h[i] + other.h[i];
-  for (size_t i = 0; i < u.v.size(); ++i)
+  }
+  for (size_t i = 0; i < u.v.size(); ++i) {
     same = same && u.v[i] == expect.v[i];
+  }
   check(same, "live usage = this net's charges + the other nets', exactly");
   std::vector<RoutedNet> loose(1);
   loose[0].net = &d.nets[0];
@@ -3804,8 +3982,9 @@ void testBoxLimitSignalAndEvidenceRule() {
     Prices pr(g);
     LayerPlan lp(g);
     SearchRegion region;
-    for (int y = 0; y < g.ny; ++y)
+    for (int y = 0; y < g.ny; ++y) {
       pr.h[g.hIndex(10, y, 0)] = (y == 5) ? 1.0 : 1e6;
+    }
     std::vector<PathNode> src = {{5, 20, -1}};
     std::vector<Point> snk = {{15, 20}};
     MSMVResult narrow = multiSourceDijkstra(g, pr, lp, region, src, snk, 1, 6);
@@ -3834,36 +4013,41 @@ void testBoxLimitSignalAndEvidenceRule() {
       pr.pdIter = 40; // a late region round: the WL term has decayed to ~0.07
       pr.pdFactor = pdFactorForIter(pr.pdIter);
       auto hot = [&](int cx, int cy, int r, int level) {
-        for (int y = std::max(0, cy - r); y <= std::min(g.ny - 1, cy + r); ++y)
+        for (int y = std::max(0, cy - r); y <= std::min(g.ny - 1, cy + r); ++y) {
           for (int x = std::max(0, cx - r); x + 1 < g.nx && x <= cx + r; ++x) {
             const size_t e = g.hIndex(x, y, 0);
             u.h[e] = u.capH[e] * level / 4;
             pr.pdHistH[e] = 1 + (x + y + f) % 6;
           }
-        for (int y = std::max(0, cy - r); y + 1 < g.ny && y <= cy + r; ++y)
+        }
+        for (int y = std::max(0, cy - r); y + 1 < g.ny && y <= cy + r; ++y) {
           for (int x = std::max(0, cx - r); x <= std::min(g.nx - 1, cx + r); ++x) {
             const size_t e = g.vIndex(x, y, 0);
             u.v[e] = u.capV[e] * level / 4;
             pr.pdHistV[e] = 1 + (x * 3 + y + f) % 6;
           }
+        }
       };
       const int sx = 4 + (f * 7) % 20, sy = 4 + (f * 11) % 20;
       const int tx = 4 + (f * 13 + 9) % 20, ty = 4 + (f * 5 + 3) % 20;
       hot((sx + tx) / 2, (sy + ty) / 2, 1 + f % 3, 5 + f % 4);
-      if (f % 2)
+      if (f % 2) {
         hot((sx + tx) / 2 + 3, (sy + ty) / 2 - 2, 1, 7);
+      }
       std::vector<PathNode> src = {{sx, sy, 0}};
       std::vector<Point> snk = {{tx, ty}};
-      if (f % 3 == 0)
+      if (f % 3 == 0) {
         snk.push_back({(tx + 5) % g.nx, ty});
+      }
       const int margin = 1 + f % 4;
       const bool boxH = f % 2 == 0;
       MSMVResult a = multiSourceDijkstra(g, pr, lp, region, src, snk, 1, margin, boxH);
       const double ca = a.found ? region.distAt(region.idx(a.path.back().x, a.path.back().y, 0)) : 0;
       MSMVResult b = multiSourceDijkstra(g, pr, lp, region, src, snk, 1, 100, boxH);
       const double cb = b.found ? region.distAt(region.idx(b.path.back().x, b.path.back().y, 0)) : 0;
-      if (!a.found || !b.found)
+      if (!a.found || !b.found) {
         continue;
+      }
       ++cases;
       if (!a.boxLimited) {
         ++notLimited;
@@ -3890,8 +4074,9 @@ void testBoxLimitSignalAndEvidenceRule() {
     rs.evidenceStep = 2;
     RegionReport rr = regionNegotiate(d, nets, rs, false);
     bool conn = true;
-    for (const RoutedNet &rn : nets)
+    for (const RoutedNet &rn : nets) {
       conn = conn && segsConnected(rn.segs);
+    }
     check(rr.after == 0 && conn && rr.evReroutes > 0 && rr.evMeanMargin >= rs.boxInit,
           "region stage with the evidence rule: zero overflow, every net connected, margins from boxInit");
   }
@@ -3908,8 +4093,9 @@ void testBoxLimitSignalAndEvidenceRule() {
     pr.pdIter = 100;
     pr.pdFactor = pdFactorForIter(pr.pdIter);
     double minCost = std::numeric_limits<double>::infinity();
-    for (size_t e = 0; e < u.h.size(); ++e)
+    for (size_t e = 0; e < u.h.size(); ++e) {
       minCost = std::min(minCost, wireCostH(pr, e, 2));
+    }
     check(pr.pdFactor < 0.001 && heuristicScale(pr) == 0.2 && minCost >= 0.2,
           "region WL floor: a decayed factor is held at the floor, as is the heuristic's scale");
     std::vector<RoutedNet> nets(3);
@@ -3944,20 +4130,25 @@ void testBoxLimitSignalAndEvidenceRule() {
       rs.batchFallback = fallback;
       RegionReport rr = regionNegotiate(d, nets, rs, false);
       out.clear();
-      for (const RoutedNet &rn : nets)
+      for (const RoutedNet &rn : nets) {
         out.push_back(rn.segs);
+      }
       return rr;
     };
     auto sameSegs = [](const std::vector<std::vector<Seg>> &a, const std::vector<std::vector<Seg>> &b) {
-      if (a.size() != b.size())
+      if (a.size() != b.size()) {
         return false;
+      }
       for (size_t i = 0; i < a.size(); ++i) {
-        if (a[i].size() != b[i].size())
+        if (a[i].size() != b[i].size()) {
           return false;
-        for (size_t k = 0; k < a[i].size(); ++k)
+        }
+        for (size_t k = 0; k < a[i].size(); ++k) {
           if (a[i][k].x1 != b[i][k].x1 || a[i][k].y1 != b[i][k].y1 || a[i][k].x2 != b[i][k].x2 ||
-              a[i][k].y2 != b[i][k].y2 || a[i][k].l1 != b[i][k].l1 || a[i][k].l2 != b[i][k].l2)
+              a[i][k].y2 != b[i][k].y2 || a[i][k].l1 != b[i][k].l1 || a[i][k].l2 != b[i][k].l2) {
             return false;
+          }
+        }
       }
       return true;
     };
@@ -3982,15 +4173,17 @@ void testBoxLimitSignalAndEvidenceRule() {
     Design d6 = parse("pd39route_selftest_halo.gr", gr6);
     const RoutingGrid &g6 = d6.grid;
     Usage u6(g6);
-    for (size_t e = 0; e < u6.h.size(); ++e)
+    for (size_t e = 0; e < u6.h.size(); ++e) {
       u6.h[e] = u6.capH[e];
+    }
     u6.h[g6.hIndex(4, 1, 0)] = 0;
     u6.h[g6.hIndex(0, 0, 0)] = u6.capH[g6.hIndex(0, 0, 0)] + 2; // over capacity, 4 + 1 = 5 steps from room
     std::vector<int> hh, hv;
     edgeHalo(g6, u6, 2, hh, hv);
     bool vRoom = true;
-    for (int x : hv)
+    for (int x : hv) {
       vRoom = vRoom && x == 0;
+    }
     check(hh[g6.hIndex(4, 1, 0)] == 0 && hh[g6.hIndex(3, 1, 0)] == 1 && hh[g6.hIndex(4, 0, 0)] == 1 &&
               hh[g6.hIndex(0, 0, 0)] == 5 && hh[g6.hIndex(0, 2, 0)] == 5 && vRoom,
           "halo: distance to the nearest same-direction edge with room (0 there, 5 at the far corner)");
@@ -4010,8 +4203,9 @@ void testBoxLimitSignalAndEvidenceRule() {
       regionNegotiate(d, nets, rs, false);
       gRegionDumpPrefix = saved;
       out.clear();
-      for (const RoutedNet &rn : nets)
+      for (const RoutedNet &rn : nets) {
         out.push_back(rn.segs);
+      }
     };
     std::vector<std::vector<Seg>> off, on;
     runRow(false, off);
@@ -4020,16 +4214,18 @@ void testBoxLimitSignalAndEvidenceRule() {
     std::string first;
     std::getline(df, first);
     int rLines = 0;
-    for (std::string ln; std::getline(df, ln);)
+    for (std::string ln; std::getline(df, ln);) {
       rLines += ln.rfind("R ", 0) == 0;
+    }
     df.close();
     std::remove("pd39route_selftest_dump.A.txt");
     bool same = off.size() == on.size();
     for (size_t i = 0; same && i < off.size(); ++i) {
       same = off[i].size() == on[i].size();
-      for (size_t k = 0; same && k < off[i].size(); ++k)
+      for (size_t k = 0; same && k < off[i].size(); ++k) {
         same = off[i][k].x1 == on[i][k].x1 && off[i][k].y1 == on[i][k].y1 && off[i][k].x2 == on[i][k].x2 &&
                off[i][k].y2 == on[i][k].y2;
+      }
     }
     check(same && first.rfind("G 8 3 members 3 start 28", 0) == 0 && rLines >= 1,
           "region dump: same routes with it on; a header and one R line per round");
@@ -4053,20 +4249,24 @@ void testBoxHeuristicFindsTheSameCost() {
   int same = 0;
   for (int f = 0; f < 20; ++f) {
     Prices pr(g);
-    for (size_t e = 0; e < pr.h.size(); ++e)
+    for (size_t e = 0; e < pr.h.size(); ++e) {
       pr.h[e] = 1.0 + static_cast<double>((e * 2654435761u + f * 97u) % 17);
-    for (size_t e = 0; e < pr.v.size(); ++e)
+    }
+    for (size_t e = 0; e < pr.v.size(); ++e) {
       pr.v[e] = 1.0 + static_cast<double>((e * 40503u + f * 131u) % 13);
+    }
     std::vector<PathNode> src = {{3 + f % 5, 4, 0}, {4, 6 + f % 3, 0}};
     std::vector<Point> snk;
-    for (int k = 0; k < 12; ++k)
+    for (int k = 0; k < 12; ++k) {
       snk.push_back({18 + (k * 7 + f) % 9, 15 + (k * 5 + f) % 11});
+    }
     auto cost = [&](const MSMVResult &r) {
       double c = 0;
-      for (size_t i = 1; i < r.path.size(); ++i)
+      for (size_t i = 1; i < r.path.size(); ++i) {
         c += r.path[i].y == r.path[i - 1].y
                  ? wireCostH(pr, g.hIndex(std::min(r.path[i].x, r.path[i - 1].x), r.path[i].y, 0), 2)
                  : wireCostV(pr, g.vIndex(r.path[i].x, std::min(r.path[i].y, r.path[i - 1].y), 0), 2);
+      }
       return c;
     };
     MSMVResult a = multiSourceDijkstra(g, pr, lp, region, src, snk, 1, 40, false);
@@ -4099,8 +4299,9 @@ void testPieceModeStagesClearTheThreeOnOneRowFixture() {
       after = regionNegotiate(d, nets, rs, false).after;
     }
     bool connected = true;
-    for (const RoutedNet &rn : nets)
+    for (const RoutedNet &rn : nets) {
       connected = connected && segsConnected(rn.segs);
+    }
     std::string name = stage == 0 ? "refinement" : "region negotiation";
     check(after == 0 && totalOverflow(d.grid, usageFromCharges(d.grid, nets)) == 0,
           name + " in piece mode reaches zero");
@@ -4120,8 +4321,9 @@ void testBendAwareSearchCountsCorners() {
   std::vector<Point> p = bendAwareSearch(0, 0, 5, 5, {{0, 0}}, {{3, 3}}, 1.0, all, c);
   check(p.size() == 7 && std::abs(c - 7.0) < 1e-9, "L connection: 7 tiles, cost 6 + 1 corner = 7");
   int corners = 0;
-  for (size_t i = 1; i + 1 < p.size(); ++i)
+  for (size_t i = 1; i + 1 < p.size(); ++i) {
     corners += (p[i - 1].y == p[i].y) != (p[i].y == p[i + 1].y);
+  }
   check(corners == 1, "exactly one corner on the returned path");
   double c0 = 0;
   bendAwareSearch(0, 0, 5, 5, {{0, 0}}, {{3, 3}}, 0.0, all, c0);
@@ -4176,8 +4378,9 @@ void testWlRecoveryNeverUsesAFullEdge() {
   WlSettings ws;
   WlReport r = wlRecover2D(d, nets, ws, false);
   bool usesFull = false;
-  for (const Seg &sg : nets[0].segs)
+  for (const Seg &sg : nets[0].segs) {
     usesFull = usesFull || (sg.y1 == 1 && sg.y2 == 1 && std::min(sg.x1, sg.x2) == 4);
+  }
   check(!usesFull, "the full tile edge (4,1)-(5,1) is never used");
   check(r.wireAfter < r.wireBefore, "it still shortens around the blockage (" + std::to_string(r.wireBefore) +
                                          " -> " + std::to_string(r.wireAfter) + ")");
@@ -4206,8 +4409,9 @@ void testWlRecoveryRemovesCornersAtEqualLength() {
     o[{sg.x2, sg.y2}] |= bit;
   }
   int corners = 0;
-  for (auto &[t, b] : o)
+  for (auto &[t, b] : o) {
     corners += b == 3;
+  }
   check(r.wireBefore == 9 && r.wireAfter == 9, "length unchanged at the minimum 9");
   check(corners == 1, "corners 5 -> " + std::to_string(corners));
   check(segsConnected(nets[0].segs), "still connected");
@@ -4245,12 +4449,15 @@ void testPinAwareLayerAssignmentAvoidsPinStacks() {
   auto run = [&](bool pins, std::vector<int> &edgeLayer, std::vector<std::pair<int, int>> &ranges) {
     RealUsage ru(g);
     RealViaUsage rvu(g);
-    for (int x = 0; x < 4; ++x)
+    for (int x = 0; x < 4; ++x) {
       ru.h[g.hIndex(x, 0, 0)] = 2;
+    }
     std::vector<std::pair<int, int>> pr(t.nodes.size(), {-1, -1});
-    for (size_t u = 0; u < t.nodes.size(); ++u)
-      if (t.nodes[u].y == 0 && (t.nodes[u].x == 0 || t.nodes[u].x == 4))
+    for (size_t u = 0; u < t.nodes.size(); ++u) {
+      if (t.nodes[u].y == 0 && (t.nodes[u].x == 0 || t.nodes[u].x == 4)) {
         pr[u] = {0, 0};
+      }
+    }
     int root = 0;
     return layerAssignDP(g, ru, rvu, viaCap, lp, 1, t, edgeLayer, root, ranges, 1.0, nullptr, nullptr, nullptr,
                          true, pins ? &pr : nullptr);
@@ -4266,8 +4473,9 @@ void testPinAwareLayerAssignmentAvoidsPinStacks() {
   check(blindHigh, "blind to pins: the emptier layer 2 (then 2 pin vias per end)");
   check(awareLow, "pin-aware: layer 0, where the pins are");
   int stacks = 0;
-  for (auto &r : ra)
+  for (auto &r : ra) {
     stacks += r.second - r.first;
+  }
   check(stacks == 0, "pin-aware: no via stack anywhere on the net");
 }
 
@@ -4320,9 +4528,10 @@ void testRebuildKeepsAnOptimalTree() {
   std::vector<Seg> before = nets[0].segs;
   RebuildReport r = rebuild2D(d, nets, 3.0, RebuildSettings{}, false);
   bool same = nets[0].segs.size() == before.size();
-  for (size_t i = 0; same && i < before.size(); ++i)
+  for (size_t i = 0; same && i < before.size(); ++i) {
     same = nets[0].segs[i].x1 == before[i].x1 && nets[0].segs[i].y1 == before[i].y1 &&
            nets[0].segs[i].x2 == before[i].x2 && nets[0].segs[i].y2 == before[i].y2;
+  }
   check(r.rebuilt == 0 && same, "optimal L: not rebuilt, segs unchanged");
 }
 
@@ -4342,8 +4551,9 @@ void testSlowPiecesAndStopAt() {
   RunReport rep = route(d, 10, 20, 0.02, 0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0, true, true,
                         true, 8, BoxGrowth{}, cs, AcceptMode::kKeep, true, -1);
   bool connected = rep.nets.size() == 3;
-  for (const RoutedNet &rn : rep.nets)
+  for (const RoutedNet &rn : rep.nets) {
     connected = connected && segsConnected(rn.segs);
+  }
   check(rep.bestOverflow == 0 && connected, "slow-tier pieces + keep: zero 2D overflow, every net connected");
   // Stop-at needs a run that cannot converge: the same three nets on a
   // single row (no room to detour), so keep mode runs every slow round.
@@ -4385,10 +4595,13 @@ void testPatternFirstPieceReroute() {
     Usage u = usageFromCharges(g, nets);
     size_t hot = g.hIndex(4, 1, 0);
     u.h[hot] += u.capH[hot];
-    if (blockRows)
-      for (int y = 0; y < g.ny; ++y)
-        if (y != 1)
+    if (blockRows) {
+      for (int y = 0; y < g.ny; ++y) {
+        if (y != 1) {
           u.h[g.hIndex(4, y, 0)] = u.capH[g.hIndex(4, y, 0)];
+        }
+      }
+    }
     Prices pr(g);
     pr.model = CostModel::kRefine;
     pr.live = &u;
@@ -4398,8 +4611,9 @@ void testPatternFirstPieceReroute() {
     PieceStats ps = rerouteNetPieces(g, u, pr, lp, region, nets[0], 10, AcceptMode::kKeep, nullptr);
     patternFirst = false;
     bool usesHot = false;
-    for (const Seg &sg : nets[0].segs)
+    for (const Seg &sg : nets[0].segs) {
       usesHot = usesHot || (sg.y1 == 1 && sg.y2 == 1 && std::min(sg.x1, sg.x2) == 4);
+    }
     if (!blockRows) {
       check(ps.ok && ps.pieces == 1 && ps.patterned == 1, "a fitting L exists: rerouted by pattern, no maze");
       check(!usesHot && segsConnected(nets[0].segs), "avoids the full edge; net still connected");
@@ -4428,17 +4642,21 @@ void testPatternStageSeparatesTwoNetsOntoTheTwoLs() {
                         8, BoxGrowth{}, cs, AcceptMode::kKeep, false, -1, &ps);
   check(rep.bestOverflow == 0, "pattern stage alone: zero 2D overflow (got " + std::to_string(rep.bestOverflow) + ")");
   bool connected = rep.nets.size() == 2;
-  for (const RoutedNet &rn : rep.nets)
+  for (const RoutedNet &rn : rep.nets) {
     connected = connected && segsConnected(rn.segs);
+  }
   check(connected, "both nets connected");
   std::set<std::pair<bool, std::pair<int, int>>> a, b;
-  for (const ChargeRecord &c : rep.nets[0].charges)
+  for (const ChargeRecord &c : rep.nets[0].charges) {
     a.insert({c.horizontal, {c.cross, c.a}});
-  for (const ChargeRecord &c : rep.nets[1].charges)
+  }
+  for (const ChargeRecord &c : rep.nets[1].charges) {
     b.insert({c.horizontal, {c.cross, c.a}});
+  }
   bool disjoint = true;
-  for (auto &e : a)
+  for (auto &e : a) {
     disjoint = disjoint && !b.count(e);
+  }
   check(disjoint && a.size() == 8 && b.size() == 8, "the two nets take the two disjoint 8-edge Ls");
 }
 
@@ -4660,20 +4878,25 @@ void testRefineLowStop() {
     rs.plateauMin = floor;
     rr = refine2D(d, nets, rs, false);
     std::vector<std::vector<Seg>> out;
-    for (const RoutedNet &rn : nets)
+    for (const RoutedNet &rn : nets) {
       out.push_back(rn.segs);
+    }
     return out;
   };
   auto same = [](const std::vector<std::vector<Seg>> &a, const std::vector<std::vector<Seg>> &b) {
-    if (a.size() != b.size())
+    if (a.size() != b.size()) {
       return false;
+    }
     for (size_t i = 0; i < a.size(); ++i) {
-      if (a[i].size() != b[i].size())
+      if (a[i].size() != b[i].size()) {
         return false;
-      for (size_t k = 0; k < a[i].size(); ++k)
+      }
+      for (size_t k = 0; k < a[i].size(); ++k) {
         if (a[i][k].x1 != b[i][k].x1 || a[i][k].y1 != b[i][k].y1 || a[i][k].x2 != b[i][k].x2 ||
-            a[i][k].y2 != b[i][k].y2 || a[i][k].l1 != b[i][k].l1 || a[i][k].l2 != b[i][k].l2)
+            a[i][k].y2 != b[i][k].y2 || a[i][k].l1 != b[i][k].l1 || a[i][k].l2 != b[i][k].l2) {
           return false;
+        }
+      }
     }
     return true;
   };
@@ -4894,8 +5117,9 @@ void testReclaimAvoidsOverflow() {
   auto run = [&](int avoid, long long &avoided, long long &wireA, long long &wireD, long long &ovBefore) {
     Design d = parse("pd17route_selftest_avoid.gr", gr);
     std::vector<RoutedNet> nets(4);
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 4; ++i) {
       nets[i].net = &d.nets[i];
+    }
     nets[0].segs = {{0, 1, 0, 0, 0, 0}, {0, 0, 0, 5, 0, 0}, {5, 0, 0, 5, 1, 0}};
     nets[1].segs = {{10, 1, 0, 10, 0, 0}, {10, 0, 0, 15, 0, 0}, {15, 0, 0, 15, 1, 0}};
     nets[2].segs = {{10, 3, 0, 15, 3, 0}};
@@ -4955,8 +5179,9 @@ void testSlowTierReclaim() {
                           BoxGrowth{}, cs, AcceptMode::kKeep, true, 1000000);
     gSlowReclaim = saved;
     bool connected = rep.nets.size() == 3;
-    for (const RoutedNet &rn : rep.nets)
+    for (const RoutedNet &rn : rep.nets) {
       connected = connected && segsConnected(rn.segs);
+    }
     return std::make_tuple(rep.roundsRun, rep.slowReclaims, connected);
   };
   auto [roundsOff, reclaimsOff, okOff] = runOnce(false);
@@ -4990,8 +5215,9 @@ void testReclaimFallback() {
                    "nC 3 2 1\n105 35 1\n155 35 1\n0\n";
   Design d = parse("pd19route_selftest_fallback.gr", gr);
   std::vector<RoutedNet> nets(4);
-  for (int i = 0; i < 4; ++i)
+  for (int i = 0; i < 4; ++i) {
     nets[i].net = &d.nets[i];
+  }
   nets[0].segs = {{0, 1, 0, 0, 0, 0}, {0, 0, 0, 5, 0, 0}, {5, 0, 0, 5, 1, 0}};
   nets[1].segs = {{10, 1, 0, 10, 0, 0}, {10, 0, 0, 15, 0, 0}, {15, 0, 0, 15, 1, 0}};
   nets[2].segs = {{10, 3, 0, 15, 3, 0}};
@@ -5019,8 +5245,9 @@ void testReclaimFallback() {
   check(fr.reclaim.candidates == 2 && fr.tookB && fr.wireB < fr.wireA,
         "here both detours are reclaimable, so B wins on wire");
   bool connected = true;
-  for (const RoutedNet &rn : nets)
+  for (const RoutedNet &rn : nets) {
     connected = connected && segsConnected(rn.segs);
+  }
   check(connected, "every net still connects its pins");
 }
 
@@ -5038,8 +5265,9 @@ void testFallbackBFirst() {
   auto run = [&](bool bFirst, FallbackReport &fr) {
     Design d = parse("pd20route_selftest_fallback.gr", gr);
     std::vector<RoutedNet> nets(4);
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 4; ++i) {
       nets[i].net = &d.nets[i];
+    }
     nets[0].segs = {{0, 1, 0, 0, 0, 0}, {0, 0, 0, 5, 0, 0}, {5, 0, 0, 5, 1, 0}};
     nets[1].segs = {{10, 1, 0, 10, 0, 0}, {10, 0, 0, 15, 0, 0}, {15, 0, 0, 15, 1, 0}};
     nets[2].segs = {{10, 3, 0, 15, 3, 0}};
@@ -5056,8 +5284,9 @@ void testFallbackBFirst() {
     refine.iters = 5;
     fr = reclaimWithFallback(d, nets, rs, region, refine, false, bFirst);
     std::vector<std::vector<Seg>> out;
-    for (const RoutedNet &rn : nets)
+    for (const RoutedNet &rn : nets) {
       out.push_back(rn.segs);
+    }
     return out;
   };
   FallbackReport both, bfirst;
@@ -5102,8 +5331,9 @@ void testFallbackAFirstThreshold() {
   auto run = [&](long long aMax, FallbackReport &fr) {
     Design d = parse("pd21route_selftest_fallback.gr", gr);
     std::vector<RoutedNet> nets(4);
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 4; ++i) {
       nets[i].net = &d.nets[i];
+    }
     nets[0].segs = {{0, 1, 0, 0, 0, 0}, {0, 0, 0, 5, 0, 0}, {5, 0, 0, 5, 1, 0}};
     nets[1].segs = {{10, 1, 0, 10, 0, 0}, {10, 0, 0, 15, 0, 0}, {15, 0, 0, 15, 1, 0}};
     nets[2].segs = {{10, 3, 0, 15, 3, 0}};
@@ -5262,23 +5492,27 @@ void testVirtualCapSteersSearch() {
   CostSettings cs;
   cs.model = CostModel::kPresentDemand;
   configureCostModel(pr, u, cs);
-  for (int x = 0; x + 1 < g.nx; ++x)
+  for (int x = 0; x + 1 < g.nx; ++x) {
     u.h[g.hIndex(x, 1, 0)] = 4;
+  }
   LayerPlan lp(g);
   SearchRegion region;
   std::vector<PathNode> sources = {{0, 1, -1}};
   std::vector<Point> sinks = {{7, 1}};
   auto leavesRow1 = [](const MSMVResult &r) {
-    for (const PathNode &p : r.path)
-      if (p.y != 1)
+    for (const PathNode &p : r.path) {
+      if (p.y != 1) {
         return true;
+      }
+    }
     return false;
   };
   MSMVResult plain = routeStepMSMV(g, pr, lp, region, sources, sinks, 1, 2);
   check(plain.found && !leavesRow1(plain), "without virtual capacity the route goes straight along row 1");
   std::vector<int> redH(u.h.size(), 0), redV(u.v.size(), 0);
-  for (int x = 0; x + 1 < g.nx; ++x)
+  for (int x = 0; x + 1 < g.nx; ++x) {
     redH[g.hIndex(x, 1, 0)] = 4;
+  }
   pr.vredH = &redH;
   pr.vredV = &redV;
   MSMVResult vc = routeStepMSMV(g, pr, lp, region, sources, sinks, 1, 2);
@@ -5309,8 +5543,9 @@ void testRegionVirtualCapReported() {
     region.vcapRadius = 0;
     RegionReport rr = regionNegotiate(d, nets, region, false);
     bool connected = true;
-    for (const RoutedNet &rn : nets)
+    for (const RoutedNet &rn : nets) {
       connected = connected && segsConnected(rn.segs);
+    }
     check(connected, "every net still connects its pins (vcap " + std::to_string(tracks) + ")");
     return rr;
   };
@@ -5347,24 +5582,27 @@ void testFallbackParallelMatchesSequential() {
   auto run = [&](const char *text, bool fixture, bool parallel, FallbackReport &fr) {
     Design d = parse("pd22route_selftest_parallel.gr", text);
     std::vector<RoutedNet> nets(fixture ? 4 : 3);
-    for (size_t i = 0; i < nets.size(); ++i)
+    for (size_t i = 0; i < nets.size(); ++i) {
       nets[i].net = &d.nets[i];
+    }
     if (fixture) {
       nets[0].segs = {{0, 1, 0, 0, 0, 0}, {0, 0, 0, 5, 0, 0}, {5, 0, 0, 5, 1, 0}};
       nets[1].segs = {{10, 1, 0, 10, 0, 0}, {10, 0, 0, 15, 0, 0}, {15, 0, 0, 15, 1, 0}};
       nets[2].segs = {{10, 3, 0, 15, 3, 0}};
       nets[3].segs = {{10, 3, 0, 15, 3, 0}};
     } else {
-      for (RoutedNet &rn : nets)
+      for (RoutedNet &rn : nets) {
         rn.segs = {{0, 0, 0, 7, 0, 0}};
+      }
     }
     prepareFor2DRefine(d, nets);
     fr = reclaimWithFallback(d, nets, rs, region, refine, false, false, fixture ? 0 : 10, parallel);
     std::vector<std::vector<int>> out;
     for (const RoutedNet &rn : nets) {
       out.emplace_back();
-      for (const Seg &s : rn.segs)
+      for (const Seg &s : rn.segs) {
         out.back().insert(out.back().end(), {s.x1, s.y1, s.l1, s.x2, s.y2, s.l2});
+      }
     }
     return out;
   };
@@ -5409,8 +5647,9 @@ void testVirtualCapPathAOnly() {
   auto run = [&](int tracks, bool vcapB) {
     Design d = parse("pd23route_selftest_fallback.gr", gr);
     std::vector<RoutedNet> nets(4);
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 4; ++i) {
       nets[i].net = &d.nets[i];
+    }
     nets[0].segs = {{0, 1, 0, 0, 0, 0}, {0, 0, 0, 5, 0, 0}, {5, 0, 0, 5, 1, 0}};
     nets[1].segs = {{10, 1, 0, 10, 0, 0}, {10, 0, 0, 15, 0, 0}, {15, 0, 0, 15, 1, 0}};
     nets[2].segs = {{10, 3, 0, 15, 3, 0}};
@@ -5464,9 +5703,10 @@ void testG24DesignMatchesBridge() {
   for (size_t i = 0; same && i < nat.nets.size(); ++i) {
     same = nat.nets[i].name == br.nets[i].name && nat.nets[i].id == br.nets[i].id &&
            nat.nets[i].pins.size() == br.nets[i].pins.size();
-    for (size_t k = 0; same && k < nat.nets[i].pins.size(); ++k)
+    for (size_t k = 0; same && k < nat.nets[i].pins.size(); ++k) {
       same = nat.nets[i].pins[k].x == br.nets[i].pins[k].x && nat.nets[i].pins[k].y == br.nets[i].pins[k].y &&
              nat.nets[i].pins[k].layer == br.nets[i].pins[k].layer;
+    }
   }
   check(same, "g24: the native Design equals the bridge's .gr Design, edge for edge and pin for pin");
   check(nat.grid.hcap[nat.grid.hIndex(1, 1, 1)] == 3 && nat.grid.vcap[nat.grid.vIndex(2, 0, 2)] == 0 &&
@@ -5514,25 +5754,29 @@ void testViaDemandFollowsTheEvaluatorRule() {
   NetCharge c;
   chargeViaDemand(g, ru, {{1, 1, 0, 1, 1, 3}, {1, 0, 2, 1, 2, 2}, {1, 1, 1, 1, 1, 2}, {0, 0, 1, 0, 0, 2}}, &c);
   long long hTotal = 0, vTotal = 0;
-  for (long long u : ru.h)
+  for (long long u : ru.h) {
     hTotal += u;
-  for (long long u : ru.v)
+  }
+  for (long long u : ru.v) {
     vTotal += u;
+  }
   check(ru.h[g.hIndex(0, 1, 1)] == 1 && ru.h[g.hIndex(1, 1, 1)] == 1 && ru.h[g.hIndex(0, 0, 1)] == 2 &&
             hTotal == 4 && vTotal == 0,
         "via demand: interior 1 + 1, grid edge 2, covered and repeated layers free, layer 0 free");
   RealViaUsage rvu(g);
   undoCharge(ru, rvu, c);
   bool zero = true;
-  for (long long u : ru.h)
+  for (long long u : ru.h) {
     zero = zero && u == 0;
+  }
   check(zero, "via demand: logged in the net's charge, so undo removes it exactly");
   gViaDemand.on = false;
   RealUsage ru2(g);
   chargeViaDemand(g, ru2, {{1, 1, 0, 1, 1, 3}}, nullptr);
   bool none = true;
-  for (long long u : ru2.h)
+  for (long long u : ru2.h) {
     none = none && u == 0;
+  }
   check(none, "via demand off: nothing charged");
   gViaDemand = saved;
 }
@@ -5560,9 +5804,11 @@ void testLayerAssignmentPricesViaDemand() {
     ru.h[g.hIndex(0, 1, 1)] = 4;
     ru.h[g.hIndex(1, 1, 1)] = 4;
     std::vector<std::pair<int, int>> pr(t.nodes.size(), {-1, -1});
-    for (size_t u = 0; u < t.nodes.size(); ++u)
-      if (t.nodes[u].x == 0 || t.nodes[u].x == 2)
+    for (size_t u = 0; u < t.nodes.size(); ++u) {
+      if (t.nodes[u].x == 0 || t.nodes[u].x == 2) {
         pr[u] = {0, 0};
+      }
+    }
     int root = 0;
     std::vector<std::pair<int, int>> ranges;
     return layerAssignDP(g, ru, rvu, viaCap, lp, 1, t, edgeLayer, root, ranges, 1.0, nullptr, nullptr, nullptr,
@@ -5611,25 +5857,29 @@ void testScoreCostAcceptsCheapOverflow() {
   gScore.unitVia = 4;
   gScore.capH.assign(g.hCount(), 0.0);
   gScore.capV.assign(g.vCount(), 0.0);
-  for (int y = 0; y < g.ny; ++y)
+  for (int y = 0; y < g.ny; ++y) {
     for (int x = 0; x + 1 < g.nx; ++x) {
       gScore.capH[g.hIndex(x, y, 1)] = 2;
       gScore.capH[g.hIndex(x, y, 3)] = 20;
     }
-  for (int y = 0; y + 1 < g.ny; ++y)
+  }
+  for (int y = 0; y + 1 < g.ny; ++y) {
     for (int x = 0; x < g.nx; ++x) {
       gScore.capV[g.vIndex(x, y, 2)] = 20;
       gScore.capV[g.vIndex(x, y, 4)] = 20;
     }
+  }
   auto run = [&](bool score, std::vector<int> &edgeLayer) {
     gScore.on = score;
     RealUsage ru(g);
     RealViaUsage rvu(g);
     ru.h[g.hIndex(3, 1, 1)] = 4;
     std::vector<std::pair<int, int>> pr(t.nodes.size(), {-1, -1});
-    for (size_t u = 0; u < t.nodes.size(); ++u)
-      if (t.nodes[u].x == 1 || t.nodes[u].x == 5)
+    for (size_t u = 0; u < t.nodes.size(); ++u) {
+      if (t.nodes[u].x == 1 || t.nodes[u].x == 5) {
         pr[u] = {0, 0};
+      }
+    }
     int root = 0;
     std::vector<std::pair<int, int>> ranges;
     return layerAssignDP(g, ru, rvu, viaCap, lp, 1, t, edgeLayer, root, ranges, 1.0, nullptr, nullptr, nullptr,
@@ -5638,10 +5888,12 @@ void testScoreCostAcceptsCheapOverflow() {
   std::vector<int> nthu, score;
   check(run(false, nthu) && run(true, score), "score cost DP: both find assignments (sanity)");
   bool nthuLeaves = false, scoreStays = score.size() == 4;
-  for (int l : nthu)
+  for (int l : nthu) {
     nthuLeaves = nthuLeaves || l != 1;
-  for (int l : score)
+  }
+  for (int l : score) {
     scoreStays = scoreStays && l == 1;
+  }
   check(nthuLeaves, "NTHU cost: leaves layer 1 to avoid the one track of overflow");
   check(scoreStays, "score cost: stays on layer 1 (3.2 of overflow beats 8+ of vias)");
   gViaDemand = savedV;
@@ -5807,16 +6059,17 @@ NetCharge p3dCharge(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, cons
   NetCharge c;
   for (const Seg &sg : segs) {
     if (sg.l1 == sg.l2) {
-      if (sg.y1 == sg.y2)
+      if (sg.y1 == sg.y2) {
         for (int x = std::min(sg.x1, sg.x2); x < std::max(sg.x1, sg.x2); ++x) {
           ru.h[g.hIndex(x, sg.y1, sg.l1)] += 2;
           c.ruH.push_back({static_cast<uint32_t>(g.hIndex(x, sg.y1, sg.l1)), 2});
         }
-      else
+      } else {
         for (int y = std::min(sg.y1, sg.y2); y < std::max(sg.y1, sg.y2); ++y) {
           ru.v[g.vIndex(sg.x1, y, sg.l1)] += 2;
           c.ruV.push_back({static_cast<uint32_t>(g.vIndex(sg.x1, y, sg.l1)), 2});
         }
+      }
     } else {
       for (int l = std::min(sg.l1, sg.l2); l < std::max(sg.l1, sg.l2); ++l) {
         rvu.usage[viaIndex(g, sg.x1, sg.y1, l)] += 1;
@@ -5852,20 +6105,22 @@ void testPattern3DFlipsOutOfACongestedRow() {
   double gain = 0;
   bool ok = pattern3DNet(g, ru, rvu, lp, rn, c, gain);
   bool row3 = false, row0 = false;
-  for (const Seg &sg : rn.segs)
+  for (const Seg &sg : rn.segs) {
     if (sg.l1 == sg.l2 && sg.y1 == sg.y2) {
       row3 = row3 || sg.y1 == 3;
       row0 = row0 || sg.y1 == 0;
     }
+  }
   check(ok && gain > 0 && row3 && !row0, "pattern 3D: the L flips out of the congested row, score falls");
   undoCharge(ru, rvu, c);
   check(ru.h == background.h && ru.v == background.v, "pattern 3D: usage = background + the kept route's charge");
   bool pinA = false, pinB = false;
-  for (const Seg &sg : rn.segs)
+  for (const Seg &sg : rn.segs) {
     if (sg.l1 != sg.l2 && std::min(sg.l1, sg.l2) == 0) {
       pinA = pinA || (sg.x1 == 0 && sg.y1 == 0);
       pinB = pinB || (sg.x1 == 4 && sg.y1 == 3);
     }
+  }
   check(pinA && pinB, "pattern 3D: both pins' stacks reach layer 0");
 }
 
@@ -5904,11 +6159,12 @@ void testPattern3DRemovesADetour() {
   bool ok = pattern3DNet(g, ru, rvu, lp, rn, c, gain);
   int wireTiles = 0;
   bool straight = true;
-  for (const Seg &sg : rn.segs)
+  for (const Seg &sg : rn.segs) {
     if (sg.l1 == sg.l2) {
       wireTiles += std::abs(sg.x2 - sg.x1) + std::abs(sg.y2 - sg.y1);
       straight = straight && sg.y1 == 1 && sg.y2 == 1;
     }
+  }
   check(ok && straight && wireTiles == 4, "pattern 3D: the detour (8 tiles) becomes the straight run (4)");
 }
 
@@ -5931,13 +6187,15 @@ void testPattern3D2008FlipsToRemoveOverflow() {
   rn.segs = {{0, 0, 0, 0, 0, 1}, {0, 0, 1, 4, 0, 1}, {4, 0, 1, 4, 0, 2}, {4, 0, 2, 4, 3, 2}, {4, 3, 0, 4, 3, 2}};
   NetCharge c = p3dCharge(g, ru, rvu, rn.segs);
   long long overBefore = 0, overAfter = 0;
-  for (size_t i = 0; i < ru.h.size(); ++i)
+  for (size_t i = 0; i < ru.h.size(); ++i) {
     overBefore += std::max(0LL, static_cast<long long>(ru.h[i]) - g.hcap[i]);
+  }
   RealLayerPlan lp(g);
   double gain = 0;
   bool ok = pattern3DNet(g, ru, rvu, lp, rn, c, gain);
-  for (size_t i = 0; i < ru.h.size(); ++i)
+  for (size_t i = 0; i < ru.h.size(); ++i) {
     overAfter += std::max(0LL, static_cast<long long>(ru.h[i]) - g.hcap[i]);
+  }
   check(ok && overBefore == 8 && overAfter == 0, "pattern 3D, 2008 cost: the flip removes the row's overflow (8 -> 0)");
   gPattern3D = saved;
 }
@@ -5960,10 +6218,11 @@ void testPattern3D2008RemovesADetour() {
   bool ok = pattern3DNet(g, ru, rvu, lp, rn, c, gain);
   int tiles = 0, vias = 0;
   for (const Seg &sg : rn.segs) {
-    if (sg.l1 == sg.l2)
+    if (sg.l1 == sg.l2) {
       tiles += std::abs(sg.x2 - sg.x1) + std::abs(sg.y2 - sg.y1);
-    else
+    } else {
       vias += std::abs(sg.l2 - sg.l1);
+    }
   }
   // before: 8 tiles + 2 + 1 + 1 + 2 = 6 vias = 14; after: a straight run on
   // layer 1 with a 0-1 via at each end: 4 + 2 = 6.
@@ -5993,8 +6252,9 @@ void testOpStacksIsASparseLifo() {
 // mark() after the change makes the changed state the snapshot.
 void testNetDeltaMatchesAFullCopy() {
   std::vector<RoutedNet> nets(3);
-  for (int i = 0; i < 3; ++i)
+  for (int i = 0; i < 3; ++i) {
     nets[i].segs = {{i, 0, 0, i + 1, 0, 0}};
+  }
   std::vector<RoutedNet> copy = nets;
   NetDelta d;
   d.save(nets, 1);
@@ -6006,9 +6266,10 @@ void testNetDeltaMatchesAFullCopy() {
   bool sizeOk = d.orig.size() == 2;
   d.restore(nets);
   bool same = nets.size() == copy.size();
-  for (size_t i = 0; same && i < nets.size(); ++i)
+  for (size_t i = 0; same && i < nets.size(); ++i) {
     same = nets[i].segs.size() == copy[i].segs.size() && nets[i].escalated == copy[i].escalated &&
            nets[i].boxMargin == copy[i].boxMargin;
+  }
   check(sizeOk && same && d.orig.empty(), "NetDelta: restore returns exactly the marked state");
   d.save(nets, 0);
   nets[0].giant = true;
@@ -6039,8 +6300,9 @@ void testNetSpillRoundTrip() {
                    "n0 0 2 1\n5 5 1\n35 5 1\nn1 1 2 1\n5 15 1\n35 25 1\n0\n";
   Design d = parse("pd35route_selftest_spill.gr", gr);
   std::vector<RoutedNet> nets(2);
-  for (int i = 0; i < 2; ++i)
+  for (int i = 0; i < 2; ++i) {
     nets[i].net = &d.nets[i];
+  }
   prepareFor2DRefine(d, nets);
   nets[0].segs = {{0, 0, 0, 3, 0, 0}};
   nets[0].charges = {{true, 0, 0, 3, 0, 2}};
@@ -6052,11 +6314,12 @@ void testNetSpillRoundTrip() {
   std::vector<RoutedNet> back;
   sp.read(back, d.nets.data());
   bool same = back.size() == 2;
-  for (size_t i = 0; same && i < 2; ++i)
+  for (size_t i = 0; same && i < 2; ++i) {
     same = back[i].net == nets[i].net && back[i].giant == nets[i].giant && back[i].escalated == nets[i].escalated &&
            back[i].boxMargin == nets[i].boxMargin && back[i].pts.size() == nets[i].pts.size() &&
            back[i].mst == nets[i].mst && back[i].segs.size() == nets[i].segs.size() &&
            back[i].charges.size() == nets[i].charges.size();
+  }
   same = same && back[0].segs[0].x2 == 3 && back[0].charges[0].amount == 2 && back[0].charges[0].horizontal;
   check(same, "NetSpill: a spilled and re-read state equals the original");
 }
@@ -6077,8 +6340,9 @@ void testLateralShifts() {
                    "nM 3 2 1\n15 45 1\n65 45 1\n0\n";
   auto setup = [&](Design &d, std::vector<RoutedNet> &nets) {
     nets.assign(4, RoutedNet());
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 4; ++i) {
       nets[i].net = &d.nets[i];
+    }
     nets[0].segs = {{2, 2, 0, 5, 2, 0}};
     nets[1].segs = {{2, 2, 0, 5, 2, 0}};
     nets[2].segs = {{1, 3, 0, 6, 3, 0}};
@@ -6095,12 +6359,14 @@ void testLateralShifts() {
   ShiftOutcome o = shiftLegalPieces(d.grid, u, nets, 1, 2);
   Usage again = usageFromCharges(d.grid, nets);
   bool rowM5 = false;
-  for (const Seg &sg : nets[3].segs)
+  for (const Seg &sg : nets[3].segs) {
     rowM5 = rowM5 || (sg.y1 == 5 && sg.y2 == 5);
+  }
   bool Lsame = nets[2].segs.size() == Lsegs.size();
-  for (size_t i = 0; Lsame && i < Lsegs.size(); ++i)
+  for (size_t i = 0; Lsame && i < Lsegs.size(); ++i) {
     Lsame = nets[2].segs[i].x1 == Lsegs[i].x1 && nets[2].segs[i].y1 == Lsegs[i].y1 &&
             nets[2].segs[i].x2 == Lsegs[i].x2 && nets[2].segs[i].y2 == Lsegs[i].y2;
+  }
   check(o.candidates == 2 && o.shifted == 1 && o.wireAdded == 2 && rowM5 && Lsame && segsConnected(nets[3].segs) &&
             totalOverflow(d.grid, u) == ov0 && ov0 > 0 && again.h == u.h && again.v == u.v &&
             totalWire2D(std::vector<RoutedNet>{nets[3]}) == wireM0 + 2,
@@ -6110,8 +6376,9 @@ void testLateralShifts() {
   Usage u2 = usageFromCharges(d.grid, nets);
   ShiftOutcome o2 = shiftLegalPieces(d.grid, u2, nets, 2, 2);
   bool Lmoved = false;
-  for (const Seg &sg : nets[2].segs)
+  for (const Seg &sg : nets[2].segs) {
     Lmoved = Lmoved || (sg.y1 == 5 && sg.y2 == 5) || (sg.y1 == 1 && sg.y2 == 1);
+  }
   check(o2.shifted >= 1 && Lmoved && segsConnected(nets[2].segs) && totalOverflow(d.grid, u2) == ov0,
         "lateral shifts (k 2): the first net can now move two rows, still connected, overflow unchanged");
   // no overflow anywhere: A and B removed
@@ -6140,8 +6407,9 @@ void testEvictChains() {
   };
   auto setup = [](Design &d, std::vector<RoutedNet> &nets) {
     nets.assign(3, RoutedNet());
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 3; ++i) {
       nets[i].net = &d.nets[i];
+    }
     nets[0].segs = {{0, 0, 0, 5, 0, 0}};
     nets[1].segs = {{0, 0, 0, 5, 0, 0}};
     nets[2].segs = {{0, 1, 0, 5, 1, 0}};
@@ -6150,27 +6418,34 @@ void testEvictChains() {
   auto covers = [](const RoutedNet &rn) {
     for (const Point &p : rn.pts) {
       bool on = false;
-      for (const Seg &sg : rn.segs)
+      for (const Seg &sg : rn.segs) {
         on = on || (sg.x1 == p.x && sg.y1 == p.y) || (sg.x2 == p.x && sg.y2 == p.y);
-      if (!on)
+      }
+      if (!on) {
         return false;
+      }
     }
     return segsConnected(rn.segs);
   };
   auto sameSegs = [](const std::vector<Seg> &a, const std::vector<Seg> &b) {
-    if (a.size() != b.size())
+    if (a.size() != b.size()) {
       return false;
-    for (size_t i = 0; i < a.size(); ++i)
-      if (a[i].x1 != b[i].x1 || a[i].y1 != b[i].y1 || a[i].l1 != b[i].l1 || a[i].x2 != b[i].x2 ||
-          a[i].y2 != b[i].y2 || a[i].l2 != b[i].l2)
+    }
+    for (size_t i = 0; i < a.size(); ++i) {
+      if (a[i].x1 != b[i].x1 || a[i].y1 != b[i].y1 || a[i].l1 != b[i].l1 || a[i].x2 != b[i].x2 || a[i].y2 != b[i].y2 ||
+          a[i].l2 != b[i].l2) {
         return false;
+      }
+    }
     return true;
   };
   auto wire = [](const std::vector<RoutedNet> &ns) {
     long long w = 0;
-    for (const RoutedNet &rn : ns)
-      for (const ChargeRecord &c : rn.charges)
+    for (const RoutedNet &rn : ns) {
+      for (const ChargeRecord &c : rn.charges) {
         w += c.b - c.a;
+      }
+    }
     return w;
   };
   {
@@ -6196,8 +6471,9 @@ void testEvictChains() {
     const EvictOutcome eo = evictChains(d.grid, u2, pr, lp, region, nets, 10, 1, 8);
     const Usage again = usageFromCharges(d.grid, nets);
     bool rowL2 = false;
-    for (const Seg &sg : nets[2].segs)
+    for (const Seg &sg : nets[2].segs) {
       rowL2 = rowL2 || (sg.y1 == 2 && sg.y2 == 2);
+    }
     check(eo.before == 10 && eo.after == 0 && eo.kept == 1 && eo.blockersMoved == 1 && totalOverflow(d.grid, u2) == 0 &&
               again.h == u2.h && again.v == u2.v && rowL2 && covers(nets[0]) && covers(nets[1]) && covers(nets[2]) &&
               wire(nets) == w0 + 4 && eo.wireAdded == 4,
@@ -6219,8 +6495,9 @@ void testEvictChains() {
     SearchRegion region;
     const EvictOutcome eo = evictChains(d.grid, u, pr, lp, region, nets, 10, 1, 8);
     bool same = u.h == u0.h && u.v == u0.v;
-    for (size_t i = 0; i < nets.size(); ++i)
+    for (size_t i = 0; i < nets.size(); ++i) {
       same = same && sameSegs(nets[i].segs, start[i].segs) && sameCharges2D(nets[i].charges, start[i].charges);
+    }
     check(eo.tried >= 1 && eo.kept == 0 && eo.after == 10 && same,
           "eviction chains: L has nowhere to go (no row 2), no chain kept, every route and the usage exactly as "
           "before");
@@ -6250,10 +6527,12 @@ void testSearchHeapMatchesPriorityQueue() {
   };
   struct Cmp {
     bool operator()(const QE &a, const QE &b) const {
-      if (a.priority != b.priority)
+      if (a.priority != b.priority) {
         return a.priority > b.priority;
-      if (a.index != b.index)
+      }
+      if (a.index != b.index) {
         return a.index > b.index;
+      }
       return a.dist > b.dist;
     }
   };
@@ -6269,8 +6548,9 @@ void testSearchHeapMatchesPriorityQueue() {
   for (int trial = 0; trial < 300; ++trial) {
     const int n = 20 + static_cast<int>(next() % 400);
     std::vector<double> hv(n), distRef(n, std::numeric_limits<double>::infinity());
-    for (double &v : hv)
+    for (double &v : hv) {
       v = static_cast<double>(next() % 4) * 0.5;
+    }
     std::vector<int> pos(n, -1);
     std::priority_queue<QE, std::vector<QE>, Cmp> ref;
     SearchHeap hp;
@@ -6303,8 +6583,9 @@ void testSearchHeapMatchesPriorityQueue() {
         ++mismatches;
         break;
       }
-      if (a.index < 0)
+      if (a.index < 0) {
         break;
+      }
       ++eRef, ++eNew;
       const int v = a.index;
       const int deg = static_cast<int>(next() % 5);
@@ -6320,18 +6601,24 @@ void testSearchHeapMatchesPriorityQueue() {
       }
     }
     expansions += eNew;
-    if (eRef != eNew || !ref.empty() != !hp.empty())
+    if (eRef != eNew || !ref.empty() != !hp.empty()) {
       ++mismatches;
+    }
   }
   int decodeBad = 0;
   const double specials[] = {0.0, -0.0, -1.5, 1e-300, 3.0, std::numeric_limits<double>::infinity(), 1e300};
-  for (double p : specials)
-    if (SearchHeap::fromOrdered(SearchHeap::orderedBits(p)) != p)
+  for (double p : specials) {
+    if (SearchHeap::fromOrdered(SearchHeap::orderedBits(p)) != p) {
       ++decodeBad;
-  for (double p : specials)
-    for (double q : specials)
-      if ((SearchHeap::orderedBits(p) < SearchHeap::orderedBits(q)) != (p < q))
+    }
+  }
+  for (double p : specials) {
+    for (double q : specials) {
+      if ((SearchHeap::orderedBits(p) < SearchHeap::orderedBits(q)) != (p < q)) {
         ++decodeBad;
+      }
+    }
+  }
   check(mismatches == 0, "SearchHeap expands the old queue's nodes in its order (" + std::to_string(mismatches) +
                              " mismatching trials, " + std::to_string(expansions) + " expansions)");
   check(decodeBad == 0, "SearchHeap's priority key keeps the order and decodes exactly");
@@ -6356,7 +6643,7 @@ void testWallAwareHeuristic() {
     pr.pdIter = 40;
     pr.pdFactor = pdFactorForIter(pr.pdIter);
     const int wx = 16 + f % 6, gap = 3 + (f * 7) % 33;
-    for (int y = 0; y < g.ny; ++y)
+    for (int y = 0; y < g.ny; ++y) {
       for (int x = wx; x < wx + 3; ++x) {
         const size_t e = g.hIndex(x, y, 0);
         if (f % 2 == 1 || std::abs(y - gap) > 1) { // odd fixtures: a wall with no gap (every route must cross it)
@@ -6364,6 +6651,7 @@ void testWallAwareHeuristic() {
           pr.pdHistH[e] = 1 + (x + y + f) % 8;
         }
       }
+    }
     std::vector<PathNode> src = {{3 + f % 5, 5 + (f * 3) % 30, 0}};
     std::vector<Point> snk = {{34 + f % 4, 4 + (f * 11) % 32}};
     WallBound wb;
@@ -6382,16 +6670,18 @@ void testWallAwareHeuristic() {
     auto h = [&](int x, int y) { // the box is the whole grid here (margin 60), so P / Q start at 0
       return std::abs(wb.P[x] - wb.P[snk[0].x]) + std::abs(wb.Q[y] - wb.Q[snk[0].y]);
     };
-    for (int y = 0; y < g.ny; ++y)
+    for (int y = 0; y < g.ny; ++y) {
       for (int x = 0; x + 1 < g.nx; ++x) {
         const double c = wireCostH(pr, g.hIndex(x, y, 0), 2);
         consistentBad += h(x, y) > c + h(x + 1, y) + 1e-9 || h(x + 1, y) > c + h(x, y) + 1e-9;
       }
-    for (int y = 0; y + 1 < g.ny; ++y)
+    }
+    for (int y = 0; y + 1 < g.ny; ++y) {
       for (int x = 0; x < g.nx; ++x) {
         const double c = wireCostV(pr, g.vIndex(x, y, 0), 2);
         consistentBad += h(x, y) > c + h(x, y + 1) + 1e-9 || h(x, y + 1) > c + h(x, y) + 1e-9;
       }
+    }
     gWall = saved;
     const long long p2 = gSearchPops;
     ++cases;
@@ -6410,8 +6700,9 @@ void testWallAwareHeuristic() {
     CostSettings cs;
     cs.model = CostModel::kPresentDemand;
     configureCostModel(pr, u, cs);
-    for (int y = 0; y < g.ny; ++y)
+    for (int y = 0; y < g.ny; ++y) {
       u.h[g.hIndex(7, y, 0)] = u.capH[g.hIndex(7, y, 0)] * 2; // every edge crossing boundary x 7|8 over capacity
+    }
     WallBound wb;
     wb.B = 8;
     wb.amount = 2;
@@ -6438,8 +6729,9 @@ void testWallAwareHeuristic() {
     rs.wallB = 2;
     RegionReport rr = regionNegotiate(dr, nets, rs, false);
     bool conn = true;
-    for (const RoutedNet &rn : nets)
+    for (const RoutedNet &rn : nets) {
       conn = conn && segsConnected(rn.segs);
+    }
     RegionSettings v;
     std::string err;
     check(rr.after == 0 && conn && rr.wallBuilds > 0 && gWall == nullptr && applyRegionVariant("wall=4", v, err) &&
@@ -6485,11 +6777,13 @@ void testBidirSearch() {
     const int kind = f % 3; // 0: a wall (with or without a gap); 1: the sink in a pocket; 2: both ends in pockets
     std::vector<PathNode> src = {{3 + f % 5, 5 + (f * 3) % 30, 0}};
     std::vector<Point> snk = {{34 + f % 4, 4 + (f * 11) % 32}};
-    if (kind == 1) // the real case (Part 196): a short connection in a box many times its span
+    if (kind == 1) { // the real case (Part 196): a short connection in a box many times its span
       snk[0] = {src[0].x + 7 + f % 3, std::min(g.ny - 2, std::max(1, src[0].y + f % 5 - 2))};
+    }
     if (f % 5 == 0) { // a tree as the source set, one tile listed twice
-      for (int k = 1; k <= 4; ++k)
+      for (int k = 1; k <= 4; ++k) {
         src.push_back({src[0].x + k, src[0].y, 0});
+      }
       src.push_back(src[1]);
     }
     if (f % 7 == 0) { // several sinks, one tile listed twice
@@ -6497,7 +6791,7 @@ void testBidirSearch() {
       snk.push_back({snk[0].x, snk[0].y});
     }
     auto pocket = [&](int cx, int cy, int r) {
-      for (int y = std::max(0, cy - r); y <= std::min(g.ny - 1, cy + r); ++y)
+      for (int y = std::max(0, cy - r); y <= std::min(g.ny - 1, cy + r); ++y) {
         for (int x = std::max(0, cx - r); x <= std::min(g.nx - 1, cx + r); ++x) {
           if (x + 1 < g.nx) {
             const size_t e = g.hIndex(x, y, 0);
@@ -6510,20 +6804,24 @@ void testBidirSearch() {
             pr.pdHistV[e] = 1 + (2 * x + y + f) % 8;
           }
         }
+      }
     };
     if (kind == 0) {
       const int wx = 16 + f % 6, gap = 3 + (f * 7) % 33;
-      for (int y = 0; y < g.ny; ++y)
-        for (int x = wx; x < wx + 3; ++x)
+      for (int y = 0; y < g.ny; ++y) {
+        for (int x = wx; x < wx + 3; ++x) {
           if (f % 2 == 1 || std::abs(y - gap) > 1) {
             const size_t e = g.hIndex(x, y, 0);
             u.h[e] = u.capH[e] * (5 + f % 3) / 4;
             pr.pdHistH[e] = 1 + (x + y + f) % 8;
           }
+        }
+      }
     } else {
       pocket(snk[0].x, snk[0].y, 2 + f % 3);
-      if (kind == 2)
+      if (kind == 2) {
         pocket(src[0].x, src[0].y, 2);
+      }
     }
     const int margin = f % 6 == 5 ? 6 : 60; // a small box now and then (some of its sides can grow)
     const int amount = 1 + g.minSpacing[0];
@@ -6537,27 +6835,33 @@ void testBidirSearch() {
       return c;
     };
     auto isSrc = [&](const PathNode &n) {
-      for (const PathNode &q : src)
-        if (q.x == n.x && q.y == n.y)
+      for (const PathNode &q : src) {
+        if (q.x == n.x && q.y == n.y) {
           return true;
+        }
+      }
       return false;
     };
     auto isSnk = [&](const PathNode &n) {
-      for (const Point &q : snk)
-        if (q.x == n.x && q.y == n.y)
+      for (const Point &q : snk) {
+        if (q.x == n.x && q.y == n.y) {
           return true;
+        }
+      }
       return false;
     };
     auto wellFormed = [&](const MSMVResult &r) {
-      if (!r.found || r.path.empty() || r.sinkIndex < 0 || r.sinkIndex >= static_cast<int>(snk.size()))
+      if (!r.found || r.path.empty() || r.sinkIndex < 0 || r.sinkIndex >= static_cast<int>(snk.size())) {
         return false;
+      }
       const PathNode &last = r.path.back();
       bool ok = isSrc(r.path.front()) && snk[r.sinkIndex].x == last.x && snk[r.sinkIndex].y == last.y;
       for (size_t k = 0; ok && k + 1 < r.path.size(); ++k) {
         ok = std::abs(r.path[k].x - r.path[k + 1].x) + std::abs(r.path[k].y - r.path[k + 1].y) == 1;
         ok = ok && !isSnk(r.path[k]) && (k == 0 || !isSrc(r.path[k]));
-        for (size_t m = 0; ok && m < k; ++m)
+        for (size_t m = 0; ok && m < k; ++m) {
           ok = r.path[m].x != r.path[k].x || r.path[m].y != r.path[k].y;
+        }
       }
       return ok;
     };
@@ -6585,9 +6889,10 @@ void testBidirSearch() {
     const bool wf = wellFormed(b);
     sameCost += same;
     valid += wf;
-    if ((!same || !wf) && firstBad.empty())
+    if ((!same || !wf) && firstBad.empty()) {
       firstBad = "fixture " + std::to_string(f) + ": cost " + std::to_string(ca) + " vs " + std::to_string(cb) +
                  (wf ? "" : ", route not a simple source-to-sink path");
+    }
     popsOne += p1 - p0;
     popsTwo += p2 - p1;
     if (kind == 1 && margin == 60) {
@@ -6665,13 +6970,15 @@ void testBidirSearch() {
     configureCostModel(pr, u, cs);
     pr.pdIter = 40;
     pr.pdFactor = pdFactorForIter(pr.pdIter);
-    for (int y = 0; y < g.ny; ++y)
-      for (int x = 18; x < 21; ++x)
+    for (int y = 0; y < g.ny; ++y) {
+      for (int x = 18; x < 21; ++x) {
         if (y < 30) {
           const size_t e = g.hIndex(x, y, 0);
           u.h[e] = u.capH[e] * 2;
           pr.pdHistH[e] = 8;
         }
+      }
+    }
     std::vector<PathNode> src = {{10, 10, 0}};
     std::vector<Point> snk = {{30, 10}};
     gSearchBidir = true;
@@ -6706,9 +7013,10 @@ void testSlowPlateauStop() {
   bool same = full.nets.size() == stop.nets.size();
   for (size_t i = 0; same && i < full.nets.size(); ++i) {
     same = full.nets[i].segs.size() == stop.nets[i].segs.size();
-    for (size_t k = 0; same && k < full.nets[i].segs.size(); ++k)
+    for (size_t k = 0; same && k < full.nets[i].segs.size(); ++k) {
       same = full.nets[i].segs[k].x1 == stop.nets[i].segs[k].x1 && full.nets[i].segs[k].y1 == stop.nets[i].segs[k].y1 &&
              full.nets[i].segs[k].x2 == stop.nets[i].segs[k].x2 && full.nets[i].segs[k].y2 == stop.nets[i].segs[k].y2;
+    }
   }
   check(!full.slowPlateaued && stop.slowPlateaued && !high.slowPlateaued && stop.roundsRun < full.roundsRun &&
             stop.bestOverflow == full.bestOverflow && full.bestOverflow > 0 && same,
@@ -6800,9 +7108,10 @@ void testSlowOver() {
   bool same = none.nets.size() == gated.nets.size();
   for (size_t i = 0; same && i < none.nets.size(); ++i) {
     same = none.nets[i].segs.size() == gated.nets[i].segs.size();
-    for (size_t k = 0; same && k < none.nets[i].segs.size(); ++k)
+    for (size_t k = 0; same && k < none.nets[i].segs.size(); ++k) {
       same = none.nets[i].segs[k].x1 == gated.nets[i].segs[k].x1 && none.nets[i].segs[k].y1 == gated.nets[i].segs[k].y1 &&
              none.nets[i].segs[k].x2 == gated.nets[i].segs[k].x2 && none.nets[i].segs[k].y2 == gated.nets[i].segs[k].y2;
+    }
   }
   check(none.slowOverRound == -1 && on.slowOverRound == 0 && gated.slowOverRound == -1,
         "slow over-capacity cost: from round 0 ungated, never above its gate, never when off");
@@ -6826,23 +7135,28 @@ void testAnnealedRefinement() {
   gAnneal.rng = 42;
   gAnneal.T = 1e9;
   int keptHot = 0;
-  for (int i = 0; i < 1000; ++i)
+  for (int i = 0; i < 1000; ++i) {
     keptHot += !revertReroute(AcceptMode::kRevert, 3, 5);
+  }
   gAnneal.T = 1e-9;
   int keptCold = 0;
-  for (int i = 0; i < 1000; ++i)
+  for (int i = 0; i < 1000; ++i) {
     keptCold += !revertReroute(AcceptMode::kRevert, 3, 5);
+  }
   gAnneal.T = 1.0; // exp(-2) ~ 0.135
   gAnneal.rng = 7;
   std::vector<bool> d1, d2;
-  for (int i = 0; i < 2000; ++i)
+  for (int i = 0; i < 2000; ++i) {
     d1.push_back(revertReroute(AcceptMode::kRevert, 3, 5));
+  }
   gAnneal.rng = 7;
-  for (int i = 0; i < 2000; ++i)
+  for (int i = 0; i < 2000; ++i) {
     d2.push_back(revertReroute(AcceptMode::kRevert, 3, 5));
+  }
   int keptMid = 0;
-  for (bool r : d1)
+  for (bool r : d1) {
     keptMid += !r;
+  }
   const bool betterKept = !revertReroute(AcceptMode::kRevert, 5, 3);
   gAnneal = saved;
   check(offReverts && keptHot >= 999 && keptCold == 0 && betterKept,
@@ -6871,8 +7185,9 @@ void testAnnealedRefinement() {
       out.push_back(rn.segs);
       conn = conn && segsConnected(rn.segs);
     }
-    if (!conn)
+    if (!conn) {
       out.clear();
+    }
   };
   std::vector<std::vector<Seg>> a, b;
   RefineReport ra, rb;
@@ -6881,9 +7196,10 @@ void testAnnealedRefinement() {
   bool same = !a.empty() && a.size() == b.size();
   for (size_t i = 0; same && i < a.size(); ++i) {
     same = a[i].size() == b[i].size();
-    for (size_t k = 0; same && k < a[i].size(); ++k)
+    for (size_t k = 0; same && k < a[i].size(); ++k) {
       same = a[i][k].x1 == b[i][k].x1 && a[i][k].y1 == b[i][k].y1 && a[i][k].x2 == b[i][k].x2 &&
              a[i][k].y2 == b[i][k].y2;
+    }
   }
   check(same && ra.after <= ra.before && ra.after == rb.after && !gAnneal.on,
         "annealed refinement: ends at its best (" + std::to_string(ra.after) + " from " + std::to_string(ra.before) +
@@ -6911,20 +7227,25 @@ void testRegionAbort() {
   };
   auto segsOf = [](const std::vector<RoutedNet> &ns) {
     std::vector<std::vector<Seg>> out;
-    for (const RoutedNet &rn : ns)
+    for (const RoutedNet &rn : ns) {
       out.push_back(rn.segs);
+    }
     return out;
   };
   auto same = [](const std::vector<std::vector<Seg>> &a, const std::vector<std::vector<Seg>> &b) {
-    if (a.size() != b.size())
+    if (a.size() != b.size()) {
       return false;
+    }
     for (size_t i = 0; i < a.size(); ++i) {
-      if (a[i].size() != b[i].size())
+      if (a[i].size() != b[i].size()) {
         return false;
-      for (size_t k = 0; k < a[i].size(); ++k)
+      }
+      for (size_t k = 0; k < a[i].size(); ++k) {
         if (a[i][k].x1 != b[i][k].x1 || a[i][k].y1 != b[i][k].y1 || a[i][k].x2 != b[i][k].x2 ||
-            a[i][k].y2 != b[i][k].y2)
+            a[i][k].y2 != b[i][k].y2) {
           return false;
+        }
+      }
     }
     return true;
   };
@@ -6980,14 +7301,16 @@ void testRegionDamping() {
     prepareFor2DRefine(d, nets);
     RegionSettings rs;
     rs.enabled = true;
-    if (mode == 0)
+    if (mode == 0) {
       rs.damp = 0.5;
-    else
+    } else {
       rs.cooldown = 1;
+    }
     RegionReport rr = regionNegotiate(d, nets, rs, false);
     bool conn = true;
-    for (const RoutedNet &rn : nets)
+    for (const RoutedNet &rn : nets) {
       conn = conn && segsConnected(rn.segs);
+    }
     ok = ok && rr.after == 0 && conn;
   }
   check(ok, "region stage with damping 0.5, and with a 1-round cooldown: zero overflow, every net connected");
@@ -7025,8 +7348,9 @@ void testReclaimPathBoxCap() {
     region.boxCapB = capB;
     Design d = parse("pd39route_selftest_capb.gr", gr);
     std::vector<RoutedNet> nets(4);
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 4; ++i) {
       nets[i].net = &d.nets[i];
+    }
     nets[0].segs = {{0, 1, 0, 0, 0, 0}, {0, 0, 0, 5, 0, 0}, {5, 0, 0, 5, 1, 0}};
     nets[1].segs = {{10, 1, 0, 10, 0, 0}, {10, 0, 0, 15, 0, 0}, {15, 0, 0, 15, 1, 0}};
     nets[2].segs = {{10, 3, 0, 15, 3, 0}};
@@ -7068,8 +7392,9 @@ void testLowMemFallbackMatches() {
     gLowMem = lowMem;
     Design d = parse("pd35route_selftest_lowmem.gr", gr);
     std::vector<RoutedNet> nets(4);
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 4; ++i) {
       nets[i].net = &d.nets[i];
+    }
     nets[0].segs = {{0, 1, 0, 0, 0, 0}, {0, 0, 0, 5, 0, 0}, {5, 0, 0, 5, 1, 0}};
     nets[1].segs = {{10, 1, 0, 10, 0, 0}, {10, 0, 0, 15, 0, 0}, {15, 0, 0, 15, 1, 0}};
     nets[2].segs = {{10, 3, 0, 15, 3, 0}};
@@ -7077,20 +7402,25 @@ void testLowMemFallbackMatches() {
     prepareFor2DRefine(d, nets);
     fr = reclaimWithFallback(d, nets, rs, region, refine, false, false, aMax);
     out.clear();
-    for (const RoutedNet &rn : nets)
+    for (const RoutedNet &rn : nets) {
       out.push_back(rn.segs);
+    }
     gLowMem = saved;
   };
   auto sameSegs = [](const std::vector<std::vector<Seg>> &a, const std::vector<std::vector<Seg>> &b) {
-    if (a.size() != b.size())
+    if (a.size() != b.size()) {
       return false;
+    }
     for (size_t i = 0; i < a.size(); ++i) {
-      if (a[i].size() != b[i].size())
+      if (a[i].size() != b[i].size()) {
         return false;
-      for (size_t k = 0; k < a[i].size(); ++k)
+      }
+      for (size_t k = 0; k < a[i].size(); ++k) {
         if (a[i][k].x1 != b[i][k].x1 || a[i][k].y1 != b[i][k].y1 || a[i][k].x2 != b[i][k].x2 ||
-            a[i][k].y2 != b[i][k].y2 || a[i][k].l1 != b[i][k].l1 || a[i][k].l2 != b[i][k].l2)
+            a[i][k].y2 != b[i][k].y2 || a[i][k].l1 != b[i][k].l1 || a[i][k].l2 != b[i][k].l2) {
           return false;
+        }
+      }
     }
     return true;
   };
@@ -7117,8 +7447,9 @@ void testLowMemFallbackMatches() {
     prepareFor2DRefine(d, nets);
     fr = reclaimWithFallback(d, nets, rs, region, refine, false, false, 10);
     out.clear();
-    for (const RoutedNet &rn : nets)
+    for (const RoutedNet &rn : nets) {
       out.push_back(rn.segs);
+    }
     gLowMem = saved;
   };
   FallbackReport g0, g1;
@@ -7143,9 +7474,10 @@ void testLowMemFallbackMatches() {
             p1.overflowA == p0.overflowA && sameSegs(s0, s1),
         "low-memory fallback with a portfolio: every variant runs, the same pick and routes");
   bool sameRes = p2.portfolio.size() == 3 && p3.portfolio.size() == 3;
-  for (size_t i = 0; sameRes && i < 3; ++i)
+  for (size_t i = 0; sameRes && i < 3; ++i) {
     sameRes = p2.portfolio[i].overflow == p0.portfolio[i].overflow && p2.portfolio[i].wire == p0.portfolio[i].wire &&
               p3.portfolio[i].overflow == p0.portfolio[i].overflow && p3.portfolio[i].wire == p0.portfolio[i].wire;
+  }
   check(sameRes && p2.portfolioPick == p0.portfolioPick && p3.portfolioPick == p0.portfolioPick &&
             !p2.portfolioSkipped && sameSegs(s0, s2) && sameSegs(s0, s3),
         "gated portfolio, A above the threshold: the same variant results, pick and routes as always-on");
@@ -7169,9 +7501,10 @@ void testLowMemFallbackMatches() {
   run(true, 0, w2, tw2);
   gPortfolioSpec = false;
   bool sameSpec = v0.portfolio.size() == 3 && v1.portfolio.size() == 3;
-  for (size_t i = 0; sameSpec && i < 3; ++i)
+  for (size_t i = 0; sameSpec && i < 3; ++i) {
     sameSpec = v0.portfolio[i].overflow == p0.portfolio[i].overflow && v0.portfolio[i].wire == p0.portfolio[i].wire &&
                v1.portfolio[i].overflow == p0.portfolio[i].overflow && v1.portfolio[i].wire == p0.portfolio[i].wire;
+  }
   check(sameSpec && v0.portfolioPick == p0.portfolioPick && v1.portfolioPick == p0.portfolioPick &&
             !v0.portfolioSkipped && !v0.portfolioCancelled && sameSegs(s0, sv0) && sameSegs(s0, sv1),
         "speculative portfolio, A above the threshold: the same variant results, pick and routes as gated");
@@ -7193,9 +7526,10 @@ void testLowMemFallbackMatches() {
     gPortfolioSpec = false;
     gPortfolioDelay = 0.0;
     bool same = x0.portfolio.size() == 3 && x1.portfolio.size() == 3;
-    for (size_t i = 0; same && i < 3; ++i)
+    for (size_t i = 0; same && i < 3; ++i) {
       same = x0.portfolio[i].overflow == p0.portfolio[i].overflow && x0.portfolio[i].wire == p0.portfolio[i].wire &&
              x1.portfolio[i].overflow == p0.portfolio[i].overflow && x1.portfolio[i].wire == p0.portfolio[i].wire;
+    }
     same = same && x0.portfolioPick == p0.portfolioPick && x1.portfolioPick == p0.portfolioPick &&
            sameSegs(s0, sx0) && sameSegs(s0, sx1) && (delay > 1.0 ? x0.portfolioStartedAt < 0.0 : true);
     const bool atThr = delay > 1.0 ? y1.portfolioNotStarted && y2.portfolioNotStarted && !y1.portfolioCancelled
@@ -7261,8 +7595,9 @@ void testPatternIncrementalRefreshIsExact() {
     cs.model = CostModel::kPresentDemand;
     PatternStageSettings ps;
     ps.rounds = 5;
-    if (cell > 0)
+    if (cell > 0) {
       ps.cell = cell;
+    }
     gPatternRefreshTest = mode;
     const bool savedDag = gPatternDag;
     const int savedT = gThreads;
@@ -7275,20 +7610,24 @@ void testPatternIncrementalRefreshIsExact() {
     gPatternRefreshTest = 0;
     overflow = rep.bestOverflow;
     std::vector<std::vector<Seg>> segs;
-    for (const RoutedNet &rn : rep.nets)
+    for (const RoutedNet &rn : rep.nets) {
       segs.push_back(rn.segs);
+    }
     return segs;
   };
   auto same = [](const std::vector<std::vector<Seg>> &a, const std::vector<std::vector<Seg>> &b) {
-    if (a.size() != b.size())
+    if (a.size() != b.size()) {
       return false;
+    }
     for (size_t i = 0; i < a.size(); ++i) {
-      if (a[i].size() != b[i].size())
+      if (a[i].size() != b[i].size()) {
         return false;
+      }
       for (size_t j = 0; j < a[i].size(); ++j) {
         const Seg &p = a[i][j], &q = b[i][j];
-        if (p.x1 != q.x1 || p.y1 != q.y1 || p.l1 != q.l1 || p.x2 != q.x2 || p.y2 != q.y2 || p.l2 != q.l2)
+        if (p.x1 != q.x1 || p.y1 != q.y1 || p.l1 != q.l1 || p.x2 != q.x2 || p.y2 != q.y2 || p.l2 != q.l2) {
           return false;
+        }
       }
     }
     return true;
@@ -7324,10 +7663,12 @@ void testLocalPatternBackendMatchesReference() {
     pg.ny = 2 + rnd(60);
     pg.h.resize(static_cast<size_t>(pg.nx - 1) * pg.ny);
     pg.v.resize(static_cast<size_t>(pg.nx) * (pg.ny - 1));
-    for (auto &c : pg.h)
+    for (auto &c : pg.h) {
       c = rnd(50) == 0 ? gpu::kCostMax : rnd(1 << 20);
-    for (auto &c : pg.v)
+    }
+    for (auto &c : pg.v) {
       c = rnd(50) == 0 ? gpu::kCostMax : rnd(1 << 20);
+    }
     gpu::PatternBatch pb;
     for (int i = 0; i < 200; ++i) {
       pb.x1.push_back(rnd(pg.nx));
@@ -7390,24 +7731,26 @@ void testEmitNetSolutionFastMatches() {
     for (int k = 0; k < np; ++k) {
       std::vector<g24::Access> p;
       int na = 1 + rnd(3);
-      for (int a = 0; a < na; ++a)
+      for (int a = 0; a < na; ++a) {
         p.push_back({rnd(8), rnd(8), rnd(6)});
+      }
       n.pins.push_back(p);
     }
     std::vector<g24::Seg> segs;
     int ns = rnd(10) == 0 ? 0 : rnd(12);
     for (int k = 0; k < ns; ++k) {
       int x = rnd(8), y = rnd(8), z = rnd(6), kind = rnd(5);
-      if (kind == 0)
+      if (kind == 0) {
         segs.push_back({x, y, z, std::min(7, x + rnd(5)), y, z});
-      else if (kind == 1)
+      } else if (kind == 1) {
         segs.push_back({x, y, z, x, std::min(7, y + rnd(5)), z});
-      else if (kind == 2)
+      } else if (kind == 2) {
         segs.push_back({x, y, std::min(z, 4), x, y, std::min(5, z + 1 + rnd(3))});
-      else if (kind == 3)
+      } else if (kind == 3) {
         segs.push_back({x, y, z, x, y, z}); // zero-length
-      else
+      } else {
         segs.push_back({x, y, 1, std::min(7, x + 1), y, 2}); // not straight
+      }
     }
     std::ostringstream oa;
     g24::emitNetSolution(r, n, segs, oa, ra);
@@ -7449,11 +7792,13 @@ void testFastReadersMatchIostream() {
   bool sameCap = okA && okB && ra.nLayers == rb.nLayers && ra.xSize == rb.xSize && ra.ySize == rb.ySize &&
                  ra.unitLength == rb.unitLength && ra.unitVia == rb.unitVia && ra.overflowCost == rb.overflowCost &&
                  ra.xPitch == rb.xPitch && ra.yPitch == rb.yPitch && ra.cap.size() == rb.cap.size();
-  for (size_t i = 0; sameCap && i < ra.cap.size(); ++i)
+  for (size_t i = 0; sameCap && i < ra.cap.size(); ++i) {
     sameCap = std::memcmp(&ra.cap[i], &rb.cap[i], sizeof(double)) == 0;
-  for (int z = 0; sameCap && z < ra.nLayers; ++z)
+  }
+  for (int z = 0; sameCap && z < ra.nLayers; ++z) {
     sameCap = ra.layers[z].name == rb.layers[z].name && ra.layers[z].dir == rb.layers[z].dir &&
               ra.layers[z].minLength == rb.layers[z].minLength;
+  }
   check(sameCap, "fast .cap reader: the iostream reader's values, bit for bit (" + ea + eb + ")");
   std::ifstream ni(net);
   g24::NetStream sa(ni);
@@ -7469,15 +7814,17 @@ void testFastReadersMatchIostream() {
       sameNet = false;
       break;
     }
-    if (!a)
+    if (!a) {
       break;
+    }
     ++count;
     sameNet = sameNet && na.name == nb.name && na.pins.size() == nb.pins.size();
     for (size_t p = 0; sameNet && p < na.pins.size(); ++p) {
       sameNet = na.pins[p].size() == nb.pins[p].size();
-      for (size_t q = 0; sameNet && q < na.pins[p].size(); ++q)
+      for (size_t q = 0; sameNet && q < na.pins[p].size(); ++q) {
         sameNet = na.pins[p][q].x == nb.pins[p][q].x && na.pins[p][q].y == nb.pins[p][q].y &&
                   na.pins[p][q].z == nb.pins[p][q].z;
+      }
     }
   }
   check(sameNet && count == 3 && ea == eb, "fast .net reader: the same 3 nets, names and access points");
@@ -7533,16 +7880,19 @@ void testWorkerPoolReuse() {
   int saved = gThreads;
   gThreads = 4;
   std::vector<std::atomic<int>> hits(4);
-  for (auto &h : hits)
+  for (auto &h : hits) {
     h.store(0);
+  }
   runOnThreads(4, [&](size_t t) { hits[t].fetch_add(1); });
   bool once = true;
-  for (auto &h : hits)
+  for (auto &h : hits) {
     once = once && h.load() == 1;
+  }
   std::atomic<int> inner{0}, refused{0};
   workerPool().run(4, [&](size_t) {
-    if (!workerPool().tryRun(2, [](size_t) {}, 1))
+    if (!workerPool().tryRun(2, [](size_t) {}, 1)) {
       refused.fetch_add(1);
+    }
     workerPool().run(3, [&](size_t) { inner.fetch_add(1); }); // nested: inline
     runOnThreads(2, [&](size_t) { inner.fetch_add(1); });      // busy pool: fresh threads
   });
@@ -7601,15 +7951,19 @@ void testIspd25Format() {
   std::string ea, eb;
   bool okNets = sa.next(na, ea) && sb.next(nb, eb) && sa.next(ma, ea) && sb.next(mb, eb);
   auto pinsAre = [](const g24::Net &n, const std::vector<std::vector<int>> &want) {
-    if (n.pins.size() != want.size())
+    if (n.pins.size() != want.size()) {
       return false;
+    }
     for (size_t p = 0; p < want.size(); ++p) {
-      if (n.pins[p].size() * 3 != want[p].size())
+      if (n.pins[p].size() * 3 != want[p].size()) {
         return false;
-      for (size_t q = 0; q < n.pins[p].size(); ++q)
+      }
+      for (size_t q = 0; q < n.pins[p].size(); ++q) {
         if (n.pins[p][q].z != want[p][3 * q] || n.pins[p][q].x != want[p][3 * q + 1] ||
-            n.pins[p][q].y != want[p][3 * q + 2])
+            n.pins[p][q].y != want[p][3 * q + 2]) {
           return false;
+        }
+      }
     }
     return true;
   };
@@ -7642,8 +7996,9 @@ void testIspd25Format() {
   g24::SolutionReport l0rep;
   g24::emitNetSolutionFast(a25, w, {{0, 0, 0, 1, 0, 0}, {0, 0, 0, 0, 0, 1}, {1, 0, 0, 1, 0, 1}}, l0, l0rep);
   check(l0rep.layer0Wires == 1, "2025 solution: a wire on the bottom layer is counted (the evaluator rejects it)");
-  for (const std::string &f : {c24, c25, cBad, net})
+  for (const std::string &f : {c24, c25, cBad, net}) {
     std::remove(f.c_str());
+  }
 }
 
 // pd38route: the slow tier on the dependency graph is the same at 1 and 4
@@ -7691,8 +8046,9 @@ void testSlowDagSameAtAnyThreadCount() {
     RunReport rep = route(d, 60, 40, 0.02, 0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0, true, true, true,
                           8, bx, cs, AcceptMode::kKeep, true, -1, &ps);
     gSlowHistory = nullptr;
-    if (history)
+    if (history) {
       *history = std::move(h);
+    }
     gThreads = savedT;
     gSlowDag = savedD;
     gSlowBatch = savedB;
@@ -7700,8 +8056,9 @@ void testSlowDagSameAtAnyThreadCount() {
     overflow = rep.bestOverflow;
     escalated = rep.escalatedCount;
     std::vector<std::vector<Seg>> out;
-    for (const RoutedNet &rn : rep.nets)
+    for (const RoutedNet &rn : rep.nets) {
       out.push_back(rn.segs);
+    }
     return out;
   };
   long long o1 = 0, o4 = 0;
@@ -7711,9 +8068,10 @@ void testSlowDagSameAtAnyThreadCount() {
   bool same = a.size() == b.size();
   for (size_t i = 0; same && i < a.size(); ++i) {
     same = a[i].size() == b[i].size();
-    for (size_t j = 0; same && j < a[i].size(); ++j)
+    for (size_t j = 0; same && j < a[i].size(); ++j) {
       same = a[i][j].x1 == b[i][j].x1 && a[i][j].y1 == b[i][j].y1 && a[i][j].x2 == b[i][j].x2 &&
              a[i][j].y2 == b[i][j].y2 && a[i][j].l1 == b[i][j].l1 && a[i][j].l2 == b[i][j].l2;
+    }
   }
   // Part 122 (option C): the slow tier's own rounds are compared, whichever
   // state the run keeps. Whether the slow tier beats the pattern stage here
@@ -7740,9 +8098,10 @@ void testSlowDagSameAtAnyThreadCount() {
     bool eq = x.size() == y.size();
     for (size_t i = 0; eq && i < x.size(); ++i) {
       eq = x[i].size() == y[i].size();
-      for (size_t j = 0; eq && j < x[i].size(); ++j)
+      for (size_t j = 0; eq && j < x[i].size(); ++j) {
         eq = x[i][j].x1 == y[i][j].x1 && x[i][j].y1 == y[i][j].y1 && x[i][j].x2 == y[i][j].x2 &&
              x[i][j].y2 == y[i][j].y2 && x[i][j].l1 == y[i][j].l1 && x[i][j].l2 == y[i][j].l2;
+      }
     }
     return eq;
   };
@@ -7900,8 +8259,9 @@ void testCommutingDagOrder() {
   runCommutingDag(b, 64, 64, 4, 4, [&](size_t k) {
     start[k] = ticket.fetch_add(1);
     volatile double sink = 0;
-    for (int r = 0; r < 2000; ++r)
+    for (int r = 0; r < 2000; ++r) {
       sink = sink + r;
+    }
     finish[k] = ticket.fetch_add(1);
   });
   bool all = true, ordered = true;
@@ -7909,8 +8269,9 @@ void testCommutingDagOrder() {
     all = all && start[i] >= 0 && finish[i] > start[i];
     for (size_t j = i + 1; j < b.size(); ++j) {
       bool overlap = b[i].x0 <= b[j].x1 && b[j].x0 <= b[i].x1 && b[i].y0 <= b[j].y1 && b[j].y0 <= b[i].y1;
-      if (overlap)
+      if (overlap) {
         ordered = ordered && finish[i] < start[j];
+      }
     }
   }
   check(all, "commuting DAG: every position runs once");
@@ -7963,9 +8324,11 @@ void testTimingLayerBiasPicksUpperMetal() {
   bool built = buildNetTree(segs, legs);
   splitToUnitEdges(legs, t);
   std::vector<std::pair<int, int>> pr(t.nodes.size(), {-1, -1});
-  for (size_t u = 0; u < t.nodes.size(); ++u)
-    if (t.nodes[u].x == 0 || t.nodes[u].x == 7)
+  for (size_t u = 0; u < t.nodes.size(); ++u) {
+    if (t.nodes[u].x == 0 || t.nodes[u].x == 7) {
       pr[u] = {0, 0};
+    }
+  }
   auto assign = [&](const double *bias) {
     tLayerBias = bias;
     std::vector<int> edgeLayer;
@@ -7984,8 +8347,9 @@ void testTimingLayerBiasPicksUpperMetal() {
   check(assign(gTiming.bias[1].data()) == std::set<int>{0},
         "timing bias, class 1 (k = 1: 3.5 on layer 0 < 16 in vias): it stays on layer 0");
   // the gate: layer 2 full (10 half tracks used of 2 x 5 on every tile)
-  for (int x = 0; x < 7; ++x)
+  for (int x = 0; x < 7; ++x) {
     ru.h[g.hIndex(x, 0, 2)] = 10;
+  }
   tLayerBiasMax = gTiming.k[3];
   check(assign(gTiming.bias[3].data()) == std::set<int>{2},
         "timing bias, ungated: class 3 still climbs onto the full layer 2 (overflow)");
@@ -7993,8 +8357,9 @@ void testTimingLayerBiasPicksUpperMetal() {
   tLayerBiasMax = gTiming.k[3];
   check(assign(gTiming.bias[3].data()) == std::set<int>{0},
         "timing bias, gated: no resistance advantage on a full edge, so it stays on layer 0");
-  for (int x = 0; x < 7; ++x)
+  for (int x = 0; x < 7; ++x) {
     ru.h[g.hIndex(x, 0, 2)] = 0;
+  }
   check(assign(gTiming.bias[3].data()) == std::set<int>{2}, "timing bias, gated, layer 2 with room: it climbs");
   tLayerBiasMax = 0;
   gTiming.gate = false;
@@ -8225,8 +8590,9 @@ void testLagrangeAndPortfolio() {
   std::vector<RoutedNet> nl = fresh();
   RegionReport rl = regionNegotiate(d, nl, lr, false);
   bool conn = true;
-  for (const RoutedNet &rn : nl)
+  for (const RoutedNet &rn : nl) {
     conn = conn && segsConnected(rn.segs);
+  }
   check(rl.after == 0 && conn, "region stage with multipliers: zero overflow, every net connected");
   // portfolio: variant 0 (one round) cannot finish; the variant with the default rounds can
   RegionSettings one;
@@ -8396,8 +8762,9 @@ void testSkipGiant() {
   std::string gr = "grid 4 2 1\nvertical capacity 10\nhorizontal capacity 1\nminimum width 1\nminimum spacing 0\n"
                    "via spacing 0\n0 0 1 1\nnum net 2\n";
   gr += "giant 1 1006 1\n";
-  for (int i = 0; i < 1005; ++i)
+  for (int i = 0; i < 1005; ++i) {
     gr += "0 0 1\n";
+  }
   gr += "3 1 1\nblocker 2 2 1\n1 0 1\n2 0 1\n0\n";
   Design d = parse("pd39route_selftest_skipgiant.gr", gr.c_str());
   const bool before = d.nets.size() == 2;
@@ -8419,9 +8786,11 @@ void testSkipGiant() {
   Design d2 = parse("pd39route_selftest_skipgiant.gr", gr.c_str());
   std::set<long long> none;
   bool small = true;
-  for (Net &n : d2.nets)
-    if (n.name == "giant")
+  for (Net &n : d2.nets) {
+    if (n.name == "giant") {
       n.pins.resize(1000); // exactly the threshold: not exempt
+    }
+  }
   small = dropGiantNets(d2, none) == 0 && d2.nets.size() == 2;
   check(small, "skip giant nets: a net of exactly 1000 pins is not exempt and stays");
 }
@@ -8443,12 +8812,16 @@ void testRouterScoreOnePlane() {
   gScore.capH.assign(g.hCount(), 0.0);
   gScore.capV.assign(g.vCount(), 0.0);
   for (int z = 1; z < 3; ++z) { // both planes of layers 1-2 get capacity 4, as the reader fills them
-    for (int y = 0; y < g.ny; ++y)
-      for (int x = 0; x + 1 < g.nx; ++x)
+    for (int y = 0; y < g.ny; ++y) {
+      for (int x = 0; x + 1 < g.nx; ++x) {
         gScore.capH[g.hIndex(x, y, z)] = 4;
-    for (int y = 0; y + 1 < g.ny; ++y)
-      for (int x = 0; x < g.nx; ++x)
+      }
+    }
+    for (int y = 0; y + 1 < g.ny; ++y) {
+      for (int x = 0; x < g.nx; ++x) {
         gScore.capV[g.vIndex(x, y, z)] = 4;
+      }
+    }
   }
   gViaDemand.dir = {-1, 0, 1}; // layer 1 horizontal, layer 2 vertical
   RealUsage ru(g);
@@ -8555,31 +8928,37 @@ void testTimingTree() {
   };
   std::vector<Step> st;
   std::vector<int> lastStep(4, -1); // the last step into each node
-  for (int v : order)
-    if (v > 0)
+  for (int v : order) {
+    if (v > 0) {
       for (int k = 0; k < len[static_cast<size_t>(v)]; ++k) {
         const int up = k == 0 ? lastStep[static_cast<size_t>(parent[static_cast<size_t>(v)])] : static_cast<int>(st.size()) - 1;
         st.push_back({up, v, T.rstep, T.um * T.cstepUm});
         lastStep[static_cast<size_t>(v)] = static_cast<int>(st.size()) - 1;
       }
+    }
+  }
   auto D = [&](const std::vector<Step> &s) {
     // capacitance below each step: its own c / 2 counted at the step, the steps under it and the pins at and below
     std::vector<double> below(s.size(), 0.0), pinBelow(4, 0.0);
     for (int v = 3; v >= 1; --v) {
       pinBelow[static_cast<size_t>(v)] += cap[static_cast<size_t>(v)];
-      if (parent[static_cast<size_t>(v)] > 0)
+      if (parent[static_cast<size_t>(v)] > 0) {
         pinBelow[static_cast<size_t>(parent[static_cast<size_t>(v)])] += pinBelow[static_cast<size_t>(v)];
+      }
     }
     for (size_t i = s.size(); i-- > 0;) {
       below[i] += s[i].c;
-      if (s[i].up >= 0)
+      if (s[i].up >= 0) {
         below[static_cast<size_t>(s[i].up)] += below[i];
+      }
     }
     double total = 0;
-    for (size_t i = 0; i < s.size(); ++i)
+    for (size_t i = 0; i < s.size(); ++i) {
       total += s[i].c;
-    for (int v = 1; v <= 3; ++v)
+    }
+    for (int v = 1; v <= 3; ++v) {
       total += cap[static_cast<size_t>(v)];
+    }
     double d = 0;
     for (int sink : {2, 3}) {
       double delay = e.rdrv * total;
@@ -8600,7 +8979,7 @@ void testTimingTree() {
   for (int v = 1; v <= 3; ++v) {
     double sa = 0, sb = 0;
     int n = 0;
-    for (size_t i = 0; i < st.size(); ++i)
+    for (size_t i = 0; i < st.size(); ++i) {
       if (st[i].node == v) {
         std::vector<Step> s2 = st;
         s2[i].c += 1.0;
@@ -8610,6 +8989,7 @@ void testTimingTree() {
         sb += D(s2) - d0;
         ++n;
       }
+    }
     sa /= n;
     sb /= n;
     abOk = abOk && std::fabs(sa - A[static_cast<size_t>(v)]) < 1e-9 * std::max(1.0, sa) &&
@@ -8687,11 +9067,13 @@ void testTimingTree() {
       std::vector<double> A2, B2;
       gTimingTree.nodeAB(ge, o2, p2, l2, c2, k2, A2, B2);
       const int child[6] = {1, 2, 3, 4, 5, 6};
-      for (int ei = 0; ei < 6; ++ei)
-        for (int l = 0; l < 3; ++l)
+      for (int ei = 0; ei < 6; ++ei) {
+        for (int l = 0; l < 3; ++l) {
           scopeOk = scopeOk && std::fabs(tEdgeRows[ei * 3 + l] -
                                          gTimingTree.rowAt(ge, A2[static_cast<size_t>(child[ei])],
                                                            B2[static_cast<size_t>(child[ei])], static_cast<size_t>(l))) < 1e-12;
+        }
+      }
       // and the unit steps averaged per hand-tree edge give nodeAB's A on the 2-step edge
       scopeOk = scopeOk && std::fabs((A2[1] + A2[2]) / 2 - A[1]) < 1e-12 && std::fabs((B2[4] + B2[5] + B2[6]) / 3 - B[3]) < 1e-12;
     }
@@ -8830,10 +9212,11 @@ void testBuildNetTreeMatchesReference() {
         continue;
       }
       int nx = x, ny = y;
-      if (rnd(2))
+      if (rnd(2)) {
         nx = rnd(span);
-      else
+      } else {
         ny = rnd(span);
+      }
       segs.push_back({x, y, 0, nx, ny, 0});
       x = nx, y = ny;
     }
@@ -8841,10 +9224,11 @@ void testBuildNetTreeMatchesReference() {
     for (int k = rnd(12); k-- > 0;) {
       if (!segs.empty() && rnd(2)) { // on a segment's end or interior
         const Seg &sg = segs[static_cast<size_t>(rnd(static_cast<int>(segs.size())))];
-        if (sg.y1 == sg.y2)
+        if (sg.y1 == sg.y2) {
           pins.push_back({std::min(sg.x1, sg.x2) + rnd(std::abs(sg.x2 - sg.x1) + 1), sg.y1});
-        else
+        } else {
           pins.push_back({sg.x1, std::min(sg.y1, sg.y2) + rnd(std::abs(sg.y2 - sg.y1) + 1)});
+        }
       } else {
         pins.push_back({rnd(span), rnd(span)});
       }
@@ -8856,8 +9240,9 @@ void testBuildNetTreeMatchesReference() {
       bool ra = buildNetTree(segs, a, drop, pp), rb = buildNetTreeReference(segs, b, drop, pp);
       bool eq = ra == rb && a.nodes.size() == b.nodes.size() && a.edges.size() == b.edges.size() &&
                 a.adj == b.adj;
-      for (size_t i = 0; eq && i < a.nodes.size(); ++i)
+      for (size_t i = 0; eq && i < a.nodes.size(); ++i) {
         eq = a.nodes[i].x == b.nodes[i].x && a.nodes[i].y == b.nodes[i].y;
+      }
       for (size_t i = 0; eq && i < a.edges.size(); ++i) {
         const NetTree::Edge &e = a.edges[i], &f = b.edges[i];
         eq = e.a == f.a && e.b == f.b && e.horizontal == f.horizontal && e.cross == f.cross && e.lo == f.lo &&
@@ -8908,9 +9293,11 @@ void testCriticalPathFirstDag() {
     b.push_back({x, y, std::min(63, x + rnd(10)), std::min(63, y + rnd(10))});
   }
   CellsOfFn cellsOf = [&](size_t k, std::vector<uint32_t> &out) {
-    for (int cy = b[k].y0 / 4; cy <= b[k].y1 / 4; ++cy)
-      for (int cx = b[k].x0 / 4; cx <= b[k].x1 / 4; ++cx)
+    for (int cy = b[k].y0 / 4; cy <= b[k].y1 / 4; ++cy) {
+      for (int cx = b[k].x0 / 4; cx <= b[k].x1 / 4; ++cx) {
         out.push_back(static_cast<uint32_t>(cy * 16 + cx));
+      }
+    }
   };
   std::function<double(size_t)> weight = [&](size_t k) { return 1.0 + (k * 7919) % 13; };
   std::atomic<int> ticket{0};
@@ -8918,8 +9305,9 @@ void testCriticalPathFirstDag() {
   runCommutingDagFn(b.size(), 256, cellsOf, 4, [&](size_t k) {
     start[k] = ticket.fetch_add(1);
     volatile double sink = 0;
-    for (int r = 0; r < 2000; ++r)
+    for (int r = 0; r < 2000; ++r) {
       sink = sink + r;
+    }
     finish[k] = ticket.fetch_add(1);
   }, &weight);
   bool all = true, ordered = true;
@@ -8927,8 +9315,9 @@ void testCriticalPathFirstDag() {
     all = all && start[i] >= 0 && finish[i] > start[i];
     for (size_t j = i + 1; j < b.size(); ++j) {
       bool overlap = b[i].x0 <= b[j].x1 && b[j].x0 <= b[i].x1 && b[i].y0 <= b[j].y1 && b[j].y0 <= b[i].y1;
-      if (overlap)
+      if (overlap) {
         ordered = ordered && finish[i] < start[j];
+      }
     }
   }
   check(all && ordered, "critical path first: every position runs once, after every earlier overlapping one");
@@ -8973,20 +9362,24 @@ void testThreadedLayerAssignmentIsExact() {
     gThreads = savedT;
     gCommuteTestIgnoreOverlap = false;
     std::vector<std::vector<Seg>> out;
-    for (const RoutedNet &rn : nets)
+    for (const RoutedNet &rn : nets) {
       out.push_back(rn.segs);
+    }
     return out;
   };
   auto same = [](const std::vector<std::vector<Seg>> &a, const std::vector<std::vector<Seg>> &b) {
-    if (a.size() != b.size())
+    if (a.size() != b.size()) {
       return false;
+    }
     for (size_t i = 0; i < a.size(); ++i) {
-      if (a[i].size() != b[i].size())
+      if (a[i].size() != b[i].size()) {
         return false;
+      }
       for (size_t j = 0; j < a[i].size(); ++j) {
         const Seg &p = a[i][j], &q = b[i][j];
-        if (p.x1 != q.x1 || p.y1 != q.y1 || p.l1 != q.l1 || p.x2 != q.x2 || p.y2 != q.y2 || p.l2 != q.l2)
+        if (p.x1 != q.x1 || p.y1 != q.y1 || p.l1 != q.l1 || p.x2 != q.x2 || p.y2 != q.y2 || p.l2 != q.l2) {
           return false;
+        }
       }
     }
     return true;
@@ -9018,14 +9411,17 @@ void testThreadedLayerAssignmentIsExact() {
   gScore.xPitch.assign(g.nx - 1, 1);
   gScore.yPitch.assign(g.ny - 1, 1);
   gPattern3D.mode2008 = false;
-  for (int y = 0; y < g.ny; ++y)
-    for (int x = 0; x + 1 < g.nx; ++x)
+  for (int y = 0; y < g.ny; ++y) {
+    for (int x = 0; x + 1 < g.nx; ++x) {
       gScore.capH[g.hIndex(x, y, 2)] = 1;
-  for (int y = 0; y + 1 < g.ny; ++y)
+    }
+  }
+  for (int y = 0; y + 1 < g.ny; ++y) {
     for (int x = 0; x < g.nx; ++x) {
       gScore.capV[g.vIndex(x, y, 1)] = 1;
       gScore.capV[g.vIndex(x, y, 3)] = 1;
     }
+  }
   auto seqS = run(1, false), parS = run(4, false), revS = run(4, true);
   check(same(seqS, parS), "threaded layer assignment + 3D passes (2024 score, via demand): 4 threads = 1 thread");
   {
@@ -9099,24 +9495,28 @@ void testScoreLossTableIsExact() {
   gScore.capTable = {0.0, 2.0, 6.15, 9.78571, 20.0};
   gScore.capIdxH.assign(g.hCount(), 0);
   gScore.capIdxV.assign(g.vCount(), 0);
-  for (size_t i = 0; i < g.hCount(); ++i)
+  for (size_t i = 0; i < g.hCount(); ++i) {
     gScore.capIdxH[i] = static_cast<uint8_t>(i % 5);
-  for (size_t i = 0; i < g.vCount(); ++i)
+  }
+  for (size_t i = 0; i < g.vCount(); ++i) {
     gScore.capIdxV[i] = static_cast<uint8_t>((i * 3) % 5);
+  }
   buildLossTable();
   bool built = gScore.lossTable.size() == 5 * (ScoreModel::kLossMaxDh + 1);
   bool exact = true;
   for (int hv = 0; hv < 2; ++hv) {
     bool h = hv == 0;
     size_t n = h ? g.hCount() : g.vCount();
-    for (size_t idx = 0; idx < n; ++idx)
-      for (long long cur : {0LL, 1LL, 7LL, 40LL, 509LL, 510LL, 511LL, 700LL})
+    for (size_t idx = 0; idx < n; ++idx) {
+      for (long long cur : {0LL, 1LL, 7LL, 40LL, 509LL, 510LL, 511LL, 700LL}) {
         for (int amount : {1, 2, 3, 6}) {
           double c = gScore.capOf(h, idx);
           double want = gScore.w[edgeLayerOf(g, h, idx)] * (g24Loss(cur + amount, c) - g24Loss(cur, c));
           exact = exact && scoreMarginal(g, h, idx, cur, amount) == want &&
                   edgeLoss(h, idx, cur) == g24Loss(cur, c);
         }
+      }
+    }
   }
   check(built, "loss table: one row of kLossMaxDh + 1 values per capacity");
   check(exact, "loss table: scoreMarginal bit for bit equal to the direct exp, in and past the table");
@@ -9133,16 +9533,18 @@ void testScoreCapTableIsExact() {
   gScore.capIdxH.clear();
   gScore.capIdxV.clear();
   std::vector<double> viaDense;
-  for (size_t i = 0; i < dense.size(); ++i)
+  for (size_t i = 0; i < dense.size(); ++i) {
     viaDense.push_back(gScore.capOf(true, i));
+  }
   gScore.capH.clear();
   gScore.capV.clear();
   gScore.capTable = {0.0, 6.15, 9.78571, 10.0};
   gScore.capIdxH = {0, 2, 1, 3, 1, 0};
   gScore.capIdxV = {0, 2, 1, 3, 1, 0};
   bool same = true;
-  for (size_t i = 0; i < dense.size(); ++i)
+  for (size_t i = 0; i < dense.size(); ++i) {
     same = same && gScore.capOf(true, i) == viaDense[i] && gScore.capOf(false, i) == dense[i];
+  }
   check(same, "score capacities: the 1-byte table returns exactly the dense doubles");
   gScore = saved;
 }
@@ -9179,9 +9581,10 @@ void testG24StreamingMatchesInMemory() {
   for (size_t i = 0; same && i < ds.nets.size(); ++i) {
     same = ds.nets[i].id == dm.nets[i].id && ds.nets[i].pins.size() == dm.nets[i].pins.size() &&
            ds.nets[i].name.empty();
-    for (size_t k = 0; same && k < ds.nets[i].pins.size(); ++k)
+    for (size_t k = 0; same && k < ds.nets[i].pins.size(); ++k) {
       same = ds.nets[i].pins[k].x == dm.nets[i].pins[k].x && ds.nets[i].pins[k].y == dm.nets[i].pins[k].y &&
              ds.nets[i].pins[k].layer == dm.nets[i].pins[k].layer;
+    }
   }
   check(same, "g24 streaming: the same Design (access points chosen, no names kept)");
   // the same routes written both ways
@@ -9212,15 +9615,17 @@ void testG24StreamingMatchesInMemory() {
   check(tc.str() == ta.str() && te.str() == ta.str() && rc.nets == ra.nets && rc.pinFixes == ra.pinFixes &&
             rc.wires == ra.wires && rc.vias == ra.vias && re.unroutedNets == ra.unroutedNets,
         "threaded writer: the same solution text and report at 4 threads");
-  for (const std::string &f : {capPath, netPath, a, b, c, e})
+  for (const std::string &f : {capPath, netPath, a, b, c, e}) {
     std::remove(f.c_str());
+  }
 }
 
 // Part 215 (2026-11-24): the settings table and the checks on it (pd39_settings.h).
 void testSettingsRegistry() {
   bool sorted = true;
-  for (size_t i = 1; i < settings::kCount; ++i)
+  for (size_t i = 1; i < settings::kCount; ++i) {
     sorted &= std::strcmp(settings::kTable[i - 1].name, settings::kTable[i].name) < 0;
+  }
   check(sorted, "settings: the table is sorted by name with no repeats (find() depends on it)");
   bool sameNames = true, filled = true; // 2026-11-26: every setting's default, in kTable's order
   for (size_t i = 0; i < settings::kCount; ++i) {
@@ -9229,8 +9634,9 @@ void testSettingsRegistry() {
   }
   check(sameNames && filled, "settings: kDefaults names every setting of kTable, in order, each with a default");
   bool found = true;
-  for (const settings::Info &i : settings::kTable)
+  for (const settings::Info &i : settings::kTable) {
     found &= settings::find(i.name) == &i;
+  }
   check(found && !settings::find("PD39ROUTE_SKIP_GAINT") && !settings::find("PD39ROUTE_SKIP") &&
             !settings::find("PD39ROUTE_SKIP_GIANTS") && settings::find("PD39ROUTE_SKIP_GIANT=1", 20) &&
             !settings::find(""),
@@ -9251,8 +9657,9 @@ void testSettingsRegistry() {
   bool same = true;
   for (const char *v : {"0", "1", "-1", "6", "30", "0.05", "1.5", "1e-3", "2.5e2", "0.1"}) {
     same &= settings::parseReal(v, r) && r == std::strtod(v, nullptr);
-    if (settings::parseInt(v, x))
+    if (settings::parseInt(v, x)) {
       same &= x == std::strtol(v, nullptr, 10);
+    }
   }
   check(same, "settings: valid values parse to exactly what atof / atoi gave");
   char e1[] = "PD39ROUTE_SKIP_GIANT=1", e2[] = "PD39ROUTE_SKIP_GAINT=1", e3[] = "PATH=/bin", e4[] = "PD40ROUTE_X=1",
@@ -9266,9 +9673,11 @@ void testSettingsRegistry() {
       "NV2ROUTE_VIA_ROUNDS must be a whole number (got '1.5')", "VROUTE_POWER must be a number (got '')"};
   check(p == want, "settings: an environment's problems are its misspelled names and its unparsable numbers, "
                    "and nothing else (other prefixes, PATH, valid values and lists pass)");
-  if (p != want)
-    for (const std::string &s : p)
+  if (p != want) {
+    for (const std::string &s : p) {
       std::cout << "    got: " << s << "\n";
+    }
+  }
   // Part 257: a setting that is set but cannot act is reported as ignored -- a child without its parent, a 2024 / 2025
   // setting on a 2008 design -- and nothing else is
   bool needsKnown = true;
@@ -9291,9 +9700,11 @@ void testSettingsRegistry() {
   const std::vector<std::string> i24 = settings::ignored(envI, 1), i08 = settings::ignored(envI, 0),
                                  iNo = settings::ignored(envI, -1);
   const auto has = [](const std::vector<std::string> &v, const std::string &pre) {
-    for (const std::string &x : v)
-      if (x.rfind(pre, 0) == 0)
+    for (const std::string &x : v) {
+      if (x.rfind(pre, 0) == 0) {
         return true;
+      }
+    }
     return false;
   };
   check(i24.size() == 1 && has(i24, "PD39ROUTE_REGION_BATCH_MAX=1000: acts only when PD39ROUTE_REGION_BATCH"),
@@ -9341,9 +9752,11 @@ void testSettingsRegistry() {
                                           "VROUTE_HIST_MODE must be one of add/mult/ratio (got 'mul')"};
   const std::vector<std::string> p2 = settings::problems(env2);
   check(p2 == want2, "settings: flags take 0 or 1, switches 1, worded settings their words (the rest pass)");
-  if (p2 != want2)
-    for (const std::string &s2 : p2)
+  if (p2 != want2) {
+    for (const std::string &s2 : p2) {
       std::cout << "    got: " << s2 << "\n";
+    }
+  }
   char *clean[] = {e1, e3, e7, e8, e10, f4, f5, f6, f7, nullptr};
   check(settings::problems(clean).empty(), "settings: a clean environment has no problems");
   check(settings::nearest("VROUTE_FAST_ROUND") == "VROUTE_FAST_ROUNDS" && settings::nearest("PD99ROUTE_NOTHING_LIKE_IT").empty(),
@@ -9358,13 +9771,15 @@ void testRunCommandLine() {
   const std::string dir = "pd39route_selftest_cmdline";
   mkdir(dir.c_str(), 0755);
   const std::string gr = dir + "/d.gr", cap = dir + "/d.cap", net = dir + "/d.net";
-  for (const std::string &f : {gr, cap, net})
+  for (const std::string &f : {gr, cap, net}) {
     std::ofstream(f) << "x\n";
+  }
   auto run = [&](std::vector<std::string> args) {
     args.insert(args.begin(), "pd39route");
     std::vector<char *> av;
-    for (std::string &a : args)
+    for (std::string &a : args) {
       av.push_back(a.data());
+    }
     av.push_back(nullptr);
     RouterRun r;
     r.commandLine(static_cast<int>(args.size()), av.data());
@@ -9394,8 +9809,9 @@ void testRunCommandLine() {
   check(outputProblem("").size() && folderProblem(gr) == "it is not a folder" && folderProblem(dir).empty() &&
             inputProblem(gr).empty(),
         "command line: the path checks name what is wrong");
-  for (const std::string &f : {gr, cap, net})
+  for (const std::string &f : {gr, cap, net}) {
     std::remove(f.c_str());
+  }
   rmdir(dir.c_str());
 }
 

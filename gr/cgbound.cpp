@@ -119,8 +119,9 @@ struct NetTerms {
 };
 
 int nodeOf(const Region &r, int x, int y, int outside) {
-  if (x < r.x0 || x > r.x1 || y < r.y0 || y > r.y1)
+  if (x < r.x0 || x > r.x1 || y < r.y0 || y > r.y1) {
     return outside;
+  }
   return (y - r.y0) * (r.x1 - r.x0 + 1) + (x - r.x0);
 }
 
@@ -139,52 +140,62 @@ Graph buildGraph(const RoutingGrid &g, const Region &r) {
   };
   auto hcap2d = [&](int x, int y) {
     double c = 0;
-    for (int l = 0; l < g.nLayers; ++l)
+    for (int l = 0; l < g.nLayers; ++l) {
       c += std::max(0, g.hcap[g.hIndex(x, y, l)]);
+    }
     return c;
   };
   auto vcap2d = [&](int x, int y) {
     double c = 0;
-    for (int l = 0; l < g.nLayers; ++l)
+    for (int l = 0; l < g.nLayers; ++l) {
       c += std::max(0, g.vcap[g.vIndex(x, y, l)]);
+    }
     return c;
   };
-  for (int y = std::max(0, r.y0 - 1); y <= std::min(g.ny - 1, r.y1 + 1); ++y)
+  for (int y = std::max(0, r.y0 - 1); y <= std::min(g.ny - 1, r.y1 + 1); ++y) {
     for (int x = std::max(0, r.x0 - 1); x + 1 < g.nx && x <= r.x1; ++x) {
       int a = nodeOf(r, x, y, O), b = nodeOf(r, x + 1, y, O);
-      if (a == O && b == O)
+      if (a == O && b == O) {
         continue;
+      }
       G.gridEdge[Graph::key(x, y, 0)] = static_cast<int>(G.edges.size());
       G.edgeXY.push_back({x, y, 0});
       add(a, b, hcap2d(x, y));
     }
-  for (int y = std::max(0, r.y0 - 1); y + 1 < g.ny && y <= r.y1; ++y)
+  }
+  for (int y = std::max(0, r.y0 - 1); y + 1 < g.ny && y <= r.y1; ++y) {
     for (int x = std::max(0, r.x0 - 1); x <= std::min(g.nx - 1, r.x1 + 1); ++x) {
       int a = nodeOf(r, x, y, O), b = nodeOf(r, x, y + 1, O);
-      if (a == O && b == O)
+      if (a == O && b == O) {
         continue;
+      }
       G.gridEdge[Graph::key(x, y, 1)] = static_cast<int>(G.edges.size());
       G.edgeXY.push_back({x, y, 1});
       add(a, b, vcap2d(x, y));
     }
+  }
   return G;
 }
 
 std::vector<NetTerms> buildNets(const Design &d, const Region &r, int O) {
   int sp = d.grid.minSpacing[0];
-  for (int l = 1; l < d.grid.nLayers; ++l)
+  for (int l = 1; l < d.grid.nLayers; ++l) {
     sp = std::min(sp, d.grid.minSpacing[l]);
+  }
   std::vector<NetTerms> out;
   for (const Net &n : d.nets) {
-    if (n.pins.size() > 1000)
+    if (n.pins.size() > 1000) {
       continue;
+    }
     std::vector<int> t;
-    for (const Pin &p : n.pins)
+    for (const Pin &p : n.pins) {
       t.push_back(nodeOf(r, p.x, p.y, O));
+    }
     std::sort(t.begin(), t.end());
     t.erase(std::unique(t.begin(), t.end()), t.end());
-    if (t.size() < 2)
+    if (t.size() < 2) {
       continue;
+    }
     NetTerms nt;
     nt.terms = t;
     nt.demand = static_cast<double>(n.minWidth + sp);
@@ -202,8 +213,9 @@ std::vector<NetTerms> buildNets(const Design &d, const Region &r, int O) {
 std::vector<std::vector<int>> readSeed(const std::string &path, const RoutingGrid &g, const Graph &G,
                                        const std::vector<NetTerms> &nets, size_t &found) {
   std::unordered_map<std::string, size_t> byName;
-  for (size_t k = 0; k < nets.size(); ++k)
+  for (size_t k = 0; k < nets.size(); ++k) {
     byName[nets[k].name] = k;
+  }
   std::vector<std::vector<int>> out(nets.size());
   bool gz = path.size() > 3 && path.compare(path.size() - 3, 3, ".gz") == 0;
   FILE *f = gz ? popen(("gzip -dc '" + path + "'").c_str(), "r") : std::fopen(path.c_str(), "r");
@@ -220,24 +232,29 @@ std::vector<std::vector<int>> readSeed(const std::string &path, const RoutingGri
       continue;
     }
     if (buf[0] == '(') {
-      if (cur < 0)
+      if (cur < 0) {
         continue;
+      }
       long long x1, y1, l1, x2, y2, l2;
-      if (std::sscanf(buf, "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6 || l1 != l2)
+      if (std::sscanf(buf, "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6 || l1 != l2) {
         continue;
+      }
       int a = g.colOf(x1), b = g.rowOf(y1), c = g.colOf(x2), e = g.rowOf(y2);
-      if (b == e)
+      if (b == e) {
         for (int x = std::min(a, c); x < std::max(a, c); ++x) {
           auto it = G.gridEdge.find(Graph::key(x, b, 0));
-          if (it != G.gridEdge.end())
+          if (it != G.gridEdge.end()) {
             out[cur].push_back(it->second);
+          }
         }
-      else if (a == c)
+      } else if (a == c) {
         for (int y = std::min(b, e); y < std::max(b, e); ++y) {
           auto it = G.gridEdge.find(Graph::key(a, y, 1));
-          if (it != G.gridEdge.end())
+          if (it != G.gridEdge.end()) {
             out[cur].push_back(it->second);
+          }
         }
+      }
       continue;
     }
     std::istringstream hs(buf);
@@ -245,13 +262,15 @@ std::vector<std::vector<int>> readSeed(const std::string &path, const RoutingGri
     hs >> name;
     auto it = byName.find(name);
     cur = it == byName.end() ? -1 : static_cast<long>(it->second);
-    if (cur >= 0)
+    if (cur >= 0) {
       ++found;
+    }
   }
-  if (gz)
+  if (gz) {
     pclose(f);
-  else
+  } else {
     std::fclose(f);
+  }
   for (auto &v : out) {
     std::sort(v.begin(), v.end());
     v.erase(std::unique(v.begin(), v.end()), v.end());
@@ -265,17 +284,20 @@ std::vector<std::vector<int>> readSeed(const std::string &path, const RoutingGri
 // one node per piece of the net's fixed outside wire, each joined by the chip edges the seed crosses there (same
 // edge indices as G, so lengths and loads stay per chip edge). buf is the caller's scratch graph.
 const Graph &viewOf(const Graph &G, const NetTerms &n, Graph &buf) {
-  if (!n.fixedOutside)
+  if (!n.fixedOutside) {
     return G;
+  }
   const int O = G.nNodes - 1;
   buf.w = G.w;
   buf.nNodes = G.nNodes + n.nComp;
   buf.edges = G.edges;
   buf.adj.resize(static_cast<size_t>(buf.nNodes));
-  for (int v = 0; v < G.nNodes; ++v)
+  for (int v = 0; v < G.nNodes; ++v) {
     buf.adj[v] = G.adjIn[v];
-  for (int v = G.nNodes; v < buf.nNodes; ++v)
+  }
+  for (int v = G.nNodes; v < buf.nNodes; ++v) {
     buf.adj[v].clear();
+  }
   for (auto [e, c] : n.cross) {
     int in = G.edges[e].a == O ? G.edges[e].b : G.edges[e].a, node = G.nNodes + c;
     buf.edges[e].a = in;
@@ -302,11 +324,13 @@ Fixed readFixed(const std::string &path, const Design &d, const Region &r, const
   const RoutingGrid &g = d.grid;
   const int O = G.nNodes - 1;
   int sp = g.minSpacing[0];
-  for (int l = 1; l < g.nLayers; ++l)
+  for (int l = 1; l < g.nLayers; ++l) {
     sp = std::min(sp, g.minSpacing[l]);
+  }
   std::unordered_map<std::string, size_t> byName;
-  for (size_t i = 0; i < d.nets.size(); ++i)
+  for (size_t i = 0; i < d.nets.size(); ++i) {
     byName[d.nets[i].name] = i;
+  }
   Fixed out;
   out.bg.assign(G.edges.size(), 0.0);
   bool gz = path.size() > 3 && path.compare(path.size() - 3, 3, ".gz") == 0;
@@ -320,12 +344,14 @@ Fixed readFixed(const std::string &path, const Design &d, const Region &r, const
   long cur = -1;
   std::vector<std::array<int, 3>> wire; // (dir, x, y) of each 2D wire edge of the current net
   auto finish = [&]() {
-    if (cur < 0)
+    if (cur < 0) {
       return;
+    }
     const Net &net = d.nets[static_cast<size_t>(cur)];
     cur = -1;
-    if (net.pins.size() > 1000)
+    if (net.pins.size() > 1000) {
       return;
+    }
     std::sort(wire.begin(), wire.end());
     wire.erase(std::unique(wire.begin(), wire.end()), wire.end());
     std::vector<int> reg;
@@ -333,8 +359,9 @@ Fixed readFixed(const std::string &path, const Design &d, const Region &r, const
     std::vector<int> par;
     auto id = [&](int x, int y) {
       auto [it, fresh] = uf.emplace(tkey(x, y), static_cast<int>(par.size()));
-      if (fresh)
+      if (fresh) {
         par.push_back(it->second);
+      }
       return it->second;
     };
     std::function<int(int)> root = [&](int a) { return par[a] == a ? a : par[a] = root(par[a]); };
@@ -351,8 +378,9 @@ Fixed readFixed(const std::string &path, const Design &d, const Region &r, const
       }
     }
     wire.clear();
-    if (reg.empty())
+    if (reg.empty()) {
       return;
+    }
     ++out.touched;
     std::sort(reg.begin(), reg.end());
     NetTerms nt;
@@ -360,8 +388,9 @@ Fixed readFixed(const std::string &path, const Design &d, const Region &r, const
     nt.demand = static_cast<double>(net.minWidth + sp);
     std::unordered_map<int, int> comp; // union-find root -> outside node index
     for (int e : reg) {
-      if (G.edges[e].a != O && G.edges[e].b != O)
+      if (G.edges[e].a != O && G.edges[e].b != O) {
         continue;
+      }
       const auto &xy = G.edgeXY[e];
       int ox = xy[0], oy = xy[1];
       if (inside(ox, oy)) { // the tile across the region's border is the other end
@@ -379,17 +408,20 @@ Fixed readFixed(const std::string &path, const Design &d, const Region &r, const
         continue;
       }
       auto u = uf.find(tkey(p.x, p.y));
-      if (u == uf.end())
+      if (u == uf.end()) {
         continue;
+      }
       auto c = comp.find(root(u->second));
-      if (c != comp.end())
+      if (c != comp.end()) {
         t.push_back(G.nNodes + c->second);
+      }
     }
     std::sort(t.begin(), t.end());
     t.erase(std::unique(t.begin(), t.end()), t.end());
     if (t.size() < 2) {
-      for (int e : reg)
+      for (int e : reg) {
         out.bg[e] += nt.demand;
+      }
       ++out.background;
       return;
     }
@@ -406,18 +438,23 @@ Fixed readFixed(const std::string &path, const Design &d, const Region &r, const
       continue;
     }
     if (buf[0] == '(') {
-      if (cur < 0)
+      if (cur < 0) {
         continue;
+      }
       long long x1, y1, l1, x2, y2, l2;
-      if (std::sscanf(buf, "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6 || l1 != l2)
+      if (std::sscanf(buf, "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6 || l1 != l2) {
         continue;
+      }
       int a = g.colOf(x1), b = g.rowOf(y1), c = g.colOf(x2), e = g.rowOf(y2);
-      if (b == e)
-        for (int x = std::min(a, c); x < std::max(a, c); ++x)
+      if (b == e) {
+        for (int x = std::min(a, c); x < std::max(a, c); ++x) {
           wire.push_back({0, x, b});
-      else if (a == c)
-        for (int y = std::min(b, e); y < std::max(b, e); ++y)
+        }
+      } else if (a == c) {
+        for (int y = std::min(b, e); y < std::max(b, e); ++y) {
           wire.push_back({1, a, y});
+        }
+      }
       continue;
     }
     finish();
@@ -428,10 +465,11 @@ Fixed readFixed(const std::string &path, const Design &d, const Region &r, const
     cur = it == byName.end() ? -1 : static_cast<long>(it->second);
   }
   finish();
-  if (gz)
+  if (gz) {
     pclose(f);
-  else
+  } else {
     std::fclose(f);
+  }
   return out;
 }
 
@@ -451,8 +489,9 @@ double dreyfusWagner(const Graph &G, const std::vector<double> &len, const std::
                      std::vector<int> *tree) {
   const int n = G.nNodes;
   const int q = static_cast<int>(terms.size()) - 1; // terms[0] is the root
-  if (q <= 0)
+  if (q <= 0) {
     return 0;
+  }
   const int full = (1 << q) - 1;
   s.dp.assign(static_cast<size_t>(full + 1) * n, kInf);
   s.back.assign(static_cast<size_t>(full + 1) * n, kBase);
@@ -467,8 +506,9 @@ double dreyfusWagner(const Graph &G, const std::vector<double> &len, const std::
     } else {
       int low = S & -S;
       for (int A = (S - 1) & S; A > 0; A = (A - 1) & S) {
-        if (!(A & low))
+        if (!(A & low)) {
           continue;
+        }
         const double *dA = &s.dp[static_cast<size_t>(A) * n];
         const double *dB = &s.dp[static_cast<size_t>(S ^ A) * n];
         for (int v = 0; v < n; ++v) {
@@ -481,14 +521,17 @@ double dreyfusWagner(const Graph &G, const std::vector<double> &len, const std::
       }
     }
     std::priority_queue<QE, std::vector<QE>, std::greater<QE>> pq;
-    for (int v = 0; v < n; ++v)
-      if (dS[v] < kInf)
+    for (int v = 0; v < n; ++v) {
+      if (dS[v] < kInf) {
         pq.push({dS[v], v});
+      }
+    }
     while (!pq.empty()) {
       auto [dv, v] = pq.top();
       pq.pop();
-      if (dv > dS[v])
+      if (dv > dS[v]) {
         continue;
+      }
       for (auto [u, e] : G.adj[v]) {
         double nd = dv + len[e];
         if (nd < dS[u]) {
@@ -508,8 +551,9 @@ double dreyfusWagner(const Graph &G, const std::vector<double> &len, const std::
       stack.pop_back();
       for (;;) {
         int b = s.back[static_cast<size_t>(S) * n + v];
-        if (b == kBase)
+        if (b == kBase) {
           break;
+        }
         if (b >= 0) {
           tree->push_back(b);
           v = G.edges[b].a == v ? G.edges[b].b : G.edges[b].a;
@@ -537,26 +581,29 @@ void shortestPathTree(const Graph &G, const std::vector<double> &len, const std:
   s.dist.assign(n, kInf);
   s.par.assign(n, -1);
   std::vector<char> isTerm(n, 0);
-  for (int t : terms)
+  for (int t : terms) {
     isTerm[t] = 1;
+  }
   s.inTree[terms[0]] = 1;
   size_t joined = 1;
   using QE = std::pair<double, int>;
   while (joined < terms.size()) {
     std::fill(s.dist.begin(), s.dist.end(), kInf);
     std::priority_queue<QE, std::vector<QE>, std::greater<QE>> pq;
-    for (int v = 0; v < n; ++v)
+    for (int v = 0; v < n; ++v) {
       if (s.inTree[v]) {
         s.dist[v] = 0;
         s.par[v] = -1;
         pq.push({0.0, v});
       }
+    }
     int hit = -1;
     while (!pq.empty()) {
       auto [dv, v] = pq.top();
       pq.pop();
-      if (dv > s.dist[v])
+      if (dv > s.dist[v]) {
         continue;
+      }
       if (isTerm[v] && !s.inTree[v]) {
         hit = v;
         break;
@@ -570,14 +617,16 @@ void shortestPathTree(const Graph &G, const std::vector<double> &len, const std:
         }
       }
     }
-    if (hit < 0)
+    if (hit < 0) {
       break; // disconnected region graph (cannot happen: every node reaches O or a neighbour)
+    }
     for (int v = hit; !s.inTree[v];) {
       int e = s.par[v];
       tree.push_back(e);
       s.inTree[v] = 1;
-      if (isTerm[v])
+      if (isTerm[v]) {
         ++joined;
+      }
       v = G.edges[e].a == v ? G.edges[e].b : G.edges[e].a;
     }
   }
@@ -590,8 +639,9 @@ std::vector<int> spreadSubset(const Graph &G, const std::vector<int> &terms, int
   const int O = G.nNodes - 1;
   std::vector<int> pick;
   std::vector<int> rest;
-  for (int t : terms)
+  for (int t : terms) {
     (t == O ? pick : rest).push_back(t);
+  }
   auto dist = [&](int a, int b) {
     return std::abs(a % G.w - b % G.w) + std::abs(a / G.w - b / G.w);
   };
@@ -604,11 +654,14 @@ std::vector<int> spreadSubset(const Graph &G, const std::vector<int> &terms, int
     int bd = -1;
     for (size_t i = 0; i < rest.size(); ++i) {
       int dmin = INT_MAX;
-      for (int p : pick)
-        if (p != O)
+      for (int p : pick) {
+        if (p != O) {
           dmin = std::min(dmin, dist(p, rest[i]));
-      if (dmin == INT_MAX)
+        }
+      }
+      if (dmin == INT_MAX) {
         dmin = 0;
+      }
       if (dmin > bd) {
         bd = dmin;
         bi = i;
@@ -683,8 +736,9 @@ Result solve(const Graph &G, const std::vector<NetTerms> &nets, const Settings &
   res.weight.assign(K, {});
   res.pool.assign(K, {});
   auto ensureRow = [&](int e) {
-    if (edgeRow[e] >= 0)
+    if (edgeRow[e] >= 0) {
       return;
+    }
     h.addCol(1.0, 0.0, kHighsInf, 0, nullptr, nullptr); // o_e
     HighsInt oc = nCols++;
     double m1 = -1.0;
@@ -692,8 +746,9 @@ Result solve(const Graph &G, const std::vector<NetTerms> &nets, const Settings &
     edgeRow[e] = nRows++;
   };
   auto addColumn = [&](size_t k, const std::vector<int> &tree) {
-    for (int e : tree)
+    for (int e : tree) {
       ensureRow(e);
+    }
     std::vector<HighsInt> idx{static_cast<HighsInt>(k)};
     std::vector<double> val{1.0};
     for (int e : tree) {
@@ -714,20 +769,27 @@ Result solve(const Graph &G, const std::vector<NetTerms> &nets, const Settings &
     auto work = [&]() {
       Scratch s;
       Graph vb;
-      for (size_t k; (k = next++) < K;)
+      for (size_t k; (k = next++) < K;) {
         shortestPathTree(viewOf(G, nets[k], vb), unit, nets[k].terms, s, init[k]);
+      }
     };
     std::vector<std::thread> th;
-    for (int i = 0; i < st.threads; ++i)
+    for (int i = 0; i < st.threads; ++i) {
       th.emplace_back(work);
-    for (auto &t : th)
+    }
+    for (auto &t : th) {
       t.join();
-    for (size_t k = 0; k < K; ++k)
+    }
+    for (size_t k = 0; k < K; ++k) {
       addColumn(k, init[k]);
-    if (seed)
-      for (size_t k = 0; k < K; ++k)
-        if (!(*seed)[k].empty() && (*seed)[k] != init[k])
+    }
+    if (seed) {
+      for (size_t k = 0; k < K; ++k) {
+        if (!(*seed)[k].empty() && (*seed)[k] != init[k]) {
           addColumn(k, (*seed)[k]);
+        }
+      }
+    }
   }
   std::vector<double> len(E), lenEps(E), lenSm(E), lenBest; // lenBest: Part 224, --smooth's stability centre
   std::vector<double> lb(K);
@@ -750,32 +812,38 @@ Result solve(const Graph &G, const std::vector<NetTerms> &nets, const Settings &
     res.master = h.getInfo().objective_function_value;
     for (size_t k = 0; k < K; ++k) { // --export: the heaviest column per net in this (the last solved) master
       size_t bj = 0;
-      for (size_t j = 1; j < colIndex[k].size(); ++j)
-        if (sol.col_value[colIndex[k][j]] > sol.col_value[colIndex[k][bj]])
+      for (size_t j = 1; j < colIndex[k].size(); ++j) {
+        if (sol.col_value[colIndex[k][j]] > sol.col_value[colIndex[k][bj]]) {
           bj = j;
+        }
+      }
       res.heaviest[k] = cols[k][bj];
       res.pool[k] = cols[k]; // Part 233: the whole pool, for --mip all
       res.trees[k].clear(); // Part 233: the mix, for --sample
       res.weight[k].clear();
-      for (size_t j = 0; j < colIndex[k].size(); ++j)
+      for (size_t j = 0; j < colIndex[k].size(); ++j) {
         if (sol.col_value[colIndex[k][j]] > 1e-6) {
           res.trees[k].push_back(cols[k][j]);
           res.weight[k].push_back(sol.col_value[colIndex[k][j]]);
         }
+      }
     }
     const std::string status = h.modelStatusToString(h.getModelStatus());
     const long long ipmIters = h.getInfo().ipm_iteration_count;
-    for (size_t e = 0; e < E; ++e)
+    for (size_t e = 0; e < E; ++e) {
       len[e] = edgeRow[e] >= 0 ? std::min(1.0, std::max(0.0, -sol.row_dual[edgeRow[e]])) : 0.0;
+    }
     // Part 224, --age: count each tree's rounds at (near) zero weight and drop the old ones (never a net's heaviest)
     size_t agedNow = 0;
     if (st.age > 0) {
       std::vector<HighsInt> mask(static_cast<size_t>(nCols), 0);
       for (size_t k = 0; k < K; ++k) {
         size_t bj = 0;
-        for (size_t j = 1; j < colIndex[k].size(); ++j)
-          if (sol.col_value[colIndex[k][j]] > sol.col_value[colIndex[k][bj]])
+        for (size_t j = 1; j < colIndex[k].size(); ++j) {
+          if (sol.col_value[colIndex[k][j]] > sol.col_value[colIndex[k][bj]]) {
             bj = j;
+          }
+        }
         for (size_t j = 0; j < colIndex[k].size(); ++j) {
           colAge[k][j] = sol.col_value[colIndex[k][j]] < 1e-5 ? colAge[k][j] + 1 : 0;
           if (j != bj && colAge[k][j] >= st.age) {
@@ -790,12 +858,14 @@ Result solve(const Graph &G, const std::vector<NetTerms> &nets, const Settings &
           size_t w = 0;
           for (size_t j = 0; j < colIndex[k].size(); ++j) {
             HighsInt ni = mask[colIndex[k][j]];
-            if (ni < 0)
+            if (ni < 0) {
               continue;
+            }
             colIndex[k][w] = static_cast<int>(ni);
             colAge[k][w] = colAge[k][j];
-            if (w != j)
+            if (w != j) {
               cols[k][w] = std::move(cols[k][j]);
+            }
             ++w;
           }
           colIndex[k].resize(w);
@@ -809,8 +879,9 @@ Result solve(const Graph &G, const std::vector<NetTerms> &nets, const Settings &
     // Pricing at lengths L: exact (or subset) Steiner bound per net, the cheapest new tree, the bound at L.
     double bigSlack = 0; // Part 224: sum over nets above --exact of demand x (heuristic tree - subset bound) at L
     auto price = [&](const std::vector<double> &L) {
-      for (size_t e = 0; e < E; ++e)
+      for (size_t e = 0; e < E; ++e) {
         lenEps[e] = L[e] + kEps;
+      }
       std::vector<double> slack(K, 0.0);
       std::atomic<size_t> next{0};
       auto work = [&]() {
@@ -825,65 +896,76 @@ Result solve(const Graph &G, const std::vector<NetTerms> &nets, const Settings &
             double v = dreyfusWagner(V, lenEps, T, s, &tree);
             lb[k] = std::max(0.0, v - kEps * V.nNodes);
             cost = 0;
-            for (int e : tree)
+            for (int e : tree) {
               cost += L[e];
+            }
           } else {
             std::vector<int> sub = spreadSubset(V, T, st.exact);
             double v = dreyfusWagner(V, lenEps, sub, s, nullptr);
             lb[k] = std::max(0.0, v - kEps * V.nNodes);
             shortestPathTree(V, lenEps, T, s, tree);
             cost = 0;
-            for (int e : tree)
+            for (int e : tree) {
               cost += L[e];
+            }
             slack[k] = std::max(0.0, cost - lb[k]);
           }
           double cheapest = kInf;
           for (const auto &c : cols[k]) {
             double cc = 0;
-            for (int e : c)
+            for (int e : c) {
               cc += L[e];
+            }
             cheapest = std::min(cheapest, cc);
           }
           better[k] = cost < cheapest - 1e-9;
-          if (better[k])
+          if (better[k]) {
             cand[k] = tree;
+          }
         }
       };
       std::vector<std::thread> th;
-      for (int i = 0; i < st.threads; ++i)
+      for (int i = 0; i < st.threads; ++i) {
         th.emplace_back(work);
-      for (auto &t : th)
+      }
+      for (auto &t : th) {
         t.join();
+      }
       double b = 0;
       bigSlack = 0;
       for (size_t k = 0; k < K; ++k) {
         b += nets[k].demand * lb[k];
         bigSlack += nets[k].demand * slack[k];
       }
-      for (size_t e = 0; e < E; ++e)
+      for (size_t e = 0; e < E; ++e) {
         b -= G.edges[e].cap * L[e];
+      }
       return b;
     };
     const bool smoothed = st.smooth > 0 && !lenBest.empty();
     const std::vector<double> *at = &len;
     if (smoothed) {
-      for (size_t e = 0; e < E; ++e)
+      for (size_t e = 0; e < E; ++e) {
         lenSm[e] = st.smooth * lenBest[e] + (1 - st.smooth) * len[e];
+      }
       at = &lenSm;
     }
     double bound = price(*at);
     auto keepBest = [&](double b, const std::vector<double> &L) {
       if (b > res.lower || lenBest.empty()) {
-        if (b > res.lower)
+        if (b > res.lower) {
           res.lower = b;
-        if (st.smooth > 0)
+        }
+        if (st.smooth > 0) {
           lenBest = L;
+        }
       }
     };
     keepBest(bound, *at);
     size_t added = 0;
-    for (size_t k = 0; k < K; ++k)
+    for (size_t k = 0; k < K; ++k) {
       added += better[k] != 0;
+    }
     // Wentges' mispricing test (the push reviewer, 2026-11-29): a smoothed round counts only if one of its trees is
     // also cheaper than its net's columns at the master's own lengths -- such a tree is an improving column for the
     // master. Trees cheaper only at the smoothed lengths cannot move the master, and adding them round after round
@@ -891,15 +973,18 @@ Result solve(const Graph &G, const std::vector<NetTerms> &nets, const Settings &
     bool improving = false;
     if (smoothed && added > 0) {
       for (size_t k = 0; k < K && !improving; ++k) {
-        if (!better[k])
+        if (!better[k]) {
           continue;
+        }
         double c = 0, cheapest = kInf;
-        for (int e : cand[k])
+        for (int e : cand[k]) {
           c += len[e];
+        }
         for (const auto &col : cols[k]) {
           double cc = 0;
-          for (int e : col)
+          for (int e : col) {
             cc += len[e];
+          }
           cheapest = std::min(cheapest, cc);
         }
         improving = c < cheapest - 1e-9;
@@ -912,20 +997,22 @@ Result solve(const Graph &G, const std::vector<NetTerms> &nets, const Settings &
       at = &len;
     }
     added = 0;
-    for (size_t k = 0; k < K; ++k)
+    for (size_t k = 0; k < K; ++k) {
       if (better[k]) {
         addColumn(k, cand[k]);
         ++added;
       }
+    }
     res.rounds = r + 1;
     auto treeCols = [&]() {
       size_t n = 0;
-      for (const auto &c : colIndex)
+      for (const auto &c : colIndex) {
         n += c.size();
+      }
       return n;
     };
     double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    if (st.trace)
+    if (st.trace) {
       std::cerr << "round " << r << " [" << status << ", " << ipmIters << " ipm iterations]: master (fractional routing) " << res.master
                 << ", bound at these lengths "
                 << bound << " (best " << res.lower << "), " << added << " new trees, " << nRows - K
@@ -936,14 +1023,16 @@ Result solve(const Graph &G, const std::vector<NetTerms> &nets, const Settings &
                                      std::to_string(treeCols()) + " trees in the master"
                                : "")
                 << ", large-net slack " << bigSlack << "\n";
+    }
     // Converged: no cheaper column anywhere, or the certificate within half a unit of the fractional routing
     // (overflow comes in whole units, so the remaining gap cannot hide one).
     if (added == 0 || res.master - res.lower < st.gapTol) {
       res.converged = true;
       break;
     }
-    if (secs > st.timeLimit)
+    if (secs > st.timeLimit) {
       break;
+    }
   }
   return res;
 }
@@ -968,8 +1057,9 @@ struct Pick {
 
 double regionOverflow(const Graph &G, const std::vector<double> &load) {
   double o = 0;
-  for (size_t e = 0; e < G.edges.size(); ++e)
+  for (size_t e = 0; e < G.edges.size(); ++e) {
     o += std::max(0.0, load[e] - G.edges[e].cap);
+  }
   return o;
 }
 
@@ -984,9 +1074,11 @@ RepairStats repair(const Graph &G, const std::vector<NetTerms> &nets, const std:
                    int exact, int maxPasses, Pick &p) {
   const size_t E = G.edges.size(), K = nets.size();
   std::vector<double> load(E, 0.0), len(E);
-  for (size_t k = 0; k < K; ++k)
-    for (int e : p.tree[k])
+  for (size_t k = 0; k < K; ++k) {
+    for (int e : p.tree[k]) {
       load[e] += nets[k].demand;
+    }
+  }
   RepairStats rs;
   rs.before = regionOverflow(G, load);
   Scratch s;
@@ -997,18 +1089,23 @@ RepairStats repair(const Graph &G, const std::vector<NetTerms> &nets, const std:
     for (size_t k = 0; k < K; ++k) {
       const double d = nets[k].demand;
       bool hot = false;
-      for (int e : p.tree[k])
+      for (int e : p.tree[k]) {
         hot = hot || load[e] > G.edges[e].cap + 1e-9;
-      if (!hot)
+      }
+      if (!hot) {
         continue; // no edge of its tree is over capacity: no move can lower the objective
-      for (int e : p.tree[k])
+      }
+      for (int e : p.tree[k]) {
         load[e] -= d;
-      for (size_t e = 0; e < E; ++e)
+      }
+      for (size_t e = 0; e < E; ++e) {
         len[e] = std::max(0.0, load[e] + d - G.edges[e].cap) - std::max(0.0, load[e] - G.edges[e].cap) + kWire;
+      }
       auto cost = [&](const std::vector<int> &t) {
         double c = 0;
-        for (int e : t)
+        for (int e : t) {
           c += len[e];
+        }
         return c;
       };
       double cur = cost(p.tree[k]), best = cur;
@@ -1021,27 +1118,31 @@ RepairStats repair(const Graph &G, const std::vector<NetTerms> &nets, const std:
         }
       }
       const Graph &V = viewOf(G, nets[k], vb);
-      if (static_cast<int>(nets[k].terms.size()) <= exact)
+      if (static_cast<int>(nets[k].terms.size()) <= exact) {
         dreyfusWagner(V, len, nets[k].terms, s, &fresh);
-      else
+      } else {
         shortestPathTree(V, len, nets[k].terms, s, fresh);
+      }
       std::sort(fresh.begin(), fresh.end());
       bool useFresh = cost(fresh) < best - 1e-7;
       if (useFresh || pick) {
         p.tree[k] = useFresh ? fresh : *pick;
         ++moved;
       }
-      for (int e : p.tree[k])
+      for (int e : p.tree[k]) {
         load[e] += d;
+      }
     }
     rs.passes = pass + 1;
     rs.moves += moved;
-    if (moved == 0)
+    if (moved == 0) {
       break;
+    }
   }
   rs.after = regionOverflow(G, load);
-  for (const auto &t : p.tree)
+  for (const auto &t : p.tree) {
     rs.wire += t.size();
+  }
   return rs;
 }
 
@@ -1054,20 +1155,25 @@ Pick sampleMix(const Result &res, size_t K, int s) {
   std::uniform_real_distribution<double> u(0.0, 1.0);
   for (size_t k = 0; k < K; ++k) {
     const auto &w = res.weight[k];
-    if (w.empty())
+    if (w.empty()) {
       continue;
+    }
     size_t j = 0;
     if (s == 0) {
-      for (size_t i = 1; i < w.size(); ++i)
-        if (w[i] > w[j])
+      for (size_t i = 1; i < w.size(); ++i) {
+        if (w[i] > w[j]) {
           j = i;
+        }
+      }
     } else {
       double tot = 0;
-      for (double x : w)
+      for (double x : w) {
         tot += x;
+      }
       double r = u(rng) * tot;
-      for (j = 0; j + 1 < w.size() && r >= w[j]; ++j)
+      for (j = 0; j + 1 < w.size() && r >= w[j]; ++j) {
         r -= w[j];
+      }
     }
     p.tree[k] = res.trees[k][j];
   }
@@ -1079,11 +1185,13 @@ void writePick(const std::string &path, const Region &r, const Graph &G, const s
   std::ofstream f(path); // the --export header: gr/cg_merge.py reads the region from it
   f << "# cgbound export: region x " << r.x0 << "-" << r.x1 << " y " << r.y0 << "-" << r.y1 << ", " << what << "\n";
   for (size_t k = 0; k < nets.size(); ++k) {
-    if (p.tree[k].empty())
+    if (p.tree[k].empty()) {
       continue;
+    }
     f << "net " << nets[k].name << " " << p.tree[k].size() << "\n";
-    for (int e : p.tree[k])
+    for (int e : p.tree[k]) {
       f << G.edgeXY[e][0] << " " << G.edgeXY[e][1] << " " << (G.edgeXY[e][2] == 0 ? 'H' : 'V') << "\n";
+    }
   }
 }
 
@@ -1107,16 +1215,18 @@ MipStats mipChoose(const Graph &G, const std::vector<NetTerms> &nets,
   std::vector<std::vector<std::vector<int>>> c(K);
   std::vector<int> startJ(K, -1);
   for (size_t k = 0; k < K; ++k) {
-    if (p.tree[k].empty())
+    if (p.tree[k].empty()) {
       continue;
+    }
     std::vector<int> st = p.tree[k];
     std::sort(st.begin(), st.end());
     c[k].push_back(st);
     for (const auto &t0k : cand[k]) {
       std::vector<int> t = t0k;
       std::sort(t.begin(), t.end());
-      if (std::find(c[k].begin(), c[k].end(), t) == c[k].end())
+      if (std::find(c[k].begin(), c[k].end(), t) == c[k].end()) {
         c[k].push_back(std::move(t));
+      }
     }
     startJ[k] = 0;
   }
@@ -1124,18 +1234,23 @@ MipStats mipChoose(const Graph &G, const std::vector<NetTerms> &nets,
   std::vector<char> touched(E, 0);
   MipStats ms;
   for (size_t k = 0; k < K; ++k) {
-    if (c[k].empty())
+    if (c[k].empty()) {
       continue;
-    for (int e : c[k][0])
+    }
+    for (int e : c[k][0]) {
       startLoad[e] += nets[k].demand;
+    }
     if (c[k].size() == 1) {
-      for (int e : c[k][0])
+      for (int e : c[k][0]) {
         fixedLoad[e] += nets[k].demand;
+      }
     } else {
       ++ms.freeNets;
-      for (const auto &t : c[k])
-        for (int e : t)
+      for (const auto &t : c[k]) {
+        for (int e : t) {
           touched[e] = 1;
+        }
+      }
     }
   }
   ms.start = regionOverflow(G, startLoad);
@@ -1145,31 +1260,39 @@ MipStats mipChoose(const Graph &G, const std::vector<NetTerms> &nets,
   int nRows = 0;
   std::vector<std::pair<size_t, int>> colOf; // column -> (net, candidate)
   std::vector<int> netRow(K, -1);
-  for (size_t k = 0; k < K; ++k)
-    if (c[k].size() > 1)
+  for (size_t k = 0; k < K; ++k) {
+    if (c[k].size() > 1) {
       netRow[k] = nRows++;
-  for (size_t e = 0; e < E; ++e)
-    if (touched[e])
+    }
+  }
+  for (size_t e = 0; e < E; ++e) {
+    if (touched[e]) {
       edgeRow[e] = nRows++;
+    }
+  }
   lp.num_row_ = nRows;
   lp.row_lower_.assign(static_cast<size_t>(nRows), -kHighsInf);
   lp.row_upper_.assign(static_cast<size_t>(nRows), 0.0);
-  for (size_t k = 0; k < K; ++k)
-    if (netRow[k] >= 0)
+  for (size_t k = 0; k < K; ++k) {
+    if (netRow[k] >= 0) {
       lp.row_lower_[netRow[k]] = lp.row_upper_[netRow[k]] = 1.0;
+    }
+  }
   double constant = 0;
   for (size_t e = 0; e < E; ++e) {
-    if (edgeRow[e] >= 0)
+    if (edgeRow[e] >= 0) {
       lp.row_upper_[edgeRow[e]] = G.edges[e].cap - fixedLoad[e];
-    else
+    } else {
       constant += std::max(0.0, fixedLoad[e] - G.edges[e].cap);
+    }
   }
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.start_.assign(1, 0); // HighsSparseMatrix starts with start_ = {0}: one more push_back would shift every column
   HighsSolution start;
   for (size_t k = 0; k < K; ++k) {
-    if (netRow[k] < 0)
+    if (netRow[k] < 0) {
       continue;
+    }
     for (size_t j = 0; j < c[k].size(); ++j) {
       lp.col_cost_.push_back(kWire * static_cast<double>(c[k][j].size()));
       lp.col_lower_.push_back(0.0);
@@ -1188,8 +1311,9 @@ MipStats mipChoose(const Graph &G, const std::vector<NetTerms> &nets,
   }
   const size_t nx = colOf.size();
   for (size_t e = 0; e < E; ++e) {
-    if (edgeRow[e] < 0)
+    if (edgeRow[e] < 0) {
       continue;
+    }
     lp.col_cost_.push_back(1.0);
     lp.col_lower_.push_back(0.0);
     lp.col_upper_.push_back(kHighsInf);
@@ -1241,14 +1365,17 @@ MipStats mipChoose(const Graph &G, const std::vector<NetTerms> &nets,
     ms.status = "no free net";
   }
   std::vector<double> load(E, 0.0);
-  for (size_t k = 0; k < K; ++k)
-    for (int e : out.tree[k])
+  for (size_t k = 0; k < K; ++k) {
+    for (int e : out.tree[k]) {
       load[e] += nets[k].demand;
+    }
+  }
   ms.overflow = regionOverflow(G, load);
-  if (ms.overflow <= ms.start + 1e-9) // the incumbent guards this already; never hand back a worse choice
+  if (ms.overflow <= ms.start + 1e-9) { // the incumbent guards this already; never hand back a worse choice
     p = std::move(out);
-  else
+  } else {
     ms.overflow = ms.start;
+  }
   ms.secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
   return ms;
 }
@@ -1273,9 +1400,11 @@ LnsStats lnsChoose(const Graph &G, const std::vector<NetTerms> &nets,
   std::vector<double> load(E, 0.0), len(E);
   auto reload = [&]() {
     std::fill(load.begin(), load.end(), 0.0);
-    for (size_t k = 0; k < K; ++k)
-      for (int e : p.tree[k])
+    for (size_t k = 0; k < K; ++k) {
+      for (int e : p.tree[k]) {
         load[e] += nets[k].demand;
+      }
+    }
   };
   reload();
   LnsStats ls;
@@ -1287,9 +1416,11 @@ LnsStats lnsChoose(const Graph &G, const std::vector<NetTerms> &nets,
   while (!timeUp) {
     ++ls.passes;
     std::vector<int> seeds;
-    for (size_t e = 0; e < E; ++e)
-      if (load[e] > G.edges[e].cap + 1e-9)
+    for (size_t e = 0; e < E; ++e) {
+      if (load[e] > G.edges[e].cap + 1e-9) {
         seeds.push_back(static_cast<int>(e));
+      }
+    }
     std::stable_sort(seeds.begin(), seeds.end(), [&](int a, int b) {
       return load[a] - G.edges[a].cap > load[b] - G.edges[b].cap;
     });
@@ -1299,43 +1430,53 @@ LnsStats lnsChoose(const Graph &G, const std::vector<NetTerms> &nets,
         timeUp = true;
         break;
       }
-      if (load[seedEdge] <= G.edges[seedEdge].cap + 1e-9)
+      if (load[seedEdge] <= G.edges[seedEdge].cap + 1e-9) {
         continue; // an earlier piece cleared it
+      }
       std::vector<std::vector<int>> onEdge(E);
-      for (size_t k = 0; k < K; ++k)
-        for (int e : p.tree[k])
+      for (size_t k = 0; k < K; ++k) {
+        for (int e : p.tree[k]) {
           onEdge[e].push_back(static_cast<int>(k));
+        }
+      }
       std::vector<char> seenE(E, 0), inPiece(K, 0);
       std::vector<int> piece, queue{seedEdge};
       seenE[seedEdge] = 1;
-      for (size_t qi = 0; qi < queue.size() && piece.size() < pieceNets; ++qi)
+      for (size_t qi = 0; qi < queue.size() && piece.size() < pieceNets; ++qi) {
         for (int k : onEdge[queue[qi]]) {
-          if (inPiece[k] || piece.size() >= pieceNets)
+          if (inPiece[k] || piece.size() >= pieceNets) {
             continue;
+          }
           inPiece[k] = 1;
           piece.push_back(k);
-          for (int e2 : p.tree[k])
+          for (int e2 : p.tree[k]) {
             if (!seenE[e2] && load[e2] >= G.edges[e2].cap - 1e-9) {
               seenE[e2] = 1;
               queue.push_back(e2);
             }
+          }
         }
+      }
       std::vector<std::vector<std::vector<int>>> c2(K);
       size_t trees = 0;
       for (int k : piece) {
         c2[k] = cand[k];
         const double d = nets[k].demand;
-        for (int e : p.tree[k])
+        for (int e : p.tree[k]) {
           load[e] -= d;
-        for (size_t e = 0; e < E; ++e)
+        }
+        for (size_t e = 0; e < E; ++e) {
           len[e] = std::max(0.0, load[e] + d - G.edges[e].cap) - std::max(0.0, load[e] - G.edges[e].cap) + kWire;
-        for (int e : p.tree[k])
+        }
+        for (int e : p.tree[k]) {
           load[e] += d;
+        }
         const Graph &V = viewOf(G, nets[k], vb);
-        if (static_cast<int>(nets[k].terms.size()) <= exact)
+        if (static_cast<int>(nets[k].terms.size()) <= exact) {
           dreyfusWagner(V, len, nets[k].terms, sc, &fresh);
-        else
+        } else {
           shortestPathTree(V, len, nets[k].terms, sc, fresh);
+        }
         std::sort(fresh.begin(), fresh.end());
         c2[k].push_back(fresh);
         trees += c2[k].size();
@@ -1349,13 +1490,15 @@ LnsStats lnsChoose(const Graph &G, const std::vector<NetTerms> &nets,
         ++ls.improved;
         gained = true;
       }
-      if (trace)
+      if (trace) {
         std::cerr << "lns pass " << ls.passes << " piece " << ls.pieces << ": seed edge " << seedEdge << ", "
                   << piece.size() << " nets (" << ms.freeNets << " with a choice), " << trees << " trees: " << before
                   << " -> " << after << ", " << ms.status << ", " << ms.secs << " s, at " << elapsed() << " s\n";
+      }
     }
-    if (!gained)
+    if (!gained) {
       break;
+    }
   }
   ls.end = regionOverflow(G, load);
   ls.secs = elapsed();
@@ -1369,8 +1512,9 @@ LnsStats lnsChoose(const Graph &G, const std::vector<NetTerms> &nets,
 int failures = 0;
 void check(bool c, const std::string &what) {
   std::cout << (c ? "  ok   " : "  FAIL ") << what << "\n";
-  if (!c)
+  if (!c) {
     ++failures;
+  }
 }
 
 Design parseText(const std::string &path, const std::string &text) {
@@ -1393,7 +1537,7 @@ void testSteinerExact() {
     seed = seed * 1103515245u + 12345u;
     return 0.1 + (seed >> 16) % 100 / 25.0;
   };
-  for (int y = 0; y < 3; ++y)
+  for (int y = 0; y < 3; ++y) {
     for (int x = 0; x < 3; ++x) {
       int v = y * 3 + x;
       if (x + 1 < 3) {
@@ -1409,41 +1553,52 @@ void testSteinerExact() {
         len.push_back(rnd());
       }
     }
+  }
   std::vector<int> terms{0, 2, 6, 8};
   auto brute = [&]() {
     double best = kInf;
     std::vector<int> others{1, 3, 4, 5, 7};
     for (int m = 0; m < 32; ++m) {
       std::vector<char> in(9, 0);
-      for (int t : terms)
+      for (int t : terms) {
         in[t] = 1;
-      for (int i = 0; i < 5; ++i)
-        if (m >> i & 1)
+      }
+      for (int i = 0; i < 5; ++i) {
+        if (m >> i & 1) {
           in[others[i]] = 1;
+        }
+      }
       // Prim over the induced subgraph
       std::vector<char> done(9, 0);
       std::vector<double> key(9, kInf);
       key[0] = 0;
       double tot = 0;
       int cnt = 0, need = 0;
-      for (int v = 0; v < 9; ++v)
+      for (int v = 0; v < 9; ++v) {
         need += in[v];
+      }
       for (;;) {
         int u = -1;
-        for (int v = 0; v < 9; ++v)
-          if (in[v] && !done[v] && key[v] < kInf && (u < 0 || key[v] < key[u]))
+        for (int v = 0; v < 9; ++v) {
+          if (in[v] && !done[v] && key[v] < kInf && (u < 0 || key[v] < key[u])) {
             u = v;
-        if (u < 0)
+          }
+        }
+        if (u < 0) {
           break;
+        }
         done[u] = 1;
         tot += key[u];
         ++cnt;
-        for (auto [w, e] : G.adj[u])
-          if (in[w] && !done[w] && len[e] < key[w])
+        for (auto [w, e] : G.adj[u]) {
+          if (in[w] && !done[w] && len[e] < key[w]) {
             key[w] = len[e];
+          }
+        }
       }
-      if (cnt == need)
+      if (cnt == need) {
         best = std::min(best, tot);
+      }
     }
     return best;
   };
@@ -1452,16 +1607,18 @@ void testSteinerExact() {
   double dw = dreyfusWagner(G, len, terms, s, &tree);
   double bf = brute();
   double tc = 0;
-  for (int e : tree)
+  for (int e : tree) {
     tc += len[e];
+  }
   check(std::fabs(dw - bf) < 1e-9, "Dreyfus-Wagner equals brute force on a 3 x 3 grid, 4 corners (" +
                                        std::to_string(dw) + " vs " + std::to_string(bf) + ")");
   check(std::fabs(tc - dw) < 1e-9, "its reconstructed tree costs what it reports");
   std::vector<int> spt;
   shortestPathTree(G, len, terms, s, spt);
   double sc = 0;
-  for (int e : spt)
+  for (int e : spt) {
     sc += len[e];
+  }
   check(sc >= dw - 1e-9, "the shortest-path heuristic is never below the exact Steiner tree");
 }
 
@@ -1556,8 +1713,9 @@ void testRandomTight() {
     for (int k = 0; k < 14; ++k) {
       int np = 2 + rnd(3);
       gr += "n" + std::to_string(k) + " " + std::to_string(k) + " " + std::to_string(np) + " 1\n";
-      for (int p = 0; p < np; ++p)
+      for (int p = 0; p < np; ++p) {
         gr += std::to_string(5 + 10 * rnd(5)) + " " + std::to_string(5 + 10 * rnd(5)) + " 1\n";
+      }
     }
     gr += "0\n";
     Design d = parseText("cgbound_selftest_random.gr", gr);
@@ -1570,9 +1728,10 @@ void testRandomTight() {
     st.gapTol = 1e-6;
     Result res = solve(G, nets, st);
     ok = ok && res.lower <= res.master + 1e-6;
-    if (!(res.converged && res.allExact && std::fabs(res.lower - res.master) < 1e-4))
+    if (!(res.converged && res.allExact && std::fabs(res.lower - res.master) < 1e-4)) {
       std::cout << "    trial " << trial << ": converged " << res.converged << ", exact " << res.allExact << ", bound "
                 << res.lower << ", master " << res.master << "\n";
+    }
     tight = tight && res.converged && res.allExact && std::fabs(res.lower - res.master) < 1e-4;
   }
   check(ok, "random 5 x 5 instances: bound <= fractional routing overflow");
@@ -1594,8 +1753,9 @@ void testStabilized() {
     for (int k = 0; k < 14; ++k) {
       int np = 2 + rnd(3);
       gr += "n" + std::to_string(k) + " " + std::to_string(k) + " " + std::to_string(np) + " 1\n";
-      for (int p = 0; p < np; ++p)
+      for (int p = 0; p < np; ++p) {
         gr += std::to_string(5 + 10 * rnd(5)) + " " + std::to_string(5 + 10 * rnd(5)) + " 1\n";
+      }
     }
     gr += "0\n";
     Design d = parseText("cgbound_selftest_stab.gr", gr);
@@ -1615,10 +1775,11 @@ void testStabilized() {
     same = same && std::fabs(res.master - plain.master) < 1e-4;
     aged = aged || res.aged > 0;
     misp = misp || res.mispriced > 0;
-    if (!(res.converged && std::fabs(res.lower - res.master) < 1e-4 && std::fabs(res.master - plain.master) < 1e-4))
+    if (!(res.converged && std::fabs(res.lower - res.master) < 1e-4 && std::fabs(res.master - plain.master) < 1e-4)) {
       std::cout << "    trial " << trial << ": converged " << res.converged << ", bound " << res.lower << ", master "
                 << res.master << " (plain " << plain.master << "), aged " << res.aged << ", mispriced "
                 << res.mispriced << "\n";
+    }
   }
   check(ok, "smoothed and aged: bound <= fractional routing overflow");
   check(tight, "smoothed and aged: the bound reaches the fractional optimum at convergence");
@@ -1644,8 +1805,9 @@ void testRounding() {
     for (int k = 0; k < 16; ++k) {
       int np = 2 + rnd(3);
       gr += "n" + std::to_string(k) + " " + std::to_string(k) + " " + std::to_string(np) + " 1\n";
-      for (int q = 0; q < np; ++q)
+      for (int q = 0; q < np; ++q) {
         gr += std::to_string(5 + 10 * rnd(5)) + " " + std::to_string(5 + 10 * rnd(5)) + " 1\n";
+      }
     }
     gr += "0\n";
     Design d = parseText("cgbound_selftest_round.gr", gr);
@@ -1660,16 +1822,20 @@ void testRounding() {
     for (int smp = 0; smp <= 4; ++smp) {
       Pick p = sampleMix(res, nets.size(), smp), again = sampleMix(res, nets.size(), smp);
       same = same && p.tree == again.tree;
-      for (size_t k = 0; k < nets.size(); ++k)
+      for (size_t k = 0; k < nets.size(); ++k) {
         sampled = sampled || (smp > 0 && res.trees[k].size() > 1);
+      }
       RepairStats rs = repair(G, nets, res.trees, st.exact, 100, p);
       monotone = monotone && rs.after <= rs.before + 1e-9;
-      if (res.converged && res.allExact)
+      if (res.converged && res.allExact) {
         aboveOpt = aboveOpt && rs.after >= res.master - 1e-6;
+      }
       std::vector<double> load(G.edges.size(), 0.0);
-      for (size_t k = 0; k < nets.size(); ++k)
-        for (int e : p.tree[k])
+      for (size_t k = 0; k < nets.size(); ++k) {
+        for (int e : p.tree[k]) {
           load[e] += nets[k].demand;
+        }
+      }
       monotone = monotone && std::fabs(regionOverflow(G, load) - rs.after) < 1e-9;
     }
   }
@@ -1707,8 +1873,9 @@ void testMip() {
                      "minimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\nnum net 5\n";
     for (int k = 0; k < 5; ++k) {
       gr += "n" + std::to_string(k) + " " + std::to_string(k) + " 2 1\n";
-      for (int q = 0; q < 2; ++q)
+      for (int q = 0; q < 2; ++q) {
         gr += std::to_string(5 + 10 * rnd(4)) + " " + std::to_string(5 + 10 * rnd(4)) + " 1\n";
+      }
     }
     gr += "0\n";
     Design d = parseText("cgbound_selftest_mip.gr", gr);
@@ -1725,8 +1892,9 @@ void testMip() {
       for (size_t j = 0; j < res.pool[k].size() && j < 3; ++j) {
         std::vector<int> t = res.pool[k][j];
         std::sort(t.begin(), t.end());
-        if (std::find(cand[k].begin(), cand[k].end(), t) == cand[k].end())
+        if (std::find(cand[k].begin(), cand[k].end(), t) == cand[k].end()) {
           cand[k].push_back(t);
+        }
       }
     }
     // brute force: overflow + kWire x wire over every combination of candidates
@@ -1735,8 +1903,9 @@ void testMip() {
       size_t w = 0;
       for (size_t k = 0; k < K; ++k) {
         w += tr[k].size();
-        for (int e : tr[k])
+        for (int e : tr[k]) {
           load[e] += nets[k].demand;
+        }
       }
       return regionOverflow(G, load) + kWire * static_cast<double>(w);
     };
@@ -1744,23 +1913,28 @@ void testMip() {
     std::vector<size_t> ix(K, 0);
     for (;;) {
       std::vector<std::vector<int>> tr(K);
-      for (size_t k = 0; k < K; ++k)
-        if (!cand[k].empty())
+      for (size_t k = 0; k < K; ++k) {
+        if (!cand[k].empty()) {
           tr[k] = cand[k][ix[k]];
+        }
+      }
       brute = std::min(brute, value(tr));
       size_t k = 0;
       while (k < K && (cand[k].empty() || ++ix[k] == cand[k].size())) {
         ix[k] = 0;
         ++k;
       }
-      if (k == K)
+      if (k == K) {
         break;
+      }
     }
     Pick p;
     p.tree.resize(K);
-    for (size_t k = 0; k < K; ++k)
-      if (!cand[k].empty())
+    for (size_t k = 0; k < K; ++k) {
+      if (!cand[k].empty()) {
         p.tree[k] = cand[k].back(); // start from the last candidate: usually not the best
+      }
+    }
     double startV = value(p.tree);
     MipStats ms = mipChoose(G, nets, cand, 60, "", p);
     exact = exact && std::fabs(value(p.tree) - brute) < 1e-7;
@@ -1787,8 +1961,9 @@ void testLns() {
     for (int k = 0; k < 16; ++k) {
       int np = 2 + rnd(3);
       gr += "n" + std::to_string(k) + " " + std::to_string(k) + " " + std::to_string(np) + " 1\n";
-      for (int q = 0; q < np; ++q)
+      for (int q = 0; q < np; ++q) {
         gr += std::to_string(5 + 10 * rnd(5)) + " " + std::to_string(5 + 10 * rnd(5)) + " 1\n";
+      }
     }
     gr += "0\n";
     Design d = parseText("cgbound_selftest_lns.gr", gr);
@@ -1804,15 +1979,19 @@ void testLns() {
     for (size_t pieceNets : {size_t(3), K}) {
       Pick p = sampleMix(res, K, 0), q = p;
       std::vector<double> load(G.edges.size(), 0.0);
-      for (size_t k = 0; k < K; ++k)
-        for (int e : p.tree[k])
+      for (size_t k = 0; k < K; ++k) {
+        for (int e : p.tree[k]) {
           load[e] += nets[k].demand;
+        }
+      }
       const double start = regionOverflow(G, load);
       LnsStats ls = lnsChoose(G, nets, res.pool, st.exact, 60, pieceNets, 30, p, false);
       std::fill(load.begin(), load.end(), 0.0);
-      for (size_t k = 0; k < K; ++k)
-        for (int e : p.tree[k])
+      for (size_t k = 0; k < K; ++k) {
+        for (int e : p.tree[k]) {
           load[e] += nets[k].demand;
+        }
+      }
       monotone = monotone && ls.end <= start + 1e-9 && std::fabs(regionOverflow(G, load) - ls.end) < 1e-9 &&
                  std::fabs(ls.start - start) < 1e-9;
       gained = gained || ls.end < start - 1e-9;
@@ -1834,8 +2013,9 @@ bool parseInt(const char *s, int &out) {
   char *end = nullptr;
   errno = 0;
   long v = std::strtol(s, &end, 10);
-  if (errno || end == s || *end || v < INT_MIN || v > INT_MAX)
+  if (errno || end == s || *end || v < INT_MIN || v > INT_MAX) {
     return false;
+  }
   out = static_cast<int>(v);
   return true;
 }
@@ -1843,8 +2023,9 @@ bool parseReal(const char *s, double &out) {
   char *end = nullptr;
   errno = 0;
   double v = std::strtod(s, &end);
-  if (errno || end == s || *end || !std::isfinite(v))
+  if (errno || end == s || *end || !std::isfinite(v)) {
     return false;
+  }
   out = v;
   return true;
 }
@@ -1886,43 +2067,43 @@ int main(int argc, char **argv) {
   for (int i = 6; i + 1 < argc; i += 2) {
     std::string a = argv[i];
     bool ok = true;
-    if (a == "--rounds")
+    if (a == "--rounds") {
       ok = parseInt(argv[i + 1], st.rounds);
-    else if (a == "--time")
+    } else if (a == "--time") {
       ok = parseReal(argv[i + 1], st.timeLimit);
-    else if (a == "--exact")
+    } else if (a == "--exact") {
       ok = parseInt(argv[i + 1], st.exact);
-    else if (a == "--threads")
+    } else if (a == "--threads") {
       ok = parseInt(argv[i + 1], st.threads);
-    else if (a == "--seed")
+    } else if (a == "--seed") {
       seedPath = argv[i + 1];
-    else if (a == "--export")
+    } else if (a == "--export") {
       exportPath = argv[i + 1];
-    else if (a == "--smooth")
+    } else if (a == "--smooth") {
       ok = parseReal(argv[i + 1], st.smooth);
-    else if (a == "--age")
+    } else if (a == "--age") {
       ok = parseInt(argv[i + 1], st.age);
-    else if (a == "--sample")
+    } else if (a == "--sample") {
       ok = parseInt(argv[i + 1], samples);
-    else if (a == "--sample-out")
+    } else if (a == "--sample-out") {
       sampleOut = argv[i + 1];
-    else if (a == "--repair-passes")
+    } else if (a == "--repair-passes") {
       ok = parseInt(argv[i + 1], repairPasses);
-    else if (a == "--mip")
+    } else if (a == "--mip") {
       ok = parseReal(argv[i + 1], mipTime);
-    else if (a == "--lns")
+    } else if (a == "--lns") {
       ok = parseReal(argv[i + 1], lnsTime);
-    else if (a == "--lns-nets")
+    } else if (a == "--lns-nets") {
       ok = parseInt(argv[i + 1], lnsNets);
-    else if (a == "--lns-piece-time")
+    } else if (a == "--lns-piece-time") {
       ok = parseReal(argv[i + 1], lnsPieceTime);
-    else if (a == "--mip-pool" && (std::string(argv[i + 1]) == "mix" || std::string(argv[i + 1]) == "all"))
+    } else if (a == "--mip-pool" && (std::string(argv[i + 1]) == "mix" || std::string(argv[i + 1]) == "all")) {
       mipAll = std::string(argv[i + 1]) == "all";
-    else if (a == "--fix-outside" && (std::string(argv[i + 1]) == "0" || std::string(argv[i + 1]) == "1"))
+    } else if (a == "--fix-outside" && (std::string(argv[i + 1]) == "0" || std::string(argv[i + 1]) == "1")) {
       fixOutside = std::string(argv[i + 1]) == "1";
-    else if (a == "--solver" && (std::string(argv[i + 1]) == "ipm" || std::string(argv[i + 1]) == "simplex"))
+    } else if (a == "--solver" && (std::string(argv[i + 1]) == "ipm" || std::string(argv[i + 1]) == "simplex")) {
       st.ipm = std::string(argv[i + 1]) == "ipm";
-    else {
+    } else {
       std::cerr << "unknown option " << a << "\n";
       return 2;
     }
@@ -1958,8 +2139,9 @@ int main(int argc, char **argv) {
   Graph G = buildGraph(d.grid, r);
   std::vector<NetTerms> nets = buildNets(d, r, G.nNodes - 1);
   size_t big = 0;
-  for (const NetTerms &n : nets)
+  for (const NetTerms &n : nets) {
     big += static_cast<int>(n.terms.size()) > st.exact;
+  }
   std::cerr << "region x " << r.x0 << "-" << r.x1 << " y " << r.y0 << "-" << r.y1 << ": " << G.nNodes << " nodes, "
             << G.edges.size() << " edges, " << nets.size() << " nets with two or more nodes (" << big
             << " above --exact " << st.exact << ": subset bound, heuristic trees)\n";
@@ -1980,13 +2162,15 @@ int main(int argc, char **argv) {
     const int O = G.nNodes - 1;
     G.adjIn = G.adj;
     G.adjIn[O].clear();
-    for (auto &a : G.adjIn)
+    for (auto &a : G.adjIn) {
       a.erase(std::remove_if(a.begin(), a.end(), [&](const std::pair<int, int> &x) { return x.first == O; }), a.end());
+    }
     nets = std::move(fx.nets);
     seed = std::move(fx.seed);
     big = 0;
-    for (const NetTerms &n : nets)
+    for (const NetTerms &n : nets) {
       big += static_cast<int>(n.terms.size()) > st.exact;
+    }
     std::cerr << "fixed outside (seed " << seedPath << "): " << fx.touched << " nets with region wire, " << nets.size()
               << " routed in the region (" << fx.pieces << " outside pieces, " << big << " above --exact), "
               << fx.background << " held as background load (" << bgSum << " units)\n";
@@ -2008,11 +2192,13 @@ int main(int argc, char **argv) {
       << res.master << ", rounds " << res.rounds << "\n";
     size_t written = 0;
     for (size_t k = 0; k < nets.size(); ++k) {
-      if (res.heaviest[k].empty())
+      if (res.heaviest[k].empty()) {
         continue;
+      }
       f << "net " << nets[k].name << " " << res.heaviest[k].size() << "\n";
-      for (int e : res.heaviest[k])
+      for (int e : res.heaviest[k]) {
         f << G.edgeXY[e][0] << " " << G.edgeXY[e][1] << " " << (G.edgeXY[e][2] == 0 ? 'H' : 'V') << "\n";
+      }
       ++written;
     }
     std::cerr << "export " << exportPath << ": " << written << " nets\n";
@@ -2029,13 +2215,16 @@ int main(int argc, char **argv) {
     std::vector<Job> jobs;
     if (!seed.empty()) {
       Job j{"seed", sampleMix(res, nets.size(), 0), {}};
-      for (size_t k = 0; k < nets.size(); ++k)
-        if (!seed[k].empty())
+      for (size_t k = 0; k < nets.size(); ++k) {
+        if (!seed[k].empty()) {
           j.p.tree[k] = seed[k];
+        }
+      }
       jobs.push_back(std::move(j));
     }
-    for (int s = 0; s <= samples; ++s)
+    for (int s = 0; s <= samples; ++s) {
       jobs.push_back({s == 0 ? "heaviest" : "sample " + std::to_string(s), sampleMix(res, nets.size(), s), {}});
+    }
     std::atomic<size_t> next{0};
     auto t0 = std::chrono::steady_clock::now();
     auto work = [&]() {
@@ -2047,20 +2236,22 @@ int main(int argc, char **argv) {
       }
     };
     std::vector<std::thread> th;
-    for (int i = 0; i < st.threads; ++i)
+    for (int i = 0; i < st.threads; ++i) {
       th.emplace_back(work);
-    for (auto &t : th)
+    }
+    for (auto &t : th) {
       t.join();
+    }
     size_t best = jobs.size();
     std::cout << "start\tbefore\tafter\tpasses\tmoves\twire\n";
     for (size_t i = 0; i < jobs.size(); ++i) {
       const RepairStats &q = jobs[i].rs;
       std::cout << jobs[i].name << "\t" << q.before << "\t" << q.after << "\t" << q.passes << "\t" << q.moves << "\t"
                 << q.wire << "\n";
-      if (jobs[i].name != "seed" &&
-          (best == jobs.size() || q.after < jobs[best].rs.after - 1e-9 ||
-           (q.after < jobs[best].rs.after + 1e-9 && q.wire < jobs[best].rs.wire)))
+      if (jobs[i].name != "seed" && (best == jobs.size() || q.after < jobs[best].rs.after - 1e-9 ||
+                                     (q.after < jobs[best].rs.after + 1e-9 && q.wire < jobs[best].rs.wire))) {
         best = i;
+      }
     }
     writePick(sampleOut + ".sample", r, G, nets, jobs[best].p, "Part 233 best rounded start: " + jobs[best].name + ", " +
               std::to_string(jobs[best].rs.before) + " -> " + std::to_string(jobs[best].rs.after));
@@ -2075,13 +2266,17 @@ int main(int argc, char **argv) {
       // every start's repaired tree -- from the best start as the incumbent, then repaired once more (a fresh tree
       // can still beat the pool); PREFIX.mip
       std::vector<std::vector<std::vector<int>>> cand = mipAll ? res.pool : res.trees;
-      for (const Job &j : jobs)
-        for (size_t k = 0; k < nets.size(); ++k)
-          if (!j.p.tree[k].empty())
+      for (const Job &j : jobs) {
+        for (size_t k = 0; k < nets.size(); ++k) {
+          if (!j.p.tree[k].empty()) {
             cand[k].push_back(j.p.tree[k]);
+          }
+        }
+      }
       size_t from = best;
-      if (!seed.empty() && jobs[0].rs.after < jobs[best].rs.after - 1e-9)
+      if (!seed.empty() && jobs[0].rs.after < jobs[best].rs.after - 1e-9) {
         from = 0;
+      }
       Pick p = jobs[from].p;
       std::string what = "Part 233 from " + jobs[from].name;
       if (mipTime >= 0) {

@@ -113,8 +113,9 @@ std::vector<NetBox> boxes(const Design &d) {
   const RoutingGrid &g = d.grid;
   std::vector<NetBox> out;
   for (const gr_io::Net &n : d.nets) {
-    if (n.pins.size() > 1000 || n.pins.size() < 2)
+    if (n.pins.size() > 1000 || n.pins.size() < 2) {
       continue;
+    }
     NetBox b{INT_MAX, INT_MAX, INT_MIN, INT_MIN, static_cast<long long>(n.minWidth) + g.minSpacing[0], {}};
     for (const gr_io::Pin &p : n.pins) {
       b.x0 = std::min(b.x0, p.x);
@@ -122,11 +123,13 @@ std::vector<NetBox> boxes(const Design &d) {
       b.x1 = std::max(b.x1, p.x);
       b.y1 = std::max(b.y1, p.y);
       std::pair<int, int> t{p.x, p.y};
-      if (std::find(b.tiles.begin(), b.tiles.end(), t) == b.tiles.end())
+      if (std::find(b.tiles.begin(), b.tiles.end(), t) == b.tiles.end()) {
         b.tiles.push_back(t);
+      }
     }
-    if (b.tiles.size() < 2)
+    if (b.tiles.size() < 2) {
       continue;
+    }
     out.push_back(std::move(b));
   }
   return out;
@@ -143,11 +146,13 @@ void fft(std::vector<std::complex<double>> &a) { // in place, radix 2; a.size() 
   const size_t n = a.size();
   for (size_t i = 1, j = 0; i < n; ++i) {
     size_t bit = n >> 1;
-    for (; j & bit; bit >>= 1)
+    for (; j & bit; bit >>= 1) {
       j ^= bit;
+    }
     j ^= bit;
-    if (i < j)
+    if (i < j) {
       std::swap(a[i], a[j]);
+    }
   }
   const double pi = std::acos(-1.0);
   for (size_t len = 2; len <= n; len <<= 1) {
@@ -172,12 +177,13 @@ Spectrum spectrumOf(const std::vector<double> &field, int nx, int ny) {
   const int mx = (nx + s - 1) / s, my = (ny + s - 1) / s;
   std::vector<double> b(static_cast<size_t>(mx) * my, 0);
   std::vector<int> cnt(b.size(), 0);
-  for (int y = 0; y < ny; ++y)
+  for (int y = 0; y < ny; ++y) {
     for (int x = 0; x < nx; ++x) {
       const size_t k = static_cast<size_t>(y / s) * mx + x / s;
       b[k] += field[static_cast<size_t>(y) * nx + x];
       ++cnt[k];
     }
+  }
   double mean = 0;
   for (size_t k = 0; k < b.size(); ++k) {
     b[k] /= cnt[k];
@@ -185,15 +191,17 @@ Spectrum spectrumOf(const std::vector<double> &field, int nx, int ny) {
   }
   mean /= b.size();
   int nxp = 1, nyp = 1; // each side padded to its own power of two
-  while (nxp < mx)
+  while (nxp < mx) {
     nxp <<= 1;
-  while (nyp < my)
+  }
+  while (nyp < my) {
     nyp <<= 1;
+  }
   const int n = std::max(nxp, nyp); // radial bins: physical frequency x n, k = 1..n/2
   const double pi = std::acos(-1.0);
   std::vector<std::complex<double>> a(static_cast<size_t>(nxp) * nyp, 0);
   double var = 0;
-  for (int y = 0; y < my; ++y)
+  for (int y = 0; y < my; ++y) {
     for (int x = 0; x < mx; ++x) {
       const double wx = mx > 1 ? 0.5 - 0.5 * std::cos(2 * pi * x / (mx - 1)) : 1.0;
       const double wy = my > 1 ? 0.5 - 0.5 * std::cos(2 * pi * y / (my - 1)) : 1.0;
@@ -201,47 +209,58 @@ Spectrum spectrumOf(const std::vector<double> &field, int nx, int ny) {
       var += v * v;
       a[static_cast<size_t>(y) * nxp + x] = v * wx * wy;
     }
-  if (!(var > 0))
+  }
+  if (!(var > 0)) {
     return sp;
+  }
   std::vector<std::complex<double>> row(nxp), col(nyp);
   for (int y = 0; y < nyp; ++y) { // rows, then columns
-    for (int x = 0; x < nxp; ++x)
+    for (int x = 0; x < nxp; ++x) {
       row[x] = a[static_cast<size_t>(y) * nxp + x];
+    }
     fft(row);
-    for (int x = 0; x < nxp; ++x)
+    for (int x = 0; x < nxp; ++x) {
       a[static_cast<size_t>(y) * nxp + x] = row[x];
+    }
   }
   for (int x = 0; x < nxp; ++x) {
-    for (int y = 0; y < nyp; ++y)
+    for (int y = 0; y < nyp; ++y) {
       col[y] = a[static_cast<size_t>(y) * nxp + x];
+    }
     fft(col);
-    for (int y = 0; y < nyp; ++y)
+    for (int y = 0; y < nyp; ++y) {
       a[static_cast<size_t>(y) * nxp + x] = col[y];
+    }
   }
   std::vector<double> pk(n / 2 + 1, 0);
   std::vector<long long> nk(n / 2 + 1, 0);
-  for (int y = 0; y < nyp; ++y)
+  for (int y = 0; y < nyp; ++y) {
     for (int x = 0; x < nxp; ++x) {
       const int kx = x <= nxp / 2 ? x : x - nxp, ky = y <= nyp / 2 ? y : y - nyp;
       const double fx = double(kx) / nxp, fy = double(ky) / nyp; // cycles per averaged cell
       const int k = static_cast<int>(std::lround(std::sqrt(fx * fx + fy * fy) * n));
-      if (k < 1 || k > n / 2)
+      if (k < 1 || k > n / 2) {
         continue;
+      }
       pk[k] += std::norm(a[static_cast<size_t>(y) * nxp + x]);
       ++nk[k];
     }
+  }
   double tot = 0, mom = 0, large = 0, small = 0;
   for (int k = 1; k <= n / 2; ++k) {
     tot += pk[k];
     mom += k * pk[k];
     const double lambda = double(n) * s / k;
-    if (lambda > 64)
+    if (lambda > 64) {
       large += pk[k];
-    if (lambda < 8)
+    }
+    if (lambda < 8) {
       small += pk[k];
+    }
   }
-  if (!(tot > 0))
+  if (!(tot > 0)) {
     return sp;
+  }
   sp.ok = true;
   sp.len = double(n) * s / (mom / tot);
   sp.rel = sp.len / std::sqrt(double(nx) * ny);
@@ -250,11 +269,12 @@ Spectrum spectrumOf(const std::vector<double> &field, int nx, int ny) {
   sp.small = sp.smallOk ? small / tot : 0;
   double sx = 0, sy = 0, sxx = 0, sxy = 0;
   int m = 0;
-  for (int k = 2; k <= n / 4; ++k)
+  for (int k = 2; k <= n / 4; ++k) {
     if (nk[k] > 0 && pk[k] > 0) {
       const double lx = std::log(double(k)), ly = std::log(pk[k] / nk[k]);
       sx += lx, sy += ly, sxx += lx * lx, sxy += lx * ly, ++m;
     }
+  }
   sp.slope = m >= 2 && m * sxx - sx * sx > 0 ? (m * sxy - sx * sy) / (m * sxx - sx * sx) : 0;
   return sp;
 }
@@ -268,8 +288,9 @@ struct Features {
 };
 
 double pct(std::vector<double> v, double q) {
-  if (v.empty())
+  if (v.empty()) {
     return 0;
+  }
   size_t k = std::min(v.size() - 1, static_cast<size_t>(q * v.size()));
   std::nth_element(v.begin(), v.begin() + static_cast<long>(k), v.end());
   return v[k];
@@ -283,19 +304,27 @@ Features analyze(const Design &d) {
   f.tiles = static_cast<long long>(g.nx) * g.ny;
   // 2D capacities.
   std::vector<double> capH(static_cast<size_t>(g.nx - 1) * g.ny, 0), capV(static_cast<size_t>(g.nx) * (g.ny - 1), 0);
-  for (int y = 0; y < g.ny; ++y)
-    for (int x = 0; x + 1 < g.nx; ++x)
-      for (int l = 0; l < g.nLayers; ++l)
+  for (int y = 0; y < g.ny; ++y) {
+    for (int x = 0; x + 1 < g.nx; ++x) {
+      for (int l = 0; l < g.nLayers; ++l) {
         capH[static_cast<size_t>(y) * (g.nx - 1) + x] += g.hcap[g.hIndex(x, y, l)];
-  for (int y = 0; y + 1 < g.ny; ++y)
-    for (int x = 0; x < g.nx; ++x)
-      for (int l = 0; l < g.nLayers; ++l)
+      }
+    }
+  }
+  for (int y = 0; y + 1 < g.ny; ++y) {
+    for (int x = 0; x < g.nx; ++x) {
+      for (int l = 0; l < g.nLayers; ++l) {
         capV[static_cast<size_t>(y) * g.nx + x] += g.vcap[g.vIndex(x, y, l)];
+      }
+    }
+  }
   double capTotal = 0;
-  for (double c : capH)
+  for (double c : capH) {
     capTotal += c;
-  for (double c : capV)
+  }
+  for (double c : capV) {
     capTotal += c;
+  }
   // Demand and RUDY via 2D difference arrays (each net adds a constant over
   // a rectangle of edges).
   std::vector<double> dH((g.nx + 1) * static_cast<size_t>(g.ny + 1), 0), dV(dH.size(), 0);
@@ -312,71 +341,86 @@ Features analyze(const Design &d) {
     int w = b.x1 - b.x0, h = b.y1 - b.y0;
     demand += static_cast<double>(w + h) * b.amount;
     longNets += (w + h) * 10 > dieHalf;
-    if (w > 0) // horizontal edges x0..x1-1 in rows y0..y1
+    if (w > 0) { // horizontal edges x0..x1-1 in rows y0..y1
       addRect(dH, b.x0, b.y0, b.x1 - 1, b.y1, static_cast<double>(b.amount) / (h + 1));
-    if (h > 0) // vertical edges y0..y1-1 in columns x0..x1
+    }
+    if (h > 0) { // vertical edges y0..y1-1 in columns x0..x1
       addRect(dV, b.x0, b.y0, b.x1, b.y1 - 1, static_cast<double>(b.amount) / (w + 1));
+    }
   }
   f.util = capTotal > 0 ? demand / capTotal : 0;
   f.longShare = nb.empty() ? 0 : static_cast<double>(longNets) / nb.size();
   auto prefix = [&](std::vector<double> &a) {
-    for (int y = 0; y <= g.ny; ++y)
+    for (int y = 0; y <= g.ny; ++y) {
       for (int x = 0; x <= g.nx; ++x) {
         double v = a[static_cast<size_t>(y) * (g.nx + 1) + x];
-        if (x > 0)
+        if (x > 0) {
           v += a[static_cast<size_t>(y) * (g.nx + 1) + x - 1];
-        if (y > 0)
+        }
+        if (y > 0) {
           v += a[static_cast<size_t>(y - 1) * (g.nx + 1) + x];
-        if (x > 0 && y > 0)
+        }
+        if (x > 0 && y > 0) {
           v -= a[static_cast<size_t>(y - 1) * (g.nx + 1) + x - 1];
+        }
         a[static_cast<size_t>(y) * (g.nx + 1) + x] = v;
       }
+    }
   };
   prefix(dH);
   prefix(dV);
   std::vector<double> ratios;
   long long over = 0;
   double excess = 0, unit = 1 + g.minSpacing[0];
-  for (int y = 0; y < g.ny; ++y)
+  for (int y = 0; y < g.ny; ++y) {
     for (int x = 0; x + 1 < g.nx; ++x) {
       double c = capH[static_cast<size_t>(y) * (g.nx - 1) + x], e = dH[static_cast<size_t>(y) * (g.nx + 1) + x];
-      if (c <= 0)
+      if (c <= 0) {
         continue;
+      }
       ratios.push_back(e / c);
       over += e > c;
       excess += std::max(0.0, e - c) / unit;
     }
-  for (int y = 0; y + 1 < g.ny; ++y)
+  }
+  for (int y = 0; y + 1 < g.ny; ++y) {
     for (int x = 0; x < g.nx; ++x) {
       double c = capV[static_cast<size_t>(y) * g.nx + x], e = dV[static_cast<size_t>(y) * (g.nx + 1) + x];
-      if (c <= 0)
+      if (c <= 0) {
         continue;
+      }
       ratios.push_back(e / c);
       over += e > c;
       excess += std::max(0.0, e - c) / unit;
     }
+  }
   { // Part 139: per-GCell fields for the congestion spectrum
     std::vector<double> ratio(static_cast<size_t>(g.nx) * g.ny, 0), excessF(ratio.size(), 0);
-    for (int y = 0; y < g.ny; ++y)
+    for (int y = 0; y < g.ny; ++y) {
       for (int x = 0; x < g.nx; ++x) {
         double hs = 0, vs = 0;
         int hn = 0, vn = 0;
-        for (int ex : {x - 1, x})
+        for (int ex : {x - 1, x}) {
           if (ex >= 0 && ex + 1 < g.nx) {
             const double c = capH[static_cast<size_t>(y) * (g.nx - 1) + ex];
-            if (c > 0)
+            if (c > 0) {
               hs += dH[static_cast<size_t>(y) * (g.nx + 1) + ex] / c, ++hn;
+            }
           }
-        for (int ey : {y - 1, y})
+        }
+        for (int ey : {y - 1, y}) {
           if (ey >= 0 && ey + 1 < g.ny) {
             const double c = capV[static_cast<size_t>(ey) * g.nx + x];
-            if (c > 0)
+            if (c > 0) {
               vs += dV[static_cast<size_t>(ey) * (g.nx + 1) + x] / c, ++vn;
+            }
           }
+        }
         const double r = std::max(hn ? hs / hn : 0.0, vn ? vs / vn : 0.0);
         ratio[static_cast<size_t>(y) * g.nx + x] = r;
         excessF[static_cast<size_t>(y) * g.nx + x] = std::max(0.0, r - 1.0);
       }
+    }
     f.spec = spectrumOf(ratio, g.nx, g.ny);
     f.specX = spectrumOf(excessF, g.nx, g.ny);
   }
@@ -393,41 +437,51 @@ Features analyze(const Design &d) {
       const NetBox &b = nb[k];
       // Each block (anchored at its lower-left tile) that contains at least
       // one of the net's pin tiles but not its whole bounding box.
-      for (const auto &t : b.tiles)
-        for (int ay = std::max(0, t.second - side + 1); ay <= std::min(g.ny - side, t.second); ++ay)
+      for (const auto &t : b.tiles) {
+        for (int ay = std::max(0, t.second - side + 1); ay <= std::min(g.ny - side, t.second); ++ay) {
           for (int ax = std::max(0, t.first - side + 1); ax <= std::min(g.nx - side, t.first); ++ax) {
             size_t a = static_cast<size_t>(ay) * g.nx + ax;
-            if (stamp[a] == static_cast<int>(k))
+            if (stamp[a] == static_cast<int>(k)) {
               continue;
+            }
             stamp[a] = static_cast<int>(k);
             bool inside = b.x0 >= ax && b.x1 <= ax + side - 1 && b.y0 >= ay && b.y1 <= ay + side - 1;
-            if (!inside)
+            if (!inside) {
               dem[a] += static_cast<double>(b.amount);
+            }
           }
+        }
+      }
     }
-    for (int ay = 0; ay + side <= g.ny; ++ay)
+    for (int ay = 0; ay + side <= g.ny; ++ay) {
       for (int ax = 0; ax + side <= g.nx; ++ax) {
         double cap = 0;
         for (int y = ay; y < ay + side; ++y) {
-          if (ax > 0)
+          if (ax > 0) {
             cap += capH[static_cast<size_t>(y) * (g.nx - 1) + ax - 1];
-          if (ax + side < g.nx)
+          }
+          if (ax + side < g.nx) {
             cap += capH[static_cast<size_t>(y) * (g.nx - 1) + ax + side - 1];
+          }
         }
         for (int x = ax; x < ax + side; ++x) {
-          if (ay > 0)
+          if (ay > 0) {
             cap += capV[static_cast<size_t>(ay - 1) * g.nx + x];
-          if (ay + side < g.ny)
+          }
+          if (ay + side < g.ny) {
             cap += capV[static_cast<size_t>(ay + side - 1) * g.nx + x];
+          }
         }
         double dm = dem[static_cast<size_t>(ay) * g.nx + ax];
-        if (dm <= 0)
+        if (dm <= 0) {
           continue;
+        }
         double r = cap > 0 ? dm / cap : 99.0;
         out.push_back(r);
         over1 += r > 1.0;
         over09 += r > 0.9;
       }
+    }
   };
   std::vector<double> esc, cut3;
   long long o1 = 0, o09 = 0, c1 = 0, c09 = 0;
@@ -457,18 +511,21 @@ struct Extra {
 };
 
 double cv(const std::vector<double> &v) {
-  if (v.empty())
+  if (v.empty()) {
     return 0;
+  }
   double m = std::accumulate(v.begin(), v.end(), 0.0) / static_cast<double>(v.size()), s2 = 0;
-  for (double x : v)
+  for (double x : v) {
     s2 += (x - m) * (x - m);
+  }
   return m > 0 ? std::sqrt(s2 / static_cast<double>(v.size())) / m : 0;
 }
 
 // Gini coefficient of non-negative values (0: all equal; near 1: all in one).
 double gini(std::vector<double> v) {
-  if (v.empty())
+  if (v.empty()) {
     return 0;
+  }
   std::sort(v.begin(), v.end());
   double sum = 0, weighted = 0, n = static_cast<double>(v.size());
   for (size_t i = 0; i < v.size(); ++i) {
@@ -488,10 +545,12 @@ long long rsmtLength(std::vector<std::pair<int, int>> pts) {
     return static_cast<long long>(std::abs(a.first - b.first)) + std::abs(a.second - b.second);
   };
   size_t k = pts.size();
-  if (k < 2)
+  if (k < 2) {
     return 0;
-  if (k == 2)
+  }
+  if (k == 2) {
     return d(pts[0], pts[1]);
+  }
   if (k == 3) {
     int x0 = std::min({pts[0].first, pts[1].first, pts[2].first});
     int x1 = std::max({pts[0].first, pts[1].first, pts[2].first});
@@ -506,15 +565,17 @@ long long rsmtLength(std::vector<std::pair<int, int>> pts) {
   best[0] = 0;
   for (size_t it = 0; it < k; ++it) {
     int u = -1;
-    for (size_t v = 0; v < k; ++v)
-      if (!in[v] && (u < 0 || best[v] < best[static_cast<size_t>(u)]))
+    for (size_t v = 0; v < k; ++v) {
+      if (!in[v] && (u < 0 || best[v] < best[static_cast<size_t>(u)])) {
         u = static_cast<int>(v);
+      }
+    }
     in[static_cast<size_t>(u)] = 1;
     if (from[static_cast<size_t>(u)] >= 0) {
       adj[static_cast<size_t>(u)].push_back(from[static_cast<size_t>(u)]);
       adj[static_cast<size_t>(from[static_cast<size_t>(u)])].push_back(u);
     }
-    for (size_t v = 0; v < k; ++v)
+    for (size_t v = 0; v < k; ++v) {
       if (!in[v]) {
         long long w = d(pts[static_cast<size_t>(u)], pts[v]);
         if (w < best[v]) {
@@ -522,6 +583,7 @@ long long rsmtLength(std::vector<std::pair<int, int>> pts) {
           from[v] = u;
         }
       }
+    }
   }
   auto unlink = [&](int a, int b) {
     auto &A = adj[static_cast<size_t>(a)], &B = adj[static_cast<size_t>(b)];
@@ -539,7 +601,7 @@ long long rsmtLength(std::vector<std::pair<int, int>> pts) {
       int ba = -1, bb = -1;
       std::pair<int, int> bs;
       const std::vector<int> nb = adj[u];
-      for (size_t i = 0; i < nb.size(); ++i)
+      for (size_t i = 0; i < nb.size(); ++i) {
         for (size_t j = i + 1; j < nb.size(); ++j) {
           const std::pair<int, int> P = pts[u], A = pts[static_cast<size_t>(nb[i])], B = pts[static_cast<size_t>(nb[j])];
           std::pair<int, int> sp{std::max(std::min(P.first, A.first), std::min(std::max(P.first, A.first), B.first)),
@@ -552,8 +614,10 @@ long long rsmtLength(std::vector<std::pair<int, int>> pts) {
             bs = sp;
           }
         }
-      if (ba < 0)
+      }
+      if (ba < 0) {
         continue;
+      }
       int s = static_cast<int>(pts.size());
       pts.push_back(bs);
       adj.emplace_back();
@@ -564,14 +628,18 @@ long long rsmtLength(std::vector<std::pair<int, int>> pts) {
       link(s, bb);
       changed = true;
     }
-    if (!changed)
+    if (!changed) {
       break;
+    }
   }
   long long len = 0;
-  for (size_t u = 0; u < pts.size(); ++u)
-    for (int v : adj[u])
-      if (static_cast<int>(u) < v)
+  for (size_t u = 0; u < pts.size(); ++u) {
+    for (int v : adj[u]) {
+      if (static_cast<int>(u) < v) {
         len += d(pts[u], pts[static_cast<size_t>(v)]);
+      }
+    }
+  }
   return len;
 }
 
@@ -582,21 +650,29 @@ Extra analyzeExtra(const Design &d, std::vector<std::pair<size_t, long long>> *p
   const double unit = 1 + g.minSpacing[0];
   double hTracks = 0, vTracks = 0;
   for (int l = 0; l < g.nLayers; ++l) {
-    for (int y = 0; y < g.ny; ++y)
-      for (int x = 0; x + 1 < g.nx; ++x)
+    for (int y = 0; y < g.ny; ++y) {
+      for (int x = 0; x + 1 < g.nx; ++x) {
         hTracks += g.hcap[g.hIndex(x, y, l)] / unit;
-    for (int y = 0; y + 1 < g.ny; ++y)
-      for (int x = 0; x < g.nx; ++x)
+      }
+    }
+    for (int y = 0; y + 1 < g.ny; ++y) {
+      for (int x = 0; x < g.nx; ++x) {
         vTracks += g.vcap[g.vIndex(x, y, l)] / unit;
+      }
+    }
   }
   for (int l = 0; l < g.nLayers; ++l) {
     bool h = false, v = false;
-    for (int y = 0; y < g.ny && !h; ++y)
-      for (int x = 0; x + 1 < g.nx && !h; ++x)
+    for (int y = 0; y < g.ny && !h; ++y) {
+      for (int x = 0; x + 1 < g.nx && !h; ++x) {
         h = g.hcap[g.hIndex(x, y, l)] > 0;
-    for (int y = 0; y + 1 < g.ny && !v; ++y)
-      for (int x = 0; x < g.nx && !v; ++x)
+      }
+    }
+    for (int y = 0; y + 1 < g.ny && !v; ++y) {
+      for (int x = 0; x < g.nx && !v; ++x) {
         v = g.vcap[g.vIndex(x, y, l)] > 0;
+      }
+    }
     e.layersH += h;
     e.layersV += v;
     e.layers += h || v;
@@ -615,8 +691,9 @@ Extra analyzeExtra(const Design &d, std::vector<std::pair<size_t, long long>> *p
   double keptRsmt = 0;
   for (size_t ni = 0; ni < d.nets.size(); ++ni) {
     const gr_io::Net &n = d.nets[ni];
-    if (n.pins.size() < 2)
+    if (n.pins.size() < 2) {
       continue;
+    }
     ppn.push_back(static_cast<double>(n.pins.size()));
     e.pins += static_cast<long long>(n.pins.size());
     Kept k{{}, INT_MAX, INT_MAX, INT_MIN, INT_MIN, static_cast<long long>(n.pins.size())};
@@ -632,12 +709,14 @@ Extra analyzeExtra(const Design &d, std::vector<std::pair<size_t, long long>> *p
     }
     std::sort(k.tiles.begin(), k.tiles.end());
     k.tiles.erase(std::unique(k.tiles.begin(), k.tiles.end()), k.tiles.end());
-    if (k.tiles.size() < 2)
+    if (k.tiles.size() < 2) {
       continue;
+    }
     ++e.nets;
     long long len = rsmtLength(k.tiles);
-    if (perNet)
+    if (perNet) {
       perNet->push_back({ni, len});
+    }
     rsmtAll += len;
     ++nAll;
     double boxArea = static_cast<double>(k.x1 - k.x0 + 1) * static_cast<double>(k.y1 - k.y0 + 1);
@@ -677,11 +756,12 @@ Extra analyzeExtra(const Design &d, std::vector<std::pair<size_t, long long>> *p
   e.rsmtPerTrack = (hTracks + vTracks) > 0 ? keptRsmt / (hTracks + vTracks) : 0;
   e.rsmtPerNetAll = nAll ? static_cast<double>(rsmtAll) / static_cast<double>(nAll) : 0;
   std::vector<double> pv;
-  for (long long c : perTile)
+  for (long long c : perTile) {
     if (c > 0) {
       pv.push_back(static_cast<double>(c));
       e.pvMax = std::max(e.pvMax, c);
     }
+  }
   e.pvMean = pv.empty() ? 0 : std::accumulate(pv.begin(), pv.end(), 0.0) / static_cast<double>(pv.size());
   e.pvP99 = pct(pv, 0.99);
   // Regions: the union of the kept nets' boxes (a 2D difference array of
@@ -696,24 +776,29 @@ Extra analyzeExtra(const Design &d, std::vector<std::pair<size_t, long long>> *p
       at(k.x0, k.y1 + 1) -= 1;
       at(k.x1 + 1, k.y1 + 1) += 1;
     }
-    for (int y = 0; y <= g.ny; ++y)
+    for (int y = 0; y <= g.ny; ++y) {
       for (int x = 0; x <= g.nx; ++x) {
         int v = at(x, y);
-        if (x > 0)
+        if (x > 0) {
           v += at(x - 1, y);
-        if (y > 0)
+        }
+        if (y > 0) {
           v += at(x, y - 1);
-        if (x > 0 && y > 0)
+        }
+        if (x > 0 && y > 0) {
           v -= at(x - 1, y - 1);
+        }
         at(x, y) = v;
       }
+    }
     std::vector<int> label(nT, -1);
     std::vector<long long> regionPins;
     std::vector<size_t> stack;
     for (size_t t = 0; t < nT; ++t) {
       int tx = static_cast<int>(t % static_cast<size_t>(g.nx)), ty = static_cast<int>(t / static_cast<size_t>(g.nx));
-      if (label[t] >= 0 || at(tx, ty) <= 0)
+      if (label[t] >= 0 || at(tx, ty) <= 0) {
         continue;
+      }
       int id = static_cast<int>(regionPins.size());
       regionPins.push_back(0);
       label[t] = id;
@@ -725,8 +810,9 @@ Extra analyzeExtra(const Design &d, std::vector<std::pair<size_t, long long>> *p
         const int dx[4] = {1, -1, 0, 0}, dy[4] = {0, 0, 1, -1};
         for (int q = 0; q < 4; ++q) {
           int x2 = cx + dx[q], y2 = cy + dy[q];
-          if (x2 < 0 || y2 < 0 || x2 >= g.nx || y2 >= g.ny)
+          if (x2 < 0 || y2 < 0 || x2 >= g.nx || y2 >= g.ny) {
             continue;
+          }
           size_t nt = static_cast<size_t>(y2) * static_cast<size_t>(g.nx) + static_cast<size_t>(x2);
           if (label[nt] < 0 && at(x2, y2) > 0) {
             label[nt] = id;
@@ -754,15 +840,18 @@ Extra analyzeExtra(const Design &d, std::vector<std::pair<size_t, long long>> *p
       return static_cast<size_t>((static_cast<long long>(y) * k / g.ny) * k + static_cast<long long>(x) * k / g.nx);
     };
     std::vector<double> pinsR(static_cast<size_t>(k * k), 0), tilesR(pinsR.size(), 0);
-    for (int y = 0; y < g.ny; ++y)
+    for (int y = 0; y < g.ny; ++y) {
       for (int x = 0; x < g.nx; ++x) {
         tilesR[reg(x, y)] += 1;
         pinsR[reg(x, y)] += static_cast<double>(perTile[static_cast<size_t>(y) * static_cast<size_t>(g.nx) + static_cast<size_t>(x)]);
       }
+    }
     std::vector<double> dens;
-    for (size_t r = 0; r < pinsR.size(); ++r)
-      if (tilesR[r] > 0)
+    for (size_t r = 0; r < pinsR.size(); ++r) {
+      if (tilesR[r] > 0) {
         dens.push_back(pinsR[r] / tilesR[r]);
+      }
+    }
     double mean = dens.empty() ? 0 : std::accumulate(dens.begin(), dens.end(), 0.0) / static_cast<double>(dens.size());
     e.regCv[i] = cv(dens);
     e.regMaxMean[i] = mean > 0 ? *std::max_element(dens.begin(), dens.end()) / mean : 0;
@@ -775,8 +864,9 @@ Extra analyzeExtra(const Design &d, std::vector<std::pair<size_t, long long>> *p
         size_t r = reg(t.first, t.second);
         if (std::find(seen.begin(), seen.end(), r) == seen.end()) {
           seen.push_back(r);
-          if (seen.size() > 2)
+          if (seen.size() > 2) {
             break;
+          }
         }
       }
       span += seen.size() > 2;
@@ -789,8 +879,9 @@ Extra analyzeExtra(const Design &d, std::vector<std::pair<size_t, long long>> *p
 // Part 131: per-net routing time against each net's Steiner length.
 bool netTimeStats(const char *path, size_t nNets, const std::vector<std::pair<size_t, long long>> &perNet, std::string &out) {
   std::FILE *f = std::fopen(path, "rb");
-  if (!f)
+  if (!f) {
     return false;
+  }
   char magic[6];
   uint64_t n = 0;
   bool ok = std::fread(magic, 1, 6, f) == 6 && std::memcmp(magic, "GRNT1\n", 6) == 0 && std::fread(&n, sizeof n, 1, f) == 1 && n == nNets;
@@ -800,16 +891,18 @@ bool netTimeStats(const char *path, size_t nNets, const std::vector<std::pair<si
     ok = std::fread(t.data(), sizeof(float), t.size(), f) == t.size();
   }
   std::fclose(f);
-  if (!ok)
+  if (!ok) {
     return false;
+  }
   std::vector<double> tt, step;
   double kind[4] = {0, 0, 0, 0}, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
   long long m = 0;
   for (const auto &pl : perNet) {
     const float *r = &t[pl.first * 4];
     double v = static_cast<double>(r[0]) + r[1] + r[2] + r[3];
-    for (int k = 0; k < 4; ++k)
+    for (int k = 0; k < 4; ++k) {
       kind[k] += r[k];
+    }
     tt.push_back(v);
     step.push_back(pl.second > 0 ? v / static_cast<double>(pl.second) : 0);
     if (v > 0 && pl.second > 0) {
@@ -817,8 +910,9 @@ bool netTimeStats(const char *path, size_t nNets, const std::vector<std::pair<si
       sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y; ++m;
     }
   }
-  if (tt.empty())
+  if (tt.empty()) {
     return false;
+  }
   double total = std::accumulate(tt.begin(), tt.end(), 0.0), mean = total / static_cast<double>(tt.size());
   double stepMean = std::accumulate(step.begin(), step.end(), 0.0) / static_cast<double>(step.size());
   std::vector<double> sorted = tt;
@@ -849,8 +943,9 @@ namespace selftest {
 static int failures = 0;
 static void check(bool c, const std::string &what) {
   std::cout << (c ? "  ok   " : "  FAIL ") << what << "\n";
-  if (!c)
+  if (!c) {
     ++failures;
+  }
 }
 int run() {
   std::cout << "routability self test\n";
@@ -899,17 +994,21 @@ int run() {
     const int n = 256;
     std::vector<double> wave(n * n), flat(n * n, 2.0), noise(n * n), big(2400 * 1800);
     const double pi = std::acos(-1.0);
-    for (int y = 0; y < n; ++y)
-      for (int x = 0; x < n; ++x)
+    for (int y = 0; y < n; ++y) {
+      for (int x = 0; x < n; ++x) {
         wave[y * n + x] = 1 + 0.5 * std::sin(2 * pi * x / 32.0);
+      }
+    }
     unsigned st = 12345;
     for (double &v : noise) {
       st = st * 1103515245u + 12345u;
       v = (st >> 8) / double(1 << 24);
     }
-    for (int y = 0; y < 1800; ++y)
-      for (int x = 0; x < 2400; ++x)
+    for (int y = 0; y < 1800; ++y) {
+      for (int x = 0; x < 2400; ++x) {
         big[y * 2400 + x] = 1 + std::sin(2 * pi * x / 300.0);
+      }
+    }
     rt::Spectrum w = rt::spectrumOf(wave, n, n), f0 = rt::spectrumOf(flat, n, n), wn = rt::spectrumOf(noise, n, n);
     rt::Spectrum bg = rt::spectrumOf(big, 2400, 1800);
     check(w.ok && std::abs(w.len - 32) < 3 && w.large < 0.01 && w.small < 0.01,
@@ -921,8 +1020,9 @@ int run() {
           "spectrum: a 2400 x 1800 die is averaged by 3 (shortest wavelength 6 GCells); its 300-GCell wave is found (" +
               std::to_string(bg.len) + ")");
     std::vector<double> huge(4800 * 100, 1.0);
-    for (int x = 0; x < 4800; ++x)
+    for (int x = 0; x < 4800; ++x) {
       huge[50 * 4800 + x] = 3.0;
+    }
     rt::Spectrum hg = rt::spectrumOf(huge, 4800, 100);
     check(hg.ok && hg.scale == 5 && !hg.smallOk, "spectrum: averaged by 5, wavelengths under 8 GCells are not reported");
   }
@@ -932,8 +1032,9 @@ int run() {
 } // namespace selftest
 
 int main(int argc, char **argv) {
-  if (argc == 2 && std::string(argv[1]) == "--selftest")
+  if (argc == 2 && std::string(argv[1]) == "--selftest") {
     return selftest::run();
+  }
   const char *netTimes = nullptr;
   if (argc >= 3 && std::string(argv[1]) == "--net-times") { // Part 131
     netTimes = argv[2];
@@ -989,12 +1090,14 @@ int main(int argc, char **argv) {
               f.nets, f.tiles, f.util, f.rudyP99, f.rudyP999, f.rudyOver, f.rudyExcess, f.escMax, f.escP999,
               f.escOver1, f.escOver09, f.cut3Max, f.cut3Over1, f.longShare);
   auto printSpec = [](const char *p, const rt::Spectrum &sp) { // Part 139
-    if (!sp.ok)
+    if (!sp.ok) {
       return;
+    }
     std::printf("%s_len=%.3f %s_rel=%.5f %s_large=%.5f %s_slope=%.4f ", p, sp.len, p, sp.rel, p, sp.large, p,
                 sp.slope);
-    if (sp.smallOk)
+    if (sp.smallOk) {
       std::printf("%s_small=%.5f ", p, sp.small);
+    }
   };
   printSpec("spec", f.spec);
   printSpec("xs", f.specX);
@@ -1006,15 +1109,17 @@ int main(int argc, char **argv) {
               x.ppnP90, x.ppnP99, x.ppnMax, x.ppnSkew, x.ppnShare2, x.ppnShare10, x.bigNets, x.bigShare, x.regions,
               x.regionTop);
   const int K[3] = {4, 8, 16};
-  for (int i = 0; i < 3; ++i)
+  for (int i = 0; i < 3; ++i) {
     std::printf(" reg%d_cv=%.4f reg%d_maxmean=%.3f reg%d_gini=%.4f reg%d_span2=%.4f", K[i], x.regCv[i], K[i],
                 x.regMaxMean[i], K[i], x.regGini[i], K[i], x.regSpan2[i]);
+  }
   std::printf(" rsmt_per_net=%.3f rsmt_per_gcell=%.4f rsmt_per_track=%.5f rsmt_per_net_all=%.3f pv_mean=%.3f "
               "pv_p99=%.1f pv_max=%lld nets_all=%lld rsmt_total=%.0f layers=%d layers_h=%d layers_v=%d tracks_h=%.3f "
               "tracks_v=%.3f\n",
               x.rsmtPerNet, x.rsmtPerGcell, x.rsmtPerTrack, x.rsmtPerNetAll, x.pvMean, x.pvP99, x.pvMax, x.nets,
               x.rsmtPerNetAll * static_cast<double>(x.nets), x.layers, x.layersH, x.layersV, x.tracksH, x.tracksV);
-  if (!nt.empty())
+  if (!nt.empty()) {
     std::printf("%s\n", nt.c_str());
+  }
   return 0;
 }

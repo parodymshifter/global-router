@@ -56,19 +56,25 @@ const unsigned char kRgb[kClasses][3] = {{128, 64, 200}, {40, 100, 230}, {40, 17
 int rank(Cls c) { return c == kBlocked ? -1 : static_cast<int>(c); }
 
 Cls classify(long long use, long long cap) {
-  if (cap <= 0)
+  if (cap <= 0) {
     return use > 0 ? kRed : kBlocked;
-  if (use > cap)
+  }
+  if (use > cap) {
     return kRed;
-  if (use == cap)
+  }
+  if (use == cap) {
     return kOrange;
+  }
   // Integer comparisons: use/cap <= p/100  <=>  100*use <= p*cap.
-  if (100 * use <= 50 * cap)
+  if (100 * use <= 50 * cap) {
     return kViolet;
-  if (100 * use <= 75 * cap)
+  }
+  if (100 * use <= 75 * cap) {
     return kBlue;
-  if (100 * use <= 90 * cap)
+  }
+  if (100 * use <= 90 * cap) {
     return kGreen;
+  }
   return kYellow;
 }
 
@@ -88,16 +94,18 @@ struct Map {
 void readAndCharge(std::istream &in, const Design &d, std::vector<long long> &hu, std::vector<long long> &vu) {
   const RoutingGrid &g = d.grid;
   std::unordered_map<std::string, int> width;
-  for (const gr_io::Net &n : d.nets)
+  for (const gr_io::Net &n : d.nets) {
     width[n.name] = n.minWidth;
+  }
   hu.assign(g.hCount(), 0);
   vu.assign(g.vCount(), 0);
   std::string line, cur;
   bool open = false;
   while (std::getline(in, line)) {
     size_t b = line.find_first_not_of(" \t\r\n");
-    if (b == std::string::npos)
+    if (b == std::string::npos) {
       continue;
+    }
     std::string s = line.substr(b, line.find_last_not_of(" \t\r\n") - b + 1);
     if (s == "!") {
       open = false;
@@ -105,21 +113,26 @@ void readAndCharge(std::istream &in, const Design &d, std::vector<long long> &hu
     }
     if (s[0] == '(') {
       long long x1, y1, l1, x2, y2, l2;
-      if (!open || std::sscanf(s.c_str(), "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6)
+      if (!open || std::sscanf(s.c_str(), "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6) {
         fail("malformed route line: " + s);
+      }
       Segment sg{g.colOf(x1), g.rowOf(y1), static_cast<int>(l1) - 1, g.colOf(x2), g.rowOf(y2),
                  static_cast<int>(l2) - 1};
-      if (sg.l1 != sg.l2)
+      if (sg.l1 != sg.l2) {
         continue;
+      }
       auto it = width.find(cur);
       int w = it == width.end() ? 1 : it->second;
       int amt = w + g.minSpacing[sg.l1];
-      if (sg.y1 == sg.y2 && sg.x1 != sg.x2)
-        for (int x = std::min(sg.x1, sg.x2); x < std::max(sg.x1, sg.x2); ++x)
+      if (sg.y1 == sg.y2 && sg.x1 != sg.x2) {
+        for (int x = std::min(sg.x1, sg.x2); x < std::max(sg.x1, sg.x2); ++x) {
           hu[g.hIndex(x, sg.y1, sg.l1)] += amt;
-      else if (sg.x1 == sg.x2 && sg.y1 != sg.y2)
-        for (int y = std::min(sg.y1, sg.y2); y < std::max(sg.y1, sg.y2); ++y)
+        }
+      } else if (sg.x1 == sg.x2 && sg.y1 != sg.y2) {
+        for (int y = std::min(sg.y1, sg.y2); y < std::max(sg.y1, sg.y2); ++y) {
           vu[g.vIndex(sg.x1, y, sg.l1)] += amt;
+        }
+      }
       continue;
     }
     std::istringstream hs(s);
@@ -142,10 +155,11 @@ Map build(const Design &d, const std::vector<long long> &hu, const std::vector<l
   };
   auto worst = [&](int x, int y, Cls c) {
     Cls &t = m.tile[static_cast<size_t>(y) * g.nx + x];
-    if (rank(c) > rank(t))
+    if (rank(c) > rank(t)) {
       t = c;
+    }
   };
-  for (int y = 0; y < g.ny; ++y)
+  for (int y = 0; y < g.ny; ++y) {
     for (int x = 0; x + 1 < g.nx; ++x) {
       long long u = 0, c = 0;
       for (int l = 0; l < g.nLayers; ++l) {
@@ -160,7 +174,8 @@ Map build(const Design &d, const std::vector<long long> &hu, const std::vector<l
       ratioMax(x, y, u, c);
       ratioMax(x + 1, y, u, c);
     }
-  for (int y = 0; y + 1 < g.ny; ++y)
+  }
+  for (int y = 0; y + 1 < g.ny; ++y) {
     for (int x = 0; x < g.nx; ++x) {
       long long u = 0, c = 0;
       for (int l = 0; l < g.nLayers; ++l) {
@@ -175,15 +190,18 @@ Map build(const Design &d, const std::vector<long long> &hu, const std::vector<l
       ratioMax(x, y, u, c);
       ratioMax(x, y + 1, u, c);
     }
-  for (Cls t : m.tile)
+  }
+  for (Cls t : m.tile) {
     ++m.tiles[t];
+  }
   return m;
 }
 
 void writePpm(const Map &m, const std::string &path, int scale) {
   std::ofstream f(path, std::ios::binary);
-  if (!f)
+  if (!f) {
     fail("cannot write " + path);
+  }
   int W = m.nx * scale, H = m.ny * scale;
   f << "P6\n" << W << " " << H << "\n255\n";
   std::vector<unsigned char> row(static_cast<size_t>(W) * 3);
@@ -201,8 +219,9 @@ void writePpm(const Map &m, const std::string &path, int scale) {
 
 void writeGrid(const Map &m, const std::string &path) {
   std::ofstream f(path, std::ios::binary);
-  if (!f)
+  if (!f) {
     fail("cannot write " + path);
+  }
   const char magic[8] = {'G', 'R', 'M', 'A', 'P', '1', 0, 0};
   f.write(magic, 8);
   int32_t dims[2] = {m.nx, m.ny};
@@ -219,9 +238,10 @@ void printCounts(const Map &m) {
     tt += m.tiles[k];
   }
   std::printf("grid %d x %d, 2D overflow %lld\n", m.nx, m.ny, m.overflow2D);
-  for (int k = 0; k < kClasses; ++k)
+  for (int k = 0; k < kClasses; ++k) {
     std::printf("  %-14s  2D edges %9lld (%5.1f%%)   tiles %8lld (%5.1f%%)\n", kNames[k], m.edges[k],
                 100.0 * m.edges[k] / std::max(1LL, te), m.tiles[k], 100.0 * m.tiles[k] / std::max(1LL, tt));
+  }
 }
 
 } // namespace gmap
@@ -230,8 +250,9 @@ namespace selftest {
 static int failures = 0;
 static void check(bool c, const std::string &what) {
   std::cout << (c ? "  ok   " : "  FAIL ") << what << "\n";
-  if (!c)
+  if (!c) {
     ++failures;
+  }
 }
 int run() {
   std::cout << "grmap self test\n";
@@ -285,8 +306,9 @@ int run() {
 } // namespace selftest
 
 int main(int argc, char **argv) {
-  if (argc == 2 && std::string(argv[1]) == "--selftest")
+  if (argc == 2 && std::string(argv[1]) == "--selftest") {
     return selftest::run();
+  }
   if (argc < 4 || argc > 5) {
     std::cerr << "usage: " << argv[0] << " <benchmark.gr> <solution.route> <out.ppm> [pixels_per_tile]\n";
     return 2;
@@ -294,16 +316,18 @@ int main(int argc, char **argv) {
   int scale = argc == 5 ? std::max(1, std::atoi(argv[4])) : 1;
   Design d = gr_io::readGr(argv[1]);
   std::ifstream in(argv[2]);
-  if (!in)
+  if (!in) {
     fail(std::string("cannot open ") + argv[2]);
+  }
   std::vector<long long> hu, vu;
   gmap::readAndCharge(in, d, hu, vu);
   gmap::Map m = gmap::build(d, hu, vu);
   std::string out(argv[3]);
-  if (out.size() > 5 && out.substr(out.size() - 5) == ".grid")
+  if (out.size() > 5 && out.substr(out.size() - 5) == ".grid") {
     gmap::writeGrid(m, out);
-  else
+  } else {
     gmap::writePpm(m, out, scale);
+  }
   gmap::printCounts(m);
   return 0;
 }

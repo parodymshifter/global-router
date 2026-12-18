@@ -55,8 +55,9 @@ namespace selftest {
 static int failures = 0;
 static void check(bool c, const std::string &what) {
   std::cout << (c ? "  ok   " : "  FAIL ") << what << "\n";
-  if (!c)
+  if (!c) {
     ++failures;
+  }
 }
 int run() {
   std::cout << "g24_bridge self test\n";
@@ -112,8 +113,9 @@ int run() {
 } // namespace selftest
 
 int main(int argc, char **argv) {
-  if (argc == 2 && std::string(argv[1]) == "--selftest")
+  if (argc == 2 && std::string(argv[1]) == "--selftest") {
     return selftest::run();
+  }
   std::string mode = argc > 1 ? argv[1] : "";
   if (!((mode == "to-gr" && argc == 5) || (mode == "from-route" && argc == 6))) {
     std::cerr << "usage: " << argv[0] << " to-gr <design.cap> <design.net> <out.gr>\n       " << argv[0]

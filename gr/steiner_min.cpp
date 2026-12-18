@@ -32,77 +32,118 @@ static long md(const P &a, const P &b) { return labs(a.first - b.first) + labs(a
 
 static long mst(const vector<P> &p) {
   size_t n = p.size();
-  if (n < 2) return 0;
+  if (n < 2) {
+    return 0;
+  }
   vector<long> d(n, -1);
   vector<char> in(n, 0);
   in[0] = 1;
-  for (size_t i = 1; i < n; i++) d[i] = md(p[0], p[i]);
+  for (size_t i = 1; i < n; i++) {
+    d[i] = md(p[0], p[i]);
+  }
   long tot = 0;
   for (size_t it = 1; it < n; it++) {
     size_t b = 0;
     long bd = -1;
-    for (size_t i = 0; i < n; i++)
-      if (!in[i] && (bd < 0 || d[i] < bd)) bd = d[i], b = i;
+    for (size_t i = 0; i < n; i++) {
+      if (!in[i] && (bd < 0 || d[i] < bd)) {
+        bd = d[i], b = i;
+      }
+    }
     in[b] = 1;
     tot += bd;
-    for (size_t i = 0; i < n; i++)
-      if (!in[i]) d[i] = min(d[i], md(p[b], p[i]));
+    for (size_t i = 0; i < n; i++) {
+      if (!in[i]) {
+        d[i] = min(d[i], md(p[b], p[i]));
+      }
+    }
   }
   return tot;
 }
 
 static long hpwl(const vector<P> &p) {
-  if (p.empty()) return 0;
+  if (p.empty()) {
+    return 0;
+  }
   long x0 = p[0].first, x1 = x0, y0 = p[0].second, y1 = y0;
-  for (auto &q : p) x0 = min(x0, q.first), x1 = max(x1, q.first), y0 = min(y0, q.second), y1 = max(y1, q.second);
+  for (auto &q : p) {
+    x0 = min(x0, q.first), x1 = max(x1, q.first), y0 = min(y0, q.second), y1 = max(y1, q.second);
+  }
   return (x1 - x0) + (y1 - y0);
 }
 
 static vector<P> hanan(const vector<P> &p) {
   vector<long> xs, ys;
-  for (auto &q : p) xs.push_back(q.first), ys.push_back(q.second);
+  for (auto &q : p) {
+    xs.push_back(q.first), ys.push_back(q.second);
+  }
   sort(xs.begin(), xs.end()); xs.erase(unique(xs.begin(), xs.end()), xs.end());
   sort(ys.begin(), ys.end()); ys.erase(unique(ys.begin(), ys.end()), ys.end());
   vector<P> h;
-  for (long x : xs)
-    for (long y : ys) h.push_back(P(x, y));
+  for (long x : xs) {
+    for (long y : ys) {
+      h.push_back(P(x, y));
+    }
+  }
   return h;
 }
 
 // Dreyfus-Wagner on the metric closure of the Hanan grid. Terminal k-1 is the root; dp over subsets of the others.
 static long exact(const vector<P> &t) {
   int k = (int)t.size();
-  if (k < 2) return 0;
-  if (k == 2) return md(t[0], t[1]);
+  if (k < 2) {
+    return 0;
+  }
+  if (k == 2) {
+    return md(t[0], t[1]);
+  }
   vector<P> v = hanan(t);
   int n = (int)v.size(), m = k - 1;
   vector<long> dist((size_t)n * n);
-  for (int a = 0; a < n; a++)
-    for (int b = 0; b < n; b++) dist[(size_t)a * n + b] = md(v[a], v[b]);
+  for (int a = 0; a < n; a++) {
+    for (int b = 0; b < n; b++) {
+      dist[(size_t)a * n + b] = md(v[a], v[b]);
+    }
+  }
   size_t full = ((size_t)1 << m) - 1;
   const long INF = 1L << 60;
   vector<long> dp((full + 1) * n, INF);
   vector<long> tmp(n);
-  for (int i = 0; i < m; i++)
-    for (int a = 0; a < n; a++) dp[((size_t)1 << i) * n + a] = md(t[i], v[a]);
+  for (int i = 0; i < m; i++) {
+    for (int a = 0; a < n; a++) {
+      dp[((size_t)1 << i) * n + a] = md(t[i], v[a]);
+    }
+  }
   for (size_t S = 1; S <= full; S++) {
-    if ((S & (S - 1)) == 0) continue;
+    if ((S & (S - 1)) == 0) {
+      continue;
+    }
     long *row = &dp[S * n];
     size_t low = S & (~S + 1);
     for (size_t A = (S - 1) & S; A; A = (A - 1) & S) {
-      if (!(A & low)) continue;  // each split once
+      if (!(A & low)) {
+        continue; // each split once
+      }
       const long *ra = &dp[A * n], *rb = &dp[(S ^ A) * n];
-      for (int a = 0; a < n; a++) row[a] = min(row[a], ra[a] + rb[a]);
+      for (int a = 0; a < n; a++) {
+        row[a] = min(row[a], ra[a] + rb[a]);
+      }
     }
     for (int b = 0; b < n; b++) {
       long best = row[b];
-      for (int a = 0; a < n; a++) best = min(best, row[a] + dist[(size_t)a * n + b]);
+      for (int a = 0; a < n; a++) {
+        best = min(best, row[a] + dist[(size_t)a * n + b]);
+      }
       tmp[b] = best;
     }
-    for (int b = 0; b < n; b++) row[b] = tmp[b];
+    for (int b = 0; b < n; b++) {
+      row[b] = tmp[b];
+    }
   }
   long ans = INF;
-  for (int a = 0; a < n; a++) ans = min(ans, dp[full * n + a] + md(v[a], t[k - 1]));
+  for (int a = 0; a < n; a++) {
+    ans = min(ans, dp[full * n + a] + md(v[a], t[k - 1]));
+  }
   return ans;
 }
 
@@ -116,13 +157,19 @@ static long one_steiner(const vector<P> &t) {
     long gbest = best;
     int gi = -1;
     for (size_t c = 0; c < cand.size(); c++) {
-      if (find(cur.begin(), cur.end(), cand[c]) != cur.end()) continue;
+      if (find(cur.begin(), cur.end(), cand[c]) != cur.end()) {
+        continue;
+      }
       cur.push_back(cand[c]);
       long L = mst(cur);
       cur.pop_back();
-      if (L < gbest) gbest = L, gi = (int)c;
+      if (L < gbest) {
+        gbest = L, gi = (int)c;
+      }
     }
-    if (gi < 0) break;
+    if (gi < 0) {
+      break;
+    }
     cur.push_back(cand[gi]);
     best = gbest;
     // prune Steiner points (indices >= t.size()) whose removal does not lengthen the MST
@@ -130,8 +177,11 @@ static long one_steiner(const vector<P> &t) {
       vector<P> w = cur;
       w.erase(w.begin() + s);
       long L = mst(w);
-      if (L <= best) cur = w, best = L;
-      else s++;
+      if (L <= best) {
+        cur = w, best = L;
+      } else {
+        s++;
+      }
     }
   }
   return best;
@@ -143,27 +193,39 @@ typedef struct { long w; int a, b; } E;
 static vector<E> mst_edges(const vector<P> &p) {
   size_t n = p.size();
   vector<E> e;
-  if (n < 2) return e;
+  if (n < 2) {
+    return e;
+  }
   vector<long> d(n);
   vector<int> par(n, 0);
   vector<char> in(n, 0);
   in[0] = 1;
-  for (size_t i = 1; i < n; i++) d[i] = md(p[0], p[i]);
+  for (size_t i = 1; i < n; i++) {
+    d[i] = md(p[0], p[i]);
+  }
   for (size_t it = 1; it < n; it++) {
     int b = -1;
-    for (size_t i = 0; i < n; i++)
-      if (!in[i] && (b < 0 || d[i] < d[b])) b = (int)i;
+    for (size_t i = 0; i < n; i++) {
+      if (!in[i] && (b < 0 || d[i] < d[b])) {
+        b = (int)i;
+      }
+    }
     in[b] = 1;
     e.push_back(E{d[b], par[b], b});
-    for (size_t i = 0; i < n; i++)
-      if (!in[i] && md(p[b], p[i]) < d[i]) d[i] = md(p[b], p[i]), par[i] = b;
+    for (size_t i = 0; i < n; i++) {
+      if (!in[i] && md(p[b], p[i]) < d[i]) {
+        d[i] = md(p[b], p[i]), par[i] = b;
+      }
+    }
   }
   sort(e.begin(), e.end(), [](const E &x, const E &y) { return x.w < y.w; });
   return e;
 }
 
 static int uf_find(vector<int> &u, int x) {
-  while (u[x] != x) x = u[x] = u[u[x]];
+  while (u[x] != x) {
+    x = u[x] = u[u[x]];
+  }
   return x;
 }
 
@@ -172,17 +234,23 @@ static int uf_find(vector<int> &u, int x) {
 static long mst_with(const vector<P> &p, const vector<E> &e, const P &c) {
   int n = (int)p.size();
   vector<E> ce(n);
-  for (int i = 0; i < n; i++) ce[i] = E{md(c, p[i]), n, i};
+  for (int i = 0; i < n; i++) {
+    ce[i] = E{md(c, p[i]), n, i};
+  }
   sort(ce.begin(), ce.end(), [](const E &x, const E &y) { return x.w < y.w; });
   vector<int> u(n + 1);
-  for (int i = 0; i <= n; i++) u[i] = i;
+  for (int i = 0; i <= n; i++) {
+    u[i] = i;
+  }
   long tot = 0;
   int used = 0;
   size_t i = 0, j = 0;
   while (used < n && (i < e.size() || j < ce.size())) {
     const E &x = (j >= ce.size() || (i < e.size() && e[i].w <= ce[j].w)) ? e[i++] : ce[j++];
     int a = uf_find(u, x.a), b = uf_find(u, x.b);
-    if (a != b) u[a] = b, tot += x.w, used++;
+    if (a != b) {
+      u[a] = b, tot += x.w, used++;
+    }
   }
   return tot;
 }
@@ -192,18 +260,26 @@ static long batched(const vector<P> &t) {
   vector<P> cand = hanan(t);
   vector<E> e = mst_edges(cur);
   long L = 0;
-  for (auto &x : e) L += x.w;
+  for (auto &x : e) {
+    L += x.w;
+  }
   for (;;) {
     long start = L;
     vector<pair<long, int>> g;
     vector<P> sorted_cur = cur;
     sort(sorted_cur.begin(), sorted_cur.end());
     for (size_t c = 0; c < cand.size(); c++) {
-      if (binary_search(sorted_cur.begin(), sorted_cur.end(), cand[c])) continue;
+      if (binary_search(sorted_cur.begin(), sorted_cur.end(), cand[c])) {
+        continue;
+      }
       long gain = L - mst_with(cur, e, cand[c]);
-      if (gain > 0) g.push_back(make_pair(-gain, (int)c));
+      if (gain > 0) {
+        g.push_back(make_pair(-gain, (int)c));
+      }
     }
-    if (g.empty()) break;
+    if (g.empty()) {
+      break;
+    }
     sort(g.begin(), g.end());
     for (auto &x : g) {
       long nl = mst_with(cur, e, cand[x.second]);
@@ -217,34 +293,46 @@ static long batched(const vector<P> &t) {
     for (bool again = true; again;) {
       again = false;
       vector<int> deg(cur.size(), 0);
-      for (auto &x : e) deg[x.a]++, deg[x.b]++;
-      for (size_t s = cur.size(); s-- > t.size();)
+      for (auto &x : e) {
+        deg[x.a]++, deg[x.b]++;
+      }
+      for (size_t s = cur.size(); s-- > t.size();) {
         if (deg[s] <= 2) {
           cur.erase(cur.begin() + s);
           again = true;
           break;
         }
+      }
       if (again) {
         e = mst_edges(cur);
         L = 0;
-        for (auto &x : e) L += x.w;
+        for (auto &x : e) {
+          L += x.w;
+        }
       }
     }
-    if (L >= start) break;
+    if (L >= start) {
+      break;
+    }
   }
   return L;
 }
 
 static long brute(const vector<P> &t) {  // min over Steiner sets of <= k-2 Hanan points of the L1 MST
   vector<P> h = hanan(t), c;
-  for (auto &q : h)
-    if (find(t.begin(), t.end(), q) == t.end()) c.push_back(q);
+  for (auto &q : h) {
+    if (find(t.begin(), t.end(), q) == t.end()) {
+      c.push_back(q);
+    }
+  }
   long best = mst(t);
   int k = (int)t.size(), n = (int)c.size();
   // subsets of size 1..k-2 by recursion
   struct R {
     static void go(const vector<P> &t, const vector<P> &c, int from, int left, vector<P> &cur, long &best) {
-      if (left == 0) return;
+      if (left == 0) {
+        return;
+      }
       for (int i = from; i < (int)c.size(); i++) {
         cur.push_back(c[i]);
         best = min(best, mst(cur));
@@ -275,21 +363,29 @@ static int selftest() {
   vector<P> plus = {P(0, 1), P(2, 1), P(1, 0), P(1, 2)};
   chk(exact(plus) == 4 && mst(plus) == 6 && one_steiner(plus) == 4, "plus sign 4 / 6");
   vector<P> lat;
-  for (int x = 0; x < 3; x++)
-    for (int y = 0; y < 3; y++) lat.push_back(P(x, y));
+  for (int x = 0; x < 3; x++) {
+    for (int y = 0; y < 3; y++) {
+      lat.push_back(P(x, y));
+    }
+  }
   chk(exact(lat) == 8, "3 x 3 lattice 8");
   chk(exact({P(5, 5)}) == 0 && exact({P(1, 1), P(4, 3)}) == 5, "one and two points");
   mt19937 rng(239);
-  for (int k : {4, 5})
+  for (int k : {4, 5}) {
     for (int r = 0; r < 200; r++) {
       vector<P> p;
-      for (int i = 0; i < k; i++) p.push_back(P(rng() % 7, rng() % 7));
+      for (int i = 0; i < k; i++) {
+        p.push_back(P(rng() % 7, rng() % 7));
+      }
       p = dedup(p);
       if (exact(p) != brute(p)) { chk(false, "exact == brute force"); break; }
     }
+  }
   for (int r = 0; r < 100; r++) {
     vector<P> p;
-    for (int i = 0; i < 8; i++) p.push_back(P(rng() % 20, rng() % 20));
+    for (int i = 0; i < 8; i++) {
+      p.push_back(P(rng() % 20, rng() % 20));
+    }
     p = dedup(p);
     long h = hpwl(p), e = exact(p), s = one_steiner(p), m = mst(p);
     long b = batched(p);
@@ -301,7 +397,9 @@ static int selftest() {
     bool ok = true;
     for (int r = 0; r < 200 && ok; r++) {
       vector<P> p;
-      for (int i = 0; i < 12; i++) p.push_back(P(rng() % 30, rng() % 30));
+      for (int i = 0; i < 12; i++) {
+        p.push_back(P(rng() % 30, rng() % 30));
+      }
       p = dedup(p);
       P c(rng() % 30, rng() % 30);
       vector<P> q = p;
@@ -316,7 +414,9 @@ static int selftest() {
     for (int r = 0; r < 30; r++) {
       vector<P> p;
       int k = 20 + r % 21;
-      for (int i = 0; i < k; i++) p.push_back(P(rng() % 60, rng() % 60));
+      for (int i = 0; i < k; i++) {
+        p.push_back(P(rng() % 60, rng() % 60));
+      }
       p = dedup(p);
       long b = batched(p), h1 = one_steiner(p), m = mst(p);
       ok &= b <= m && 3 * b >= 2 * m && b >= hpwl(p);
@@ -344,30 +444,48 @@ static int countArg(const char *option, const char *text) {
 int main(int argc, char **argv) {
   int exact_max = 10, heur_max = 30, batch_max = 400;
   for (int i = 1; i < argc; i++) {
-    if (!strcmp(argv[i], "--selftest")) return selftest();
-    if (!strcmp(argv[i], "--exact-max") && i + 1 < argc) exact_max = countArg("--exact-max", argv[++i]);
-    else if (!strcmp(argv[i], "--heur-max") && i + 1 < argc) heur_max = countArg("--heur-max", argv[++i]);
-    else if (!strcmp(argv[i], "--batch-max") && i + 1 < argc) batch_max = countArg("--batch-max", argv[++i]);
-    else { fprintf(stderr, "usage: steiner_min [--exact-max K] [--heur-max K] [--batch-max K] < nets | --selftest\n"); return 2; }
+    if (!strcmp(argv[i], "--selftest")) {
+      return selftest();
+    }
+    if (!strcmp(argv[i], "--exact-max") && i + 1 < argc) {
+      exact_max = countArg("--exact-max", argv[++i]);
+    } else if (!strcmp(argv[i], "--heur-max") && i + 1 < argc) {
+      heur_max = countArg("--heur-max", argv[++i]);
+    } else if (!strcmp(argv[i], "--batch-max") && i + 1 < argc) {
+      batch_max = countArg("--batch-max", argv[++i]);
+    } else {
+      fprintf(stderr, "usage: steiner_min [--exact-max K] [--heur-max K] [--batch-max K] < nets | --selftest\n");
+      return 2;
+    }
   }
   if (exact_max > 16) { fprintf(stderr, "--exact-max above 16 needs too much memory\n"); return 2; }
   string line;
   while (getline(cin, line)) {
     istringstream is(line);
     string id;
-    if (!(is >> id)) continue;
+    if (!(is >> id)) {
+      continue;
+    }
     vector<P> p;
     long x, y;
-    while (is >> x >> y) p.push_back(P(x, y));
+    while (is >> x >> y) {
+      p.push_back(P(x, y));
+    }
     p = dedup(p);
     int k = (int)p.size();
     long h = hpwl(p), m = mst(p), s;
     char how;
-    if (k <= 1) s = 0, how = 'T';
-    else if (k <= exact_max) s = exact(p), how = 'E';
-    else if (k <= heur_max) s = one_steiner(p), how = 'H';
-    else if (k <= batch_max) s = batched(p), how = 'B';
-    else s = -1, how = 'N';
+    if (k <= 1) {
+      s = 0, how = 'T';
+    } else if (k <= exact_max) {
+      s = exact(p), how = 'E';
+    } else if (k <= heur_max) {
+      s = one_steiner(p), how = 'H';
+    } else if (k <= batch_max) {
+      s = batched(p), how = 'B';
+    } else {
+      s = -1, how = 'N';
+    }
     printf("%s %d %ld %ld %ld %c\n", id.c_str(), k, h, m, s, how);
   }
   return 0;

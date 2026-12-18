@@ -80,8 +80,9 @@ struct NetTerms {
 };
 
 int nodeOf(const Region &r, int x, int y, int outside) {
-  if (x < r.x0 || x > r.x1 || y < r.y0 || y > r.y1)
+  if (x < r.x0 || x > r.x1 || y < r.y0 || y > r.y1) {
     return outside;
+  }
   return (y - r.y0) * (r.x1 - r.x0 + 1) + (x - r.x0);
 }
 
@@ -99,47 +100,56 @@ Graph buildGraph(const RoutingGrid &g, const Region &r) {
   };
   auto hcap2d = [&](int x, int y) {
     double c = 0;
-    for (int l = 0; l < g.nLayers; ++l)
+    for (int l = 0; l < g.nLayers; ++l) {
       c += std::max(0, g.hcap[g.hIndex(x, y, l)]);
+    }
     return c;
   };
   auto vcap2d = [&](int x, int y) {
     double c = 0;
-    for (int l = 0; l < g.nLayers; ++l)
+    for (int l = 0; l < g.nLayers; ++l) {
       c += std::max(0, g.vcap[g.vIndex(x, y, l)]);
+    }
     return c;
   };
   // Every grid edge with at least one end in the region; an edge from a
   // region tile to an outside tile goes to O.
-  for (int y = std::max(0, r.y0 - 1); y <= std::min(g.ny - 1, r.y1 + 1); ++y)
+  for (int y = std::max(0, r.y0 - 1); y <= std::min(g.ny - 1, r.y1 + 1); ++y) {
     for (int x = std::max(0, r.x0 - 1); x + 1 < g.nx && x <= r.x1; ++x) {
       int a = nodeOf(r, x, y, O), b = nodeOf(r, x + 1, y, O);
-      if (a == O && b == O)
+      if (a == O && b == O) {
         continue;
+      }
       add(a, b, hcap2d(x, y));
     }
-  for (int y = std::max(0, r.y0 - 1); y + 1 < g.ny && y <= r.y1; ++y)
+  }
+  for (int y = std::max(0, r.y0 - 1); y + 1 < g.ny && y <= r.y1; ++y) {
     for (int x = std::max(0, r.x0 - 1); x <= std::min(g.nx - 1, r.x1 + 1); ++x) {
       int a = nodeOf(r, x, y, O), b = nodeOf(r, x, y + 1, O);
-      if (a == O && b == O)
+      if (a == O && b == O) {
         continue;
+      }
       add(a, b, vcap2d(x, y));
     }
+  }
   return G;
 }
 
 std::vector<NetTerms> buildNets(const Design &d, const Region &r, int O) {
   std::vector<NetTerms> out;
   for (const Net &n : d.nets) {
-    if (n.pins.size() > 1000)
+    if (n.pins.size() > 1000) {
       continue;
+    }
     std::vector<int> t;
-    for (const Pin &p : n.pins)
+    for (const Pin &p : n.pins) {
       t.push_back(nodeOf(r, p.x, p.y, O));
+    }
     std::sort(t.begin(), t.end());
     t.erase(std::unique(t.begin(), t.end()), t.end());
-    if (t.size() < 2)
+    if (t.size() < 2) {
       continue; // all pins in one tile, or all outside: costs 0
+    }
     out.push_back({t, static_cast<double>(n.minWidth + d.grid.minSpacing[0])});
   }
   return out;
@@ -179,14 +189,16 @@ Result bound(const Graph &G, const std::vector<NetTerms> &nets, int iters, doubl
         while (!q.empty() && settled < k) {
           auto [dv, v] = q.top();
           q.pop();
-          if (dv > get(v))
+          if (dv > get(v)) {
             continue;
-          for (size_t t = 0; t < k; ++t)
+          }
+          for (size_t t = 0; t < k; ++t) {
             if (!isTerm[t] && n.terms[t] == v) {
               isTerm[t] = 1;
               ++settled;
               dm[s][t] = dv;
             }
+          }
           for (auto [u, e] : G.adj[v]) {
             double nd = dv + len[e];
             if (nd < get(u)) {
@@ -199,12 +211,14 @@ Result bound(const Graph &G, const std::vector<NetTerms> &nets, int iters, doubl
         }
         // Walk each terminal back to the source now, while par[] is valid.
         static std::vector<std::vector<std::vector<int>>> pathCache;
-        if (pathCache.size() < k)
+        if (pathCache.size() < k) {
           pathCache.resize(k);
+        }
         pathCache[s].assign(k, {});
         for (size_t t = 0; t < k; ++t) {
-          if (t == s || dm[s][t] == kInf)
+          if (t == s || dm[s][t] == kInf) {
             continue;
+          }
           for (int v = n.terms[t]; v != n.terms[s];) {
             int e = par[v];
             pathCache[s][t].push_back(e);
@@ -218,37 +232,46 @@ Result bound(const Graph &G, const std::vector<NetTerms> &nets, int iters, doubl
           std::vector<int> from(k, -1);
           key[0] = 0;
           double mst = 0, maxPair = 0;
-          for (size_t a = 0; a < k; ++a)
-            for (size_t b = 0; b < k; ++b)
-              if (dm[a][b] < kInf)
+          for (size_t a = 0; a < k; ++a) {
+            for (size_t b = 0; b < k; ++b) {
+              if (dm[a][b] < kInf) {
                 maxPair = std::max(maxPair, dm[a][b]);
+              }
+            }
+          }
           ++netStamp;
           for (size_t step = 0; step < k; ++step) {
             int u = -1;
-            for (size_t v = 0; v < k; ++v)
-              if (!in[v] && (u < 0 || key[v] < key[u]))
+            for (size_t v = 0; v < k; ++v) {
+              if (!in[v] && (u < 0 || key[v] < key[u])) {
                 u = static_cast<int>(v);
+              }
+            }
             in[u] = 1;
             mst += key[u];
-            if (from[u] >= 0)
-              for (int e : pathCache[from[u]][u])
+            if (from[u] >= 0) {
+              for (int e : pathCache[from[u]][u]) {
                 if (mark[e] != netStamp) {
                   mark[e] = netStamp;
                   use[e] += n.demand;
                 }
-            for (size_t v = 0; v < k; ++v)
+              }
+            }
+            for (size_t v = 0; v < k; ++v) {
               if (!in[v] && dm[u][v] < key[v]) {
                 key[v] = dm[u][v];
                 from[v] = u;
               }
+            }
           }
           double steinerLB = k == 2 ? dm[0][1] : std::max(maxPair, mst / 2.0);
           dual += n.demand * steinerLB;
         }
       }
     }
-    for (size_t e = 0; e < G.edges.size(); ++e)
+    for (size_t e = 0; e < G.edges.size(); ++e) {
       dual -= G.edges[e].cap * len[e];
+    }
     if (dual > res.bestLower) {
       res.bestLower = dual;
       res.bestIter = it;
@@ -260,9 +283,10 @@ Result bound(const Graph &G, const std::vector<NetTerms> &nets, int iters, doubl
       over += std::max(0.0, avg[e] - G.edges[e].cap);
     }
     res.fracUpper = over;
-    if (trace && (it < 5 || it % 10 == 9 || it + 1 == iters))
+    if (trace && (it < 5 || it % 10 == 9 || it + 1 == iters)) {
       std::cerr << "iter " << it << ": lower bound " << dual << " (best " << res.bestLower
                 << "), averaged-routing overflow " << over << "\n";
+    }
     // Gradient of Phi at the averaged usage; a zero-capacity edge counts as
     // fully saturated (length 1). The 1e-9 floor only breaks ties.
     for (size_t e = 0; e < G.edges.size(); ++e) {
@@ -281,8 +305,9 @@ Result bound(const Graph &G, const std::vector<NetTerms> &nets, int iters, doubl
 int failures = 0;
 void check(bool c, const std::string &what) {
   std::cout << (c ? "  ok   " : "  FAIL ") << what << "\n";
-  if (!c)
+  if (!c) {
     ++failures;
+  }
 }
 
 Design parseText(const std::string &path, const std::string &text) {

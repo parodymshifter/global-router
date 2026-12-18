@@ -70,33 +70,38 @@ std::vector<RouteNet> readSolution(std::istream &in, const RoutingGrid &g) {
   RouteNet cur;
   while (std::getline(in, line)) {
     size_t b = line.find_first_not_of(" \t\r\n");
-    if (b == std::string::npos)
+    if (b == std::string::npos) {
       continue;
+    }
     std::string s = line.substr(b, line.find_last_not_of(" \t\r\n") - b + 1);
     if (s == "!") {
-      if (open)
+      if (open) {
         out.push_back(std::move(cur));
+      }
       cur = RouteNet();
       open = false;
       continue;
     }
     if (s[0] == '(') {
       long long x1, y1, l1, x2, y2, l2;
-      if (!open || std::sscanf(s.c_str(), "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6)
+      if (!open || std::sscanf(s.c_str(), "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6) {
         fail("malformed route line: " + s);
+      }
       cur.segs.push_back({g.colOf(x1), g.rowOf(y1), static_cast<int>(l1) - 1, g.colOf(x2), g.rowOf(y2),
                           static_cast<int>(l2) - 1});
       continue;
     }
-    if (open)
+    if (open) {
       out.push_back(std::move(cur));
+    }
     cur = RouteNet();
     std::istringstream hs(s);
     hs >> cur.name;
     open = true;
   }
-  if (open)
+  if (open) {
     out.push_back(std::move(cur));
+  }
   return out;
 }
 
@@ -139,24 +144,28 @@ struct Result {
 // Rectilinear MST length over distinct points (Prim, O(k^2)).
 long long rmst(const std::vector<std::pair<int, int>> &p) {
   size_t k = p.size();
-  if (k < 2)
+  if (k < 2) {
     return 0;
+  }
   std::vector<long long> d(k, LLONG_MAX);
   std::vector<char> in(k, 0);
   d[0] = 0;
   long long total = 0;
   for (size_t it = 0; it < k; ++it) {
     size_t u = k;
-    for (size_t i = 0; i < k; ++i)
-      if (!in[i] && (u == k || d[i] < d[u]))
+    for (size_t i = 0; i < k; ++i) {
+      if (!in[i] && (u == k || d[i] < d[u])) {
         u = i;
+      }
+    }
     in[u] = 1;
     total += d[u];
-    for (size_t i = 0; i < k; ++i)
+    for (size_t i = 0; i < k; ++i) {
       if (!in[i]) {
         long long w = std::abs(p[i].first - p[u].first) + std::abs(p[i].second - p[u].second);
         d[i] = std::min(d[i], w);
       }
+    }
   }
   return total;
 }
@@ -165,21 +174,26 @@ Result analyze(const Design &d, const std::vector<RouteNet> &sol, int radius) {
   const RoutingGrid &g = d.grid;
   Result r;
   std::unordered_map<std::string, const Net *> byName;
-  for (const Net &n : d.nets)
+  for (const Net &n : d.nets) {
     byName[n.name] = &n;
+  }
   std::vector<int> hu(g.hCount(), 0), vu(g.vCount(), 0);
   for (const RouteNet &rn : sol) {
     auto it = byName.find(rn.name);
     int width = it == byName.end() ? 1 : it->second->minWidth;
     for (const Segment &s : rn.segs) {
-      if (s.l1 != s.l2)
+      if (s.l1 != s.l2) {
         continue;
-      if (s.y1 == s.y2 && s.x1 != s.x2)
-        for (int x = std::min(s.x1, s.x2); x < std::max(s.x1, s.x2); ++x)
+      }
+      if (s.y1 == s.y2 && s.x1 != s.x2) {
+        for (int x = std::min(s.x1, s.x2); x < std::max(s.x1, s.x2); ++x) {
           hu[g.hIndex(x, s.y1, s.l1)] += width + g.minSpacing[s.l1];
-      else if (s.x1 == s.x2 && s.y1 != s.y2)
-        for (int y = std::min(s.y1, s.y2); y < std::max(s.y1, s.y2); ++y)
+        }
+      } else if (s.x1 == s.x2 && s.y1 != s.y2) {
+        for (int y = std::min(s.y1, s.y2); y < std::max(s.y1, s.y2); ++y) {
           vu[g.vIndex(s.x1, y, s.l1)] += width + g.minSpacing[s.l1];
+        }
+      }
     }
   }
   // D1: real overflow, 2D collapse, clusters.
@@ -189,7 +203,7 @@ Result analyze(const Design &d, const std::vector<RouteNet> &sol, int radius) {
     mark[static_cast<size_t>(y) * g.nx + x] = 1;
     tileOv[static_cast<size_t>(y) * g.nx + x] += ov;
   };
-  for (int y = 0; y < g.ny; ++y)
+  for (int y = 0; y < g.ny; ++y) {
     for (int x = 0; x + 1 < g.nx; ++x) {
       long long u2 = 0, c2 = 0, ov3 = 0;
       for (int l = 0; l < g.nLayers; ++l) {
@@ -204,14 +218,16 @@ Result analyze(const Design &d, const std::vector<RouteNet> &sol, int radius) {
       long long ov2 = std::max(0LL, u2 - c2);
       r.overflow3D += ov3;
       r.overflow2D += ov2;
-      if (ov2 == 0)
+      if (ov2 == 0) {
         r.overflowOnClean2D += ov3;
+      }
       if (ov3 > 0) {
         markTile(x, y, ov3); // the edge's overflow is charged to its left tile
         mark[static_cast<size_t>(y) * g.nx + x + 1] = 1;
       }
     }
-  for (int y = 0; y + 1 < g.ny; ++y)
+  }
+  for (int y = 0; y + 1 < g.ny; ++y) {
     for (int x = 0; x < g.nx; ++x) {
       long long u2 = 0, c2 = 0, ov3 = 0;
       for (int l = 0; l < g.nLayers; ++l) {
@@ -226,18 +242,21 @@ Result analyze(const Design &d, const std::vector<RouteNet> &sol, int radius) {
       long long ov2 = std::max(0LL, u2 - c2);
       r.overflow3D += ov3;
       r.overflow2D += ov2;
-      if (ov2 == 0)
+      if (ov2 == 0) {
         r.overflowOnClean2D += ov3;
+      }
       if (ov3 > 0) {
         markTile(x, y, ov3);
         mark[static_cast<size_t>(y + 1) * g.nx + x] = 1;
       }
     }
+  }
   // Cluster marked tiles: BFS joining marked tiles within `radius` in x and y.
   std::vector<int> comp(mark.size(), -1);
   for (size_t start = 0; start < mark.size(); ++start) {
-    if (!mark[start] || comp[start] >= 0)
+    if (!mark[start] || comp[start] >= 0) {
       continue;
+    }
     Cluster c;
     int id = static_cast<int>(r.clusters.size());
     std::vector<size_t> stack{start};
@@ -251,17 +270,19 @@ Result analyze(const Design &d, const std::vector<RouteNet> &sol, int radius) {
       c.box.y0 = std::min(c.box.y0, y);
       c.box.x1 = std::max(c.box.x1, x);
       c.box.y1 = std::max(c.box.y1, y);
-      for (int dy = -radius; dy <= radius; ++dy)
+      for (int dy = -radius; dy <= radius; ++dy) {
         for (int dx = -radius; dx <= radius; ++dx) {
           int nx = x + dx, ny = y + dy;
-          if (nx < 0 || ny < 0 || nx >= g.nx || ny >= g.ny)
+          if (nx < 0 || ny < 0 || nx >= g.nx || ny >= g.ny) {
             continue;
+          }
           size_t n = static_cast<size_t>(ny) * g.nx + nx;
           if (mark[n] && comp[n] < 0) {
             comp[n] = id;
             stack.push_back(n);
           }
         }
+      }
     }
     r.clusters.push_back(c);
   }
@@ -269,8 +290,9 @@ Result analyze(const Design &d, const std::vector<RouteNet> &sol, int radius) {
     return Box{std::max(0, b.x0 - e), std::max(0, b.y0 - e), std::min(g.nx - 1, b.x1 + e), std::min(g.ny - 1, b.y1 + e)};
   };
   std::vector<Box> boxes;
-  for (const Cluster &c : r.clusters)
+  for (const Cluster &c : r.clusters) {
     boxes.push_back(grow(c.box, 5));
+  }
   if (!r.clusters.empty()) {
     Box all{INT_MAX, INT_MAX, INT_MIN, INT_MIN};
     for (const Cluster &c : r.clusters) {
@@ -285,8 +307,9 @@ Result analyze(const Design &d, const std::vector<RouteNet> &sol, int radius) {
   // D2 and net counts per box.
   for (const RouteNet &rn : sol) {
     auto it = byName.find(rn.name);
-    if (it == byName.end())
+    if (it == byName.end()) {
       continue;
+    }
     const Net &n = *it->second;
     NetWl w;
     std::unordered_map<long long, int> orient; // tile -> 1 (h) | 2 (v)
@@ -294,11 +317,14 @@ Result analyze(const Design &d, const std::vector<RouteNet> &sol, int radius) {
     std::vector<char> touches(boxes.size(), 0);
     bool touchesOne = false;
     auto touch = [&](int x, int y) {
-      for (size_t b = 0; b < boxes.size(); ++b)
-        if (!touches[b] && boxes[b].has(x, y))
+      for (size_t b = 0; b < boxes.size(); ++b) {
+        if (!touches[b] && boxes[b].has(x, y)) {
           touches[b] = 1;
-      if (r.oneBox.has(x, y))
+        }
+      }
+      if (r.oneBox.has(x, y)) {
         touchesOne = true;
+      }
     };
     for (const Segment &s : rn.segs) {
       if (s.l1 != s.l2) {
@@ -327,7 +353,7 @@ Result analyze(const Design &d, const std::vector<RouteNet> &sol, int radius) {
     std::unordered_set<long long> pinTiles;
     std::vector<std::pair<int, int>> pts;
     int x0 = INT_MAX, y0 = INT_MAX, x1 = INT_MIN, y1 = INT_MIN;
-    for (const gr_io::Pin &p : n.pins)
+    for (const gr_io::Pin &p : n.pins) {
       if (pinTiles.insert(static_cast<long long>(p.y) * g.nx + p.x).second) {
         pts.push_back({p.x, p.y});
         x0 = std::min(x0, p.x);
@@ -335,24 +361,28 @@ Result analyze(const Design &d, const std::vector<RouteNet> &sol, int radius) {
         x1 = std::max(x1, p.x);
         y1 = std::max(y1, p.y);
       }
+    }
     if (pts.size() >= 2) {
       w.hpwl = (x1 - x0) + (y1 - y0);
       w.mst = pts.size() <= 1000 ? rmst(pts) : w.hpwl;
     }
-    for (const auto &[t, b] : orient)
+    for (const auto &[t, b] : orient) {
       w.corners += b == 3;
+    }
     for (const auto &[xy, cnt] : viaAt) {
       long long t = static_cast<long long>(xy.second) * g.nx + xy.first;
       auto o = orient.find(t);
-      if (o != orient.end() && o->second == 3)
+      if (o != orient.end() && o->second == 3) {
         w.viaCorner += cnt;
-      else if (pinTiles.count(t))
+      } else if (pinTiles.count(t)) {
         w.viaPin += cnt;
-      else
+      } else {
         w.viaStraight += cnt;
+      }
     }
-    for (size_t b = 0; b < boxes.size(); ++b)
+    for (size_t b = 0; b < boxes.size(); ++b) {
       r.clusters[b].nets += touches[b];
+    }
     r.oneBoxNets += touchesOne;
     w.inHotspot = std::any_of(touches.begin(), touches.end(), [](char c) { return c != 0; });
     ++r.netsScored;
@@ -401,9 +431,11 @@ Result analyze(const Design &d, const std::vector<RouteNet> &sol, int radius) {
       return std::max(dx, dy);
     };
     auto ringOf = [&](int dd) {
-      for (int q = 0; q < kRings; ++q)
-        if (dd >= kRingLo[q] && dd <= kRingHi[q])
+      for (int q = 0; q < kRings; ++q) {
+        if (dd >= kRingLo[q] && dd <= kRingHi[q]) {
           return q;
+        }
+      }
       return -1;
     };
     auto add = [&](Ring &rg, long long u2, long long c2) {
@@ -413,28 +445,34 @@ Result analyze(const Design &d, const std::vector<RouteNet> &sol, int radius) {
       rg.freeUnits += std::max(0LL, c2 - u2);
       rg.roomy += (c2 - u2 >= amount);
     };
-    for (int y = 0; y < g.ny; ++y)
+    for (int y = 0; y < g.ny; ++y) {
       for (int x = 0; x + 1 < g.nx; ++x) {
         int dd = std::min(dist(x, y), dist(x + 1, y)), q = ringOf(dd);
-        if (q < 0)
+        if (q < 0) {
           continue;
+        }
         long long u2, c2;
         sumH(x, y, u2, c2);
         add(c.h[q], u2, c2);
-        if (dd == 0 && u2 > c2)
+        if (dd == 0 && u2 > c2) {
           c.ovCaps.push_back(c2);
+        }
       }
-    for (int y = 0; y + 1 < g.ny; ++y)
+    }
+    for (int y = 0; y + 1 < g.ny; ++y) {
       for (int x = 0; x < g.nx; ++x) {
         int dd = std::min(dist(x, y), dist(x, y + 1)), q = ringOf(dd);
-        if (q < 0)
+        if (q < 0) {
           continue;
+        }
         long long u2, c2;
         sumV(x, y, u2, c2);
         add(c.v[q], u2, c2);
-        if (dd == 0 && u2 > c2)
+        if (dd == 0 && u2 > c2) {
           c.ovCaps.push_back(c2);
+        }
       }
+    }
     std::sort(c.ovCaps.begin(), c.ovCaps.end());
   }
   return r;
@@ -448,20 +486,23 @@ void print(const Result &r) {
   std::printf("  hotspots %zu; one box around all: x %d-%d y %d-%d, %lld nets touch it\n", r.clusters.size(),
               r.oneBox.x0, r.oneBox.x1, r.oneBox.y0, r.oneBox.y1, r.oneBoxNets);
   long long sumNets = 0;
-  for (const Cluster &c : r.clusters)
+  for (const Cluster &c : r.clusters) {
     sumNets += c.nets;
+  }
   std::printf("  nets touching the per-hotspot boxes, summed: %lld\n", sumNets);
   size_t shown = 0;
   for (const Cluster &c : r.clusters) {
-    if (++shown > 12)
+    if (++shown > 12) {
       break;
+    }
     std::printf("    overflow %6lld  box x %d-%d y %d-%d (%d x %d)  nets %lld\n", c.overflow, c.box.x0, c.box.x1,
                 c.box.y0, c.box.y1, c.box.x1 - c.box.x0 + 1, c.box.y1 - c.box.y0 + 1, c.nets);
   }
   std::printf("D3 hotspot neighborhoods (2D; free = sum max(0, cap - use); room = edges with space for one more net)\n");
   for (const Cluster &c : r.clusters) {
-    if (!c.hood)
+    if (!c.hood) {
       continue;
+    }
     std::printf("  hotspot overflow %lld, box x %d-%d y %d-%d: %zu overflowed edges, 2D capacity min %lld median "
                 "%lld max %lld\n",
                 c.overflow, c.box.x0, c.box.x1, c.box.y0, c.box.y1, c.ovCaps.size(),
@@ -493,8 +534,9 @@ namespace selftest {
 static int failures = 0;
 static void check(bool c, const std::string &what) {
   std::cout << (c ? "  ok   " : "  FAIL ") << what << "\n";
-  if (!c)
+  if (!c) {
     ++failures;
+  }
 }
 int run() {
   std::cout << "grdiag self test\n";
@@ -563,8 +605,9 @@ int run() {
 } // namespace selftest
 
 int main(int argc, char **argv) {
-  if (argc == 2 && std::string(argv[1]) == "--selftest")
+  if (argc == 2 && std::string(argv[1]) == "--selftest") {
     return selftest::run();
+  }
   if (argc < 3 || argc > 4) {
     std::cerr << "usage: " << argv[0] << " <benchmark.gr> <solution.route> [merge_radius]\n";
     return 2;
@@ -572,8 +615,9 @@ int main(int argc, char **argv) {
   int radius = argc == 4 ? std::atoi(argv[3]) : 3;
   Design d = gr_io::readGr(argv[1]);
   std::ifstream in(argv[2]);
-  if (!in)
+  if (!in) {
     fail(std::string("cannot open ") + argv[2]);
+  }
   std::vector<diag::RouteNet> sol = diag::readSolution(in, d.grid);
   diag::print(diag::analyze(d, sol, radius));
   return 0;

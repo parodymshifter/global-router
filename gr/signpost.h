@@ -42,20 +42,23 @@ inline os_signpost_id_t &stageId() {
   return id;
 }
 inline void stageBegin() {
-  if (!enabled())
+  if (!enabled()) {
     return;
+  }
   stageId() = os_signpost_id_generate(log());
   os_signpost_interval_begin(log(), stageId(), "stage");
 }
 inline void stageEnd(const char *name) {
-  if (!enabled() || stageId() == OS_SIGNPOST_ID_NULL)
+  if (!enabled() || stageId() == OS_SIGNPOST_ID_NULL) {
     return;
+  }
   os_signpost_interval_end(log(), stageId(), "stage", "%{public}s", name);
   stageId() = OS_SIGNPOST_ID_NULL;
 }
 inline void event(const char *what, long long n) {
-  if (!enabled())
+  if (!enabled()) {
     return;
+  }
   os_signpost_event_emit(log(), OS_SIGNPOST_ID_EXCLUSIVE, "round", "%{public}s %lld", what, n);
 }
 #else

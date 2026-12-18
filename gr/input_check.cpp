@@ -27,8 +27,9 @@ int failures = 0;
 
 void check(bool ok, const std::string &what) {
   std::cout << (ok ? "  ok   " : "  FAIL ") << what << "\n";
-  if (!ok)
+  if (!ok) {
     ++failures;
+  }
 }
 
 // ---- ISPD 2008 ---------------------------------------------------------------------------------------------
@@ -197,12 +198,14 @@ int main2008(const std::string &path) {
     return 1;
   }
   long long pins = 0;
-  for (const gr_io::Net &n : d.nets)
+  for (const gr_io::Net &n : d.nets) {
     pins += static_cast<long long>(n.pins.size());
+  }
   std::cout << "OK " << path << ": grid " << d.grid.nx << " x " << d.grid.ny << " x " << d.grid.nLayers << ", "
             << d.nets.size() << " nets, " << pins << " pins, " << warnings.size() << " warnings\n";
-  for (size_t i = 0; i < warnings.size() && i < 20; ++i)
+  for (size_t i = 0; i < warnings.size() && i < 20; ++i) {
     std::cout << "  warning: " << warnings[i] << "\n";
+  }
   return 0;
 }
 
@@ -242,9 +245,11 @@ Read24 read24(const std::string &cap, const std::string &net) {
     g24::Resources r;
     std::vector<g24::Net> nets;
     std::istringstream c(cap), n(net);
-    if (!g24::readResources(c, r, e1) || !g24::readNets(n, nets, e1) || !g24::checkAccessPoints(r, nets, e1))
-      if (e1.empty())
+    if (!g24::readResources(c, r, e1) || !g24::readNets(n, nets, e1) || !g24::checkAccessPoints(r, nets, e1)) {
+      if (e1.empty()) {
         e1 = "(rejected without a message)";
+      }
+    }
   }
   {
     const std::string cp = "input_check_selftest.cap", np = "input_check_selftest.net";
@@ -254,14 +259,16 @@ Read24 read24(const std::string &cap, const std::string &net) {
     cf.open(cp);
     nf.open(np);
     if (!g24::readResourcesFast(cf, out.res, e2)) {
-      if (e2.empty())
+      if (e2.empty()) {
         e2 = "(rejected without a message)";
+      }
     } else {
       g24::FastNetStream ns(nf);
       g24::Net n;
       while (ns.next(n, e2)) {
-        if (!g24::checkAccessPointsNet(out.res, n, e2))
+        if (!g24::checkAccessPointsNet(out.res, n, e2)) {
           break;
+        }
         out.nets.push_back(n);
       }
     }
@@ -270,8 +277,9 @@ Read24 read24(const std::string &cap, const std::string &net) {
   }
   out.err = e1;
   out.agree = e1 == e2;
-  if (!out.agree)
+  if (!out.agree) {
     out.err = "iostream: '" + e1 + "', FastText: '" + e2 + "'";
+  }
   return out;
 }
 
@@ -356,12 +364,14 @@ int main2024(const std::string &capPath, const std::string &netPath) {
   g24::Net n;
   long long nets = 0, pins = 0, access = 0;
   while (ns.next(n, err)) {
-    if (!g24::checkAccessPointsNet(r, n, err))
+    if (!g24::checkAccessPointsNet(r, n, err)) {
       break;
+    }
     ++nets;
     pins += static_cast<long long>(n.pins.size());
-    for (const auto &p : n.pins)
+    for (const auto &p : n.pins) {
       access += static_cast<long long>(p.size());
+    }
   }
   if (!err.empty()) {
     std::cout << "REJECTED " << netPath << ": " << err << "\n";
@@ -383,10 +393,12 @@ int main(int argc, char **argv) {
     std::cout << (failures ? "SELF TEST FAIL" : "SELF TEST PASS") << "\n";
     return failures ? 1 : 0;
   }
-  if (argc == 2)
+  if (argc == 2) {
     return main2008(argv[1]);
-  if (argc == 3)
+  }
+  if (argc == 3) {
     return main2024(argv[1], argv[2]);
+  }
   std::cerr << "usage: input_check design.gr | design.cap design.net | --selftest\n";
   return 2;
 }

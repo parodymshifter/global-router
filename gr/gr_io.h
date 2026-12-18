@@ -37,8 +37,9 @@ inline bool &failThrows() {
 }
 
 [[noreturn]] inline void fail(const std::string &msg) {
-  if (failThrows())
+  if (failThrows()) {
     throw Failure(msg);
+  }
   std::cerr << "error: " << msg << "\n";
   std::exit(1);
 }
@@ -68,9 +69,10 @@ public:
         ++i;
       } else {
         size_t j = i;
-        while (j < n && text[j] != '\n' && text[j] != ' ' && text[j] != '\t' && text[j] != '\r' &&
-               text[j] != '\v' && text[j] != '\f')
+        while (j < n && text[j] != '\n' && text[j] != ' ' && text[j] != '\t' && text[j] != '\r' && text[j] != '\v' &&
+               text[j] != '\f') {
           ++j;
+        }
         toks_.emplace_back(text, i, j - i);
         lines_.push_back(line);
         i = j;
@@ -90,14 +92,16 @@ public:
   }
 
   const std::string &peek() const {
-    if (done())
+    if (done()) {
       error(lastLine_, "unexpected end of file");
+    }
     return toks_[pos_];
   }
 
   std::string next() {
-    if (done())
+    if (done()) {
       error(lastLine_, "unexpected end of file");
+    }
     return toks_[pos_++];
   }
 
@@ -107,10 +111,12 @@ public:
     std::string t = next();
     size_t k = (t[0] == '-' || t[0] == '+') ? 1 : 0;
     bool digits = k < t.size();
-    for (size_t j = k; j < t.size(); ++j)
+    for (size_t j = k; j < t.size(); ++j) {
       digits = digits && t[j] >= '0' && t[j] <= '9';
-    if (!digits)
+    }
+    if (!digits) {
       error(ln, "expected an integer, found '" + t + "'");
+    }
     try {
       return std::stoll(t);
     } catch (...) {
@@ -121,20 +127,23 @@ public:
   int nextIntIn(long long lo, long long hi, const std::string &what) {
     const int ln = line();
     long long v = nextInt();
-    if (v < lo || v > hi)
+    if (v < lo || v > hi) {
       error(ln, what + " " + std::to_string(v) + " is out of range (" + std::to_string(lo) + " to " +
                     std::to_string(hi) + ")");
+    }
     return static_cast<int>(v);
   }
 
   // Consume an expected keyword, case insensitive. False (nothing consumed) if the next token is another word.
   bool tryKeyword(const std::string &kw) {
-    if (done())
+    if (done()) {
       return false;
+    }
     std::string t = toks_[pos_];
     std::string l;
-    for (char c : t)
+    for (char c : t) {
       l.push_back(static_cast<char>(std::tolower(c)));
+    }
     if (l == kw) {
       ++pos_;
       return true;
@@ -143,24 +152,29 @@ public:
   }
 
   void expectKeyword(const std::string &kw) {
-    if (!tryKeyword(kw))
+    if (!tryKeyword(kw)) {
       error(line(), "expected keyword '" + kw + "', found '" + peek() + "'");
+    }
   }
 
   // The next record must be exactly `fields` tokens forming a line of their own (Part 155); `what` names the
   // record and its fields for the error. Returns the record's line.
   int expectRecord(int fields, const std::string &what) {
-    if (done())
+    if (done()) {
       error(lastLine_, "unexpected end of file: expected " + what);
+    }
     const int ln = lines_[pos_];
-    if (pos_ > 0 && lines_[pos_ - 1] == ln)
+    if (pos_ > 0 && lines_[pos_ - 1] == ln) {
       error(ln, "expected " + what + " to start a new line, found '" + toks_[pos_] + "' after other values");
+    }
     size_t k = pos_;
-    while (k < toks_.size() && lines_[k] == ln)
+    while (k < toks_.size() && lines_[k] == ln) {
       ++k;
-    if (static_cast<int>(k - pos_) != fields)
+    }
+    if (static_cast<int>(k - pos_) != fields) {
       error(ln, "expected " + what + " (" + std::to_string(fields) + " values on the line), found " +
                     std::to_string(k - pos_));
+    }
     return ln;
   }
 
@@ -174,8 +188,9 @@ private:
 
 inline std::string readWholeFile(const std::string &path) {
   std::ifstream in(path, std::ios::binary);
-  if (!in)
+  if (!in) {
     fail("cannot open " + path);
+  }
   std::ostringstream ss;
   ss << in.rdbuf();
   return ss.str();
@@ -230,12 +245,16 @@ struct RoutingGrid {
     hcap.assign(hCount(), 0);
     vcap.assign(vCount(), 0);
     for (int l = 0; l < nLayers; ++l) {
-      for (int y = 0; y < ny; ++y)
-        for (int x = 0; x + 1 < nx; ++x)
+      for (int y = 0; y < ny; ++y) {
+        for (int x = 0; x + 1 < nx; ++x) {
           hcap[hIndex(x, y, l)] = hCapLayer[l];
-      for (int y = 0; y + 1 < ny; ++y)
-        for (int x = 0; x < nx; ++x)
+        }
+      }
+      for (int y = 0; y + 1 < ny; ++y) {
+        for (int x = 0; x < nx; ++x) {
           vcap[vIndex(x, y, l)] = vCapLayer[l];
+        }
+      }
     }
   }
 
@@ -257,10 +276,12 @@ struct RoutingGrid {
 
   long long totalCapacity() const {
     long long t = 0;
-    for (int c : hcap)
+    for (int c : hcap) {
       t += c;
-    for (int c : vcap)
+    }
+    for (int c : vcap) {
       t += c;
+    }
     return t;
   }
 };
@@ -341,42 +362,49 @@ inline Design readGrText(const std::string &text, const std::string &name,
   size_t nNoted = 0;
   auto all = [&](const std::string &last) {
     std::string msg;
-    for (const std::string &n : noted)
+    for (const std::string &n : noted) {
       msg += (msg.empty() ? "" : "\n") + n;
-    if (nNoted > noted.size())
+    }
+    if (nNoted > noted.size()) {
       msg += "\n... and " + std::to_string(nNoted - noted.size()) + " more problems of these kinds (not listed)";
-    if (!last.empty())
+    }
+    if (!last.empty()) {
       msg += (msg.empty() ? "" : "\n") + last;
+    }
     return msg;
   };
   Design d;
   try {
     d = readGrTextChecked(tk, name, warnings, noted, nNoted);
   } catch (const InputError &e) {
-    if (noted.empty())
+    if (noted.empty()) {
       throw;
+    }
     throw InputError(all(std::string(e.what()) + " (reading stopped here: the rest of the file was not checked)"));
   }
-  if (nNoted > 0)
+  if (nNoted > 0) {
     throw InputError(all(""));
+  }
   return d;
 }
 
 inline Design readGrTextChecked(Tokens &tk, const std::string &name,
                                 std::vector<std::string> *warnings, std::vector<std::string> &noted, size_t &nNoted) {
   auto note = [&](int line, const std::string &msg) {
-    if (noted.size() < kMaxNoted)
+    if (noted.size() < kMaxNoted) {
       noted.push_back(tk.where(line) + msg);
+    }
     ++nNoted;
   };
   Design d;
   RoutingGrid &g = d.grid;
   auto warn = [&](int line, const std::string &msg) {
     std::string w = name + ":" + std::to_string(line) + ": " + msg;
-    if (warnings)
+    if (warnings) {
       warnings->push_back(w);
-    else
+    } else {
       std::cerr << "warning: " << w << "\n";
+    }
   };
   const long long kIntMax = std::numeric_limits<int>::max();
 
@@ -387,11 +415,13 @@ inline Design readGrTextChecked(Tokens &tk, const std::string &name,
 
   auto readVector = [&](const char *w1, const char *w2, long long lo, const std::string &what) {
     tk.expectKeyword(w1);
-    if (w2)
+    if (w2) {
       tk.expectKeyword(w2);
+    }
     std::vector<int> v(g.nLayers);
-    for (int i = 0; i < g.nLayers; ++i)
+    for (int i = 0; i < g.nLayers; ++i) {
       v[i] = tk.nextIntIn(lo, kIntMax, what + " of layer " + std::to_string(i + 1));
+    }
     return v;
   };
 
@@ -425,10 +455,12 @@ inline Design readGrTextChecked(Tokens &tk, const std::string &name,
     n.id = tk.nextInt();
     const int numPins = tk.nextIntIn(1, kIntMax, "net " + n.name + ": pin count");
     n.minWidth = tk.nextIntIn(1, kIntMax, "net " + n.name + ": minimum width");
-    if (!names.insert(n.name).second)
+    if (!names.insert(n.name).second) {
       note(hl, "net name " + n.name + " appears twice");
-    if (!ids.insert(n.id).second)
+    }
+    if (!ids.insert(n.id).second) {
       note(hl, "net " + n.name + ": id " + std::to_string(n.id) + " is used by another net");
+    }
     n.pins.reserve(static_cast<size_t>(numPins));
     for (int p = 0; p < numPins; ++p) {
       const int pl = tk.expectRecord(3, "net " + n.name + ": pin " + std::to_string(p + 1) + " of " +
@@ -445,10 +477,11 @@ inline Design readGrTextChecked(Tokens &tk, const std::string &name,
         layer = 1; // noted; read on (the design is not used)
       }
       pin.layer = static_cast<int>(layer) - 1; // file layers are one based
-      if (!g.inBounds(pin.x, pin.y, pin.layer))
+      if (!g.inBounds(pin.x, pin.y, pin.layer)) {
         note(pl, "net " + n.name + ": pin (" + std::to_string(px) + ", " + std::to_string(py) +
                      ") is outside the grid (tile " + std::to_string(pin.x) + ", " + std::to_string(pin.y) +
                      " of " + std::to_string(g.nx) + " x " + std::to_string(g.ny) + ")");
+      }
       n.pins.push_back(pin);
     }
     d.nets.push_back(std::move(n));
@@ -485,24 +518,27 @@ inline Design readGrTextChecked(Tokens &tk, const std::string &name,
         continue;
       }
       const int def = h ? g.hCapLayer[l1] : g.vCapLayer[l1];
-      if (cap > def)
+      if (cap > def) {
         note(al, "capacity adjustment raises a " + std::string(h ? "horizontal" : "vertical") + " edge on layer " +
                      std::to_string(l1 + 1) + " to " + std::to_string(cap) + ", above the layer's default " +
                      std::to_string(def) + " (the format reduces capacity)");
+      }
       const size_t e = h ? g.hIndex(std::min(c1, c2), r1, l1) : g.vIndex(c1, std::min(r1, r2), l1);
       auto &seen = h ? seenH : seenV;
       auto [it, fresh] = seen.emplace(static_cast<long long>(e), cap);
       if (!fresh) {
-        if (it->second != cap)
+        if (it->second != cap) {
           note(al, "capacity adjustment sets an edge already adjusted to " + std::to_string(it->second) + " to " +
                        std::to_string(cap));
+        }
         warn(al, "the same capacity adjustment appears twice");
       }
       (h ? g.hcap : g.vcap)[e] = cap;
     }
   }
-  if (!tk.done())
+  if (!tk.done()) {
     tk.error(tk.line(), "unexpected '" + tk.peek() + "' after the end of the design");
+  }
   return d;
 }
 

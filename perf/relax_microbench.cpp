@@ -59,7 +59,9 @@ inline uint64_t splitmix(uint64_t &s) {
 double timePhases(int T, int W, int H, long F, int phases) {
   const int N = W * H;
   std::vector<std::atomic<uint64_t>> dist(N);
-  for (auto &d : dist) d.store(bitsOf(1e30), std::memory_order_relaxed);
+  for (auto &d : dist) {
+    d.store(bitsOf(1e30), std::memory_order_relaxed);
+  }
   Barrier bar(T);
   std::atomic<bool> go{false};
   std::vector<std::vector<int>> bucket(T);
@@ -75,7 +77,9 @@ double timePhases(int T, int W, int H, long F, int phases) {
     auto t0 = std::chrono::steady_clock::now();
     for (int p = 0; p < phases; ++p) {
       if (p % 64 == 0) {
-        for (int i = t; i < N; i += T) dist[i].store(bitsOf(1e30), std::memory_order_relaxed);
+        for (int i = t; i < N; i += T) {
+          dist[i].store(bitsOf(1e30), std::memory_order_relaxed);
+        }
         bar.wait(local);
       }
       bucket[t].clear();
@@ -92,17 +96,25 @@ double timePhases(int T, int W, int H, long F, int phases) {
         uint64_t nb = bitsOf(nd), old = dist[u].load(std::memory_order_relaxed);
         while (nb < old && !dist[u].compare_exchange_weak(old, nb, std::memory_order_relaxed)) {
         }
-        if (nb < old) bucket[t].push_back(u);
+        if (nb < old) {
+          bucket[t].push_back(u);
+        }
       }
       bar.wait(local);
     }
-    if (t == 0) result = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() / phases;
+    if (t == 0) {
+      result = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() / phases;
+    }
   };
   std::vector<std::thread> pool;
-  for (int t = 1; t < T; ++t) pool.emplace_back(body, t);
+  for (int t = 1; t < T; ++t) {
+    pool.emplace_back(body, t);
+  }
   go.store(true, std::memory_order_release);
   body(0);
-  for (auto &th : pool) th.join();
+  for (auto &th : pool) {
+    th.join();
+  }
   return result;
 }
 

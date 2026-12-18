@@ -55,17 +55,20 @@ using g24::Resources;
 struct Dist {
   std::vector<long long> px, py;
   explicit Dist(const Resources &r) : px(r.xSize, 0), py(r.ySize, 0) {
-    for (int x = 1; x < r.xSize; ++x)
+    for (int x = 1; x < r.xSize; ++x) {
       px[x] = px[x - 1] + r.xPitch[x - 1];
-    for (int y = 1; y < r.ySize; ++y)
+    }
+    for (int y = 1; y < r.ySize; ++y) {
       py[y] = py[y - 1] + r.yPitch[y - 1];
+    }
   }
   long long box(int x0, int x1, int y0, int y1) const { return px[x1] - px[x0] + py[y1] - py[y0]; }
 };
 
 long long hpwlOf(const Dist &d, const std::vector<Access> &pts) {
-  if (pts.empty())
+  if (pts.empty()) {
     return 0;
+  }
   int x0 = pts[0].x, x1 = x0, y0 = pts[0].y, y1 = y0;
   for (const Access &a : pts) {
     x0 = std::min(x0, a.x);
@@ -79,12 +82,14 @@ long long hpwlOf(const Dist &d, const std::vector<Access> &pts) {
 // Each pin's access point re-chosen, two greedy passes.
 long long hpwlBestAP(const Dist &d, const Net &n) {
   std::vector<Access> cur;
-  for (const auto &p : n.pins)
+  for (const auto &p : n.pins) {
     cur.push_back(p[0]);
-  for (int pass = 0; pass < 2; ++pass)
+  }
+  for (int pass = 0; pass < 2; ++pass) {
     for (size_t i = 0; i < n.pins.size(); ++i) {
-      if (n.pins[i].size() < 2)
+      if (n.pins[i].size() < 2) {
         continue;
+      }
       long long best = -1;
       Access bestA = cur[i];
       for (const Access &a : n.pins[i]) {
@@ -97,6 +102,7 @@ long long hpwlBestAP(const Dist &d, const Net &n) {
       }
       cur[i] = bestA;
     }
+  }
   return hpwlOf(d, cur);
 }
 
@@ -106,27 +112,33 @@ struct Pt {
 
 long long mstLength(const std::vector<Pt> &p) {
   size_t n = p.size();
-  if (n < 2)
+  if (n < 2) {
     return 0;
+  }
   std::vector<long long> dist(n, -1);
   std::vector<char> in(n, 0);
   long long total = 0;
   in[0] = 1;
-  for (size_t i = 1; i < n; ++i)
+  for (size_t i = 1; i < n; ++i) {
     dist[i] = std::llabs(p[i].x - p[0].x) + std::llabs(p[i].y - p[0].y);
+  }
   for (size_t k = 1; k < n; ++k) {
     size_t best = n;
-    for (size_t i = 0; i < n; ++i)
-      if (!in[i] && (best == n || dist[i] < dist[best]))
+    for (size_t i = 0; i < n; ++i) {
+      if (!in[i] && (best == n || dist[i] < dist[best])) {
         best = i;
+      }
+    }
     in[best] = 1;
     total += dist[best];
-    for (size_t i = 0; i < n; ++i)
+    for (size_t i = 0; i < n; ++i) {
       if (!in[i]) {
         long long d = std::llabs(p[i].x - p[best].x) + std::llabs(p[i].y - p[best].y);
-        if (d < dist[i])
+        if (d < dist[i]) {
           dist[i] = d;
+        }
       }
+    }
   }
   return total;
 }
@@ -146,13 +158,15 @@ long long steinerLength(std::vector<Pt> p) {
   for (;;) {
     long long best = cur;
     Pt bestP{0, 0};
-    for (long long x : xs)
+    for (long long x : xs) {
       for (long long y : ys) {
         bool there = false;
-        for (const Pt &q : p)
+        for (const Pt &q : p) {
           there = there || (q.x == x && q.y == y);
-        if (there)
+        }
+        if (there) {
           continue;
+        }
         p.push_back({x, y});
         long long l = mstLength(p);
         p.pop_back();
@@ -161,8 +175,10 @@ long long steinerLength(std::vector<Pt> p) {
           bestP = {x, y};
         }
       }
-    if (best >= cur)
+    }
+    if (best >= cur) {
       return cur;
+    }
     p.push_back(bestP);
     cur = best;
   }
@@ -170,11 +186,13 @@ long long steinerLength(std::vector<Pt> p) {
 
 std::vector<Pt> pinPoints(const Dist &d, const Net &n) {
   std::set<std::pair<int, int>> g;
-  for (const auto &pin : n.pins)
+  for (const auto &pin : n.pins) {
     g.insert({pin[0].x, pin[0].y});
+  }
   std::vector<Pt> p;
-  for (const auto &xy : g)
+  for (const auto &xy : g) {
     p.push_back({d.px[xy.first], d.py[xy.second]});
+  }
   return p;
 }
 
@@ -182,12 +200,14 @@ long long viaFloor(const Net &n) {
   std::set<std::pair<int, int>> g0, all;
   for (const auto &p : n.pins) {
     all.insert({p[0].x, p[0].y});
-    if (p[0].z == 0)
+    if (p[0].z == 0) {
       g0.insert({p[0].x, p[0].y});
+    }
   }
   long long f = static_cast<long long>(g0.size());
-  if (all.size() == 1 && f == 0)
+  if (all.size() == 1 && f == 0) {
     f = 1;
+  }
   return f;
 }
 
@@ -200,15 +220,17 @@ struct NetCost {
 bool readSolution(const Resources &r, const std::vector<Net> &nets, const Dist &d, std::istream &in,
                   std::vector<NetCost> &out, std::string &err) {
   std::unordered_map<std::string, int> byName;
-  for (size_t i = 0; i < nets.size(); ++i)
+  for (size_t i = 0; i < nets.size(); ++i) {
     byName[nets[i].name] = static_cast<int>(i);
+  }
   out.assign(nets.size(), NetCost());
   std::string line;
   int cur = -1;
   while (std::getline(in, line)) {
     line = g24::trimEnd(line);
-    if (line.empty())
+    if (line.empty()) {
       continue;
+    }
     if (cur < 0) {
       auto it = byName.find(line);
       if (it == byName.end()) {
@@ -219,8 +241,9 @@ bool readSolution(const Resources &r, const std::vector<Net> &nets, const Dist &
       out[cur].seen = true;
       continue;
     }
-    if (line[0] == '(')
+    if (line[0] == '(') {
       continue;
+    }
     if (line[0] == ')') {
       cur = -1;
       continue;
@@ -230,12 +253,13 @@ bool readSolution(const Resources &r, const std::vector<Net> &nets, const Dist &
       err = "bad segment '" + line + "'";
       return false;
     }
-    if (zl != zh)
+    if (zl != zh) {
       out[cur].vias += zh - zl;
-    else if (r.layers[zl].dir == 0)
+    } else if (r.layers[zl].dir == 0) {
       out[cur].wl += d.px[xh] - d.px[xl];
-    else
+    } else {
       out[cur].wl += d.py[yh] - d.py[yl];
+    }
   }
   return true;
 }
@@ -252,8 +276,9 @@ namespace selftest {
 static int failures = 0;
 static void check(bool c, const std::string &what) {
   std::cout << (c ? "  ok   " : "  FAIL ") << what << "\n";
-  if (!c)
+  if (!c) {
     ++failures;
+  }
 }
 int run() {
   std::cout << "g24_gap self test\n";
@@ -297,8 +322,9 @@ int run() {
 } // namespace selftest
 
 int main(int argc, char **argv) {
-  if (argc == 2 && std::string(argv[1]) == "--selftest")
+  if (argc == 2 && std::string(argv[1]) == "--selftest") {
     return selftest::run();
+  }
   if (argc != 4) {
     std::cerr << "usage: " << argv[0] << " <design.cap> <design.net> <solution>\n";
     return 2;
@@ -316,8 +342,9 @@ int main(int argc, char **argv) {
   // G24_GAP_STEINER_MAX: the largest net (distinct pin GCells) given the
   // iterated 1-Steiner reference (default 9; cost grows ~ n^5).
   int steinerMax = 9;
-  if (const char *v = std::getenv("G24_GAP_STEINER_MAX"); v)
+  if (const char *v = std::getenv("G24_GAP_STEINER_MAX"); v) {
     steinerMax = std::atoi(v);
+  }
   std::vector<NetCost> nc;
   if (!readSolution(r, nets, d, si, nc, err)) {
     std::cerr << "g24_gap: " << err << "\n";
@@ -329,8 +356,9 @@ int main(int argc, char **argv) {
   Acc cls[4], tot;
   for (size_t i = 0; i < nets.size(); ++i) {
     std::vector<Access> first;
-    for (const auto &p : nets[i].pins)
+    for (const auto &p : nets[i].pins) {
       first.push_back(p[0]);
+    }
     Acc a;
     a.nets = 1;
     a.ours = nc[i].wl;
@@ -364,8 +392,9 @@ int main(int argc, char **argv) {
                 a.steiner ? static_cast<double>(a.ours) / a.steiner : 0.0, a.vias, a.viaFloor,
                 a.nets ? static_cast<double>(a.vias) / a.nets : 0.0);
   };
-  for (int c = 0; c < 4; ++c)
+  for (int c = 0; c < 4; ++c) {
     row(kClassName[c], cls[c]);
+  }
   row("all", tot);
   std::printf("steiner column: iterated 1-Steiner for nets of <= %d pin GCells, the rmst above that\n", steinerMax);
   std::printf("via cost ours %.0f, via-floor cost %.0f\n", static_cast<double>(tot.vias) * r.unitVia,

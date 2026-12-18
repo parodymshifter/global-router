@@ -45,11 +45,13 @@ constexpr int64_t kCostMax = int64_t(1) << 40;
 // Quantizes a nonnegative double cost to fixed point: monotone (a larger
 // double never maps lower), NaN/negative -> 0, huge/inf -> kCostMax.
 inline int64_t quantizeCost(double c) {
-  if (!(c > 0.0))
+  if (!(c > 0.0)) {
     return 0;
+  }
   double scaled = c * static_cast<double>(kCostOne);
-  if (!(scaled < static_cast<double>(kCostMax)))
+  if (!(scaled < static_cast<double>(kCostMax))) {
     return kCostMax;
+  }
   return static_cast<int64_t>(scaled); // truncation is monotone
 }
 
@@ -72,10 +74,12 @@ struct PatternResult {
 inline int64_t candidateCount(int dx, int dy) {
   dx = dx < 0 ? -dx : dx;
   dy = dy < 0 ? -dy : dy;
-  if (dx == 0 && dy == 0)
+  if (dx == 0 && dy == 0) {
     return 0;
-  if (dx == 0 || dy == 0)
+  }
+  if (dx == 0 || dy == 0) {
     return 1;
+  }
   return 2 + (dx - 1) + (dy - 1);
 }
 
@@ -86,21 +90,25 @@ inline int64_t candidateCount(int dx, int dy) {
 // the cost the backend reported (pattern_selftest checks it).
 template <class F> inline void forEachCandidateEdge(int x1, int y1, int x2, int y2, int64_t k, F f) {
   auto rowRun = [&](int y, int a, int c) {
-    for (int x = a < c ? a : c; x < (a < c ? c : a); ++x)
+    for (int x = a < c ? a : c; x < (a < c ? c : a); ++x) {
       f(true, x, y);
+    }
   };
   auto colRun = [&](int x, int a, int c) {
-    for (int y = a < c ? a : c; y < (a < c ? c : a); ++y)
+    for (int y = a < c ? a : c; y < (a < c ? c : a); ++y) {
       f(false, x, y);
+    }
   };
-  if (k < 0 || (x1 == x2 && y1 == y2))
+  if (k < 0 || (x1 == x2 && y1 == y2)) {
     return;
+  }
   if (x1 == x2 || y1 == y2) {
     if (k == 0) {
-      if (y1 == y2)
+      if (y1 == y2) {
         rowRun(y1, x1, x2);
-      else
+      } else {
         colRun(x1, y1, y2);
+      }
     }
     return;
   }
@@ -142,12 +150,16 @@ public:
     int nx = g.nx, ny = g.ny;
     // rowP[y*nx + x] = sum of h edges (0..x-1, y); colP[x*ny + y] = sum of v edges (x, 0..y-1)
     std::vector<int64_t> rowP(static_cast<size_t>(nx) * ny, 0), colP(static_cast<size_t>(nx) * ny, 0);
-    for (int y = 0; y < ny; ++y)
-      for (int x = 1; x < nx; ++x)
+    for (int y = 0; y < ny; ++y) {
+      for (int x = 1; x < nx; ++x) {
         rowP[y * nx + x] = rowP[y * nx + x - 1] + g.h[static_cast<size_t>(y) * (nx - 1) + (x - 1)];
-    for (int x = 0; x < nx; ++x)
-      for (int y = 1; y < ny; ++y)
+      }
+    }
+    for (int x = 0; x < nx; ++x) {
+      for (int y = 1; y < ny; ++y) {
         colP[static_cast<size_t>(x) * ny + y] = colP[static_cast<size_t>(x) * ny + y - 1] + g.v[static_cast<size_t>(y - 1) * nx + x];
+      }
+    }
     auto row = [&](int y, int a, int c) { // |run| along row y between columns a and c
       int lo = a < c ? a : c, hi = a < c ? c : a;
       return rowP[static_cast<size_t>(y) * nx + hi] - rowP[static_cast<size_t>(y) * nx + lo];
@@ -161,8 +173,9 @@ public:
     r.cost.assign(n, 0);
     for (size_t i = 0; i < n; ++i) {
       int x1 = b.x1[i], y1 = b.y1[i], x2 = b.x2[i], y2 = b.y2[i];
-      if (x1 == x2 && y1 == y2)
+      if (x1 == x2 && y1 == y2) {
         continue;
+      }
       if (x1 == x2 || y1 == y2) {
         r.best[i] = 0;
         r.cost[i] = y1 == y2 ? row(y1, x1, x2) : col(x1, y1, y2);
@@ -215,16 +228,20 @@ public:
     r.cost.assign(n, 0);
     for (size_t i = 0; i < n; ++i) {
       const int x1 = b.x1[i], y1 = b.y1[i], x2 = b.x2[i], y2 = b.y2[i];
-      if (x1 == x2 && y1 == y2)
+      if (x1 == x2 && y1 == y2) {
         continue;
+      }
       if (x1 == x2 || y1 == y2) {
         int64_t s = 0;
-        if (y1 == y2)
-          for (int x = x1 < x2 ? x1 : x2; x < (x1 < x2 ? x2 : x1); ++x)
+        if (y1 == y2) {
+          for (int x = x1 < x2 ? x1 : x2; x < (x1 < x2 ? x2 : x1); ++x) {
             s += g.h[static_cast<size_t>(y1) * (nx - 1) + x];
-        else
-          for (int y = y1 < y2 ? y1 : y2; y < (y1 < y2 ? y2 : y1); ++y)
+          }
+        } else {
+          for (int y = y1 < y2 ? y1 : y2; y < (y1 < y2 ? y2 : y1); ++y) {
             s += g.v[static_cast<size_t>(y) * nx + x1];
+          }
+        }
         r.best[i] = 0;
         r.cost[i] = s;
         continue;
@@ -238,13 +255,15 @@ public:
       for (int y = ylo; y <= yhi; ++y) {
         int64_t *row = &rp_[static_cast<size_t>(y - ylo) * W];
         const int64_t *src = &g.h[static_cast<size_t>(y) * (nx - 1)];
-        for (int x = xlo + 1; x <= xhi; ++x)
+        for (int x = xlo + 1; x <= xhi; ++x) {
           row[x - xlo] = row[x - xlo - 1] + src[x - 1];
+        }
       }
       for (int x = xlo; x <= xhi; ++x) {
         int64_t *col = &cp_[static_cast<size_t>(x - xlo) * H];
-        for (int y = ylo + 1; y <= yhi; ++y)
+        for (int y = ylo + 1; y <= yhi; ++y) {
           col[y - ylo] = col[y - ylo - 1] + g.v[static_cast<size_t>(y - 1) * nx + x];
+        }
       }
       auto row = [&](int y, int a, int c) {
         int lo = a < c ? a : c, hi = a < c ? c : a;

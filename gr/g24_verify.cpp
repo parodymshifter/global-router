@@ -104,14 +104,16 @@ public:
   Report score(const std::vector<Net> &nets, std::istream &sol) {
     Report rep;
     std::unordered_map<std::string, int> byName;
-    for (size_t i = 0; i < nets.size(); ++i)
+    for (size_t i = 0; i < nets.size(); ++i) {
       byName[nets[i].name] = static_cast<int>(i);
+    }
     std::vector<char> seen(nets.size(), 0);
     std::vector<long long> viasPerLayer(r_.nLayers, 0);
     auto problem = [&](const std::string &m) {
       ++rep.structural;
-      if (rep.problems.size() < 20)
+      if (rep.problems.size() < 20) {
         rep.problems.push_back(m);
+      }
     };
     std::string line;
     int cur = -1;       // net index, -1 outside a net
@@ -120,8 +122,9 @@ public:
     bool bad = false;
     while (std::getline(sol, line)) {
       line = trimEnd(line);
-      if (line.empty())
+      if (line.empty()) {
         continue;
+      }
       if (cur < 0 && !skipping) {
         auto it = byName.find(line);
         if (it == byName.end()) {
@@ -131,8 +134,9 @@ public:
           continue;
         }
         cur = it->second;
-        if (seen[cur])
+        if (seen[cur]) {
           problem("net " + line + " appears twice");
+        }
         seen[cur] = 1;
         inBody = false;
         bad = false;
@@ -146,16 +150,18 @@ public:
       if (line[0] == ')') {
         if (!skipping) {
           finishNet(cur, viaLoc);
-          if (bad || !connected(nets[cur], cur, static_cast<int>(nets.size())))
+          if (bad || !connected(nets[cur], cur, static_cast<int>(nets.size()))) {
             ++rep.opens;
+          }
         }
         cur = -1;
         skipping = false;
         inBody = false;
         continue;
       }
-      if (skipping)
+      if (skipping) {
         continue;
+      }
       if (!inBody) {
         problem("net " + nets[cur].name + ": segment before '('");
         continue;
@@ -218,11 +224,14 @@ public:
         flag_[idx(zl, xl, yh)] = cur;
       }
     }
-    if (cur >= 0 || skipping)
+    if (cur >= 0 || skipping) {
       problem("solution ends inside a net");
-    for (size_t i = 0; i < nets.size(); ++i)
-      if (!seen[i])
+    }
+    for (size_t i = 0; i < nets.size(); ++i) {
+      if (!seen[i]) {
         ++rep.missing;
+      }
+    }
 
     // Costs, in the evaluator's order (z, then x, then y).
     for (int z = 0; z < r_.nLayers; ++z) {
@@ -235,13 +244,15 @@ public:
       double layerLoss = 0;
       Report::LayerDetail det;
       auto loss = [](double demand, double c) {
-        if (c > 0.001)
+        if (c > 0.001) {
           return std::exp(0.5 * ((demand - 2.0 * c) / 2.0));
-        if (c >= 0 && demand > 0)
+        }
+        if (c >= 0 && demand > 0) {
           return std::exp(0.5 * (1.5 * demand));
+        }
         return 0.0;
       };
-      for (int x = 0; x < r_.xSize; ++x)
+      for (int x = 0; x < r_.xSize; ++x) {
         for (int y = 0; y < r_.ySize; ++y) {
           size_t i = idx(z, x, y);
           double demand = 2.0 * wire_[i] + viaDemand_[i]; // half tracks
@@ -257,11 +268,13 @@ public:
             det.lossOver += l;
             rep.maxOverflowTracks = std::max(rep.maxOverflowTracks, over);
           }
-          if (r_.layers[z].dir == 0 && x + 1 < r_.xSize)
+          if (r_.layers[z].dir == 0 && x + 1 < r_.xSize) {
             wl += static_cast<unsigned long long>(wire_[i]) * r_.xPitch[x];
-          else if (r_.layers[z].dir == 1 && y + 1 < r_.ySize)
+          } else if (r_.layers[z].dir == 1 && y + 1 < r_.ySize) {
             wl += static_cast<unsigned long long>(wire_[i]) * r_.yPitch[y];
+          }
         }
+      }
       rep.wireLength += static_cast<long long>(wl);
       rep.overflowCost += layerLoss * r_.overflowCost[z];
       det.loss = layerLoss * r_.overflowCost[z];
@@ -281,7 +294,7 @@ public:
   std::string demandText() const {
     std::string o;
     char buf[32];
-    for (int z = 0; z < r_.nLayers; ++z)
+    for (int z = 0; z < r_.nLayers; ++z) {
       for (int y = 0; y < r_.ySize; ++y) {
         for (int x = 0; x < r_.xSize; ++x) {
           size_t i = idx(z, x, y);
@@ -290,6 +303,7 @@ public:
         }
         o += '\n';
       }
+    }
     return o;
   }
 
@@ -301,8 +315,9 @@ public:
   };
   Grid congestionGrid(int maxSide, bool mean = false) const {
     int bs = 1;
-    if (maxSide > 0)
+    if (maxSide > 0) {
       bs = std::max(1, (std::max(r_.xSize, r_.ySize) + maxSide - 1) / maxSide);
+    }
     Grid gr;
     gr.nx = (r_.xSize + bs - 1) / bs;
     gr.ny = (r_.ySize + bs - 1) / bs;
@@ -311,7 +326,7 @@ public:
     auto rank = [](int c) { return c == 6 ? -1 : c; }; // blocked is the least informative
     std::vector<double> sum(mean ? gr.ratio.size() : 0, 0.0);
     std::vector<int> cnt(mean ? gr.ratio.size() : 0, 0);
-    for (int x = 0; x < r_.xSize; ++x)
+    for (int x = 0; x < r_.xSize; ++x) {
       for (int y = 0; y < r_.ySize; ++y) {
         int cls = 6;
         float ratio = 0;
@@ -347,14 +362,17 @@ public:
           gr.ratio[o] = ratio;
         }
       }
-    if (mean)
+    }
+    if (mean) {
       for (size_t o = 0; o < gr.ratio.size(); ++o) {
-        if (cnt[o] == 0)
+        if (cnt[o] == 0) {
           continue; // blocked
+        }
         double q = sum[o] / cnt[o];
         gr.ratio[o] = static_cast<float>(q);
         gr.cls[o] = q > 1 + 1e-9 ? 5 : q > 1 - 1e-9 ? 4 : q >= 0.9 ? 3 : q > 0.75 ? 2 : q > 0.5 ? 1 : 0;
       }
+    }
     return gr;
   }
 
@@ -372,11 +390,13 @@ private:
   void finishNet(int net, const std::vector<std::array<int, 3>> &viaLoc) {
     for (const auto &p : viaLoc) {
       int x = p[0], y = p[1], z = p[2];
-      if (flag_[idx(z, x, y)] == net)
+      if (flag_[idx(z, x, y)] == net) {
         continue;
+      }
       flag_[idx(z, x, y)] = net;
-      if (z == 0)
+      if (z == 0) {
         continue; // layer 0 is not routable; its demand is never scored
+      }
       if (r_.layers[z].dir == 0) {
         if (x > 0 && x < r_.xSize - 1) {
           ++viaDemand_[idx(z, x - 1, y)];
@@ -407,8 +427,9 @@ private:
   // every other pin must have a reached access point. Marks with net +
   // nNets as the evaluator does, so the next net's flags are unaffected.
   bool connected(const Net &n, int net, int nNets) {
-    if (n.pins.empty())
+    if (n.pins.empty()) {
       return true;
+    }
     int traced = net + nNets;
     std::vector<std::array<int, 3>> stack;
     auto visit = [&](int x, int y, int z) {
@@ -418,38 +439,48 @@ private:
         stack.push_back({x, y, z});
       }
     };
-    for (const Access &a : n.pins[0])
-      if (a.x >= 0 && a.x < r_.xSize && a.y >= 0 && a.y < r_.ySize && a.z >= 0 && a.z < r_.nLayers)
+    for (const Access &a : n.pins[0]) {
+      if (a.x >= 0 && a.x < r_.xSize && a.y >= 0 && a.y < r_.ySize && a.z >= 0 && a.z < r_.nLayers) {
         visit(a.x, a.y, a.z);
+      }
+    }
     while (!stack.empty()) {
       auto [x, y, z] = stack.back();
       stack.pop_back();
       if (z > 0 && r_.layers[z].dir == 0) {
-        if (x > 0)
+        if (x > 0) {
           visit(x - 1, y, z);
-        if (x < r_.xSize - 1)
+        }
+        if (x < r_.xSize - 1) {
           visit(x + 1, y, z);
+        }
       } else if (z > 0) {
-        if (y > 0)
+        if (y > 0) {
           visit(x, y - 1, z);
-        if (y < r_.ySize - 1)
+        }
+        if (y < r_.ySize - 1) {
           visit(x, y + 1, z);
+        }
       }
-      if (z > 0)
+      if (z > 0) {
         visit(x, y, z - 1);
-      if (z < r_.nLayers - 1)
+      }
+      if (z < r_.nLayers - 1) {
         visit(x, y, z + 1);
+      }
     }
     for (size_t p = 1; p < n.pins.size(); ++p) {
       bool ok = false;
-      for (const Access &a : n.pins[p])
+      for (const Access &a : n.pins[p]) {
         if (a.x >= 0 && a.x < r_.xSize && a.y >= 0 && a.y < r_.ySize && a.z >= 0 && a.z < r_.nLayers &&
             flag_[idx(a.z, a.x, a.y)] == traced) {
           ok = true;
           break;
         }
-      if (!ok)
+      }
+      if (!ok) {
         return false;
+      }
     }
     return true;
   }
@@ -457,8 +488,9 @@ private:
 
 bool writeGrid(const Scorer::Grid &gr, const std::string &path) {
   std::ofstream f(path, std::ios::binary);
-  if (!f)
+  if (!f) {
     return false;
+  }
   const char magic[8] = {'G', 'R', 'M', 'A', 'P', '1', 0, 0};
   f.write(magic, 8);
   int32_t dims[2] = {gr.nx, gr.ny};
@@ -481,8 +513,9 @@ void print(const Report &rep) {
   std::printf("total cost %.4f\n", rep.total);
   std::printf("open nets %lld, missing nets %lld, structural problems %lld\n", rep.opens, rep.missing,
               rep.structural);
-  for (const std::string &p : rep.problems)
+  for (const std::string &p : rep.problems) {
     std::printf("  %s\n", p.c_str());
+  }
   std::printf("%s\n", rep.legal() ? "LEGAL" : "ILLEGAL");
 }
 
@@ -498,8 +531,9 @@ using namespace g24;
 static int failures = 0;
 static void check(bool c, const std::string &what) {
   std::cout << (c ? "  ok   " : "  FAIL ") << what << "\n";
-  if (!c)
+  if (!c) {
     ++failures;
+  }
 }
 
 // 3 layers (M1 unroutable, M2 horizontal, M3 vertical), 4 x 3 GCells,
@@ -711,8 +745,9 @@ int run() {
 } // namespace selftest
 
 int main(int argc, char **argv) {
-  if (argc == 2 && std::string(argv[1]) == "--selftest")
+  if (argc == 2 && std::string(argv[1]) == "--selftest") {
     return selftest::run();
+  }
   std::string gridPath;
   int maxSide = 0;
   bool meanPool = false;
@@ -723,8 +758,9 @@ int main(int argc, char **argv) {
   }
   if (argc >= 6 && argc <= 8 && std::string(argv[4]) == "--grid") {
     gridPath = argv[5];
-    if (argc >= 7)
+    if (argc >= 7) {
       maxSide = std::atoi(argv[6]);
+    }
     if (argc == 8) {
       std::string m = argv[7];
       if (m != "max" && m != "mean") {
@@ -772,8 +808,9 @@ int main(int argc, char **argv) {
       return 2;
     }
     long long k[7] = {0, 0, 0, 0, 0, 0, 0};
-    for (uint8_t c : gr.cls)
+    for (uint8_t c : gr.cls) {
       ++k[c];
+    }
     std::printf("grid %d x %d written to %s: violet %lld, blue %lld, green %lld, yellow %lld, full %lld, over %lld, "
                 "blocked %lld\n", gr.nx, gr.ny, gridPath.c_str(), k[0], k[1], k[2], k[3], k[4], k[5], k[6]);
   }

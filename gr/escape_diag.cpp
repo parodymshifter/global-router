@@ -54,16 +54,18 @@ namespace esc {
 void readAndCharge(std::istream &in, const Design &d, std::vector<long long> &hu, std::vector<long long> &vu) {
   const RoutingGrid &g = d.grid;
   std::unordered_map<std::string, int> width;
-  for (const gr_io::Net &n : d.nets)
+  for (const gr_io::Net &n : d.nets) {
     width[n.name] = n.minWidth;
+  }
   hu.assign(g.hCount(), 0);
   vu.assign(g.vCount(), 0);
   std::string line, cur;
   bool open = false;
   while (std::getline(in, line)) {
     size_t b = line.find_first_not_of(" \t\r\n");
-    if (b == std::string::npos)
+    if (b == std::string::npos) {
       continue;
+    }
     std::string s = line.substr(b, line.find_last_not_of(" \t\r\n") - b + 1);
     if (s == "!") {
       open = false;
@@ -71,20 +73,25 @@ void readAndCharge(std::istream &in, const Design &d, std::vector<long long> &hu
     }
     if (s[0] == '(') {
       long long x1, y1, l1, x2, y2, l2;
-      if (!open || std::sscanf(s.c_str(), "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6)
+      if (!open || std::sscanf(s.c_str(), "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6) {
         fail("malformed route line: " + s);
+      }
       const int X1 = g.colOf(x1), Y1 = g.rowOf(y1), L1 = static_cast<int>(l1) - 1, X2 = g.colOf(x2),
                 Y2 = g.rowOf(y2), L2 = static_cast<int>(l2) - 1;
-      if (L1 != L2)
+      if (L1 != L2) {
         continue;
+      }
       auto it = width.find(cur);
       const int amt = (it == width.end() ? 1 : it->second) + g.minSpacing[L1];
-      if (Y1 == Y2 && X1 != X2)
-        for (int x = std::min(X1, X2); x < std::max(X1, X2); ++x)
+      if (Y1 == Y2 && X1 != X2) {
+        for (int x = std::min(X1, X2); x < std::max(X1, X2); ++x) {
           hu[g.hIndex(x, Y1, L1)] += amt;
-      else if (X1 == X2 && Y1 != Y2)
-        for (int y = std::min(Y1, Y2); y < std::max(Y1, Y2); ++y)
+        }
+      } else if (X1 == X2 && Y1 != Y2) {
+        for (int y = std::min(Y1, Y2); y < std::max(Y1, Y2); ++y) {
           vu[g.vIndex(X1, y, L1)] += amt;
+        }
+      }
       continue;
     }
     std::istringstream hs(s);
@@ -111,33 +118,39 @@ Grid2 collapse(const RoutingGrid &g, const std::vector<long long> &hu, const std
   m.nV = static_cast<size_t>(std::max(0, g.ny - 1)) * g.nx;
   m.cap.assign(m.edges(), 0);
   m.use.assign(m.edges(), 0);
-  for (int y = 0; y < g.ny; ++y)
-    for (int x = 0; x + 1 < g.nx; ++x)
+  for (int y = 0; y < g.ny; ++y) {
+    for (int x = 0; x + 1 < g.nx; ++x) {
       for (int l = 0; l < g.nLayers; ++l) {
         m.cap[m.h(x, y)] += g.hcap[g.hIndex(x, y, l)];
         m.use[m.h(x, y)] += hu.empty() ? 0 : hu[g.hIndex(x, y, l)];
       }
-  for (int y = 0; y + 1 < g.ny; ++y)
-    for (int x = 0; x < g.nx; ++x)
+    }
+  }
+  for (int y = 0; y + 1 < g.ny; ++y) {
+    for (int x = 0; x < g.nx; ++x) {
       for (int l = 0; l < g.nLayers; ++l) {
         m.cap[m.v(x, y)] += g.vcap[g.vIndex(x, y, l)];
         m.use[m.v(x, y)] += vu.empty() ? 0 : vu[g.vIndex(x, y, l)];
       }
+    }
+  }
   return m;
 }
 
 // The most common capacity among edges [b, e) (ties: the larger).
 long long modeCap(const std::vector<long long> &cap, size_t b, size_t e) {
   std::map<long long, size_t> n;
-  for (size_t i = b; i < e; ++i)
+  for (size_t i = b; i < e; ++i) {
     ++n[cap[i]];
+  }
   long long best = 0;
   size_t cnt = 0;
-  for (auto &kv : n)
+  for (auto &kv : n) {
     if (kv.second >= cnt) {
       best = kv.first;
       cnt = kv.second;
     }
+  }
   return best;
 }
 
@@ -166,16 +179,17 @@ std::vector<int> tileDistance(const Grid2 &m, const std::vector<char> &src) {
   const size_t n = static_cast<size_t>(m.nx) * m.ny;
   std::vector<int> d(n, -1);
   std::vector<size_t> q;
-  for (size_t t = 0; t < n; ++t)
+  for (size_t t = 0; t < n; ++t) {
     if (src[t]) {
       d[t] = 0;
       q.push_back(t);
     }
+  }
   for (size_t i = 0; i < q.size(); ++i) {
     const size_t t = q[i];
     const int x = static_cast<int>(t % m.nx), y = static_cast<int>(t / m.nx);
     const int nb[4][2] = {{x - 1, y}, {x + 1, y}, {x, y - 1}, {x, y + 1}};
-    for (auto &p : nb)
+    for (auto &p : nb) {
       if (p[0] >= 0 && p[0] < m.nx && p[1] >= 0 && p[1] < m.ny) {
         const size_t u = static_cast<size_t>(p[1]) * m.nx + p[0];
         if (d[u] < 0) {
@@ -183,6 +197,7 @@ std::vector<int> tileDistance(const Grid2 &m, const std::vector<char> &src) {
           q.push_back(u);
         }
       }
+    }
   }
   return d;
 }
@@ -202,42 +217,51 @@ Result analyse(const Design &d, const Grid2 &m, int maxRay, double wallFrac = 0.
   std::vector<long long> demand(nt, 0), need(nt, 0);
   // the least one crossing of a tile boundary can charge: the net's width plus the smallest spacing of any layer
   long long minSp = 0;
-  for (size_t l = 0; l < g.minSpacing.size(); ++l)
+  for (size_t l = 0; l < g.minSpacing.size(); ++l) {
     minSp = l == 0 ? g.minSpacing[l] : std::min<long long>(minSp, g.minSpacing[l]);
+  }
   std::vector<char> pinTile(nt, 0);
   std::vector<size_t> tiles;
   for (const gr_io::Net &n : d.nets) {
-    if (n.pins.size() > 1000) // the contest exempts them; our routes leave them out (Part 212)
+    if (n.pins.size() > 1000) { // the contest exempts them; our routes leave them out (Part 212)
       continue;
+    }
     tiles.clear();
-    for (const gr_io::Pin &p : n.pins)
+    for (const gr_io::Pin &p : n.pins) {
       tiles.push_back(static_cast<size_t>(p.y) * m.nx + p.x);
+    }
     std::sort(tiles.begin(), tiles.end());
     tiles.erase(std::unique(tiles.begin(), tiles.end()), tiles.end());
-    for (size_t t : tiles)
+    for (size_t t : tiles) {
       pinTile[t] = 1;
-    if (tiles.size() > 1)
+    }
+    if (tiles.size() > 1) {
       for (size_t t : tiles) {
         ++demand[t];
         need[t] += n.minWidth + minSp;
       }
+    }
   }
   const long long track = 1 + (g.minSpacing.empty() ? 0 : g.minSpacing[0]);
   auto edgeOf = [&](int x, int y, int dir) -> long long { // dir 0 W, 1 E, 2 S, 3 N; -1 off the grid
-    if (dir == 0)
+    if (dir == 0) {
       return x > 0 ? static_cast<long long>(m.h(x - 1, y)) : -1;
-    if (dir == 1)
+    }
+    if (dir == 1) {
       return x + 1 < m.nx ? static_cast<long long>(m.h(x, y)) : -1;
-    if (dir == 2)
+    }
+    if (dir == 2) {
       return y > 0 ? static_cast<long long>(m.v(x, y - 1)) : -1;
+    }
     return y + 1 < m.ny ? static_cast<long long>(m.v(x, y)) : -1;
   };
   const int dx[4] = {-1, 1, 0, 0}, dy[4] = {0, 0, -1, 1};
   std::vector<char> zRay(m.edges(), 0), zCrowd(m.edges(), 0), zPinAdj(m.edges(), 0);
   std::vector<std::pair<double, size_t>> press;
   for (size_t t = 0; t < nt; ++t) {
-    if (!pinTile[t])
+    if (!pinTile[t]) {
       continue;
+    }
     ++r.pinTiles;
     const int x0 = static_cast<int>(t % m.nx), y0 = static_cast<int>(t / m.nx);
     long long bcap = 0;
@@ -274,12 +298,14 @@ Result analyse(const Design &d, const Grid2 &m, int maxRay, double wallFrac = 0.
         rayEdges.insert(rayEdges.end(), path.begin(), path.end());
       }
     }
-    if (keepRays)
+    if (keepRays) {
       r.rayLen.push_back(lens);
+    }
     if (shortRays >= 3) {
       ++r.walledIn;
-      for (size_t e : rayEdges)
+      for (size_t e : rayEdges) {
         zRay[e] = 1;
+      }
     }
     {
       const long long ex = std::max(0LL, need[t] - bcap);
@@ -306,16 +332,19 @@ Result analyse(const Design &d, const Grid2 &m, int maxRay, double wallFrac = 0.
     const int x = static_cast<int>(t % m.nx), y = static_cast<int>(t / m.nx);
     for (int dir = 0; dir < 4; ++dir) {
       const long long e = edgeOf(x, y, dir);
-      if (e >= 0)
+      if (e >= 0) {
         zCrowd[e] = 1;
+      }
     }
   }
-  for (size_t e = 0; e < m.edges(); ++e)
-    if (zCrowd[e])
+  for (size_t e = 0; e < m.edges(); ++e) {
+    if (zCrowd[e]) {
       r.crowdEdges.push_back(e);
+    }
+  }
   // distances (tiles) to the nearest wall and the nearest crowded tile
   std::vector<char> wallTile(nt, 0);
-  for (size_t e = 0; e < m.edges(); ++e)
+  for (size_t e = 0; e < m.edges(); ++e) {
     if (wall[e]) {
       if (e < m.nH) {
         const size_t y = e / (m.nx - 1), x = e % (m.nx - 1);
@@ -325,6 +354,7 @@ Result analyse(const Design &d, const Grid2 &m, int maxRay, double wallFrac = 0.
         wallTile[y * m.nx + x] = wallTile[(y + 1) * m.nx + x] = 1;
       }
     }
+  }
   const std::vector<int> dWall = tileDistance(m, wallTile), dCrowd = tileDistance(m, crowdTile);
   auto edgeDist = [&](const std::vector<int> &dt, size_t e) {
     size_t a, b;
@@ -338,20 +368,25 @@ Result analyse(const Design &d, const Grid2 &m, int maxRay, double wallFrac = 0.
       b = a + m.nx;
     }
     const int da = dt[a], db = dt[b];
-    if (da < 0)
+    if (da < 0) {
       return db;
-    if (db < 0)
+    }
+    if (db < 0) {
       return da;
+    }
     return std::min(da, db);
   };
   const int bins[] = {0, 1, 2, 5, 10};
   const char *binName[] = {"0", "1", "2", "3-5", "6-10", ">10", "none"};
   auto binOf = [&](int dist) {
-    if (dist < 0)
+    if (dist < 0) {
       return 6;
-    for (int k = 0; k < 5; ++k)
-      if (dist <= bins[k])
+    }
+    for (int k = 0; k < 5; ++k) {
+      if (dist <= bins[k]) {
         return k;
+      }
+    }
     return 5;
   };
   // zones
@@ -375,15 +410,16 @@ Result analyse(const Design &d, const Grid2 &m, int maxRay, double wallFrac = 0.
     r.zone.push_back(std::string("distance to a crowded tile ") + binName[k]);
     zs.push_back(z2);
   }
-  for (size_t e = 0; e < m.edges(); ++e)
+  for (size_t e = 0; e < m.edges(); ++e) {
     if (m.use[e] > m.cap[e]) {
       ++r.overEdges;
       r.overUnits += m.use[e] - m.cap[e];
     }
+  }
   for (auto &z : zs) {
     size_t ze = 0, zo = 0;
     long long zu = 0;
-    for (size_t e = 0; e < m.edges(); ++e)
+    for (size_t e = 0; e < m.edges(); ++e) {
       if (z[e]) {
         ++ze;
         if (m.use[e] > m.cap[e]) {
@@ -391,6 +427,7 @@ Result analyse(const Design &d, const Grid2 &m, int maxRay, double wallFrac = 0.
           zu += m.use[e] - m.cap[e];
         }
       }
+    }
     r.zEdges.push_back(ze);
     r.zOver.push_back(zo);
     r.zUnits.push_back(zu);
@@ -490,16 +527,19 @@ int run() {
 } // namespace selftest
 
 int main(int argc, char **argv) {
-  if (argc >= 2 && std::string(argv[1]) == "--selftest")
+  if (argc >= 2 && std::string(argv[1]) == "--selftest") {
     return selftest::run();
+  }
   std::string seedOut;
   double seedPrice = 1;
   if (argc >= 7 && std::string(argv[5]) == "--seed-out") {
     seedOut = argv[6];
-    if (argc == 8)
+    if (argc == 8) {
       seedPrice = std::atof(argv[7]);
-    if (argc > 8 || !(seedPrice > 0 && seedPrice <= 1e6))
+    }
+    if (argc > 8 || !(seedPrice > 0 && seedPrice <= 1e6)) {
       fail("--seed-out <file> [price in (0, 1e6]]");
+    }
     argc = 5;
   }
   if (argc < 3 || argc > 5) {
@@ -508,14 +548,17 @@ int main(int argc, char **argv) {
   }
   const int maxRay = argc >= 4 ? std::atoi(argv[3]) : 20;
   const double wallFrac = argc == 5 ? std::atof(argv[4]) : 0.5;
-  if (!(wallFrac > 0 && wallFrac <= 1))
+  if (!(wallFrac > 0 && wallFrac <= 1)) {
     fail("wall_frac must be in (0, 1]");
-  if (maxRay < 1 || maxRay > 100000)
+  }
+  if (maxRay < 1 || maxRay > 100000) {
     fail("max_ray must be 1-100000");
+  }
   Design d = gr_io::readGr(argv[1]);
   std::ifstream in(argv[2]);
-  if (!in)
+  if (!in) {
     fail(std::string("cannot open ") + argv[2]);
+  }
   std::vector<long long> hu, vu;
   esc::readAndCharge(in, d, hu, vu);
   esc::Grid2 m = esc::collapse(d.grid, hu, vu);
@@ -526,13 +569,15 @@ int main(int argc, char **argv) {
     std::ofstream f(seedOut);
     f << "# escape_diag: boundary edges of the top 1% of pin tiles by escape pressure (" << argv[1] << ")\n";
     for (size_t e : r.crowdEdges) {
-      if (e < m.nH)
+      if (e < m.nH) {
         f << "H " << e % (m.nx - 1) << " " << e / (m.nx - 1) << " " << seedPrice << "\n";
-      else
+      } else {
         f << "V " << (e - m.nH) % m.nx << " " << (e - m.nH) / m.nx << " " << seedPrice << "\n";
+      }
     }
-    if (!f)
+    if (!f) {
       fail("cannot write " + seedOut);
+    }
     std::printf("price seed: %zu edges written to %s at price %g\n", r.crowdEdges.size(), seedOut.c_str(), seedPrice);
   }
   return 0;

@@ -47,8 +47,9 @@ namespace selftest {
 static int failures = 0;
 static void check(bool c, const std::string &what) {
   std::cout << (c ? "  ok   " : "  FAIL ") << what << "\n";
-  if (!c)
+  if (!c) {
     ++failures;
+  }
 }
 int run() {
   std::cout << "cutbound self test\n";
@@ -75,16 +76,19 @@ int run() {
   std::remove(tmp);
   cut::Result r = cut::analyze(d, 0, 0, 2, 2, 3);
   bool centre = false;
-  for (const cut::Rect &x : r.best)
-    if (x.x0 == 1 && x.x1 == 1 && x.y0 == 1 && x.y1 == 1)
+  for (const cut::Rect &x : r.best) {
+    if (x.x0 == 1 && x.x1 == 1 && x.y0 == 1 && x.y1 == 1) {
       centre = x.nets == 5 && x.demand == 10 && x.capacity == 8 && x.bound == 2;
+    }
+  }
   check(centre, "centre tile: 5 crossing nets, demand 10, boundary capacity 8 -> forced >= 2 (f, inside, excluded)");
   check(!r.best.empty() && r.best.front().bound == 2 && r.packed == 2,
         "best single bound 2, packed bound 2 (got " + std::to_string(r.packed) + ")");
   // The whole grid has no boundary edges and every net is inside: never positive.
   bool wholePositive = false;
-  for (const cut::Rect &x : r.best)
+  for (const cut::Rect &x : r.best) {
     wholePositive = wholePositive || (x.x0 == 0 && x.x1 == 2 && x.y0 == 0 && x.y1 == 2);
+  }
   check(!wholePositive, "the whole grid forces nothing");
   // Raise the vertical capacity to 6: the centre boundary holds 2+2+6+6 = 16 >= 10 -> no bound.
   const char *gr2 = "grid 3 3 2\nvertical capacity 0 6\nhorizontal capacity 2 0\n"
@@ -104,8 +108,9 @@ int run() {
 } // namespace selftest
 
 int main(int argc, char **argv) {
-  if (argc == 2 && std::string(argv[1]) == "--selftest")
+  if (argc == 2 && std::string(argv[1]) == "--selftest") {
     return selftest::run();
+  }
   if (argc < 6 || argc > 7) {
     std::cerr << "usage: " << argv[0] << " <benchmark.gr> <x0> <y0> <x1> <y1> [maxSide]\n";
     return 2;

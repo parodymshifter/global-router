@@ -49,27 +49,35 @@ struct Usage2D {
 Usage2D charge(std::istream &in, const Design &d) {
   const RoutingGrid &g = d.grid;
   std::unordered_map<std::string, int> width;
-  for (const gr_io::Net &n : d.nets)
+  for (const gr_io::Net &n : d.nets) {
     width[n.name] = n.minWidth;
+  }
   Usage2D u;
   u.hu.assign(static_cast<size_t>(g.nx - 1) * g.ny, 0);
   u.hc.assign(u.hu.size(), 0);
   u.vu.assign(static_cast<size_t>(g.nx) * (g.ny - 1), 0);
   u.vc.assign(u.vu.size(), 0);
-  for (int y = 0; y < g.ny; ++y)
-    for (int x = 0; x + 1 < g.nx; ++x)
-      for (int l = 0; l < g.nLayers; ++l)
+  for (int y = 0; y < g.ny; ++y) {
+    for (int x = 0; x + 1 < g.nx; ++x) {
+      for (int l = 0; l < g.nLayers; ++l) {
         u.hc[static_cast<size_t>(y) * (g.nx - 1) + x] += g.hcap[g.hIndex(x, y, l)];
-  for (int y = 0; y + 1 < g.ny; ++y)
-    for (int x = 0; x < g.nx; ++x)
-      for (int l = 0; l < g.nLayers; ++l)
+      }
+    }
+  }
+  for (int y = 0; y + 1 < g.ny; ++y) {
+    for (int x = 0; x < g.nx; ++x) {
+      for (int l = 0; l < g.nLayers; ++l) {
         u.vc[static_cast<size_t>(y) * g.nx + x] += g.vcap[g.vIndex(x, y, l)];
+      }
+    }
+  }
   std::string line, cur;
   bool open = false;
   while (std::getline(in, line)) {
     size_t b = line.find_first_not_of(" \t\r\n");
-    if (b == std::string::npos)
+    if (b == std::string::npos) {
       continue;
+    }
     std::string s = line.substr(b, line.find_last_not_of(" \t\r\n") - b + 1);
     if (s == "!") {
       open = false;
@@ -77,19 +85,24 @@ Usage2D charge(std::istream &in, const Design &d) {
     }
     if (s[0] == '(') {
       long long x1, y1, l1, x2, y2, l2;
-      if (!open || std::sscanf(s.c_str(), "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6)
+      if (!open || std::sscanf(s.c_str(), "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6) {
         fail("malformed route line: " + s);
+      }
       int ax = g.colOf(x1), ay = g.rowOf(y1), bx = g.colOf(x2), by = g.rowOf(y2), la = static_cast<int>(l1) - 1;
-      if (l1 != l2)
+      if (l1 != l2) {
         continue;
+      }
       auto it = width.find(cur);
       int amt = (it == width.end() ? 1 : it->second) + g.minSpacing[la];
-      if (ay == by && ax != bx)
-        for (int x = std::min(ax, bx); x < std::max(ax, bx); ++x)
+      if (ay == by && ax != bx) {
+        for (int x = std::min(ax, bx); x < std::max(ax, bx); ++x) {
           u.hu[static_cast<size_t>(ay) * (g.nx - 1) + x] += amt;
-      else if (ax == bx && ay != by)
-        for (int y = std::min(ay, by); y < std::max(ay, by); ++y)
+        }
+      } else if (ax == bx && ay != by) {
+        for (int y = std::min(ay, by); y < std::max(ay, by); ++y) {
           u.vu[static_cast<size_t>(y) * g.nx + ax] += amt;
+        }
+      }
       continue;
     }
     std::istringstream hs(s);
@@ -109,31 +122,38 @@ struct Result {
 void scanLine(const std::vector<long long> &spare, long long unit, Result &r) {
   const int n = static_cast<int>(spare.size());
   long long total = 0;
-  for (long long s : spare)
+  for (long long s : spare) {
     total += s;
+  }
   for (int i = 0; i < n; ++i) {
-    if (spare[i] >= 0)
+    if (spare[i] >= 0) {
       continue;
+    }
     ++r.overflowedEdges;
     r.overflow += -spare[i];
     int nearest = INT_MAX;
-    for (int d = 1; d < n && nearest == INT_MAX; ++d)
-      if ((i - d >= 0 && spare[i - d] >= unit) || (i + d < n && spare[i + d] >= unit))
+    for (int d = 1; d < n && nearest == INT_MAX; ++d) {
+      if ((i - d >= 0 && spare[i - d] >= unit) || (i + d < n && spare[i + d] >= unit)) {
         nearest = d;
+      }
+    }
     int window = INT_MAX;
     if (total >= 0) {
       long long sum = spare[i];
       for (int d = 1; d < n; ++d) {
-        if (i - d >= 0)
+        if (i - d >= 0) {
           sum += spare[i - d];
-        if (i + d < n)
+        }
+        if (i + d < n) {
           sum += spare[i + d];
+        }
         if (sum >= 0) {
           window = d;
           break;
         }
-        if (i - d < 0 && i + d >= n)
+        if (i - d < 0 && i + d >= n) {
           break;
+        }
       }
     }
     r.nearest.push_back(nearest);
@@ -166,8 +186,9 @@ Result analyze(const RoutingGrid &g, const Usage2D &u) {
 }
 
 std::string pctStr(std::vector<int> v, double q) {
-  if (v.empty())
+  if (v.empty()) {
     return "-";
+  }
   std::sort(v.begin(), v.end());
   int x = v[std::min(v.size() - 1, static_cast<size_t>(q * v.size()))];
   return x == INT_MAX ? "none" : std::to_string(x);
@@ -179,8 +200,9 @@ namespace selftest {
 static int failures = 0;
 static void check(bool c, const std::string &what) {
   std::cout << (c ? "  ok   " : "  FAIL ") << what << "\n";
-  if (!c)
+  if (!c) {
     ++failures;
+  }
 }
 int run() {
   std::cout << "cutdetour self test\n";
@@ -211,22 +233,25 @@ int run() {
 } // namespace selftest
 
 int main(int argc, char **argv) {
-  if (argc == 2 && std::string(argv[1]) == "--selftest")
+  if (argc == 2 && std::string(argv[1]) == "--selftest") {
     return selftest::run();
+  }
   if (argc != 3) {
     std::cerr << "usage: " << argv[0] << " <benchmark.gr> <solution.route>\n";
     return 2;
   }
   Design d = gr_io::readGr(argv[1]);
   std::ifstream in(argv[2]);
-  if (!in)
+  if (!in) {
     fail(std::string("cannot open ") + argv[2]);
+  }
   cd::Usage2D u = cd::charge(in, d);
   cd::Result r = cd::analyze(d.grid, u);
   auto over = [&](int t) {
     long long n = 0;
-    for (int w : r.window)
+    for (int w : r.window) {
       n += w > t;
+    }
     return n;
   };
   std::printf("overflowed 2D edges %lld (2D overflow %lld)\n", r.overflowedEdges, r.overflow);

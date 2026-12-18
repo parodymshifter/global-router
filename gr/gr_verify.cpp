@@ -71,8 +71,9 @@ struct RoutedNet {
 std::vector<RoutedNet> readSolution(const std::string &path,
                                     const RoutingGrid &g) {
   std::ifstream in(path);
-  if (!in)
+  if (!in) {
     fail("cannot open " + path);
+  }
 
   std::vector<RoutedNet> out;
   std::string line;
@@ -92,8 +93,9 @@ std::vector<RoutedNet> readSolution(const std::string &path,
     ++lineNo;
     // Trim.
     size_t b = line.find_first_not_of(" \t\r\n");
-    if (b == std::string::npos)
+    if (b == std::string::npos) {
       continue;
+    }
     size_t e = line.find_last_not_of(" \t\r\n");
     std::string s = line.substr(b, e - b + 1);
 
@@ -103,13 +105,14 @@ std::vector<RoutedNet> readSolution(const std::string &path,
     }
 
     if (s[0] == '(') {
-      if (!open)
+      if (!open) {
         fail("segment before any net header at line " +
              std::to_string(lineNo));
+      }
       long long x1, y1, l1, x2, y2, l2;
-      if (std::sscanf(s.c_str(), "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1,
-                      &l1, &x2, &y2, &l2) != 6)
+      if (std::sscanf(s.c_str(), "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6) {
         fail("malformed segment at line " + std::to_string(lineNo) + ": " + s);
+      }
       Segment sg;
       sg.x1 = g.colOf(x1);
       sg.y1 = g.rowOf(y1);
@@ -157,8 +160,9 @@ struct Report {
   std::vector<std::string> firstProblems; // capped sample for the user
 
   void note(const std::string &s) {
-    if (firstProblems.size() < 20)
+    if (firstProblems.size() < 20) {
       firstProblems.push_back(s);
+    }
   }
 
   bool clean() const {
@@ -185,8 +189,9 @@ public:
   void unite(int a, int b) {
     a = find(a);
     b = find(b);
-    if (a != b)
+    if (a != b) {
       parent_[a] = b;
+    }
   }
   void clear() { parent_.clear(); }
 
@@ -242,11 +247,13 @@ Report verify(const Design &d, const std::vector<RoutedNet> &sol) {
         // Via stack. Count one via per layer crossed.
         int lo = std::min(s.l1, s.l2), hi = std::max(s.l1, s.l2);
         netVias += (hi - lo);
-        for (int l = lo; l <= hi; ++l)
+        for (int l = lo; l <= hi; ++l) {
           nodes.insert(tileKey(s.x1, s.y1, l));
-        for (int l = lo; l + 1 <= hi; ++l)
+        }
+        for (int l = lo; l + 1 <= hi; ++l) {
           links.emplace_back(tileKey(s.x1, s.y1, l),
                              tileKey(s.x1, s.y1, l + 1));
+        }
         continue;
       }
 
@@ -258,22 +265,28 @@ Report verify(const Design &d, const std::vector<RoutedNet> &sol) {
 
       if (s.y1 == s.y2) { // horizontal
         int a = std::min(s.x1, s.x2), b = std::max(s.x1, s.x2);
-        for (int x = a; x < b; ++x)
+        for (int x = a; x < b; ++x) {
           hEdges.push_back(g.hIndex(x, s.y1, s.l1));
-        for (int x = a; x <= b; ++x)
+        }
+        for (int x = a; x <= b; ++x) {
           nodes.insert(tileKey(x, s.y1, s.l1));
-        for (int x = a; x < b; ++x)
+        }
+        for (int x = a; x < b; ++x) {
           links.emplace_back(tileKey(x, s.y1, s.l1),
                              tileKey(x + 1, s.y1, s.l1));
+        }
       } else { // vertical
         int a = std::min(s.y1, s.y2), b = std::max(s.y1, s.y2);
-        for (int y = a; y < b; ++y)
+        for (int y = a; y < b; ++y) {
           vEdges.push_back(g.vIndex(s.x1, y, s.l1));
-        for (int y = a; y <= b; ++y)
+        }
+        for (int y = a; y <= b; ++y) {
           nodes.insert(tileKey(s.x1, y, s.l1));
-        for (int y = a; y < b; ++y)
+        }
+        for (int y = a; y < b; ++y) {
           links.emplace_back(tileKey(s.x1, y, s.l1),
                              tileKey(s.x1, y + 1, s.l1));
+        }
       }
     }
 
@@ -281,11 +294,12 @@ Report verify(const Design &d, const std::vector<RoutedNet> &sol) {
 
     // Find this net in the design so we can check its pins and width.
     const Net *net = nullptr;
-    for (const Net &n : d.nets)
+    for (const Net &n : d.nets) {
       if (n.name == rn.name) {
         net = &n;
         break;
       }
+    }
     int width = net ? net->minWidth : 1;
 
     // Charge usage. The ISPD capacity model measures available space, not
@@ -304,12 +318,14 @@ Report verify(const Design &d, const std::vector<RoutedNet> &sol) {
     // scoring defines it.
     rep.wirelength += static_cast<long long>(hEdges.size() + vEdges.size());
 
-    if (!net)
+    if (!net) {
       continue;
+    }
 
     // Connectivity: all pins in one component of the routed subgraph.
-    if (net->pins.size() <= 1)
+    if (net->pins.size() <= 1) {
       continue;
+    }
     if (nodes.empty()) {
       ++rep.unroutedNets;
       rep.note("net " + rn.name + ": multi pin net with no route");
@@ -320,18 +336,21 @@ Report verify(const Design &d, const std::vector<RoutedNet> &sol) {
     std::sort(nodeList.begin(), nodeList.end());
     auto idOf = [&](long long k) -> int {
       auto it = std::lower_bound(nodeList.begin(), nodeList.end(), k);
-      if (it == nodeList.end() || *it != k)
+      if (it == nodeList.end() || *it != k) {
         return -1;
+      }
       return static_cast<int>(it - nodeList.begin());
     };
 
     DisjointSet ds;
-    for (size_t i = 0; i < nodeList.size(); ++i)
+    for (size_t i = 0; i < nodeList.size(); ++i) {
       ds.add();
+    }
     for (auto &lk : links) {
       int a = idOf(lk.first), b = idOf(lk.second);
-      if (a >= 0 && b >= 0)
+      if (a >= 0 && b >= 0) {
         ds.unite(a, b);
+      }
     }
 
     int root = -1;
@@ -348,10 +367,11 @@ Report verify(const Design &d, const std::vector<RoutedNet> &sol) {
         continue;
       }
       int r = ds.find(pid);
-      if (root < 0)
+      if (root < 0) {
         root = r;
-      else if (r != root)
+      } else if (r != root) {
         split = true;
+      }
     }
     if (missing) {
       ++rep.netsWithMissingPins;
@@ -370,16 +390,21 @@ Report verify(const Design &d, const std::vector<RoutedNet> &sol) {
   // would produce thousands of false positives on a real benchmark, which is
   // the fastest way to make a verifier useless.
   for (const Net &n : d.nets) {
-    if (n.pins.size() <= 1)
+    if (n.pins.size() <= 1) {
       continue;
-    if (n.pins.size() > 1000)
+    }
+    if (n.pins.size() > 1000) {
       continue;
+    }
     bool oneTile = true;
-    for (size_t i = 1; i < n.pins.size() && oneTile; ++i)
-      if (n.pins[i].x != n.pins[0].x || n.pins[i].y != n.pins[0].y)
+    for (size_t i = 1; i < n.pins.size() && oneTile; ++i) {
+      if (n.pins[i].x != n.pins[0].x || n.pins[i].y != n.pins[0].y) {
         oneTile = false;
-    if (oneTile)
+      }
+    }
+    if (oneTile) {
       continue;
+    }
     if (routed.find(n.name) == routed.end()) {
       ++rep.unroutedNets;
       rep.note("net " + n.name + ": missing from the solution file");
@@ -422,8 +447,9 @@ void printDesign(const Design &d) {
   size_t pins = 0, multi = 0, maxPins = 0;
   for (const Net &n : d.nets) {
     pins += n.pins.size();
-    if (n.pins.size() > 1)
+    if (n.pins.size() > 1) {
       ++multi;
+    }
     maxPins = std::max(maxPins, n.pins.size());
   }
   std::cout << "  pins            " << pins << "\n";
@@ -449,8 +475,9 @@ void printReport(const Report &r) {
 
   if (!r.firstProblems.empty()) {
     std::cout << "\nfirst problems\n";
-    for (const std::string &s : r.firstProblems)
+    for (const std::string &s : r.firstProblems) {
       std::cout << "  " << s << "\n";
+    }
   }
   std::cout << "\n" << (r.clean() ? "PASS" : "FAIL") << "\n";
 }
@@ -537,8 +564,9 @@ netC 2
 
 void write(const std::string &path, const char *text) {
   std::ofstream out(path);
-  if (!out)
+  if (!out) {
     fail("cannot write " + path);
+  }
   out << text;
 }
 
@@ -546,8 +574,9 @@ int failures = 0;
 
 void check(bool cond, const std::string &what) {
   std::cout << (cond ? "  ok   " : "  FAIL ") << what << "\n";
-  if (!cond)
+  if (!cond) {
     ++failures;
+  }
 }
 
 int run() {
@@ -601,8 +630,9 @@ int run() {
 int main(int argc, char **argv) {
   std::ios::sync_with_stdio(false);
 
-  if (argc == 2 && std::string(argv[1]) == "--selftest")
+  if (argc == 2 && std::string(argv[1]) == "--selftest") {
     return selftest::run();
+  }
 
   if (argc < 2 || argc > 3) {
     std::cerr << "usage: " << argv[0] << " <benchmark.gr> [solution.route]\n";

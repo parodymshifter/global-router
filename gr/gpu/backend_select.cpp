@@ -48,21 +48,26 @@ IPatternBackend *selectPatternBackend(std::string &chosen, std::string &err) {
   if (want == "cpu") {
     b = &cpu;
   } else if (want == "cuda") {
-    if (!(b = tryCuda(why)))
+    if (!(b = tryCuda(why))) {
       err = "GR_GPU=cuda requested but CUDA is unavailable: " + why;
+    }
   } else if (want == "metal") {
-    if (!(b = tryMetal(why)))
+    if (!(b = tryMetal(why))) {
       err = "GR_GPU=metal requested but Metal is unavailable: " + why;
+    }
   } else {
     std::string w1, w2;
     b = tryCuda(w1);
-    if (!b)
+    if (!b) {
       b = tryMetal(w2);
-    if (!b)
+    }
+    if (!b) {
       b = &cpu;
+    }
   }
-  if (b)
+  if (b) {
     chosen = b->name();
+  }
   return b;
 }
 
