@@ -1,0 +1,9 @@
+# Teamscale project for this repository (Teamscale's file format: https://docs.teamscale.com/reference/teamscale-toml/).
+# No credentials belong here; each user supplies their own to teamscale-dev or the IDE plug-in.
+root = true
+
+[project]
+id = "global-router"
+
+[server]
+url = "https://paradigmshifter.teamscale.io/"
