@@ -1567,6 +1567,18 @@ struct CostSettings {
 // floor, frexp, ldexp -- each exactly specified by IEEE 754 / C), so every
 // platform computes the same bits. Accuracy: within a few units in the last
 // place of a good libm (self-tested).
+// Runs a cleanup function from a destructor. An exception leaving a destructor ends the program, so catch it and say so on stderr
+// (never silently): what was being written, and why. Used by the three trace writers that flush as a scope ends (R4, 2026-12-17).
+static void guardedFlush(const std::function<void()> &f, const char *what) noexcept {
+  try {
+    f();
+  } catch (const std::exception &e) {
+    std::fprintf(stderr, "warning: could not write %s: %s\n", what, e.what());
+  } catch (...) {
+    std::fprintf(stderr, "warning: could not write %s\n", what);
+  }
+}
+
 namespace detmath {
 inline double exp(double x) {
   if (x != x)
@@ -8836,7 +8848,7 @@ void runCommutingDagPlan(const CommutingDagPlan &plan, int threads, const std::f
     double tWork = 0, tWait = 0;
     size_t nQueued = 0, nDirect = 0, nSleeps = 0;
     auto statNow = [&]() { return dagTrace ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point(); };
-    struct Flush { std::function<void()> f; ~Flush() { f(); } } flush{[&]() {
+    struct Flush { std::function<void()> f; ~Flush() { guardedFlush(f, "a slow-tier worker's counters"); } } flush{[&]() {
       if (!dagTrace)
         return;
       std::lock_guard<std::mutex> lk(statM);
@@ -14587,7 +14599,7 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
     std::function<void()> f;
     ~P3dDumpWriter() {
       if (f)
-        f();
+        guardedFlush(f, "a 3D pattern dump file");
     }
   } p3dDumpWriter;
   if (p3dDumpThis)
@@ -15237,7 +15249,7 @@ ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<Ro
     PhClock::time_point ph1 = ph0, ph2 = ph0;
     struct PhaseRec {
       std::function<void()> f;
-      ~PhaseRec() { f(); }
+      ~PhaseRec() { guardedFlush(f, "a layer-assignment phase time"); }
     } phaseRec{[&]() {
       if (!laTrace)
         return;

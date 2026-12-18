@@ -72,7 +72,16 @@ changed the pick. `--endpoints N` gives the count; `--endpoints measured` uses O
 Router runs wait for a free slot (at most 3 tracked runs machine-wide, CLAUDE.md) and run under
 /usr/bin/time -l. Standard library only.
 """
-import atexit, filecmp, itertools, json, os, re, shutil, subprocess, sys, time
+import atexit
+import filecmp
+import itertools
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
 
 import flowcheck  # Part 216: every problem reported before any work
 import route_diff  # Part 227: --session's changed nets
@@ -275,7 +284,7 @@ def route_with(d, name, work, tag, k3, kp, slack_file, slack_mode, base):
                            stderr=err, check=True)
     ev = subprocess.run([EVALUATOR, os.path.join(d, name + '.cap'), os.path.join(d, name + '.net'), sol],
                         capture_output=True, text=True).stdout
-    m = re.search(r'^overflow cost ([\d.eE+-]+)', ev, re.M)
+    m = re.search(r'^overflow cost ([\d.eE+-]+)', ev, re.MULTILINE)
     opens = re.search(r'open nets : (\d+)', ev)
     c = {'tag': tag, 'k3': k3, 'kp': kp, 'route': sol, 'of': float(m.group(1)) if m else float('nan'),
          'opens': int(opens.group(1)) if opens else -1, **cls_src}
@@ -482,9 +491,9 @@ def sta(d, name, cands):
     if SESSION_BIN and len(cands) == 1 and N_SAVED is not None:  # --session: a candidate scored alone
         c = cands[0]
         out = session(d, os.path.basename(d.rstrip('/')), os.path.dirname(c['route'])).measure(c)
-        c['tns'] = float(re.search(r'^tns (\S+)', out, re.M).group(1))
-        c['wns'] = float(re.search(r'^wns (\S+)', out, re.M).group(1))
-        c['power'] = float(re.search(r'^Total\s+\S+\s+\S+\s+\S+\s+(\S+)', out, re.M).group(1))
+        c['tns'] = float(re.search(r'^tns (\S+)', out, re.MULTILINE).group(1))
+        c['wns'] = float(re.search(r'^wns (\S+)', out, re.MULTILINE).group(1))
+        c['power'] = float(re.search(r'^Total\s+\S+\s+\S+\s+\S+\s+(\S+)', out, re.MULTILINE).group(1))
         save(c)
         return N_SAVED
     for c in cands:
@@ -501,9 +510,9 @@ def sta(d, name, cands):
         raise SystemExit('timing_loop.py: OpenROAD failed:\n' + out[-2000:])
     blocks = out.split('\nROUTE ')[1:]
     for c, b in zip(cands, blocks):
-        c['tns'] = float(re.search(r'^tns (\S+)', b, re.M).group(1))
-        c['wns'] = float(re.search(r'^wns (\S+)', b, re.M).group(1))
-        c['power'] = float(re.search(r'^Total\s+\S+\s+\S+\s+\S+\s+(\S+)', b, re.M).group(1))
+        c['tns'] = float(re.search(r'^tns (\S+)', b, re.MULTILINE).group(1))
+        c['wns'] = float(re.search(r'^wns (\S+)', b, re.MULTILINE).group(1))
+        c['power'] = float(re.search(r'^Total\s+\S+\s+\S+\s+\S+\s+(\S+)', b, re.MULTILINE).group(1))
         save(c)
     n = int(re.search(r'ENDPOINTS (\d+)', out).group(1))
     save(n=n)
@@ -548,9 +557,9 @@ def sta_slack(d, name, c, work, idx):
     c['slack_skipped'], c['slack_badpoints'] = slack_counts(txt)
     print(f"{name}: slack of {c['tag']}: {c['slack_skipped']} failing paths skipped, {c['slack_badpoints']} "
           f"unnamed points skipped", flush=True)
-    c['tns'] = float(re.search(r'^tns (\S+)', txt, re.M).group(1))
-    c['wns'] = float(re.search(r'^wns (\S+)', txt, re.M).group(1))
-    c['power'] = float(re.search(r'^Total\s+\S+\s+\S+\s+\S+\s+(\S+)', txt, re.M).group(1))
+    c['tns'] = float(re.search(r'^tns (\S+)', txt, re.MULTILINE).group(1))
+    c['wns'] = float(re.search(r'^wns (\S+)', txt, re.MULTILINE).group(1))
+    c['power'] = float(re.search(r'^Total\s+\S+\s+\S+\s+\S+\s+(\S+)', txt, re.MULTILINE).group(1))
     missing = 0
     with open(raw) as f, open(out, 'w') as g:
         g.write(f"# routed slack of {c['tag']} (seconds), from OpenROAD\n")
@@ -570,7 +579,7 @@ def sta_slack(d, name, c, work, idx):
 def slack_counts(txt):
     """Part 215: timing_slack.tcl's SKIPPEDPATHS / BADPOINTS (paths without a slack or points; points without a
     net name, skipped one by one). An older script printed only SKIPPEDPATHS: BADPOINTS is then None."""
-    m = re.search(r'^SKIPPEDPATHS (\d+)(?: BADPOINTS (\d+))?', txt, re.M)
+    m = re.search(r'^SKIPPEDPATHS (\d+)(?: BADPOINTS (\d+))?', txt, re.MULTILINE)
     if not m:
         raise SystemExit('timing_loop.py: OpenROAD (slack) printed no SKIPPEDPATHS line')
     return int(m.group(1)), (int(m.group(2)) if m.group(2) is not None else None)
@@ -808,9 +817,8 @@ def elmore_cmd(d, sf, smode, rows, K, kp, tree=None, grad=None):
 def write_tsv(path, allc, best, w, n, t0):
     with open(path, 'w') as f:
         f.write('tag\tk3\tkp\twns\ttns\tpower\tof\topens\tdelta\tslack_nets\tunmatched\tclassed\n')
-        for c in allc:
-            f.write(f"{c['tag']}\t{c['k3']}\t{c['kp']}\t{c['wns']}\t{c['tns']}\t{c['power']}\t{c['of']}\t{c['opens']}"
-                    f"\t{c['delta']:+.4f}\t{c.get('slack_nets', '')}\t{c.get('slack_unmatched', '')}\t{c.get('classed', '')}\n")
+        f.writelines(f"{c['tag']}\t{c['k3']}\t{c['kp']}\t{c['wns']}\t{c['tns']}\t{c['power']}\t{c['of']}\t{c['opens']}"
+                    f"\t{c['delta']:+.4f}\t{c.get('slack_nets', '')}\t{c.get('slack_unmatched', '')}\t{c.get('classed', '')}\n" for c in allc)
         f.write(f"# best {best['tag']} delta {best['delta']:+.4f}; weights {w}; endpoints {N_ENDPOINTS or n}"
                 f"{' (contest)' if N_ENDPOINTS else ''}; "
                 f"{time.time() - t0:.0f} s for {len(allc)} candidates\n")
@@ -1173,7 +1181,8 @@ def selftest_session_script():
 def selftest_manifest(t):
     """Part 257: the resume check (compare_manifest), the ignored options, the router-settings listing, and check_run's
     refusals of options that would be ignored or would clash. Each case fails on the code before Part 257."""
-    import contextlib, io
+    import contextlib
+    import io
     ok = True
     base = {'design': {'name': 'x'}, 'router': 'r1', 'router_settings': {'A': '1'}, 'openroad': 'o', 'evaluator': 'e',
             'scripts': {'s.py': 'h1'}, 'endpoints': None, 'power': 'uniform', 'rows_activity': False,

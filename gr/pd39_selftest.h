@@ -6447,6 +6447,20 @@ void testWallAwareHeuristic() {
 }
 
 // Part 197: the two-ended search (PD39ROUTE_SEARCH_BIDIR) against the one-ended one, search by search.
+// R4 (2026-12-17): the trace writers that flush from a destructor must not end the program when the flush throws. A normal flush runs once, an
+// exception of either kind (std::exception, anything else) and an empty function are each caught, and each failure names what it was writing.
+void testGuardedFlushSurvivesAThrowingFlush() {
+  int ran = 0;
+  guardedFlush([&] { ++ran; }, "a counter");
+  check(ran == 1, "guardedFlush runs the flush once");
+  bool survived = false;
+  guardedFlush([] { throw std::runtime_error("disk full"); }, "a trace");
+  guardedFlush([] { throw 7; }, "a trace");
+  guardedFlush(std::function<void()>{}, "an unset flush");
+  survived = true;
+  check(survived, "guardedFlush returns when the flush throws, throws a non-exception, or is empty");
+}
+
 void testBidirSearch() {
   std::string gr = "grid 40 40 2\nvertical capacity 0 20\nhorizontal capacity 20 0\n"
                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
@@ -9547,6 +9561,7 @@ int run() {
   testSlowCut();
   testSlowOver();
   testWallAwareHeuristic();
+  testGuardedFlushSurvivesAThrowingFlush();
   testBidirSearch();
   testSearchHeapMatchesPriorityQueue();
   testLateralShifts();
