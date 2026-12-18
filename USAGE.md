@@ -6,7 +6,7 @@ each mechanism exists, and what it was measured to do, is in `HISTORY_COST_SWEEP
 
 ## What is current
 
-`gr/` holds about 54 C++ files. The routers from before `pd39route` are either still named by a script or the settings reference (`fr3route` ... `pd38route`) or, for 57 of them, moved on 2026-12-17 to `archive/old-routers/` (see its README). All are kept so that
+`gr/` holds about 20 C++ files: `pd39route` (the router) and `sroute` (the router CI's benchmark validation builds), plus the tools. Every earlier router generation is in `archive/old-routers/` (91 programs; moved on 2026-12-17 and 2026-12-18, see its README for how to build one). They are all kept so that
 every result in `HISTORY_COST_SWEEP.md` can be rebuilt. The current programs:
 
 | Program | What it does |

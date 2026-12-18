@@ -1,7 +1,10 @@
 # Retired router generations
 
-Moved here from `gr/` on 2026-12-17 (git tag `pre-archive-2026-12-17` marks the repository just before the move).
-They are the routers no script, build file, include or workflow step still used. Their sources are unchanged, and
+Moved here from `gr/` on 2026-12-17 (git tag `pre-archive-2026-12-17` marks the repository just before the move) and, for the second
+group below, on 2026-12-18 (tag `pre-archive-2026-12-18`). The first group is routers no script, build file, include or workflow step
+still used. The second group is the older generations that were still named in CI's build matrix and in comments; their names stay in
+comments, settings prefixes and `HISTORY_COST_SWEEP.md`, and the only build that referenced one, the GPU build of `pd11route`
+(`gr/gpu/CMakeLists.txt`), now points here. `sroute` stays in `gr/`: CI's full benchmark validation builds and runs it. Their sources are unchanged, and
 `git mv` keeps their history (`git log --follow archive/old-routers/<name>.cpp`).
 
 **Rebuilding a result.** Every result in `HISTORY_COST_SWEEP.md` quotes `gr/<name>.cpp`. For the names below, read
@@ -13,7 +16,7 @@ Some include a header from `gr/` (`gr_io.h`, `g24_io.h`): add `-I ../../gr`. The
 CI on every push, so a compiler change could break one without a warning; the tag's CI runs were their last checks.
 A result from before 2026-12-17 can also be rebuilt exactly by checking out the tag.
 
-The 57 programs:
+The first 57 programs (2026-12-17):
 
 - `ac1route`
 - `ac2route`
@@ -72,3 +75,40 @@ The 57 programs:
 - `xroute`
 - `yroute`
 - `zroute`
+
+The second group, 34 programs (2026-12-18):
+
+- `fr3route`
+- `fr4route`
+- `nv11route`
+- `nv2route`
+- `nv3route`
+- `pd10route`
+- `pd11route`
+- `pd12route`
+- `pd13route`
+- `pd14route`
+- `pd15route`
+- `pd16route`
+- `pd17route`
+- `pd18route`
+- `pd19route`
+- `pd1route`
+- `pd20route`
+- `pd21route`
+- `pd22route`
+- `pd23route`
+- `pd2route`
+- `pd33route`
+- `pd34route`
+- `pd35route`
+- `pd37route`
+- `pd38route`
+- `pd3route`
+- `pd4route`
+- `pd5route`
+- `pd6route`
+- `pd7route`
+- `pd8route`
+- `pd9route`
+- `vroute`

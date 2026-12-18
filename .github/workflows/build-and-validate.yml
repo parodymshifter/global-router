@@ -14,42 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         router:
-          - sroute
-          - vroute
-          - fr3route
-          - fr4route
-          - nv2route
-          - nv3route
-          - nv11route
-          - pd1route
-          - pd2route
-          - pd3route
-          - pd4route
-          - pd5route
-          - pd6route
-          - pd7route
-          - pd8route
-          - pd9route
-          - pd10route
-          - pd11route
-          - pd12route
-          - pd13route
-          - pd14route
-          - pd15route
-          - pd16route
-          - pd17route
-          - pd18route
-          - pd19route
-          - pd20route
-          - pd21route
-          - pd22route
-          - pd23route
-          - pd33route
-          - pd34route
-          - pd35route
-          - pd37route
-          - pd38route
           - pd39route
+          - sroute
           - g24_verify
           - g24_bridge
           - g24_gap
