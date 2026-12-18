@@ -154,7 +154,6 @@ def main():
     # .cap: the fork's file, complete (4 header lines + nLayers x (1 + ySize)), with the reference's cost line
     raw = open(rawcap).read().split('\n')
     L, X, Y = map(int, raw[0].split())
-    body = [l for l in raw[2:] if l != '' or False]
     need = 2 + L * (1 + Y)
     if len([l for l in raw[2:] if l.strip()]) < need:
         sys.exit(f'g25_capnet: the fork wrote an incomplete .cap (rc {rc}); see {work}/openroad.log')

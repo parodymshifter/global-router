@@ -71,7 +71,7 @@ def in_progress(path):
 
 def content_hash(path, xz=False):
     """md5 of the uncompressed content; xz=True reads `path` as xz whatever its name (the .xz.tmp)."""
-    h = hashlib.md5()
+    h = hashlib.md5(usedforsecurity=False)  # a content comparison, not security
     if path.endswith('.gz'):
         p = subprocess.Popen(['gunzip', '-c', path], stdout=subprocess.PIPE)
         src = p.stdout

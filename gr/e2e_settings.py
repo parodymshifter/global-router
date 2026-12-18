@@ -648,7 +648,7 @@ def main():
     # Part 257 (the user, 2026-12-12): a setting that is set but cannot act is named in the log as ignored, and the
     # route is the same as without it -- here the slow tier's spread (from fast08.env) with the slow tier off, and an
     # ISPD 2025 setting on a 2008 design.
-    e0 = run('hard', {'VROUTE_SLOW_ROUNDS': '0'}, 'noslow')
+    run('hard', {'VROUTE_SLOW_ROUNDS': '0'}, 'noslow')  # its route file is read below
     e1 = run('hard', {'VROUTE_SLOW_ROUNDS': '0', 'PD39ROUTE_TIMING_ROWS': '/no/such.rows'}, 'noslow_ignored')
     same = open(os.path.join(work, 'hard.noslow.route')).read() == open(os.path.join(work, 'hard.noslow_ignored.route')).read()
     ign = lines(e1, 'setting ignored: ')

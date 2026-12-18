@@ -1298,6 +1298,8 @@ void testCapacityAwareLayerChoiceReactsToRealUsageNotJustPreference() {
       netB = &rn;
   }
   check(netA != nullptr && netB != nullptr, "found both nets by name (sanity)");
+  if (netA == nullptr || netB == nullptr)
+    return; // the checks below dereference both; a missing net is already reported above
 
   // Find each net's own wire leg specifically (not any via segment
   // stitchPinAccessForNet may since have added -- both nets' pins are

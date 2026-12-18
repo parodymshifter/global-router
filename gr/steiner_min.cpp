@@ -16,6 +16,7 @@
 //   T  k <= 1 (length 0)
 #include <algorithm>
 #include <cstdio>
+#include <cerrno>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
@@ -240,7 +241,6 @@ static long brute(const vector<P> &t) {  // min over Steiner sets of <= k-2 Hana
     if (find(t.begin(), t.end(), q) == t.end()) c.push_back(q);
   long best = mst(t);
   int k = (int)t.size(), n = (int)c.size();
-  vector<int> idx;
   // subsets of size 1..k-2 by recursion
   struct R {
     static void go(const vector<P> &t, const vector<P> &c, int from, int left, vector<P> &cur, long &best) {
@@ -329,13 +329,25 @@ static int selftest() {
   return bad ? 1 : 0;
 }
 
+// A whole number from 0 to 1000000, or the run stops (exit 2) naming the option: atoi turned "abc" into 0 silently.
+static int countArg(const char *option, const char *text) {
+  char *end = nullptr;
+  errno = 0;
+  const long v = strtol(text, &end, 10);
+  if (*text == 0 || *end != 0 || errno != 0 || v < 0 || v > 1000000) {
+    fprintf(stderr, "%s needs a whole number from 0 to 1000000, got '%s'\n", option, text);
+    exit(2);
+  }
+  return (int)v;
+}
+
 int main(int argc, char **argv) {
   int exact_max = 10, heur_max = 30, batch_max = 400;
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "--selftest")) return selftest();
-    if (!strcmp(argv[i], "--exact-max") && i + 1 < argc) exact_max = atoi(argv[++i]);
-    else if (!strcmp(argv[i], "--heur-max") && i + 1 < argc) heur_max = atoi(argv[++i]);
-    else if (!strcmp(argv[i], "--batch-max") && i + 1 < argc) batch_max = atoi(argv[++i]);
+    if (!strcmp(argv[i], "--exact-max") && i + 1 < argc) exact_max = countArg("--exact-max", argv[++i]);
+    else if (!strcmp(argv[i], "--heur-max") && i + 1 < argc) heur_max = countArg("--heur-max", argv[++i]);
+    else if (!strcmp(argv[i], "--batch-max") && i + 1 < argc) batch_max = countArg("--batch-max", argv[++i]);
     else { fprintf(stderr, "usage: steiner_min [--exact-max K] [--heur-max K] [--batch-max K] < nets | --selftest\n"); return 2; }
   }
   if (exact_max > 16) { fprintf(stderr, "--exact-max above 16 needs too much memory\n"); return 2; }
