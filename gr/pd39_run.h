@@ -170,7 +170,16 @@ struct RouterRun {
 
   int run(int argc, char **argv);
   void commandLine(int argc, char **argv);
-  void readSettings();
+  void readSettings(); // runs the groups below in order (R4)
+  void readSettingsGroup1();
+  void readSettingsGroup2();
+  void readSettingsGroup3();
+  void readSettingsGroup4();
+  void readSettingsGroup5();
+  void readSettingsGroup6();
+  void readSettingsGroup7();
+  void readSettingsGroup8();
+  void readSettingsGroup9();
   void readInputs();
   int report() const;
   int work();
@@ -217,7 +226,11 @@ void RouterRun::commandLine(int argc, char **argv) {
       bad("the solution " + outPath + " is " + what + " (it would be overwritten)");
 }
 
-void RouterRun::readSettings() {
+// readSettings() runs these groups in order. Each group is a run of consecutive step()s, cut at the topic comments, so the order of
+// the checks (and so of the problems reported) is exactly what one long function gave (R4, 2026-12-17). A new setting goes into a
+// step() of the group it belongs to, its name in gr/pd39_settings.h.
+// Group 1 of 9: 20 steps, from PD37ROUTE_THREADS to VROUTE_HIST_STEP.
+void RouterRun::readSettingsGroup1() {
   step([&] {
     if (const char *v = settings::get("PD37ROUTE_THREADS"); v) {
       char *end = nullptr;
@@ -391,6 +404,10 @@ void RouterRun::readSettings() {
     if (const char *s = settings::get("VROUTE_HIST_STEP"); s)
       histStep = settings::realValue("VROUTE_HIST_STEP", s);
   });
+}
+
+// Group 2 of 9: 17 steps, from VROUTE_HIST_FACTOR to PD4ROUTE_REFINE.
+void RouterRun::readSettingsGroup2() {
   step([&] {
     if (const char *f = settings::get("VROUTE_HIST_FACTOR"); f)
       histFactor = settings::realValue("VROUTE_HIST_FACTOR", f);
@@ -546,6 +563,10 @@ void RouterRun::readSettings() {
       }
     }
   });
+}
+
+// Group 3 of 9: 26 steps, from PD12ROUTE_REGION_PLATEAU to PD39ROUTE_TIMING_REF.
+void RouterRun::readSettingsGroup3() {
   // pd12route's own mechanism: the plateau stop for both stages.
   step([&] {
     {
@@ -729,6 +750,10 @@ void RouterRun::readSettings() {
       }
     }
   });
+}
+
+// Group 4 of 9: 16 steps, from PD39ROUTE_TIMING_LAYERS to PD39ROUTE_SKIP_GIANT.
+void RouterRun::readSettingsGroup4() {
   step([&] {
     if (g24Mode) {
       if (const char *v = settings::get("PD39ROUTE_TIMING_LAYERS"); v) {
@@ -880,6 +905,10 @@ void RouterRun::readSettings() {
       skipGiant = sv == "1";
     }
   });
+}
+
+// Group 5 of 9: 13 steps, from PD11ROUTE_PATTERN to PD9ROUTE_STOP_AT.
+void RouterRun::readSettingsGroup5() {
   // pd11route's own mechanism: the batched pattern stage.
   step([&] {
     {
@@ -1043,6 +1072,10 @@ void RouterRun::readSettings() {
       stopAt = x;
     }
   });
+}
+
+// Group 6 of 9: 10 steps, from PD16ROUTE_RECLAIM_RATIO to PD6ROUTE_PIECES.
+void RouterRun::readSettingsGroup6() {
   // pd18route's own mechanism: the slow tier's reclaim settings.
   step([&] {
     {
@@ -1160,6 +1193,10 @@ void RouterRun::readSettings() {
       refine.pieces = region.pieces = v == "1";
     }
   });
+}
+
+// Group 7 of 9: 12 steps, from PD22ROUTE_VCAP to PD39ROUTE_REGION_LAGRANGE.
+void RouterRun::readSettingsGroup7() {
   // pd22route's own mechanisms: virtual capacity in the region stage, and
   // the fallback's paths on two threads.
   step([&] {
@@ -1336,6 +1373,10 @@ void RouterRun::readSettings() {
       region.lagrange = x;
     }
   });
+}
+
+// Group 8 of 9: 22 steps, from PD39ROUTE_REGION_OVER to (none).
+void RouterRun::readSettingsGroup8() {
   step([&] {
     if (const char *v = settings::get("PD39ROUTE_REGION_OVER"); v) { // Part 179: the over-capacity cost's slack
       char *end = nullptr;
@@ -1508,6 +1549,10 @@ void RouterRun::readSettings() {
     if (forcedReport && *forcedReport && std::string(forcedReport) != "0" && std::string(forcedReport) != "1")
       outputOk(forcedReport, "PD39ROUTE_FORCED_REPORT");
   });
+}
+
+// Group 9 of 9: 4 steps, from PD39ROUTE_NET_TIMES to (none).
+void RouterRun::readSettingsGroup9() {
   step([&] {
     netTimes = settings::get("PD39ROUTE_NET_TIMES"); // Part 131
   });
@@ -1529,6 +1574,18 @@ void RouterRun::readSettings() {
     for (const std::string &s : settings::ignored(environ, g24Mode ? 1 : 0))
       std::cerr << "setting ignored: " << s << "\n";
   });
+}
+
+void RouterRun::readSettings() {
+  readSettingsGroup1();
+  readSettingsGroup2();
+  readSettingsGroup3();
+  readSettingsGroup4();
+  readSettingsGroup5();
+  readSettingsGroup6();
+  readSettingsGroup7();
+  readSettingsGroup8();
+  readSettingsGroup9();
 }
 
 void RouterRun::readInputs() {
