@@ -21350,3 +21350,49 @@ Limits for any claim:
   contest, public since). There is no held-out set here.
 - "Best published" covers the sources above. Searches for later results found none; the InstantGR journal version could
   not be read, so its numbers are **unverified**.
+
+
+## Part 281: mempool_cluster at 8, 10, 12 and 14 threads (2026-12-17)
+
+Question: does more than the standard 8 threads shorten the ISPD 2024 mempool_cluster run on the 24 GB Mac (the Part 280
+runtime gap: 630 s here against HeLEM-GR's 74 s on an A100)? Method: `GlobalRouterRuns/p281/run.sh`, eight runs in the order
+8 10 12 14 14 12 10 8 (interleaved so a drift in the machine does not line up with one thread count), nothing else
+running, on AC power, from 21:00:26 on 2026-12-17 to 22:23. Router and configuration exactly Part 280's. Record:
+router pd39route.p280 (gr/pd39route.p280) sha256 317cd2afb7c86a95 built 2026-12-17 14:48:40; source bbc51114c084; sha256
+22d784d4330e7fbd; binary older than its source (pinned by the binary's hash: keep it, never overwrite it); config
+`@standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=<n>` -> 44 settings sha256 3666df335efcf16d. Wall time is
+the whole process (read, route, write); one sample per run.
+
+Results:
+
+| run | threads | wall s | cpu s | peak GB | pattern s | slow s | layer-assign s | 3D s | write s |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 8 | 568 | 1988 | 21.4 | 211 | 105 | 96 | 104 | 31 |
+| 2 | 10 | 555 | 2094 | 23.1 | 175 | 117 | 116 | 99 | 28 |
+| 3 | 12 | 529 | 2123 | 24.2 | 187 | 109 | 83 | 99 | 30 |
+| 4 | 14 | 536 | 2226 | 25.5 | 195 | 116 | 82 | 96 | 26 |
+| 5 | 14 | 542 | 2188 | 25.8 | 188 | 108 | 80 | 119 | 26 |
+| 6 | 12 | 484 | 2045 | 23.5 | 167 | 103 | 80 | 91 | 26 |
+| 7 | 10 | 487 | 1871 | 22.9 | 173 | 98 | 81 | 89 | 28 |
+| 8 | 8 | 582 | 2037 | 21.5 | 175 | 116 | 131 | 109 | 31 |
+
+| threads | wall s, the two runs | mean | gap between the two | mean cpu s | mean peak GB |
+|---:|---|---:|---:|---:|---:|
+| 8 | 568, 582 | 575 | 14 | 2012 | 21.4 |
+| 10 | 555, 487 | 521 | 68 | 1982 | 23.0 |
+| 12 | 529, 484 | 506 | 45 | 2084 | 23.9 |
+| 14 | 536, 542 | 539 | 6 | 2207 | 25.6 |
+
+- **Same route at every thread count.** All eight solutions have the identical sha256 prefix 0baf23c601901226, and run 1
+  scored 1615288061 on the official evaluator, equal to Part 280. Threads change only the time.
+- **The time effect is not separated from the noise.** The mean wall time is lowest at 12 threads (506 s) against 575 s
+  at 8, about 12% less, and the two 8-thread runs (568, 582) and the two 12-thread runs (529, 484) do not overlap. But the
+  two 10-thread runs differ by 68 s (555, 487), the 14-thread pair shows no gain (536, 542), and the runs of the second
+  half of the sequence were quicker than the first for 10 and 12 threads. Two runs per setting cannot say more than
+  "perhaps up to 10% at 10 to 12 threads, none at 14". **Unverified** beyond that.
+- **Cost of the extra threads.** CPU time rises with the count (1988 s at 8 threads in run 1 to 2226 s at 14 in run 4) and so
+  does the peak footprint: 21.4 GB at 8, 25.8 GB at 14. The Mac has 24 GB; a check at 01:00 on 2026-12-18 (not during the runs)
+  found 3.6 GB of swap in use, so memory pressure during the larger counts is likely but was not measured per run. No stage shortens clearly with threads (pattern 167-211 s,
+  slow tier 98-117 s at every count), so the stages are not scaling with cores.
+- **Standard unchanged.** `PD37ROUTE_THREADS=8` stays the standard: the gain is not shown, and it costs memory. A longer
+  test (five or more runs per count, 8 and 12 only) would settle it; this is not queued.
