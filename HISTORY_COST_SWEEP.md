@@ -21396,3 +21396,41 @@ Results:
   slow tier 98-117 s at every count), so the stages are not scaling with cores.
 - **Standard unchanged.** `PD37ROUTE_THREADS=8` stays the standard: the gain is not shown, and it costs memory. A longer
   test (five or more runs per count, 8 and 12 only) would settle it; this is not queued.
+
+## Part 284: which runs prove a split of the red size findings (2026-12-19)
+
+Question (the user): would a few benchmark runs be enough to prove that splitting the 209 red Teamscale findings
+(119 long methods, 80 deep nesting, 10 long files) changed no behavior? Measured by line coverage of the code inside the
+red functions. Scripts and raw output: `~/Code/GlobalRouterRuns/p284_coverage_selection/` (`run_cov.sh`, `tools_cov.sh`,
+`cov_analyze.py`, `analysis.txt`, `cov_rows.json`).
+
+Method: source `f53a41f`, clang source-based coverage builds of `pd39route` (`-O0`, and `-O2` for the long runs), of each of
+14 tools (`-O0`, `--selftest`), and the stdlib `trace` module on each Python script's own `--selftest` (coverage.py is not
+installed). Runs, one folder each: the router's `--selftest` (72 s); mempool_tile_rank, 2024 standard flow (41 s at `-O0`;
+route `b054d5b1e7c63332`, the known hash); `gr/e2e_settings.py` (72 of 72, 44 min at `-O0`); ariane through the 2025
+one-route fallback (13 s); adaptec1 with the slow tier off (`VROUTE_SLOW_ROUNDS=0`, 6.7 min at `-O2`, route
+`c65d6989a8055a7d`) and with 3 slow rounds (33 min). A full adaptec1 slow-tier run was stopped after 4 rounds
+(about 10 min each; the flow allows 150): later rounds repeat the same code. The unoptimized (`-O0`) adaptec1 run was
+stopped too, being slower and a duplicate.
+
+Result (lines inside the red functions that at least one run executes):
+
+| Option | Red findings | Lines | Covered | Findings at least 95% covered |
+|---|---:|---:|---:|---:|
+| A: tools (C++) | 62 | 5,208 | 78.6% | 37 |
+| A: Python scripts | 25 | 1,101 | 69.7% | 4 (14 have no measurable lines: their own self-tests do not reach them) |
+| B: `pd39_run.h`, `pd39_selftest.h` | 42 | 4,974 | 78.4% | 18 (`pd39_selftest.h` 98%, `pd39_run.h` 53%) |
+| C: `pd39route.cpp` | 70 | 7,386 | 78.3% | 32 |
+
+For the router files together (9,453 lines): the self-test covers 58.4%; adding adaptec1 with 3 slow rounds, 69.3%; the
+2025 run, 71.6%; the end-to-end settings run, 72.9%. The 2024 run adds nothing the others lack. So four to five runs
+(minutes to an hour at the instrumented speed) reach 73%; the remaining 2,565 lines are executed by none of them.
+They are conditional paths needing particular settings or inputs: the 2025 timing-weight path (`gTiming.kp > 0`, which
+needs OpenROAD's timing data), the dump writers, the commuting-DAG plan, the region stage's rarer branches, and 12 of
+`pd39_run.h`'s settings parsers' error branches. A split in those lines could not be caught by any route hash.
+
+Reading: a handful of runs is enough for about three quarters of option C, as proposed; the rest needs targeted
+settings runs, a hand-written self-test case, or leaving those functions unsplit. The standard flows' full slow-tier and
+2025-with-OpenROAD runs were not measured (hours to days); whether they reach any of the 2,565 lines is **unverified**.
+`cut_bound.h` (4 findings) shows 0%: its tool (`cutbound`) was not in the set. Option D (raising Teamscale's limits)
+touches no code and needs no run.
