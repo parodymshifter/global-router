@@ -21425,9 +21425,9 @@ Result (lines inside the red functions that at least one run executes):
 For the router files together (9,453 lines): the self-test covers 58.4%; adding adaptec1 with 3 slow rounds, 69.3%; the
 2025 run, 71.6%; the end-to-end settings run, 72.9%. The 2024 run adds nothing the others lack. So four to five runs
 (minutes to an hour at the instrumented speed) reach 73%; the remaining 2,565 lines are executed by none of them.
-They are conditional paths needing particular settings or inputs: the 2025 timing-weight path (`gTiming.kp > 0`, which
-needs OpenROAD's timing data), the dump writers, the commuting-DAG plan, the region stage's rarer branches, and 12 of
-`pd39_run.h`'s settings parsers' error branches. A split in those lines could not be caught by any route hash.
+They are conditional paths needing particular settings or inputs: the 2025 timing-weight path (`gTiming.kp > 0`; that it
+needs OpenROAD's timing data is an inference), the dump writers, the commuting-DAG plan, the region stage's rarer
+branches, and parts of `pd39_run.h`'s settings parsers (the five groups read are 25 to 60% covered). A split in those lines could not be caught by any route hash.
 
 Reading: a handful of runs is enough for about three quarters of option C, as proposed; the rest needs targeted
 settings runs, a hand-written self-test case, or leaving those functions unsplit. The standard flows' full slow-tier and
