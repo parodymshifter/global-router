@@ -505,6 +505,15 @@ agent knew from scratch just to keep going. Two rules follow from that:
   sweeps in groups of 3 or fewer, even when hardware headroom would allow
   more.
 
+## Coding standards: Teamscale (2026-12-20, the user)
+
+New code and every change made to advance the project follow the standards Teamscale recommends (its findings for this
+project are the reference: a method of at most 75 source lines, nesting depth at most 5, a file of at most 750 source
+lines, braces around every `if`/`else`/`for`/`while` body, a doc comment on every function and type, no copied blocks,
+no unused variables). When an existing program is extended or revised for a new idea or a changed idea, its code is
+brought into compliance in the same change, checked to give identical output on the same inputs (Part 284 lists
+how), and the result is looked at in Teamscale after the push.
+
 ## Automatic checks (2026-10-11)
 
 - `QUALITY_CHECKS.md` explains the automatic checks: static analysis,
