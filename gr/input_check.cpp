@@ -81,7 +81,8 @@ void expectGrError(const std::string &rule, const std::string &text, const std::
                                                  (m.empty() ? std::string(" (it was accepted)") : " -- " + m));
 }
 
-void selftest2008() {
+// 2008 reader: the good design and the optional adjustment block.
+void selftest2008Good() {
   {
     std::vector<std::string> w;
     std::string m = readGrMsg(good(), &w);
@@ -96,7 +97,10 @@ void selftest2008() {
     check(readGrMsg(std::string(kHeader) + kNets).empty(), "2008: the adjustment block may be absent");
     check(readGrMsg(std::string(kHeader) + kNets + "0\n").empty(), "2008: an empty adjustment block reads");
   }
-  // header
+}
+
+// 2008 reader: header values and keywords.
+void selftest2008Header() {
   expectGrError("a zero grid width", with(good(), "grid 4 3 2", "grid 0 3 2"), "grid width 0 is out of range");
   expectGrError("a negative capacity", with(good(), "vertical capacity 0 20", "vertical capacity 0 -20"),
                 "vertical capacity of layer 2 -20 is out of range");
@@ -111,7 +115,10 @@ void selftest2008() {
   expectGrError("a missing keyword", with(good(), "minimum spacing", "min spacing"),
                 "expected keyword 'minimum', found 'min'");
   expectGrError("a negative net count", with(good(), "num net 2", "num net -2"), "net count -2 is out of range");
-  // nets
+}
+
+// 2008 reader: net headers, pins and repeated names.
+void selftest2008Nets() {
   expectGrError("a net header missing its width", with(good(), "n0 0 2 1\n", "n0 0 2\n"),
                 "expected net 1 of 2: a net header (name id numPins minWidth) (4 values on the line), found 3");
   expectGrError("a pin with an extra value", with(good(), "5 5 1\n", "5 5 1 7\n"),
@@ -148,7 +155,10 @@ void selftest2008() {
   expectGrError("a pin layer above the top", with(good(), "5 5 1\n", "5 5 3\n"), "net n0: pin layer 3 is not in 1..2");
   expectGrError("more nets declared than present", with(good(), "num net 2", "num net 3"),
                 "expected net 3 of 3: a net header (name id numPins minWidth) (4 values on the line), found 1");
-  // capacity adjustments
+}
+
+// 2008 reader: capacity adjustments, trailing text and the line number in an error.
+void selftest2008Adjustments() {
   expectGrError("an adjustment between layers", with(good(), "0 0 1 1 0 1 10", "0 0 1 0 0 2 10"),
                 "capacity adjustment joins layers 1 and 2");
   expectGrError("an adjustment between tiles that are not neighbours", with(good(), "0 0 1 1 0 1 10", "0 0 1 2 0 1 10"),
@@ -186,6 +196,13 @@ void selftest2008() {
     std::string m = readGrMsg(with(good(), "35 25 2", "45 25 2"));
     check(m.rfind("t.gr:11: ", 0) == 0, "2008: an error names its line -- " + m);
   }
+}
+
+void selftest2008() {
+  selftest2008Good();
+  selftest2008Header();
+  selftest2008Nets();
+  selftest2008Adjustments();
 }
 
 int main2008(const std::string &path) {

@@ -581,12 +581,104 @@ Settings readSettings() {
 
 Design tinyDesign(const std::string &text) { return readGrText(text, "selftest"); }
 
-int selftest() {
+// Collects the self-test results; prints each as "pass" or "FAIL".
+struct SelfCheck {
   bool ok = true;
-  auto check = [&](bool c, const char *what) {
+  void operator()(bool c, const char *what) {
     std::cerr << "dgr selftest: " << what << ": " << (c ? "pass" : "FAIL") << "\n";
     ok &= c;
-  };
+  }
+};
+
+// 3. Z candidates: a 2-bend path over a wide box exists and has the right length.
+void testZCandidates(SelfCheck &check) {
+  const std::string g3 = "grid 6 6 2\nvertical capacity 0 4\nhorizontal capacity 4 0\nminimum width 1 1\n"
+                         "minimum spacing 1 1\nvia spacing 1 1\n0 0 10 10\nnum net 1\nA 0 2 1\n5 5 1\n55 45 1\n0\n";
+  Design d3 = tinyDesign(g3);
+  Problem P3 = build(d3, 2);
+  bool lenOk = true;
+  for (int k = 0; k < P3.subs[0].count; ++k) {
+    long long len = 0;
+    walk(P3.subs[0], P3.cands[P3.subs[0].first + k], [&](bool, int, int) { ++len; });
+    lenOk &= len == 9;
+  }
+  check(P3.subs[0].count == 6 && lenOk, "Z candidates: 2 L + 2 + 2 Z, every one monotone (length 9)");
+}
+
+// 4. f' agrees with a finite difference, for every f.
+void testDerivative(SelfCheck &check) {
+  bool fd = true;
+  for (const char *f : {"sigmoid", "relu", "softplus", "exp"}) {
+    for (double x : {-2.0, -0.3, 0.4, 1.7}) {
+      double v1, d1v, v2, d2v, v0, d0;
+      fval(f, x - 1e-6, v1, d1v);
+      fval(f, x + 1e-6, v2, d2v);
+      fval(f, x, v0, d0);
+      fd &= std::fabs((v2 - v1) / 2e-6 - d0) < 1e-4 * std::max(1.0, std::fabs(d0));
+    }
+  }
+  check(fd, "f' agrees with a finite difference for every f");
+}
+
+// 4b. The whole gradient (overflow through the edges, bends, wire, the Gumbel-softmax at tau 0.7) agrees with a
+// central finite difference of the loss, on a problem with Z candidates and contention, for sigmoid and softplus.
+void testFullGradient(SelfCheck &check) {
+  const std::string g4 = "grid 5 5 2\nvertical capacity 0 2\nhorizontal capacity 2 0\nminimum width 1 1\n"
+                         "minimum spacing 1 1\nvia spacing 1 1\n0 0 10 10\nnum net 3\n"
+                         "A 0 2 1\n5 5 1\n45 35 1\nB 1 3 1\n5 15 1\n45 45 1\n25 5 1\nC 2 2 1\n15 5 1\n35 45 1\n0\n";
+  Design d4 = tinyDesign(g4);
+  Problem P4 = build(d4, 1);
+  bool gok = true;
+  for (const char *f : {"sigmoid", "softplus"}) {
+    Settings S4;
+    S4.f = f;
+    S4.threads = 2;
+    S4.wBend = 3;
+    S4.wWl = 0.7;
+    Engine E(P4, S4);
+    size_t nc = P4.cands.size();
+    std::mt19937_64 r(7);
+    std::uniform_real_distribution<double> u(-1, 1);
+    std::vector<double> th(nc), gm(nc), g(nc), g2(nc);
+    for (size_t k = 0; k < nc; ++k) {
+      th[k] = u(r);
+      gm[k] = 0.3 * u(r);
+    }
+    E.lossGrad(th, gm, 0.7, g);
+    for (size_t k = 0; k < nc; ++k) {
+      std::vector<double> tp = th, tm = th;
+      tp[k] += 1e-6;
+      tm[k] -= 1e-6;
+      double lp = E.lossGrad(tp, gm, 0.7, g2), lm = E.lossGrad(tm, gm, 0.7, g2);
+      double num = (lp - lm) / 2e-6;
+      gok &= std::fabs(num - g[k]) < 1e-4 * std::max(1.0, std::fabs(g[k]));
+    }
+  }
+  check(gok && P4.cands.size() > 6, "the full gradient agrees with a finite difference (sigmoid, softplus)");
+}
+
+// 5. The writer: a straight net and an L net produce merged segments that the format accepts.
+void testWriter(SelfCheck &check, const Design &d1, const Problem &P1, const std::vector<int> &ch) {
+  std::string tmp = "/tmp/dgr_selftest.route";
+  writeRoute(d1, P1, ch, tmp);
+  std::ifstream in(tmp);
+  std::string all((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  check(all.find("A 0 2\n") != std::string::npos && all.find("B 1 2\n") != std::string::npos, "route file: both nets, two merged segments each");
+  // A net with all pins in one tile is left out of the file.
+  const std::string g6 = "grid 3 3 2\nvertical capacity 0 2\nhorizontal capacity 2 0\nminimum width 1 1\n"
+                         "minimum spacing 1 1\nvia spacing 1 1\n0 0 10 10\nnum net 2\n"
+                         "A 0 2 1\n5 5 1\n25 25 1\nL 1 2 1\n12 12 1\n18 17 1\n0\n";
+  Design d6 = tinyDesign(g6);
+  Problem P6 = build(d6, 0);
+  writeRoute(d6, P6, std::vector<int>(P6.subs.size(), 0), tmp);
+  std::ifstream in6(tmp);
+  std::string all6((std::istreambuf_iterator<char>(in6)), std::istreambuf_iterator<char>());
+  check(all6.find("A 0 ") != std::string::npos && all6.find("L 1") == std::string::npos, "route file: a one-tile net is left out");
+  std::remove(tmp.c_str());
+}
+
+int selftest() {
+  SelfCheck check;
   // 1. Two nets on a 3x3 grid, each needing one bend, capacity 1 track per edge: only disjoint L-shapes give zero
   // overflow. Net A from (0,0) to (2,2); net B from (0,2)... arranged so the two "H first" choices collide.
   const std::string g1 = "grid 3 3 2\nvertical capacity 0 2\nhorizontal capacity 2 0\nminimum width 1 1\n"
@@ -613,91 +705,12 @@ int selftest() {
     }
     check(best == 0 && worst > 0, "the choice matters (some pair overflows, some does not)");
   }
-  // 3. Z candidates: a 2-bend path over a wide box exists and has the right length.
-  {
-    const std::string g3 = "grid 6 6 2\nvertical capacity 0 4\nhorizontal capacity 4 0\nminimum width 1 1\n"
-                           "minimum spacing 1 1\nvia spacing 1 1\n0 0 10 10\nnum net 1\nA 0 2 1\n5 5 1\n55 45 1\n0\n";
-    Design d3 = tinyDesign(g3);
-    Problem P3 = build(d3, 2);
-    bool lenOk = true;
-    for (int k = 0; k < P3.subs[0].count; ++k) {
-      long long len = 0;
-      walk(P3.subs[0], P3.cands[P3.subs[0].first + k], [&](bool, int, int) { ++len; });
-      lenOk &= len == 9;
-    }
-    check(P3.subs[0].count == 6 && lenOk, "Z candidates: 2 L + 2 + 2 Z, every one monotone (length 9)");
-  }
-  // 4. f' agrees with a finite difference, for every f.
-  {
-    bool fd = true;
-    for (const char *f : {"sigmoid", "relu", "softplus", "exp"}) {
-      for (double x : {-2.0, -0.3, 0.4, 1.7}) {
-        double v1, d1v, v2, d2v, v0, d0;
-        fval(f, x - 1e-6, v1, d1v);
-        fval(f, x + 1e-6, v2, d2v);
-        fval(f, x, v0, d0);
-        fd &= std::fabs((v2 - v1) / 2e-6 - d0) < 1e-4 * std::max(1.0, std::fabs(d0));
-      }
-    }
-    check(fd, "f' agrees with a finite difference for every f");
-  }
-  // 4b. The whole gradient (overflow through the edges, bends, wire, the Gumbel-softmax at tau 0.7) agrees with a
-  // central finite difference of the loss, on a problem with Z candidates and contention, for sigmoid and softplus.
-  {
-    const std::string g4 = "grid 5 5 2\nvertical capacity 0 2\nhorizontal capacity 2 0\nminimum width 1 1\n"
-                           "minimum spacing 1 1\nvia spacing 1 1\n0 0 10 10\nnum net 3\n"
-                           "A 0 2 1\n5 5 1\n45 35 1\nB 1 3 1\n5 15 1\n45 45 1\n25 5 1\nC 2 2 1\n15 5 1\n35 45 1\n0\n";
-    Design d4 = tinyDesign(g4);
-    Problem P4 = build(d4, 1);
-    bool gok = true;
-    for (const char *f : {"sigmoid", "softplus"}) {
-      Settings S4;
-      S4.f = f;
-      S4.threads = 2;
-      S4.wBend = 3;
-      S4.wWl = 0.7;
-      Engine E(P4, S4);
-      size_t nc = P4.cands.size();
-      std::mt19937_64 r(7);
-      std::uniform_real_distribution<double> u(-1, 1);
-      std::vector<double> th(nc), gm(nc), g(nc), g2(nc);
-      for (size_t k = 0; k < nc; ++k) {
-        th[k] = u(r);
-        gm[k] = 0.3 * u(r);
-      }
-      E.lossGrad(th, gm, 0.7, g);
-      for (size_t k = 0; k < nc; ++k) {
-        std::vector<double> tp = th, tm = th;
-        tp[k] += 1e-6;
-        tm[k] -= 1e-6;
-        double lp = E.lossGrad(tp, gm, 0.7, g2), lm = E.lossGrad(tm, gm, 0.7, g2);
-        double num = (lp - lm) / 2e-6;
-        gok &= std::fabs(num - g[k]) < 1e-4 * std::max(1.0, std::fabs(g[k]));
-      }
-    }
-    check(gok && P4.cands.size() > 6, "the full gradient agrees with a finite difference (sigmoid, softplus)");
-  }
-  // 5. The writer: a straight net and an L net produce merged segments that the format accepts.
-  {
-    std::string tmp = "/tmp/dgr_selftest.route";
-    writeRoute(d1, P1, ch, tmp);
-    std::ifstream in(tmp);
-    std::string all((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    check(all.find("A 0 2\n") != std::string::npos && all.find("B 1 2\n") != std::string::npos, "route file: both nets, two merged segments each");
-    // A net with all pins in one tile is left out of the file.
-    const std::string g6 = "grid 3 3 2\nvertical capacity 0 2\nhorizontal capacity 2 0\nminimum width 1 1\n"
-                           "minimum spacing 1 1\nvia spacing 1 1\n0 0 10 10\nnum net 2\n"
-                           "A 0 2 1\n5 5 1\n25 25 1\nL 1 2 1\n12 12 1\n18 17 1\n0\n";
-    Design d6 = tinyDesign(g6);
-    Problem P6 = build(d6, 0);
-    writeRoute(d6, P6, std::vector<int>(P6.subs.size(), 0), tmp);
-    std::ifstream in6(tmp);
-    std::string all6((std::istreambuf_iterator<char>(in6)), std::istreambuf_iterator<char>());
-    check(all6.find("A 0 ") != std::string::npos && all6.find("L 1") == std::string::npos, "route file: a one-tile net is left out");
-    std::remove(tmp.c_str());
-  }
-  std::cerr << "dgr selftest: " << (ok ? "pass" : "FAIL") << "\n";
-  return ok ? 0 : 1;
+  testZCandidates(check);
+  testDerivative(check);
+  testFullGradient(check);
+  testWriter(check, d1, P1, ch);
+  std::cerr << "dgr selftest: " << (check.ok ? "pass" : "FAIL") << "\n";
+  return check.ok ? 0 : 1;
 }
 
 } // namespace

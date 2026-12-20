@@ -270,6 +270,43 @@ int classOf(const Net &n) {
 }
 const char *kClassName[] = {"2 pins", "3 pins", "4-9 pins", "10+ pins"};
 
+// Sums over nets: our wirelength and vias against the references (hpwl, best access point, rmst, iterated 1-Steiner).
+struct Acc {
+  long long nets = 0, ours = 0, hpwl = 0, best = 0, rmst = 0, steiner = 0, vias = 0, viaFloor = 0;
+};
+
+// Adds every net's figures to its pin-count class and to tot. The Steiner column is exact only for nets of
+// steinerMax or fewer pin GCells (the rmst above that).
+void tallyNets(const std::vector<Net> &nets, const Dist &d, const std::vector<NetCost> &nc, int steinerMax,
+               Acc (&cls)[4], Acc &tot) {
+  for (size_t i = 0; i < nets.size(); ++i) {
+    std::vector<Access> first;
+    for (const auto &p : nets[i].pins) {
+      first.push_back(p[0]);
+    }
+    Acc a;
+    a.nets = 1;
+    a.ours = nc[i].wl;
+    a.hpwl = hpwlOf(d, first);
+    a.best = hpwlBestAP(d, nets[i]);
+    std::vector<Pt> pts = pinPoints(d, nets[i]);
+    a.rmst = mstLength(pts);
+    a.steiner = static_cast<int>(pts.size()) <= steinerMax ? steinerLength(pts) : a.rmst;
+    a.vias = nc[i].vias;
+    a.viaFloor = viaFloor(nets[i]);
+    for (Acc *t : {&cls[classOf(nets[i])], &tot}) {
+      t->nets += a.nets;
+      t->ours += a.ours;
+      t->hpwl += a.hpwl;
+      t->best += a.best;
+      t->rmst += a.rmst;
+      t->steiner += a.steiner;
+      t->vias += a.vias;
+      t->viaFloor += a.viaFloor;
+    }
+  }
+}
+
 } // namespace gap
 
 namespace selftest {
@@ -350,36 +387,8 @@ int main(int argc, char **argv) {
     std::cerr << "g24_gap: " << err << "\n";
     return 1;
   }
-  struct Acc {
-    long long nets = 0, ours = 0, hpwl = 0, best = 0, rmst = 0, steiner = 0, vias = 0, viaFloor = 0;
-  };
   Acc cls[4], tot;
-  for (size_t i = 0; i < nets.size(); ++i) {
-    std::vector<Access> first;
-    for (const auto &p : nets[i].pins) {
-      first.push_back(p[0]);
-    }
-    Acc a;
-    a.nets = 1;
-    a.ours = nc[i].wl;
-    a.hpwl = hpwlOf(d, first);
-    a.best = hpwlBestAP(d, nets[i]);
-    std::vector<Pt> pts = pinPoints(d, nets[i]);
-    a.rmst = mstLength(pts);
-    a.steiner = static_cast<int>(pts.size()) <= steinerMax ? steinerLength(pts) : a.rmst;
-    a.vias = nc[i].vias;
-    a.viaFloor = viaFloor(nets[i]);
-    for (Acc *t : {&cls[classOf(nets[i])], &tot}) {
-      t->nets += a.nets;
-      t->ours += a.ours;
-      t->hpwl += a.hpwl;
-      t->best += a.best;
-      t->rmst += a.rmst;
-      t->steiner += a.steiner;
-      t->vias += a.vias;
-      t->viaFloor += a.viaFloor;
-    }
-  }
+  tallyNets(nets, d, nc, steinerMax, cls, tot);
   auto cost = [&](long long v) { return static_cast<double>(v) * r.unitLength; };
   std::printf("%-9s %8s %11s %11s %11s %11s %11s %7s %7s %8s %9s %9s %7s\n", "class", "nets", "WL ours",
               "WL hpwl", "hpwl bestAP", "rmst", "steiner", "ours/hp", "best/hp", "ours/st", "vias", "via floor",

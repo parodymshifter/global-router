@@ -324,12 +324,9 @@ static void check(bool c, const std::string &what) {
     ++failures;
   }
 }
-int run() {
-  std::cout << "hotring self test\n";
+// The first fixture: a 40 x 30 die with a hot core, a warm band around it and one warm tile on the right.
+hr::Grid dieFixture() {
   using namespace hr;
-  // A 40 x 30 die: a 4 x 4 hot core at x 18-21, y 13-16 (one red tile),
-  // a warm band (ratio 0.85) two tiles thick around it, then cool (0.3)
-  // everywhere -- except one warm tile on the right side's first cool line.
   Grid g;
   g.nx = 40;
   g.ny = 30;
@@ -351,10 +348,11 @@ int run() {
   }
   set(19, 14, 1.05f, 5);
   set(24, 15, 0.8f, 2); // one warm tile on the right's first outer line
-  std::vector<Cluster> cl = clusters(g, centerMask(g, 0.95f, 1), 5);
-  check(cl.size() == 1 && cl[0].hot == 16 && cl[0].red == 1 && cl[0].box.x0 == 18 && cl[0].box.x1 == 21 &&
-            cl[0].box.y0 == 13 && cl[0].box.y1 == 16,
-        "one cluster: 16 hot tiles, 1 red, box x 18-21 y 13-16");
+  return g;
+}
+
+void testRings(const hr::Grid &g, const std::vector<hr::Cluster> &cl) {
+  using namespace hr;
   // "most" (90%): left goes 18 -> 15 (x 17 and 16 are warm), bottom 13 ->
   // 10, top 16 -> 19; right: x 24 has 1 warm tile of 10 on its line (90%
   // cool) -> stops at 24. Rectangle x 15-24, y 10-19: 10 x 10.
@@ -366,6 +364,10 @@ int run() {
   // "all" (100%): the right side must pass the warm tile at x 24 -> x 25.
   Ring all = grow(g, cl[0].box, 0.75f, 1.0);
   check(all.rect.x1 == 25 && all.rect.x0 == 15, "all the way around: the right side moves past the warm tile, x 15-25");
+}
+
+void testEdgeHotspot(const hr::Grid &g) {
+  using namespace hr;
   // A hotspot against the die edge: the left side stops at x 0, flagged.
   Grid e = g;
   for (int y = 11; y <= 18; ++y) {
@@ -383,6 +385,10 @@ int run() {
   Ring er = edgeC ? grow(e, edgeC->box, 0.75f, 0.9) : Ring{};
   check(edgeC && er.rect.x0 == 0 && er.edgeHit[0] && !er.edgeHit[1],
         "a hotspot touching the die edge: the left side stops at the edge, flagged");
+}
+
+void testWindowCenters() {
+  using namespace hr;
   // Centers by block mean: scattered full tiles (every 3rd tile in a field
   // at 0.6) are not a center at window 7; a solid 9 x 9 full block is, and
   // so is a lone overflowed tile.
@@ -411,6 +417,10 @@ int run() {
   }
   check(scattered == 0 && mask[static_cast<size_t>(29) * 40 + 29] && mask[static_cast<size_t>(35) * 40 + 5],
         "window 7: scattered full tiles are not a center; the solid block's middle and the overflowed tile are");
+}
+
+void testDistanceAndBands(const hr::Grid &g, const std::vector<hr::Cluster> &cl) {
+  using namespace hr;
   // Part 96: distance to cool on the first fixture: the core's middle tile
   // (19,14) is 4 from the nearest cool tile (x 15 or y 10 lines are cool;
   // x 16-23 and y 11-18 are warm or hot), a band tile (17,14) is 2.
@@ -437,34 +447,27 @@ int run() {
   check(nb.size() == 3 && std::fabs(nb[0] - 0.2495) < 1e-6 && std::fabs(nb[1] - 0.6495) < 1e-6 &&
             std::fabs(nb[2] - 1.0495) < 1e-6,
         "natural bands: three groups at 0.25 / 0.65 / 1.05 found exactly");
+}
+
+int run() {
+  std::cout << "hotring self test\n";
+  using namespace hr;
+  const hr::Grid g = dieFixture();
+  std::vector<Cluster> cl = clusters(g, centerMask(g, 0.95f, 1), 5);
+  check(cl.size() == 1 && cl[0].hot == 16 && cl[0].red == 1 && cl[0].box.x0 == 18 && cl[0].box.x1 == 21 &&
+            cl[0].box.y0 == 13 && cl[0].box.y1 == 16,
+        "one cluster: 16 hot tiles, 1 red, box x 18-21 y 13-16");
+  testRings(g, cl);
+  testEdgeHotspot(g);
+  testWindowCenters();
+  testDistanceAndBands(g, cl);
   std::cout << "\n" << (failures == 0 ? "SELF TEST PASS" : "SELF TEST FAIL") << "\n";
   return failures == 0 ? 0 : 1;
 }
 } // namespace selftest
 
-int main(int argc, char **argv) {
-  if (argc == 2 && std::string(argv[1]) == "--selftest") {
-    return selftest::run();
-  }
-  bool profile = false;
-  if (argc > 2 && std::string(argv[argc - 1]) == "--profile") {
-    profile = true;
-    --argc;
-  }
-  if (argc < 2) {
-    std::cerr << "usage: " << argv[0] << " <file.grid> [hot] [cool] [merge] [minTiles] [top] [window] [--profile]\n";
-    return 2;
-  }
-  float hot = argc > 2 ? std::atof(argv[2]) : 0.95f, cool = argc > 3 ? std::atof(argv[3]) : 0.75f;
-  int merge = argc > 4 ? std::atoi(argv[4]) : 2, minTiles = argc > 5 ? std::atoi(argv[5]) : 20,
-      top = argc > 6 ? std::atoi(argv[6]) : 3, window = argc > 7 ? std::atoi(argv[7]) : 7;
-  hr::Grid g;
-  std::string err;
-  if (!hr::readGrid(argv[1], g, err)) {
-    std::cerr << err << "\n";
-    return 1;
-  }
-  std::vector<hr::Cluster> cl = hr::clusters(g, hr::centerMask(g, hot, window), merge);
+// The clusters to show: every one with an overflowed tile, then up to `top` more of at least minTiles tiles.
+std::vector<size_t> pickClusters(const std::vector<hr::Cluster> &cl, int top, int minTiles) {
   std::vector<size_t> pick;
   std::vector<size_t> bySize(cl.size());
   for (size_t i = 0; i < cl.size(); ++i) {
@@ -483,18 +486,11 @@ int main(int argc, char **argv) {
       ++added;
     }
   }
-  long long hotTotal = 0;
-  for (const hr::Cluster &c : cl) {
-    hotTotal += c.hot;
-  }
-  std::printf("die %d x %d tiles; %lld center tiles (%dx%d block mean >= %.0f%%, or overflowed) in %zu clusters "
-              "(merge %d); cool = <= %.0f%%\n",
-              g.nx, g.ny, hotTotal, window, window, hot * 100, cl.size(), merge, cool * 100);
-  for (size_t i : pick) {
-    const hr::Cluster &c = cl[i];
-    std::printf("center: %lld tiles, %lld overflowed, box x %d-%d y %d-%d (%d x %d = %.1f%% x %.1f%%)\n", c.hot,
-                c.red, c.box.x0, c.box.x1, c.box.y0, c.box.y1, c.box.w(), c.box.h(), 100.0 * c.box.w() / g.nx,
-                100.0 * c.box.h() / g.ny);
+  return pick;
+}
+
+// The cool-ring rectangles around one cluster (cool on 90% of each side, then all the way around).
+void printRings(const hr::Grid &g, const hr::Cluster &c, float cool) {
     for (double share : {0.9, 1.0}) {
       hr::Ring r = hr::grow(g, c.box, cool, share);
       const char *sides[4] = {"left", "right", "bottom", "top"};
@@ -510,10 +506,10 @@ int main(int argc, char **argv) {
                   c.box.x0 - r.rect.x0, r.rect.x1 - c.box.x1, c.box.y0 - r.rect.y0, r.rect.y1 - c.box.y1,
                   hits.empty() ? "" : "; reached the die edge without cooling: ", hits.c_str());
     }
-    if (!profile) {
-      continue;
-    }
-    // Part 96: the band profile.
+}
+
+// Part 96: the band profile of one cluster.
+void printProfile(const hr::Grid &g, const hr::Cluster &c, float cool) {
     static std::vector<int> dcool;
     if (dcool.empty()) {
       dcool = hr::distToCool(g, cool);
@@ -574,6 +570,48 @@ int main(int argc, char **argv) {
       std::printf(" %.2f", (nb[i] + nb[i + 1]) / 2);
     }
     std::printf("\n");
+}
+
+int main(int argc, char **argv) {
+  if (argc == 2 && std::string(argv[1]) == "--selftest") {
+    return selftest::run();
+  }
+  bool profile = false;
+  if (argc > 2 && std::string(argv[argc - 1]) == "--profile") {
+    profile = true;
+    --argc;
+  }
+  if (argc < 2) {
+    std::cerr << "usage: " << argv[0] << " <file.grid> [hot] [cool] [merge] [minTiles] [top] [window] [--profile]\n";
+    return 2;
+  }
+  float hot = argc > 2 ? std::atof(argv[2]) : 0.95f, cool = argc > 3 ? std::atof(argv[3]) : 0.75f;
+  int merge = argc > 4 ? std::atoi(argv[4]) : 2, minTiles = argc > 5 ? std::atoi(argv[5]) : 20,
+      top = argc > 6 ? std::atoi(argv[6]) : 3, window = argc > 7 ? std::atoi(argv[7]) : 7;
+  hr::Grid g;
+  std::string err;
+  if (!hr::readGrid(argv[1], g, err)) {
+    std::cerr << err << "\n";
+    return 1;
+  }
+  std::vector<hr::Cluster> cl = hr::clusters(g, hr::centerMask(g, hot, window), merge);
+  std::vector<size_t> pick = pickClusters(cl, top, minTiles);
+  long long hotTotal = 0;
+  for (const hr::Cluster &c : cl) {
+    hotTotal += c.hot;
+  }
+  std::printf("die %d x %d tiles; %lld center tiles (%dx%d block mean >= %.0f%%, or overflowed) in %zu clusters "
+              "(merge %d); cool = <= %.0f%%\n",
+              g.nx, g.ny, hotTotal, window, window, hot * 100, cl.size(), merge, cool * 100);
+  for (size_t i : pick) {
+    const hr::Cluster &c = cl[i];
+    std::printf("center: %lld tiles, %lld overflowed, box x %d-%d y %d-%d (%d x %d = %.1f%% x %.1f%%)\n", c.hot,
+                c.red, c.box.x0, c.box.x1, c.box.y0, c.box.y1, c.box.w(), c.box.h(), 100.0 * c.box.w() / g.nx,
+                100.0 * c.box.h() / g.ny);
+    printRings(g, c, cool);
+    if (profile) {
+      printProfile(g, c, cool);
+    }
   }
   return 0;
 }
