@@ -154,6 +154,19 @@ inline void packDisjoint(const gr_io::RoutingGrid &g, const std::vector<Rect> &a
   }
 }
 
+// Remembers r among the rectangles with the highest demand to capacity (trimmed to the best 5 whenever 64 pile up).
+inline void keepTightest(Result &res, const Rect &r) {
+  if (r.capacity <= 0) {
+    return;
+  }
+  res.tightest.push_back(r);
+  if (res.tightest.size() > 64) {
+    std::sort(res.tightest.begin(), res.tightest.end(),
+              [](const Rect &a, const Rect &b) { return a.demand * b.capacity > b.demand * a.capacity; });
+    res.tightest.resize(5);
+  }
+}
+
 inline Result analyze(const gr_io::Design &d, int rx0, int ry0, int rx1, int ry1, int maxSide) {
   const gr_io::RoutingGrid &g = d.grid;
   int minSp = INT_MAX;
@@ -175,15 +188,7 @@ inline Result analyze(const gr_io::Design &d, int rx0, int ry0, int rx1, int ry1
           if (r.bound > 0) {
             all.push_back(r);
           }
-          if (r.capacity > 0) {
-            res.tightest.push_back(r);
-            if (res.tightest.size() > 64) {
-              std::sort(res.tightest.begin(), res.tightest.end(), [](const Rect &a, const Rect &b) {
-                return a.demand * b.capacity > b.demand * a.capacity;
-              });
-              res.tightest.resize(5);
-            }
-          }
+          keepTightest(res, r);
         }
       }
     }
