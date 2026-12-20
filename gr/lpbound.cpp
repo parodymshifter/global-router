@@ -160,117 +160,141 @@ struct Result {
   int bestIter = -1;
 };
 
-Result bound(const Graph &G, const std::vector<NetTerms> &nets, int iters, double beta, bool trace) {
-  const double kInf = std::numeric_limits<double>::infinity();
-  std::vector<double> len(G.edges.size(), 0.0), use(G.edges.size()), avg(G.edges.size(), 0.0);
-  std::vector<double> dist(G.nNodes);
-  std::vector<int> par(G.nNodes), seen(G.nNodes, -1), mark(G.edges.size(), -1);
-  Result res;
+// Working arrays of one bound() call; the shortest-path stamps let each search start without clearing them.
+struct BoundWork {
+  std::vector<double> len, use, avg, dist;
+  std::vector<int> par, seen, mark;
+  std::vector<std::vector<std::vector<int>>> pathCache; // [source terminal][target terminal] -> edges of the path
   int stamp = 0, netStamp = 0;
+  explicit BoundWork(const Graph &G)
+      : len(G.edges.size(), 0.0), use(G.edges.size()), avg(G.edges.size(), 0.0), dist(G.nNodes), par(G.nNodes),
+        seen(G.nNodes, -1), mark(G.edges.size(), -1) {}
+};
+
+const double kBoundInf = std::numeric_limits<double>::infinity();
+
+// Shortest paths from terminal s of net n over the current edge lengths, stopping once every terminal of the net is
+// settled; the distances to the terminals go into dm[s].
+void settleFrom(const Graph &G, const NetTerms &n, size_t s, BoundWork &w, std::vector<std::vector<double>> &dm) {
+  const size_t k = n.terms.size();
+  ++w.stamp;
+  using QE = std::pair<double, int>;
+  std::priority_queue<QE, std::vector<QE>, std::greater<QE>> q;
+  auto get = [&](int v) { return w.seen[v] == w.stamp ? w.dist[v] : kBoundInf; };
+  w.dist[n.terms[s]] = 0;
+  w.par[n.terms[s]] = -1;
+  w.seen[n.terms[s]] = w.stamp;
+  q.push({0.0, n.terms[s]});
+  size_t settled = 0;
+  std::vector<char> isTerm(k, 0);
+  while (!q.empty() && settled < k) {
+    auto [dv, v] = q.top();
+    q.pop();
+    if (dv > get(v)) {
+      continue;
+    }
+    for (size_t t = 0; t < k; ++t) {
+      if (!isTerm[t] && n.terms[t] == v) {
+        isTerm[t] = 1;
+        ++settled;
+        dm[s][t] = dv;
+      }
+    }
+    for (auto [u, e] : G.adj[v]) {
+      double nd = dv + w.len[e];
+      if (nd < get(u)) {
+        w.dist[u] = nd;
+        w.par[u] = e;
+        w.seen[u] = w.stamp;
+        q.push({nd, u});
+      }
+    }
+  }
+}
+
+// Walks each terminal back to source s while par[] is valid, keeping the edges of each path.
+void cachePathsFrom(const Graph &G, const NetTerms &n, size_t s, const std::vector<std::vector<double>> &dm,
+                    BoundWork &w) {
+  const size_t k = n.terms.size();
+  if (w.pathCache.size() < k) {
+    w.pathCache.resize(k);
+  }
+  w.pathCache[s].assign(k, {});
+  for (size_t t = 0; t < k; ++t) {
+    if (t == s || dm[s][t] == kBoundInf) {
+      continue;
+    }
+    for (int v = n.terms[t]; v != n.terms[s];) {
+      int e = w.par[v];
+      w.pathCache[s][t].push_back(e);
+      v = G.edges[e].a == v ? G.edges[e].b : G.edges[e].a;
+    }
+  }
+}
+
+// MST (Prim) on the metric closure of the net's terminals: adds the net's primal routing to use[] (each edge once) and
+// returns the Steiner lower bound.
+double routePrimalAndBound(const NetTerms &n, const std::vector<std::vector<double>> &dm, BoundWork &w) {
+  const size_t k = n.terms.size();
+  std::vector<char> in(k, 0);
+  std::vector<double> key(k, kBoundInf);
+  std::vector<int> from(k, -1);
+  key[0] = 0;
+  double mst = 0, maxPair = 0;
+  for (size_t a = 0; a < k; ++a) {
+    for (size_t b = 0; b < k; ++b) {
+      if (dm[a][b] < kBoundInf) {
+        maxPair = std::max(maxPair, dm[a][b]);
+      }
+    }
+  }
+  ++w.netStamp;
+  for (size_t step = 0; step < k; ++step) {
+    int u = -1;
+    for (size_t v = 0; v < k; ++v) {
+      if (!in[v] && (u < 0 || key[v] < key[u])) {
+        u = static_cast<int>(v);
+      }
+    }
+    in[u] = 1;
+    mst += key[u];
+    if (from[u] >= 0) {
+      for (int e : w.pathCache[from[u]][u]) {
+        if (w.mark[e] != w.netStamp) {
+          w.mark[e] = w.netStamp;
+          w.use[e] += n.demand;
+        }
+      }
+    }
+    for (size_t v = 0; v < k; ++v) {
+      if (!in[v] && dm[u][v] < key[v]) {
+        key[v] = dm[u][v];
+        from[v] = u;
+      }
+    }
+  }
+  return k == 2 ? dm[0][1] : std::max(maxPair, mst / 2.0);
+}
+
+Result bound(const Graph &G, const std::vector<NetTerms> &nets, int iters, double beta, bool trace) {
+  BoundWork w(G);
+  Result res;
   for (int it = 0; it < iters; ++it) {
-    std::fill(use.begin(), use.end(), 0.0);
+    std::fill(w.use.begin(), w.use.end(), 0.0);
     double dual = 0;
     for (const NetTerms &n : nets) {
       size_t k = n.terms.size();
-      // Shortest paths from each terminal (stopping once every terminal of
-      // this net is settled), kept as parent trees for the primal routing.
-      std::vector<std::vector<double>> dm(k, std::vector<double>(k, kInf));
+      std::vector<std::vector<double>> dm(k, std::vector<double>(k, kBoundInf));
       for (size_t s = 0; s < k; ++s) {
-        ++stamp;
-        using QE = std::pair<double, int>;
-        std::priority_queue<QE, std::vector<QE>, std::greater<QE>> q;
-        auto get = [&](int v) { return seen[v] == stamp ? dist[v] : kInf; };
-        dist[n.terms[s]] = 0;
-        par[n.terms[s]] = -1;
-        seen[n.terms[s]] = stamp;
-        q.push({0.0, n.terms[s]});
-        size_t settled = 0;
-        std::vector<char> isTerm(k, 0);
-        while (!q.empty() && settled < k) {
-          auto [dv, v] = q.top();
-          q.pop();
-          if (dv > get(v)) {
-            continue;
-          }
-          for (size_t t = 0; t < k; ++t) {
-            if (!isTerm[t] && n.terms[t] == v) {
-              isTerm[t] = 1;
-              ++settled;
-              dm[s][t] = dv;
-            }
-          }
-          for (auto [u, e] : G.adj[v]) {
-            double nd = dv + len[e];
-            if (nd < get(u)) {
-              dist[u] = nd;
-              par[u] = e;
-              seen[u] = stamp;
-              q.push({nd, u});
-            }
-          }
-        }
-        // Walk each terminal back to the source now, while par[] is valid.
-        static std::vector<std::vector<std::vector<int>>> pathCache;
-        if (pathCache.size() < k) {
-          pathCache.resize(k);
-        }
-        pathCache[s].assign(k, {});
-        for (size_t t = 0; t < k; ++t) {
-          if (t == s || dm[s][t] == kInf) {
-            continue;
-          }
-          for (int v = n.terms[t]; v != n.terms[s];) {
-            int e = par[v];
-            pathCache[s][t].push_back(e);
-            v = G.edges[e].a == v ? G.edges[e].b : G.edges[e].a;
-          }
-        }
+        settleFrom(G, n, s, w, dm);
+        cachePathsFrom(G, n, s, dm, w);
         if (s + 1 == k) {
-          // MST (Prim) on the metric closure; lower bound; primal routing.
-          std::vector<char> in(k, 0);
-          std::vector<double> key(k, kInf);
-          std::vector<int> from(k, -1);
-          key[0] = 0;
-          double mst = 0, maxPair = 0;
-          for (size_t a = 0; a < k; ++a) {
-            for (size_t b = 0; b < k; ++b) {
-              if (dm[a][b] < kInf) {
-                maxPair = std::max(maxPair, dm[a][b]);
-              }
-            }
-          }
-          ++netStamp;
-          for (size_t step = 0; step < k; ++step) {
-            int u = -1;
-            for (size_t v = 0; v < k; ++v) {
-              if (!in[v] && (u < 0 || key[v] < key[u])) {
-                u = static_cast<int>(v);
-              }
-            }
-            in[u] = 1;
-            mst += key[u];
-            if (from[u] >= 0) {
-              for (int e : pathCache[from[u]][u]) {
-                if (mark[e] != netStamp) {
-                  mark[e] = netStamp;
-                  use[e] += n.demand;
-                }
-              }
-            }
-            for (size_t v = 0; v < k; ++v) {
-              if (!in[v] && dm[u][v] < key[v]) {
-                key[v] = dm[u][v];
-                from[v] = u;
-              }
-            }
-          }
-          double steinerLB = k == 2 ? dm[0][1] : std::max(maxPair, mst / 2.0);
-          dual += n.demand * steinerLB;
+          dual += n.demand * routePrimalAndBound(n, dm, w);
         }
       }
     }
     for (size_t e = 0; e < G.edges.size(); ++e) {
-      dual -= G.edges[e].cap * len[e];
+      dual -= G.edges[e].cap * w.len[e];
     }
     if (dual > res.bestLower) {
       res.bestLower = dual;
@@ -279,8 +303,8 @@ Result bound(const Graph &G, const std::vector<NetTerms> &nets, int iters, doubl
     double over = 0;
     double gamma = 2.0 / (it + 2.0);
     for (size_t e = 0; e < G.edges.size(); ++e) {
-      avg[e] += gamma * (use[e] - avg[e]);
-      over += std::max(0.0, avg[e] - G.edges[e].cap);
+      w.avg[e] += gamma * (w.use[e] - w.avg[e]);
+      over += std::max(0.0, w.avg[e] - G.edges[e].cap);
     }
     res.fracUpper = over;
     if (trace && (it < 5 || it % 10 == 9 || it + 1 == iters)) {
@@ -291,8 +315,8 @@ Result bound(const Graph &G, const std::vector<NetTerms> &nets, int iters, doubl
     // fully saturated (length 1). The 1e-9 floor only breaks ties.
     for (size_t e = 0; e < G.edges.size(); ++e) {
       double c = G.edges[e].cap;
-      double z = c <= 0 ? 50.0 : beta * (avg[e] / c - 1.0);
-      len[e] = std::max(1e-9, 1.0 / (1.0 + std::exp(-std::min(50.0, std::max(-50.0, z)))));
+      double z = c <= 0 ? 50.0 : beta * (w.avg[e] / c - 1.0);
+      w.len[e] = std::max(1e-9, 1.0 / (1.0 + std::exp(-std::min(50.0, std::max(-50.0, z)))));
     }
   }
   return res;

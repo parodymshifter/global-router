@@ -63,21 +63,23 @@ template <class F> void forBoundary(const gr_io::RoutingGrid &g, const Rect &r, 
   }
 }
 
-inline Result analyze(const gr_io::Design &d, int rx0, int ry0, int rx1, int ry1, int maxSide) {
-  const gr_io::RoutingGrid &g = d.grid;
-  int minSp = INT_MAX;
-  for (int s : g.minSpacing) {
-    minSp = std::min(minSp, s);
-  }
-  // Nets with a pin tile in the region: their pin bounding box, demand, and
-  // the list of distinct pin tiles per region tile.
-  struct NetInfo {
-    int bx0, by0, bx1, by1;
-    long long dk;
-  };
+// Nets with a pin tile in the region: their pin bounding box, demand, and the list of distinct pin tiles per region tile.
+struct NetInfo {
+  int bx0, by0, bx1, by1;
+  long long dk;
+};
+
+struct RegionNets {
   std::vector<NetInfo> info;
-  int W = rx1 - rx0 + 1, H = ry1 - ry0 + 1;
-  std::vector<std::vector<int>> tileNets(static_cast<size_t>(W) * H);
+  std::vector<std::vector<int>> tileNets; // [(y - ry0) * W + (x - rx0)] -> ids into info
+  int W, H;
+};
+
+inline RegionNets collectRegionNets(const gr_io::Design &d, int rx0, int ry0, int rx1, int ry1, int minSp) {
+  RegionNets rn;
+  rn.W = rx1 - rx0 + 1;
+  rn.H = ry1 - ry0 + 1;
+  rn.tileNets.resize(static_cast<size_t>(rn.W) * rn.H);
   for (const gr_io::Net &n : d.nets) {
     if (n.pins.size() > 1000 || n.pins.size() < 2) {
       continue;
@@ -98,17 +100,69 @@ inline Result analyze(const gr_io::Design &d, int rx0, int ry0, int rx1, int ry1
         continue;
       }
       if (id < 0) {
-        id = static_cast<int>(info.size());
-        info.push_back({bx0, by0, bx1, by1, static_cast<long long>(n.minWidth) + minSp});
+        id = static_cast<int>(rn.info.size());
+        rn.info.push_back({bx0, by0, bx1, by1, static_cast<long long>(n.minWidth) + minSp});
       }
-      std::vector<int> &v = tileNets[static_cast<size_t>(p.y - ry0) * W + (p.x - rx0)];
+      std::vector<int> &v = rn.tileNets[static_cast<size_t>(p.y - ry0) * rn.W + (p.x - rx0)];
       if (v.empty() || v.back() != id) {
         v.push_back(id);
       }
     }
   }
+  return rn;
+}
+
+// Fills r's crossing-net count, demand, boundary capacity and bound. stamp / stampId mark nets already counted.
+inline void measureRect(const gr_io::RoutingGrid &g, const RegionNets &rn, int rx0, int ry0, std::vector<int> &stamp,
+                        int stampId, Rect &r) {
+  for (int y = r.y0; y <= r.y1; ++y) {
+    for (int x = r.x0; x <= r.x1; ++x) {
+      for (int id : rn.tileNets[static_cast<size_t>(y - ry0) * rn.W + (x - rx0)]) {
+        if (stamp[id] == stampId) {
+          continue;
+        }
+        stamp[id] = stampId;
+        const NetInfo &ni = rn.info[id];
+        bool inside = ni.bx0 >= r.x0 && ni.bx1 <= r.x1 && ni.by0 >= r.y0 && ni.by1 <= r.y1;
+        if (!inside) {
+          r.demand += ni.dk;
+          ++r.nets;
+        }
+      }
+    }
+  }
+  forBoundary(g, r, [&](bool hz, int x, int y) { r.capacity += hz ? hCap2(g, x, y) : vCap2(g, x, y); });
+  r.bound = std::max(0LL, r.demand - r.capacity);
+}
+
+// Greedy packing of the rectangles (already sorted, best first) with disjoint boundary edges.
+inline void packDisjoint(const gr_io::RoutingGrid &g, const std::vector<Rect> &all, Result &res) {
+  std::vector<char> usedH(static_cast<size_t>(g.nx) * g.ny, 0), usedV(static_cast<size_t>(g.nx) * g.ny, 0);
+  for (const Rect &r : all) {
+    bool clash = false;
+    forBoundary(g, r, [&](bool hz, int x, int y) {
+      if ((hz ? usedH : usedV)[static_cast<size_t>(y) * g.nx + x]) {
+        clash = true;
+      }
+    });
+    if (clash) {
+      continue;
+    }
+    forBoundary(g, r, [&](bool hz, int x, int y) { (hz ? usedH : usedV)[static_cast<size_t>(y) * g.nx + x] = 1; });
+    res.packed += r.bound;
+    res.packedSet.push_back(r);
+  }
+}
+
+inline Result analyze(const gr_io::Design &d, int rx0, int ry0, int rx1, int ry1, int maxSide) {
+  const gr_io::RoutingGrid &g = d.grid;
+  int minSp = INT_MAX;
+  for (int s : g.minSpacing) {
+    minSp = std::min(minSp, s);
+  }
+  const RegionNets rn = collectRegionNets(d, rx0, ry0, rx1, ry1, minSp);
   Result res;
-  std::vector<int> stamp(info.size(), -1);
+  std::vector<int> stamp(rn.info.size(), -1);
   int stampId = 0;
   std::vector<Rect> all;
   for (int h = 1; h <= maxSide; ++h) {
@@ -117,25 +171,7 @@ inline Result analyze(const gr_io::Design &d, int rx0, int ry0, int rx1, int ry1
         for (int x0 = rx0; x0 + w - 1 <= rx1; ++x0) {
           Rect r{x0, y0, x0 + w - 1, y0 + h - 1};
           ++res.rects;
-          ++stampId;
-          for (int y = r.y0; y <= r.y1; ++y) {
-            for (int x = r.x0; x <= r.x1; ++x) {
-              for (int id : tileNets[static_cast<size_t>(y - ry0) * W + (x - rx0)]) {
-                if (stamp[id] == stampId) {
-                  continue;
-                }
-                stamp[id] = stampId;
-                const NetInfo &ni = info[id];
-                bool inside = ni.bx0 >= r.x0 && ni.bx1 <= r.x1 && ni.by0 >= r.y0 && ni.by1 <= r.y1;
-                if (!inside) {
-                  r.demand += ni.dk;
-                  ++r.nets;
-                }
-              }
-            }
-          }
-          forBoundary(g, r, [&](bool hz, int x, int y) { r.capacity += hz ? hCap2(g, x, y) : vCap2(g, x, y); });
-          r.bound = std::max(0LL, r.demand - r.capacity);
+          measureRect(g, rn, rx0, ry0, stamp, ++stampId, r);
           if (r.bound > 0) {
             all.push_back(r);
           }
@@ -158,22 +194,7 @@ inline Result analyze(const gr_io::Design &d, int rx0, int ry0, int rx1, int ry1
     }
     return (a.x1 - a.x0 + 1) * (a.y1 - a.y0 + 1) < (b.x1 - b.x0 + 1) * (b.y1 - b.y0 + 1);
   });
-  // Greedy packing with disjoint boundary edges.
-  std::vector<char> usedH(static_cast<size_t>(g.nx) * g.ny, 0), usedV(static_cast<size_t>(g.nx) * g.ny, 0);
-  for (const Rect &r : all) {
-    bool clash = false;
-    forBoundary(g, r, [&](bool hz, int x, int y) {
-      if ((hz ? usedH : usedV)[static_cast<size_t>(y) * g.nx + x]) {
-        clash = true;
-      }
-    });
-    if (clash) {
-      continue;
-    }
-    forBoundary(g, r, [&](bool hz, int x, int y) { (hz ? usedH : usedV)[static_cast<size_t>(y) * g.nx + x] = 1; });
-    res.packed += r.bound;
-    res.packedSet.push_back(r);
-  }
+  packDisjoint(g, all, res);
   std::sort(res.tightest.begin(), res.tightest.end(),
             [](const Rect &a, const Rect &b) { return a.demand * b.capacity > b.demand * a.capacity; });
   if (res.tightest.size() > 5) {
