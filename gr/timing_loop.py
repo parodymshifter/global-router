@@ -1178,11 +1178,8 @@ def selftest_session_script():
     return ok
 
 
-def selftest_manifest(t):
-    """Part 257: the resume check (compare_manifest), the ignored options, the router-settings listing, and check_run's
-    refusals of options that would be ignored or would clash. Each case fails on the code before Part 257."""
-    import contextlib
-    import io
+def selftest_manifest_compare():
+    """Part 257: the resume check (compare_manifest) on made-up manifests: each field that must match, the allowed changes, a reseeded legacy folder."""
     ok = True
     base = {'design': {'name': 'x'}, 'router': 'r1', 'router_settings': {'A': '1'}, 'openroad': 'o', 'evaluator': 'e',
             'scripts': {'s.py': 'h1'}, 'endpoints': None, 'power': 'uniform', 'rows_activity': False,
@@ -1230,6 +1227,12 @@ def selftest_manifest(t):
     ok &= pr == [] and sum('NOT VERIFIED' in x for x in no) == len(MUST) - 3
     pr, no = cmp({}, {'refine': 4, 'k3': [20]}, kp1)  # loop control: allowed, each change noted
     ok &= pr == [] and sum('changed from' in x for x in no) == 2
+    return ok
+
+
+def selftest_manifest_ignored(t):
+    """Part 257: the ignored options and the router-settings listing (from a stand-in router)."""
+    ok = True
     # ignored options (logged)
     ig = dict(ignored_options({'--tree': None, '--refine': '0', '--patience': '2', '--two-sessions': None,
                                '--rows': None, '--grad-gamma': '0.1'}, [], False))
@@ -1244,6 +1247,14 @@ def selftest_manifest(t):
                 'echo "PD39ROUTE_B   int   b thing  [default: 2]"\n')
     os.chmod(fake, 0o755)
     ok &= router_settings(fake, dict(os.environ)) == {'PD39ROUTE_A': '7'}
+    return ok
+
+
+def selftest_manifest_check_run(t):
+    """Part 257 / 258: check_run's refusals of options that would be ignored or would clash."""
+    import contextlib
+    import io
+    ok = True
     # check_run's refusals (the rest of its problems -- tools missing on CI -- are ignored here)
     src = os.path.join(t, 'oldloop')
     os.makedirs(src, exist_ok=True)
@@ -1277,6 +1288,12 @@ def selftest_manifest(t):
         del os.environ['SLACK_BANDS']
     ok &= 'give --slack-bands 16 instead' in txt and "--slack-bands takes a band count >= 1 (got '0')" in txt
     ok &= 'SLACK_BANDS' not in problems([design, w, '--slack-bands', '16'])
+    return ok
+
+
+def selftest_manifest_environments():
+    """Part 258: every candidate's environment is built from nothing and sealed; a script's is built from nothing."""
+    ok = True
     # Part 258: every candidate's environment is built from nothing and sealed; a script's is built from nothing
     os.environ['PD39ROUTE_SLOW_PLATEAU'] = '3,1,0'
     try:
@@ -1295,16 +1312,24 @@ def selftest_manifest(t):
         and 'PD39ROUTE_TIMING_ROWS=x.rows' in rec and 'PD39ROUTE_TIMING_LAYERS=45.0,90.0,180' in rec
     ok &= any(n.startswith('ignored: PD39ROUTE_SLOW_PLATEAU=3,1,0 in the shell environment') for n in notes) and \
         any(n.startswith('settings: PD5ROUTE_REGION=0 from fast24.env:') for n in notes)
+    return ok
+
+
+def selftest_manifest(t):
+    """Part 257: the resume check (compare_manifest), the ignored options, the router-settings listing, and check_run's
+    refusals of options that would be ignored or would clash. Each case fails on the code before Part 257."""
+    ok = selftest_manifest_compare()
+    ok &= selftest_manifest_ignored(t)
+    ok &= selftest_manifest_check_run(t)
+    ok &= selftest_manifest_environments()
     print('timing_loop manifest:', 'pass' if ok else 'FAIL')
     return ok
 
 
-def selftest():
-    """The Part 188 helpers on hand-made files: the merge keeps every net and its worst slack, ignores
-    comments, and the refined candidate's tag names its strength, source, power term and round."""
+def selftest_power_mult():
+    """Part 245 / 253: --power-mult and --grad reach the candidates that use them and no others; --resume refuses uniform-power scores under the activity term."""
     import tempfile
     global POWER_MULT, ROWS_ACTIVITY
-    t = tempfile.mkdtemp()
     # Part 245: --power-mult reaches every candidate with the power term on, and no other
     keep, POWER_MULT = POWER_MULT, '/x/vmg.mult'
     ok_pm = (route_env(180, 4).get('PD39ROUTE_POWER_MULT') == '/x/vmg.mult' and 'PD39ROUTE_POWER_MULT' not in route_env(180, 0)
@@ -1338,13 +1363,21 @@ def selftest():
         ok_pm &= activity_resume_check(td) is None
         DONE.clear()
         DONE.update(keep_done)
+    return ok_pm
+
+
+def selftest_merge_slack(t):
+    """The merge keeps every net and its worst slack and ignores comments; returns the merged slacks."""
     a, b = os.path.join(t, 'a.slack'), os.path.join(t, 'b.slack')
     open(a, 'w').write('# a\n3 -1.0e-10\n7 -5.0e-10\n')
     open(b, 'w').write('# b\n7 -2.0e-10\n9 -3.0e-10\n\n')
     got = {int(l.split()[0]): float(l.split()[1]) for l in open(merge_slack([a, b], os.path.join(t, 'm')))
            if not l.startswith('#')}
-    ok = got == {3: -1.0e-10, 7: -5.0e-10, 9: -3.0e-10}
-    ok &= ok_pm
+    return got
+
+
+def selftest_settle_fresh():
+    """Part 247: settle_fresh re-scores the leader; when its fresh numbers drop it behind a rival, the rival is re-scored."""
     # Part 247: settle_fresh re-scores the leader; when its fresh numbers drop it behind a rival, the rival is re-scored
     global confirm_fresh
     real_cf, calls = confirm_fresh, []
@@ -1367,7 +1400,12 @@ def selftest():
     finally:
         confirm_fresh = real_cf
     print('timing_loop settle_fresh:', 'pass' if ok_sf else f'FAIL ({calls}, {top["tag"]})')
-    ok &= ok_sf
+    return ok_sf
+
+
+def selftest_files_and_counts(t):
+    """Tags, the lean pack / unpack of routes, the scores file, the slack counts, the endpoint count and the reused classes."""
+    ok = True
     ok &= tag_of({'k3': 540, 'src': 'r', 'kp': 0}, 1) == 'k540rm1'
     ok &= tag_of({'k3': 180, 'src': 'i', 'kp': 4}, 2) == 'k180ip4m2'
     global LEAN  # --lean: a pruned route is compressed, the kept one is not, and unpack restores it exactly
@@ -1428,6 +1466,12 @@ def selftest():
         ok = False
     except SystemExit:
         pass
+    return ok
+
+
+def selftest_reuse_stage(t):
+    """Part 215 / 227: --reuse --refine 0 hands the Elmore stage the strengths it was given and the best's classes; returns whether it held and what the stage saw."""
+    ok = True
     # --reuse --refine 0 hands the Elmore stage the strengths it was given and the best's classes (2026-11-21: a
     # local list of merged-file numbers once shadowed the strengths, and blind mempool_cluster was routed at K 1)
     global elmore
@@ -1448,6 +1492,12 @@ def selftest():
     RESERVED.clear()
     ok &= seen == {'ks': [35.0, 70.0], 'sf': os.path.join(src, 'merged1.slack'), 'tag': 'k20ip1m1'}
     ok &= not os.path.exists(os.path.join(wk, 'k20ip1m1.route'))  # the best's route is not unpacked for the stage
+    return ok, seen
+
+
+def selftest_elmore_ladder():
+    """Part 229: which strengths the Elmore stage tries, and where the tree or the rows are used."""
+    ok = True
     # 2026-11-22: the higher strengths are tried at timing strength 540 only, never when --elmore was given
     global ELMORE_GIVEN
     was, ELMORE_GIVEN = ELMORE_GIVEN, False
@@ -1468,6 +1518,23 @@ def selftest():
     ok &= elmore_plan({'k3': 540}, ELMORE_LADDER) == [(k, False) for k in [35, 70, 140, 280, 560]]
     TREE = tr_was
     ELMORE_GIVEN = was
+    return ok
+
+
+def selftest():
+    """The Part 188 helpers on hand-made files: the merge keeps every net and its worst slack, ignores
+    comments, and the refined candidate's tag names its strength, source, power term and round."""
+    import tempfile
+    t = tempfile.mkdtemp()
+    ok_pm = selftest_power_mult()
+    got = selftest_merge_slack(t)
+    ok = got == {3: -1.0e-10, 7: -5.0e-10, 9: -3.0e-10}
+    ok &= ok_pm
+    ok &= selftest_settle_fresh()
+    ok &= selftest_files_and_counts(t)
+    ok_r, seen = selftest_reuse_stage(t)
+    ok &= ok_r
+    ok &= selftest_elmore_ladder()
     ok &= selftest_patience(t)
     ok &= selftest_elmore_tags()
     ok &= selftest_reuse_tags(t)
@@ -1680,11 +1747,8 @@ OPTIONS = {'--out': 'value', '--classes': 'value', '--refine': 'value', '--reuse
            '--slack-bands': 'value'}
 
 
-def check_run(argv):
-    """Part 216: the command line and everything it names, before any work. Returns (design dir, work dir, options) or
-    exits with every problem listed."""
-    opts, args, p = flowcheck.parse_options(argv, OPTIONS, 2, 'timing_loop.py')
-
+def check_option_values(opts, p):
+    """Part 216: the values of the options that take one, and an exported SLACK_BANDS."""
     def val(opt, conv, ok, what):
         if opt not in opts:
             return None
@@ -1708,6 +1772,10 @@ def check_run(argv):
     if 'SLACK_BANDS' in os.environ:  # Part 258: the scripts get a clean environment; this would be dropped unseen
         p.add(f"SLACK_BANDS={os.environ['SLACK_BANDS']} is set in the environment, which no longer reaches the slack "
               f"scripts (Part 258): give --slack-bands {os.environ['SLACK_BANDS']} instead, and unset it")
+
+
+def check_design_paths(opts, args, p):
+    """Part 216: the design folder and its files, the work folder, and --resume's scores; returns (design dir, work dir)."""
     d = work = None
     if len(args) == 2:
         d, work = os.path.abspath(args[0]), os.path.abspath(args[1])
@@ -1720,6 +1788,11 @@ def check_run(argv):
             p.add(f'WORK_DIR {work} contains a space (OpenROAD sources its scripts unquoted)')
         if '--resume' in opts:
             p.need_file(os.path.join(work, 'scores.jsonl'), '--resume: the earlier run\'s scores')
+    return d, work
+
+
+def check_input_files(opts, p):
+    """Part 216: the files --out, --power-mult and --reuse name, and the options --reuse makes pointless."""
     if '--out' in opts:
         p.need_output(opts['--out'], '--out')
     if '--power-mult' in opts:
@@ -1748,7 +1821,10 @@ def check_run(argv):
     for o in ('--allow-changed', '--accept-unrecorded'):
         if o in opts and '--resume' not in opts and '--reuse' not in opts:
             p.add(f'{o} applies only to --resume or --reuse')
-    router = os.path.abspath(opts['--router']) if '--router' in opts else ROUTER
+
+
+def check_contradictions(opts, p):
+    """Part 216: options that contradict each other, and gradient options with bad numbers."""
     if '--tree' in opts and '--rows' in opts:
         p.add('--tree and --rows contradict each other (the tree is the standard; --rows turns it off)')
     if '--grad' in opts and '--no-grad' in opts:
@@ -1773,6 +1849,10 @@ def check_run(argv):
         p.add('--session and --no-session contradict each other')
     if '--power-mult' in opts and '--no-activity' in opts:
         p.add('--power-mult and --no-activity contradict each other (--no-activity turns the activity weighting off)')
+
+
+def check_tools(opts, p, d):
+    """Part 216: the programs and scripts the loop runs, present on this machine."""
     if '--no-session' not in opts:
         p.need_exe(opts.get('--session', OPENROAD_INC), 'the patched OpenROAD for the long-lived session (Part 227; '
                    'openroad/README.md; --no-session runs without it)')
@@ -1787,6 +1867,10 @@ def check_run(argv):
     if grad_wanted(d, opts):  # Part 253 (Part 254: not on a GRAD_SKIP design)
         p.need_file(os.path.join(GR, 'grad_arcs.py'), 'the arc gradient script')
         p.need_dir(GRAD_LIB_DIR, "the Liberty folder the arc gradient reads (grad_arcs.py's default --lib-dir)")
+
+
+def check_router_settings(p, router):
+    """Part 216: the router accepts the settings every candidate gets (its own --settings report)."""
     envs = [os.path.join(GR, f) for f in ('standard.env', 'standard24.env', 'fast24.env', 'standard25.env')]
     if all(p.need_file(f, 'the settings file') for f in envs) and p.need_exe(router, 'the router'):
         try:  # the settings every candidate gets (route()); the router lists what it would refuse
@@ -1802,35 +1886,47 @@ def check_run(argv):
                 p.add('the router refuses its settings: ' + line[len('problem: '):])
         if r.returncode != 0:
             p.add(f'{router} --settings exited {r.returncode}: ' + (r.stderr.strip().splitlines() or [''])[-1])
+
+
+def check_time_command(p):
+    """Part 216: the time command the routers run under."""
     if p.need_exe(TIME_CMD[0], 'the time command (the routers run under it)'):
         r = subprocess.run(TIME_CMD + ['true'], capture_output=True, text=True)
         if r.returncode != 0:
             p.add(f"{' '.join(TIME_CMD)} does not run here (exit {r.returncode}: "
                   + (r.stderr.strip().splitlines() or [''])[-1] + ')')
+
+
+def check_run(argv):
+    """Part 216: the command line and everything it names, before any work. Returns (design dir, work dir, options) or
+    exits with every problem listed."""
+    opts, args, p = flowcheck.parse_options(argv, OPTIONS, 2, 'timing_loop.py')
+    check_option_values(opts, p)
+    d, work = check_design_paths(opts, args, p)
+    check_input_files(opts, p)
+    router = os.path.abspath(opts['--router']) if '--router' in opts else ROUTER
+    check_contradictions(opts, p)
+    check_tools(opts, p, d)
+    check_router_settings(p, router)
+    check_time_command(p)
     p.stop_if_any('usage:\n' + next(b for b in __doc__.split('\n\n') if 'python3 gr/timing_loop.py DESIGN_DIR' in b))
     return d, work, opts
 
 
-def main():
-    if '--selftest' in sys.argv:
-        sys.exit(0 if selftest() else 1)
-    d, work, opts = check_run(sys.argv[1:])
-    out = opts.get('--out')
-    name = os.path.basename(d.rstrip('/'))
-    os.makedirs(work, exist_ok=True)
-    w = weights(os.path.join(d, name + '.cap'))
-    t0 = time.time()
-    mode = opts.get('--classes', 'both')
-    global ROUTER, LEAN, CKPT, RESUME, POWER_MULT, ROWS_ACTIVITY
+def read_flags(opts, work):
+    """The run's flags from the command line: lean, slack bands, power multipliers, activity, resume, the scores file."""
+    global LEAN, SLACK_HELPERS, POWER_MULT, ROWS_ACTIVITY, ACTIVITY, RESUME, CKPT
     LEAN = '--lean' in opts
-    global SLACK_HELPERS
     SLACK_HELPERS = {'SLACK_BANDS': opts['--slack-bands']} if '--slack-bands' in opts else {}
     POWER_MULT = os.path.abspath(opts['--power-mult']) if '--power-mult' in opts else None
-    global ACTIVITY
     ROWS_ACTIVITY = '--rows-activity' in opts
     ACTIVITY = '--no-activity' not in opts and POWER_MULT is None  # --power-mult FILE replaces the made multipliers
     RESUME = '--resume' in opts
     CKPT = os.path.join(work, 'scores.jsonl')
+
+
+def prepare_scores(name, work, opts):
+    """Part 257: --resume loads the earlier scores; a fresh run sets its own record aside and makes the reused files again."""
     if RESUME:
         load(CKPT)
         print(f"{name}: resume: {len(DONE)} candidates in scores.jsonl", flush=True)
@@ -1845,27 +1941,34 @@ def main():
             if os.path.exists(os.path.join(work, f)):
                 os.replace(os.path.join(work, f), os.path.join(work, f + '.prev'))
                 print(f"{name}: fresh run: set aside an earlier {f} as {f}.prev (it is made again)", flush=True)
+
+
+def set_router(opts):
+    """--router: the router binary every candidate runs."""
+    global ROUTER
     if '--router' in opts:
         ROUTER = os.path.abspath(opts['--router'])
+
+
+def read_loop_options(opts, d, name):
+    """Part 188 / 215 / 253 / 254: refinement, patience, the strength ladder, the Elmore stage, the gradient ladder and the
+    session; prints the stage summary. Returns (refinement rounds, Elmore strengths)."""
+    global PATIENCE, ONE_SESSION, K3_LADDER, ELMORE_GIVEN, TREE, SESSION_BIN, GRAD, GRAD_REF_MIN, GRAD_ONLY, N_ENDPOINTS
     # Part 188 (the user, 2026-11-06): sticky re-classification by default; --refine 0 turns it off. Part 215 (the
     # user, 2026-11-20): up to 12 rounds (was 2) -- it stops by itself once a round gains nothing or the classes stop
     # changing; blind mempool_tile_wrap gained in every round to 8 (0.9238 at 2 -> 0.4879, contest score); 2026-11-24: 24
     rounds = int(opts['--refine']) if '--refine' in opts else REFINE_ROUNDS
-    global PATIENCE, ONE_SESSION
     ONE_SESSION = '--two-sessions' not in opts
     if '--patience' in opts:  # Part 215: rounds without a new best before refinement stops (default PATIENCE)
         PATIENCE = int(opts['--patience'])
-    global K3_LADDER
     if '--k3' in opts:  # Part 215: the timing strengths to try, e.g. --k3 2,5,10,20 (default 20,180,540)
         K3_LADDER = [int(v) for v in opts['--k3'].split(',')]
     # Part 215: the Elmore stage -- after refinement, the best rerouted with Elmore-delay rows at each K (the user,
     # 2026-11-21: on by default at ELMORE_LADDER; --elmore 0 turns it off; blind mempool_tile_wrap 0.4879 -> 0.1768 at
     # K 70, blind ariane 1.4605 -> 1.4368 at K 35, blind mempool_group 1.2959 -> 1.0946 at K 140)
-    global ELMORE_GIVEN, TREE, SESSION_BIN, GRAD
     GRAD = float(opts.get('--grad-gamma', 0.05)) if grad_wanted(d, opts) else None  # Part 253 (--grad: the default)
     if GRAD is None and '--no-grad' not in opts:
         print(f"{name}: no gradient ladder on {name} (Part 254: it lost on mempool_group; --grad runs it)", flush=True)
-    global GRAD_REF_MIN, GRAD_ONLY
     GRAD_REF_MIN = float(opts.get('--grad-ref-min', GRAD_REF_MIN))  # Part 254
     GRAD_ONLY = '--grad-only' in opts
     SESSION_BIN = None if '--no-session' in opts else os.path.abspath(opts.get('--session', OPENROAD_INC))
@@ -1875,7 +1978,7 @@ def main():
         list(ELMORE_LADDER_TREE if TREE else ELMORE_LADDER)
     if ks == [0.0]:
         ks = []
-    global N_ENDPOINTS  # Part 215 (the user, 2026-11-21: standard): the contest's endpoint count for a blind design
+    # Part 215 (the user, 2026-11-21: standard): the contest's endpoint count for a blind design
     N_ENDPOINTS = contest_endpoints(d)
     if '--endpoints' in opts:
         v = opts['--endpoints']
@@ -1887,23 +1990,42 @@ def main():
           + (f", {'only' if GRAD_ONLY else 'and again'} with the arc gradient's weights (gamma {GRAD:g}"
              + (f', scale at least {GRAD_REF_MIN:g}' if GRAD_REF_MIN > 0 else '') + ')' if ks and GRAD is not None else '')
           + f"; session: {SESSION_BIN or 'off (fresh sessions)'}", flush=True)
-    # Part 257: the options this run ignores, router settings the environment adds, and -- for --resume / --reuse -- the
-    # check that this run's options are compatible with the earlier run's, all before any work
-    grad_on = bool(ks) and GRAD is not None
+    return rounds, ks
+
+
+def log_run_notes(name, opts, ks, grad_on):
+    """Part 257: the options this run ignores and the router settings the environment adds, with the record line."""
     for o, why in ignored_options(opts, ks, grad_on):
         print(f"{name}: ignored: {o} ({why})", flush=True)
     for line in settings_notes():
         print(f"{name}: {line}", flush=True)
     print(f"{name}: {settings_env.record_line(settings_env.provenance(ROUTER, ROUTE_FILES, settings_env.resolve(ROUTE_FILES)[0]))}"
           " (each candidate's .err starts with its own)", flush=True)
-    src = os.path.abspath(opts['--reuse']) if '--reuse' in opts else None
-    if src and ACTIVITY:  # Part 245: --reuse takes the earlier loop's multipliers (check_run refuses a loop without)
-        POWER_MULT = os.path.join(src, 'activity.mult')
-    power = power_now()
-    mult_here = os.path.join(work, 'activity.mult')
-    if RESUME and ACTIVITY and os.path.exists(mult_here):  # made by the run being resumed
-        power = {'file': mult_here, 'sha256': sha256_file(mult_here)}
-    m = manifest_now(d, opts, ks, power, grad_on)
+
+
+def done_tags_of(src, work):
+    """The candidates an earlier run has scores or files for, with their power term (0 or 1): from --reuse's loop table,
+    or -- for --resume -- the scored or routed candidates and any candidate with a file here (an Elmore .rows is reused
+    by name)."""
+    if src:
+        done_tags = {}
+        for line in open(os.path.join(src, 'refine.tsv' if os.path.exists(os.path.join(src, 'refine.tsv'))
+                                  else 'loop.tsv')):
+            f = line.split('\t')
+            if len(f) > 2 and not line.startswith(('#', 'tag\t')):
+                done_tags[f[0]] = int(f[2])
+    else:  # scored or routed candidates, and any candidate with a file here (an Elmore .rows is reused by name)
+        done_tags = {t: int(c.get('kp', 0)) for t, c in DONE.items()}
+        for f in os.listdir(work):
+            t = f.split('.', 1)[0]
+            if re.match(r'k\d+[ri]', t) and t not in done_tags:
+                done_tags[t] = 1 if re.match(r'k\d+[ri]p[1-9]', t) else 0
+    return done_tags
+
+
+def resume_compare(name, opts, work, src, m):
+    """Part 257: for --resume / --reuse, the check that this run's options are compatible with the earlier run's; stops with every
+    problem listed. Returns the earlier manifest (None when there is none)."""
     allow = set(opts['--allow-changed'].split(',')) if '--allow-changed' in opts else set()
     accept = '--accept-unrecorded' in opts
     old, prob = None, flowcheck.Problems('timing_loop.py')
@@ -1911,19 +2033,7 @@ def main():
         what = 'the run being resumed' if RESUME else f'the --reuse loop {src}'
         folder = work if RESUME else src
         old = read_manifest(folder)
-        if src:
-            done_tags = {}
-            for line in open(os.path.join(src, 'refine.tsv' if os.path.exists(os.path.join(src, 'refine.tsv'))
-                                      else 'loop.tsv')):
-                f = line.split('\t')
-                if len(f) > 2 and not line.startswith(('#', 'tag\t')):
-                    done_tags[f[0]] = int(f[2])
-        else:  # scored or routed candidates, and any candidate with a file here (an Elmore .rows is reused by name)
-            done_tags = {t: int(c.get('kp', 0)) for t, c in DONE.items()}
-            for f in os.listdir(work):
-                t = f.split('.', 1)[0]
-                if re.match(r'k\d+[ri]', t) and t not in done_tags:
-                    done_tags[t] = 1 if re.match(r'k\d+[ri]p[1-9]', t) else 0
+        done_tags = done_tags_of(src, work)
         if old is None:
             if accept:
                 print(f"{name}: resume check: {folder} has no run.json (a run from before Part 257): NOT VERIFIED "
@@ -1941,6 +2051,11 @@ def main():
     if old is not None or RESUME or src:
         print(f"{name}: resume check: {'compatible' if old is not None else 'not verified'}"
               f"{' with ' + (src or work) + '/run.json' if old is not None else ''}", flush=True)
+    return old
+
+
+def carry_history(name, work, old, m):
+    """Part 257: --resume keeps the earlier manifests as history; a gradient file made with other parameters is set aside."""
     if RESUME and old is not None:
         m['history'] = old.get('history', []) + [{k: v for k, v in old.items() if k != 'history'}]
         if old.get('grad') is not None and m['grad'] is not None and old['grad'] != m['grad']:
@@ -1950,17 +2065,43 @@ def main():
                 if os.path.exists(os.path.join(work, f)):
                     os.replace(os.path.join(work, f), os.path.join(work, f + '.prev'))
                     print(f"{name}: resume check: set aside {f} (made with {old['grad']}, now {m['grad']})", flush=True)
+
+
+def check_manifest(name, opts, d, work, ks, grad_on):
+    """Part 257: this run's manifest, compared with the earlier run's for --resume / --reuse, then written. Returns the
+    --reuse folder, if any."""
+    global POWER_MULT
+    src = os.path.abspath(opts['--reuse']) if '--reuse' in opts else None
+    if src and ACTIVITY:  # Part 245: --reuse takes the earlier loop's multipliers (check_run refuses a loop without)
+        POWER_MULT = os.path.join(src, 'activity.mult')
+    power = power_now()
+    mult_here = os.path.join(work, 'activity.mult')
+    if RESUME and ACTIVITY and os.path.exists(mult_here):  # made by the run being resumed
+        power = {'file': mult_here, 'sha256': sha256_file(mult_here)}
+    m = manifest_now(d, opts, ks, power, grad_on)
+    old = resume_compare(name, opts, work, src, m)
+    if RESUME and old is not None:
+        carry_history(name, work, old, m)
     write_manifest(work, m)
     MANIFEST_NOW.update(m)
-    if '--reuse' in opts:
-        if ACTIVITY:  # Part 245: the earlier loop's multipliers (Part 257: check_run refuses a loop without them)
-            print(f"{name}: activity multipliers: {POWER_MULT} (the earlier loop's)", flush=True)
-        # Part 215: --refine 0 with --reuse skips refinement (it ran one round before), so only the Elmore stage runs
-        top = reuse(d, name, work, os.path.abspath(opts['--reuse']), rounds, t0, ks)
-        if out:
-            unpack(top)
-            shutil.copyfile(top['route'], out)
-        return
+    return src
+
+
+def run_reuse(d, name, work, opts, rounds, t0, ks, out):
+    """--reuse: refine an earlier loop's result instead of running stages 0-2."""
+    if ACTIVITY:  # Part 245: the earlier loop's multipliers (Part 257: check_run refuses a loop without them)
+        print(f"{name}: activity multipliers: {POWER_MULT} (the earlier loop's)", flush=True)
+    # Part 215: --refine 0 with --reuse skips refinement (it ran one round before), so only the Elmore stage runs
+    top = reuse(d, name, work, os.path.abspath(opts['--reuse']), rounds, t0, ks)
+    if out:
+        unpack(top)
+        shutil.copyfile(top['route'], out)
+
+
+def stage_unbiased(d, name, work, mode):
+    """Stage 0: the unbiased route, the power multipliers made from it, and the class sources (routed slack and input slack).
+    Returns (the unbiased candidate, the class sources)."""
+    global POWER_MULT
     b = route(d, name, work, 'base', 0, 0)
     if ACTIVITY:  # Part 245: before any candidate with the power term
         POWER_MULT = activity_mult(d, name, work, b)
@@ -1974,6 +2115,11 @@ def main():
     if 'r' in srcs:
         pack(b)  # --lean: the unbiased route is not read again
     b['delta'], b['src'] = 0.0, ''
+    return b, srcs
+
+
+def stage_classes(d, name, work, b, srcs, w):
+    """Stage 1: the timing-strength ladder for each class source. Returns (candidates, endpoint count, best so far)."""
     if LEAN:  # one class source per session; the best so far stays unpacked
         s1, n, best = [], None, b
         for t, sf in srcs.items():
@@ -1993,6 +2139,11 @@ def main():
         for c in s1:
             c['delta'] = delta(c, b, w, n)
         best = min([b] + s1, key=lambda c: c['delta'])
+    return s1, n, best
+
+
+def stage_power(d, name, work, b, s1, best, srcs, w, n):
+    """Stage 2: the power-term ladder at the best class source. Returns (all candidates so far, best)."""
     sf = srcs.get(best['src']) if best['src'] else srcs.get('r')
     s2 = [dict(route(d, name, work, f'k{best["k3"]}{best["src"]}p{kp}', best['k3'], kp, sf), src=best['src'])
           for kp in KP_LADDER]
@@ -2002,6 +2153,35 @@ def main():
     allc = [b] + s1 + s2
     best = min(allc, key=lambda c: c['delta'])
     prune(allc, best)
+    return allc, best
+
+
+def main():
+    """Runs the loop: stage 0 to 2, refinement, the Elmore stage, the fresh re-score of the leaders; writes loop.tsv."""
+    if '--selftest' in sys.argv:
+        sys.exit(0 if selftest() else 1)
+    d, work, opts = check_run(sys.argv[1:])
+    out = opts.get('--out')
+    name = os.path.basename(d.rstrip('/'))
+    os.makedirs(work, exist_ok=True)
+    w = weights(os.path.join(d, name + '.cap'))
+    t0 = time.time()
+    mode = opts.get('--classes', 'both')
+    read_flags(opts, work)
+    prepare_scores(name, work, opts)
+    set_router(opts)
+    rounds, ks = read_loop_options(opts, d, name)
+    # Part 257: the options this run ignores, router settings the environment adds, and -- for --resume / --reuse -- the
+    # check that this run's options are compatible with the earlier run's, all before any work
+    grad_on = bool(ks) and GRAD is not None
+    log_run_notes(name, opts, ks, grad_on)
+    check_manifest(name, opts, d, work, ks, grad_on)
+    if '--reuse' in opts:
+        run_reuse(d, name, work, opts, rounds, t0, ks, out)
+        return
+    b, srcs = stage_unbiased(d, name, work, mode)
+    s1, n, best = stage_classes(d, name, work, b, srcs, w)
+    allc, best = stage_power(d, name, work, b, s1, best, srcs, w, n)
     if rounds > 0:  # Part 188: sticky re-classification from the best route's own slack
         allc += refine(d, name, work, b, best, [srcs['r']] if srcs.get('r') else [], w, n, rounds)
         best = min(allc, key=lambda c: c['delta'])

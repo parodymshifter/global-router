@@ -21523,3 +21523,35 @@ are **unverified**); `g25_capnet` on the visible ariane dump (815,213 net lines,
 OpenROAD that replays the recorded dump (the real OpenROAD was not run); `settings_env` self-test output identical;
 `instruments_report` on six cases from saved trace exports (no live trace). The pattern kernel: warning-free build, self-test,
 the 2024 and 2025 hashes as above and the adaptec1 slow-off route `c65d6989a8055a7d`.
+
+**Batch a4 (2026-12-21: five more tools and the settings table).** `hotspot_mix.py` (`main` becomes `parse_options` and a `Mix`
+class of 20 short methods); `e2e_settings.py` (the 530-line `main` becomes an `E2E` class with 25 `check_*` section methods);
+`pd39_settings.h` (909 to 528 lines; the check functions move to `pd39_settings_checks.h`, included at its end); `timing_loop.py`
+(`selftest_manifest`, `selftest`, `check_run` into `check_option_values`, `check_design_paths`, `check_input_files`,
+`check_contradictions`, `check_tools`, `check_router_settings`, `check_time_command`; `main` into `read_flags`, `prepare_scores`,
+`set_router`, `read_loop_options`, `log_run_notes`, `check_manifest`, `resume_compare`, `carry_history`, `run_reuse` and three stage
+functions -- its file is still over 750 source lines, **not yet split**); `cgbound.cpp` (the 315-line `solve` becomes a
+`ColumnGen` class; `readFixed` a `FixedReader`; `mipChoose` four builders and a solver; `lnsChoose` an `Lns` class; `main` an
+`Options` parser and eight stage functions; four headers `cgbound_graph.h`, `_master.h`, `_choose.h`, `_selftest.h`; the longest
+function is now 66 source lines, the longest file 593); `sroute.cpp` (`boundedDijkstra` a `BoundedSearch` class; the 352-line `route`
+a `Run` struct with `prepare`, `fastPhase`, `cleanup`, `markEscalated`, `slowRound`, `slowPhase`; helpers `addCharge`, `usageOf`,
+`restoreNet`, `fillBucketBreakdown`, `buildRoutedNets`, `assignPriorities`, `classifyLongRange`, `setAlphaPerTile`; three headers
+`sroute_core.h`, `_slow.h`, `_selftest.h`; the longest function 53 source lines, the longest file 576).
+Checks, each old against new on the same inputs. `hotspot_mix`: the `--local` route byte-identical; the `--highs` mode's LP,
+relaxation, start, fixed LP and solution files and its route byte-identical, run with a fixed hash seed (the solver itself is not
+deterministic; a run without the fixed seed differed only in the solver's own log). `e2e_settings`: 72 of 72 checks passed on both,
+output equal apart from timings and a few multi-thread counts (judged run-to-run noise; not separately verified with an old-against-old
+rerun). `pd39_settings.h`: `settings_check.py` ok (197 settings), the generated docs unchanged, `--settings` output identical, the
+misspelling report identical, the 2024 and 2025 hashes as above. `timing_loop`: `--selftest` output identical; `check_run`'s problem
+reports identical on 14 command lines (good and bad); `main` driven with the router, OpenROAD, evaluator and session replaced by
+deterministic stand-ins, 12 scenarios (fresh, options, input classes, power multipliers, gradient off, `--resume` same, changed and
+allowed, `--accept-unrecorded`, `--reuse` with and without refinement, two runs in one folder): every line printed, every call made and
+every file written identical. `cgbound` (HiGHS, `-O2 -Wall -Wextra`, warning-free): self-test text identical; seven runs on bigblue4
+(a 21 x 23 and a 10 x 17 window: plain, seeded with `--fix-outside`, `--export`, simplex, `--sample` with `--mip` and with `--lns`):
+standard output identical apart from elapsed seconds and, for time-limited `--mip`, the dual bound's last digit; every `.base`,
+`.sample`, `.mip` and `.export` file byte-identical. `sroute` (`-O2 -Wall -Wextra`, warning-free): self-test text identical; the
+adaptec1 route at four fast and two slow rounds byte-identical (`504a2969b688189d`), its report identical.
+Two behaviours found in the old code and **kept** so routes stay identical: `cgbound`'s `--fix-outside` reader does not clear one
+net's wire when that net has more than 1000 pins, so that wire joins the next net's; `sroute` puts a reverted net's old charges back
+into the total usage but not into the long-range sub-usage that `undoCharge` took them out of, so that sub-usage is short after a
+revert. Neither has been measured; both are candidates for a separate, measured fix.
