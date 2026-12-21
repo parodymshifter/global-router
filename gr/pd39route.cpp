@@ -2295,13 +2295,8 @@ constexpr double kHistoryCap = 1e6; // defensive ceiling; never reached in
 // own arithmetic-edge-case discipline (CLAUDE.md) asks for a stated bound on
 // any quantity that changes over many rounds. `relaxEnabled=false`
 // reproduces iroute's exact permanent, non-decreasing behavior.
-void updateHistory(const RoutingGrid &g, Prices &pr, const Usage &u, double histStep,
-                    HistMode mode, double histFactor, int streakThreshold = 1,
-                    bool scaleByOverflow = false, bool relaxEnabled = true,
-                    double ratioExponent = 1.0, double exponentEscalation = 0.0) {
-  // This file's own new mechanism moved capacity into Usage (u.capH/capV)
-  // -- g is kept in the signature for call-site consistency with the rest
-  // of the inherited pricing loop, but no longer read here.
+// updateHistory, part 1: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10> void updateHistoryPart1(T0 &g, T1 &pr, T2 &u, T3 &histStep, T4 &mode, T5 &histFactor, T6 &streakThreshold, T7 &scaleByOverflow, T8 &relaxEnabled, T9 &ratioExponent, T10 &exponentEscalation) {
   (void)g;
   for (size_t i = 0; i < u.h.size(); ++i) {
     if (u.capH[i] <= 0) {
@@ -2343,6 +2338,10 @@ void updateHistory(const RoutingGrid &g, Prices &pr, const Usage &u, double hist
       }
     }
   }
+}
+
+// updateHistory, part 2: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> void updateHistoryPart2(T0 &pr, T1 &u, T2 &histStep, T3 &mode, T4 &histFactor, T5 &streakThreshold, T6 &scaleByOverflow, T7 &relaxEnabled, T8 &ratioExponent, T9 &exponentEscalation) {
   for (size_t i = 0; i < u.v.size(); ++i) {
     if (u.capV[i] <= 0) {
       continue;
@@ -2383,6 +2382,14 @@ void updateHistory(const RoutingGrid &g, Prices &pr, const Usage &u, double hist
       }
     }
   }
+}
+
+void updateHistory(const RoutingGrid &g, Prices &pr, const Usage &u, double histStep,
+                    HistMode mode, double histFactor, int streakThreshold = 1,
+                    bool scaleByOverflow = false, bool relaxEnabled = true,
+                    double ratioExponent = 1.0, double exponentEscalation = 0.0) {
+  updateHistoryPart1(g, pr, u, histStep, mode, histFactor, streakThreshold, scaleByOverflow, relaxEnabled, ratioExponent, exponentEscalation);
+  updateHistoryPart2(pr, u, histStep, mode, histFactor, streakThreshold, scaleByOverflow, relaxEnabled, ratioExponent, exponentEscalation);
 }
 
 // This file's own new mechanism: the 2D collapse means there is exactly
@@ -4272,11 +4279,8 @@ bool bidirMSMV(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp, 
   return true;
 }
 
-MSMVResult multiSourceDijkstra(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp,
-                                SearchRegion &region, const std::vector<PathNode> &sources,
-                                const std::vector<Point> &sinks, int width, int margin,
-                                bool boxHeuristic = false) {
-  int xa = sources[0].x, xb = sources[0].x, ya = sources[0].y, yb = sources[0].y;
+// multiSourceDijkstra, part 1: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5> void multiSourceDijkstraPart1(T0 &sources, T1 &sinks, T2 &xa, T3 &xb, T4 &ya, T5 &yb) {
   for (const PathNode &s : sources) {
     xa = std::min(xa, s.x);
     xb = std::max(xb, s.x);
@@ -4289,15 +4293,10 @@ MSMVResult multiSourceDijkstra(const RoutingGrid &g, const Prices &prices, const
     ya = std::min(ya, s.y);
     yb = std::max(yb, s.y);
   }
-  int x0 = std::max(0, xa - margin), x1 = std::min(g.nx - 1, xb + margin);
-  int y0 = std::max(0, ya - margin), y1 = std::min(g.ny - 1, yb + margin);
-  if (gSearchLimitOn &&
-      (x0 < gSearchLimitX0 || x1 > gSearchLimitX1 || y0 < gSearchLimitY0 || y1 > gSearchLimitY1)) {
-    gSearchWantedOut = true; // pd38route: outside the net's region
-    return MSMVResult{};
-  }
-  // This file's own new mechanism: one synthetic layer, see boundedDijkstra's
-  // own identical comment.
+}
+
+// multiSourceDijkstra, part 2: O(1) "is this tile a sink, and which one" lookup, scoped to this call
+template <class T0, class T1, class T2, class T3, class T4, class T5> void multiSourceDijkstraPart2(T0 &region, T1 &sinks, T2 &x0, T3 &x1, T4 &y0, T5 &y1) {
   region.reset(x0, y0, x1 - x0 + 1, y1 - y0 + 1, 1, gSearchBidir);
 
   // O(1) "is this tile a sink, and which one" lookup, scoped to this call
@@ -4309,172 +4308,165 @@ MSMVResult multiSourceDijkstra(const RoutingGrid &g, const Prices &prices, const
       region.markSink(region.idx(sinks[i].x, sinks[i].y, 0), static_cast<int>(i));
     }
   }
+}
 
-  const double hScale = heuristicScale(prices);
-  // pd6route: boxHeuristic uses the Manhattan distance to the sinks'
-  // bounding box instead of the nearest sink -- still a lower bound on the
-  // distance to every sink, and 1-Lipschitz, so still admissible and
-  // consistent, but O(1) per push; piece reroutes can have hundreds of sink
-  // tiles (a whole component of the net).
-  int sx0 = sinks[0].x, sx1 = sinks[0].x, sy0 = sinks[0].y, sy1 = sinks[0].y;
+// multiSourceDijkstra, part 3: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void multiSourceDijkstraPart3(T0 &sinks, T1 &sx0, T2 &sx1, T3 &sy0, T4 &sy1) {
   for (const Point &s : sinks) {
     sx0 = std::min(sx0, s.x);
     sx1 = std::max(sx1, s.x);
     sy0 = std::min(sy0, s.y);
     sy1 = std::max(sy1, s.y);
   }
-  // Part 150: the wall-aware bound, when the region stage has set one up (sinks outside the box are clamped to
-  // it: the search cannot leave the box, so the bound to the box's edge is still a lower bound).
-  WallBound *const wall = gWall && gWall->B > 0 ? gWall : nullptr;
+}
+
+// multiSourceDijkstra, part 4: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void multiSourceDijkstraPart4(T0 &x0, T1 &x1, T2 &y0, T3 &y1, T4 &wall) {
   if (wall) {
     wallPrefix(*wall, x0, y0, x1, y1);
   }
-  auto colSum = [&](int a, int b) { // columns between a and b (any order), within the box
-    a = std::clamp(a, x0, x1) - wall->x0;
-    b = std::clamp(b, x0, x1) - wall->x0;
-    return a < b ? wall->P[b] - wall->P[a] : wall->P[a] - wall->P[b];
-  };
-  auto rowSum = [&](int a, int b) {
-    a = std::clamp(a, y0, y1) - wall->y0;
-    b = std::clamp(b, y0, y1) - wall->y0;
-    return a < b ? wall->Q[b] - wall->Q[a] : wall->Q[a] - wall->Q[b];
-  };
-  auto heuristic = [&](int x, int y) {
-    if (wall) {
-      if (boxHeuristic) {
-        return (x < sx0 ? colSum(x, sx0) : x > sx1 ? colSum(sx1, x) : 0.0) +
-               (y < sy0 ? rowSum(y, sy0) : y > sy1 ? rowSum(sy1, y) : 0.0);
-      }
-      double best = std::numeric_limits<double>::infinity();
-      for (const Point &s : sinks) {
-        best = std::min(best, colSum(x, s.x) + rowSum(y, s.y));
-      }
-      return best;
-    }
+}
+
+// multiSourceDijkstraLambdaHeuristic: the body of the helper heuristic of multiSourceDijkstra.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> auto multiSourceDijkstraLambdaHeuristic(T0 &sinks, T1 &boxHeuristic, T2 &hScale, T3 &sx0, T4 &sx1, T5 &sy0, T6 &sy1, T7 &wall, T8 &colSum, T9 &rowSum, int x, int y) {
+  if (wall) {
     if (boxHeuristic) {
-      return hScale * static_cast<double>(std::max({0, sx0 - x, x - sx1}) + std::max({0, sy0 - y, y - sy1}));
+      return (x < sx0 ? colSum(x, sx0) : x > sx1 ? colSum(sx1, x) : 0.0) +
+             (y < sy0 ? rowSum(y, sy0) : y > sy1 ? rowSum(sy1, y) : 0.0);
     }
-    int best = std::numeric_limits<int>::max();
+    double best = std::numeric_limits<double>::infinity();
     for (const Point &s : sinks) {
-      best = std::min(best, std::abs(x - s.x) + std::abs(y - s.y));
+      best = std::min(best, colSum(x, s.x) + rowSum(y, s.y));
     }
-    return hScale * static_cast<double>(best);
-  };
-  // pd39route: a total order, so ties leave the queue the same way on every standard library; Part 154: the
-  // same order in a faster heap (SearchHeap).
-  MSMVResult result;
-  double foundCost = std::numeric_limits<double>::infinity();
-  const long long popsAtSearchStart = gSearchPops; // Part 138 (trace)
-  if (gSearchBidir) { // Part 197
-    if (!bidirMSMV(g, prices, lp, region, sources, sinks, width, x0, y0, x1, y1, result, foundCost)) {
-      return result;
+    return best;
+  }
+  if (boxHeuristic) {
+    return hScale * static_cast<double>(std::max({0, sx0 - x, x - sx1}) + std::max({0, sy0 - y, y - sy1}));
+  }
+  int best = std::numeric_limits<int>::max();
+  for (const Point &s : sinks) {
+    best = std::min(best, std::abs(x - s.x) + std::abs(y - s.y));
+  }
+  return hScale * static_cast<double>(best);
+}
+
+// multiSourceDijkstraStep: one statement of multiSourceDijkstra that may end its run; true (or a value) when it did.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13> std::optional<MSMVResult> multiSourceDijkstraStep(T0 &g, T1 &prices, T2 &lp, T3 &region, T4 &sources, T5 &sinks, T6 &width, T7 &x0, T8 &x1, T9 &y0, T10 &y1, T11 &heuristic, T12 &result, T13 &foundCost) {
+if (gSearchBidir) { // Part 197
+  if (!bidirMSMV(g, prices, lp, region, sources, sinks, width, x0, y0, x1, y1, result, foundCost)) {
+    return std::optional<MSMVResult>(result);
+  }
+} else {
+  SearchHeap &pq = region.heap;
+  pq.start(region.heapPos.data());
+
+  for (const PathNode &s : sources) {
+    if (!region.inRegion(s.x, s.y)) {
+      continue;
     }
-  } else {
-    SearchHeap &pq = region.heap;
-    pq.start(region.heapPos.data());
-
-    for (const PathNode &s : sources) {
-      if (!region.inRegion(s.x, s.y)) {
-        continue;
-      }
-      // vroute's s.l<0 ("reachable at any layer") case collapses to the one
-      // synthetic layer, same as boundedDijkstra's own p1Layer -- there is
-      // no "any layer" to search among anymore.
-      {
-        int i = region.idx(s.x, s.y, 0);
-        region.distAt(i); // Part 154: a node's queue slot is valid once touched
-        region.setDist(i, 0.0, -1);
-        pq.push(heuristic(s.x, s.y), i, /*source=*/true);
-      }
-    }
-
-    int foundIdx = -1;
-    // Part 138: the smallest f = g + h of any popped node on a box edge that could grow (an edge on the
-    // grid border cannot) -- the proof below the loop.
-    const bool growX0 = x0 > 0, growX1 = x1 < g.nx - 1, growY0 = y0 > 0, growY1 = y1 < g.ny - 1;
-    double minEdgeF = std::numeric_limits<double>::infinity();
-    while (!pq.empty()) {
-      const SearchHeap::Item top = pq.top();
-      pq.pop();
-      const int i = top.index;
-      const double d = region.distAt(i); // Part 158: an entry's distance is its node's (decrease-key)
-      ++gSearchPops;
-      int x, y;
-      const int l = 0;
-      region.coordsOf2D(i, x, y);
-      if (gReadTiles) {
-        gReadTiles->push_back(y * gReadNx + x); // Part 236
-      }
-      if (const int sk = region.sinkAt(i); sk >= 0) {
-        foundIdx = i;
-        result.sinkIndex = sk;
-        break;
-      }
-      if ((x == x0 && growX0) || (x == x1 && growX1) || (y == y0 && growY0) || (y == y1 && growY1)) {
-        minEdgeF = std::min(minEdgeF, top.priority);
-      }
-      int amount = width + g.minSpacing[l];
-
-      if (lp.isH(l)) {
-        for (int nx : {x - 1, x + 1}) {
-          if (!region.inRegion(nx, y)) {
-            continue;
-          }
-          int ex = std::min(x, nx);
-          size_t e = g.hIndex(ex, y, l);
-          double w = wireCostH(prices, e, amount);
-          int ni = region.idx(nx, y, l);
-          if (d + w < region.distAt(ni)) {
-            region.setDist(ni, d + w, i);
-            pq.push(d + w + heuristic(nx, y), ni);
-          }
-        }
-      }
-      if (lp.isV(l)) {
-        for (int ny : {y - 1, y + 1}) {
-          if (!region.inRegion(x, ny)) {
-            continue;
-          }
-          int ey = std::min(y, ny);
-          size_t e = g.vIndex(x, ey, l);
-          double w = wireCostV(prices, e, amount);
-          int ni = region.idx(x, ny, l);
-          if (d + w < region.distAt(ni)) {
-            region.setDist(ni, d + w, i);
-            pq.push(d + w + heuristic(x, ny), ni);
-          }
-        }
-      }
-      // No via block here -- see boundedDijkstra's own identical comment.
-    }
-
-    if (foundIdx < 0) {
-      return result;
-    }
-
-    result.found = true;
-    // Part 138 (nv12route's proof, Part 54, for this cost model): every edge costs at least hScale (the
-    // present-demand cost is wl + hist * cong^5 + lambda * amount with wl = hScale; lambda pricing >= 1;
-    // refinement >= kRefineEps), and h is hScale x a Manhattan distance to the sinks (or to their box), so h
-    // is consistent: nodes pop in nondecreasing f, each popped node's g exact within the box. A route that
-    // leaves the box does so first at some growable edge node b, after a prefix inside the box, so it costs
-    // at least g(b) + hScale x dist(b, nearest sink) >= f(b). If b popped before the sink, minEdgeF <= f(b);
-    // if it never popped, f(b) >= C, the found cost. So unless minEdgeF < C, no route outside is cheaper.
+    // vroute's s.l<0 ("reachable at any layer") case collapses to the one
+    // synthetic layer, same as boundedDijkstra's own p1Layer -- there is
+    // no "any layer" to search among anymore.
     {
-      const double found = region.distAt(foundIdx);
-      result.boxLimited = minEdgeF < found - 1e-9 * std::max(1.0, found);
-      if (result.boxLimited) {
-        gBoxLimited = true;
+      int i = region.idx(s.x, s.y, 0);
+      region.distAt(i); // Part 154: a node's queue slot is valid once touched
+      region.setDist(i, 0.0, -1);
+      pq.push(heuristic(s.x, s.y), i, /*source=*/true);
+    }
+  }
+
+  int foundIdx = -1;
+  // Part 138: the smallest f = g + h of any popped node on a box edge that could grow (an edge on the
+  // grid border cannot) -- the proof below the loop.
+  const bool growX0 = x0 > 0, growX1 = x1 < g.nx - 1, growY0 = y0 > 0, growY1 = y1 < g.ny - 1;
+  double minEdgeF = std::numeric_limits<double>::infinity();
+  while (!pq.empty()) {
+    const SearchHeap::Item top = pq.top();
+    pq.pop();
+    const int i = top.index;
+    const double d = region.distAt(i); // Part 158: an entry's distance is its node's (decrease-key)
+    ++gSearchPops;
+    int x, y;
+    const int l = 0;
+    region.coordsOf2D(i, x, y);
+    if (gReadTiles) {
+      gReadTiles->push_back(y * gReadNx + x); // Part 236
+    }
+    if (const int sk = region.sinkAt(i); sk >= 0) {
+      foundIdx = i;
+      result.sinkIndex = sk;
+      break;
+    }
+    if ((x == x0 && growX0) || (x == x1 && growX1) || (y == y0 && growY0) || (y == y1 && growY1)) {
+      minEdgeF = std::min(minEdgeF, top.priority);
+    }
+    int amount = width + g.minSpacing[l];
+
+    if (lp.isH(l)) {
+      for (int nx : {x - 1, x + 1}) {
+        if (!region.inRegion(nx, y)) {
+          continue;
+        }
+        int ex = std::min(x, nx);
+        size_t e = g.hIndex(ex, y, l);
+        double w = wireCostH(prices, e, amount);
+        int ni = region.idx(nx, y, l);
+        if (d + w < region.distAt(ni)) {
+          region.setDist(ni, d + w, i);
+          pq.push(d + w + heuristic(nx, y), ni);
+        }
       }
     }
-    for (int i = foundIdx; i != -1; i = region.parent[i]) {
-      int x, y, l;
-      region.coordsOf(i, x, y, l);
-      result.path.push_back({x, y, l});
+    if (lp.isV(l)) {
+      for (int ny : {y - 1, y + 1}) {
+        if (!region.inRegion(x, ny)) {
+          continue;
+        }
+        int ey = std::min(y, ny);
+        size_t e = g.vIndex(x, ey, l);
+        double w = wireCostV(prices, e, amount);
+        int ni = region.idx(x, ny, l);
+        if (d + w < region.distAt(ni)) {
+          region.setDist(ni, d + w, i);
+          pq.push(d + w + heuristic(x, ny), ni);
+        }
+      }
     }
-    std::reverse(result.path.begin(), result.path.end());
-    foundCost = region.distAt(foundIdx);
-  } // one-ended
+    // No via block here -- see boundedDijkstra's own identical comment.
+  }
+
+  if (foundIdx < 0) {
+    return std::optional<MSMVResult>(result);
+  }
+
+  result.found = true;
+  // Part 138 (nv12route's proof, Part 54, for this cost model): every edge costs at least hScale (the
+  // present-demand cost is wl + hist * cong^5 + lambda * amount with wl = hScale; lambda pricing >= 1;
+  // refinement >= kRefineEps), and h is hScale x a Manhattan distance to the sinks (or to their box), so h
+  // is consistent: nodes pop in nondecreasing f, each popped node's g exact within the box. A route that
+  // leaves the box does so first at some growable edge node b, after a prefix inside the box, so it costs
+  // at least g(b) + hScale x dist(b, nearest sink) >= f(b). If b popped before the sink, minEdgeF <= f(b);
+  // if it never popped, f(b) >= C, the found cost. So unless minEdgeF < C, no route outside is cheaper.
+  {
+    const double found = region.distAt(foundIdx);
+    result.boxLimited = minEdgeF < found - 1e-9 * std::max(1.0, found);
+    if (result.boxLimited) {
+      gBoxLimited = true;
+    }
+  }
+  for (int i = foundIdx; i != -1; i = region.parent[i]) {
+    int x, y, l;
+    region.coordsOf(i, x, y, l);
+    result.path.push_back({x, y, l});
+  }
+  std::reverse(result.path.begin(), result.path.end());
+  foundCost = region.distAt(foundIdx);
+} // one-ended
+  return std::nullopt;
+}
+
+// multiSourceDijkstra, part 5: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13> void multiSourceDijkstraPart5(T0 &g, T1 &prices, T2 &lp, T3 &sources, T4 &sinks, T5 &width, T6 &x0, T7 &x1, T8 &y0, T9 &y1, T10 &hScale, T11 &result, T12 &foundCost, T13 &popsAtSearchStart) {
   if ((gSearchDumpHere || gSearchDump.all) && gSearchDump.every > 0 &&
       gSearchPops - popsAtSearchStart >= gSearchDump.minPops &&
       gSearchDump.seen.fetch_add(1) % gSearchDump.every == 0) { // Part 153 (trace only)
@@ -4519,6 +4511,45 @@ MSMVResult multiSourceDijkstra(const RoutingGrid &g, const Prices &prices, const
     const double found = foundCost;
     gSearchTrace.add(expect > 0 ? found / expect : 0.0, !(expect > 0), static_cast<double>(p) / cells, p);
   }
+}
+
+MSMVResult multiSourceDijkstra(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp,
+                                SearchRegion &region, const std::vector<PathNode> &sources,
+                                const std::vector<Point> &sinks, int width, int margin,
+                                bool boxHeuristic = false) {
+  int xa = sources[0].x, xb = sources[0].x, ya = sources[0].y, yb = sources[0].y;
+  multiSourceDijkstraPart1(sources, sinks, xa, xb, ya, yb);
+  int x0 = std::max(0, xa - margin), x1 = std::min(g.nx - 1, xb + margin);
+  int y0 = std::max(0, ya - margin), y1 = std::min(g.ny - 1, yb + margin);
+  if (gSearchLimitOn &&
+      (x0 < gSearchLimitX0 || x1 > gSearchLimitX1 || y0 < gSearchLimitY0 || y1 > gSearchLimitY1)) {
+    gSearchWantedOut = true; // pd38route: outside the net's region
+    return MSMVResult{};
+  }
+  multiSourceDijkstraPart2(region, sinks, x0, x1, y0, y1);
+  const double hScale = heuristicScale(prices);
+  int sx0 = sinks[0].x, sx1 = sinks[0].x, sy0 = sinks[0].y, sy1 = sinks[0].y;
+  multiSourceDijkstraPart3(sinks, sx0, sx1, sy0, sy1);
+  WallBound *const wall = gWall && gWall->B > 0 ? gWall : nullptr;
+  multiSourceDijkstraPart4(x0, x1, y0, y1, wall);
+  auto colSum = [&](int a, int b) { // columns between a and b (any order), within the box
+    a = std::clamp(a, x0, x1) - wall->x0;
+    b = std::clamp(b, x0, x1) - wall->x0;
+    return a < b ? wall->P[b] - wall->P[a] : wall->P[a] - wall->P[b];
+  };
+  auto rowSum = [&](int a, int b) {
+    a = std::clamp(a, y0, y1) - wall->y0;
+    b = std::clamp(b, y0, y1) - wall->y0;
+    return a < b ? wall->Q[b] - wall->Q[a] : wall->Q[a] - wall->Q[b];
+  };
+  auto heuristic = [&](int x, int y) { return multiSourceDijkstraLambdaHeuristic(sinks, boxHeuristic, hScale, sx0, sx1, sy0, sy1, wall, colSum, rowSum, x, y); };
+  MSMVResult result;
+  double foundCost = std::numeric_limits<double>::infinity();
+  const long long popsAtSearchStart = gSearchPops; // Part 138 (trace)
+  if (auto optPart = multiSourceDijkstraStep(g, prices, lp, region, sources, sinks, width, x0, x1, y0, y1, heuristic, result, foundCost)) {
+    return std::move(*optPart);
+  }
+  multiSourceDijkstraPart5(g, prices, lp, sources, sinks, width, x0, x1, y0, y1, hScale, result, foundCost, popsAtSearchStart);
   return result;
 }
 
@@ -5197,15 +5228,15 @@ inline bool detourProbeSample(long long endA, long long endB) {
 double wireCostH(const Prices &pr, size_t e, int amount);
 double wireCostV(const Prices &pr, size_t e, int amount);
 // mazeEdges: the maze route's unit tile edges as (horizontal, x, y), (x,y)-(x+1,y) or (x,y)-(x,y+1).
-void detourProbe(const RoutingGrid &g, const Usage &usage, const Prices &prices, int amount, Point a, Point b,
-                 int margin, const std::set<long long> &tree, const std::vector<std::array<int, 3>> &mazeEdges,
-                 long long mazeNs) {
-  auto t0 = std::chrono::steady_clock::now();
-  auto key = [](int x, int y) { return (static_cast<long long>(x) << 32) | static_cast<unsigned>(y); };
-  auto roomH = [&](int x, int y) { size_t i = g.hIndex(x, y, 0); return usage.capH[i] - usage.h[i]; };
-  auto roomV = [&](int x, int y) { size_t i = g.vIndex(x, y, 0); return usage.capV[i] - usage.v[i]; };
-  double mazeCost = 0;
-  bool mazeFits = true;
+struct DetourProbeCand {
+  double cost;
+  int dx, dy;
+  bool h1, h2;
+  bool operator<(const DetourProbeCand &o) const { return cost < o.cost; }
+};
+
+// detourProbe, part 1: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7> void detourProbePart1(T0 &g, T1 &prices, T2 &amount, T3 &mazeEdges, T4 &roomH, T5 &roomV, T6 &mazeCost, T7 &mazeFits) {
   for (const auto &e : mazeEdges) {
     if (e[0]) {
       mazeCost += wireCostH(prices, g.hIndex(e[1], e[2], 0), amount);
@@ -5215,12 +5246,10 @@ void detourProbe(const RoutingGrid &g, const Usage &usage, const Prices &prices,
       mazeFits = mazeFits && roomV(e[1], e[2]) >= amount;
     }
   }
-  const int x0 = std::max(0, std::min(a.x, b.x) - margin), x1 = std::min(g.nx - 1, std::max(a.x, b.x) + margin);
-  const int y0 = std::max(0, std::min(a.y, b.y) - margin), y1 = std::min(g.ny - 1, std::max(a.y, b.y) + margin);
-  const int W = x1 - x0 + 1, H = y1 - y0 + 1;
-  // prefix sums along each row (H edges) and each column (V edges) of the box: cost and blocked-edge count
-  std::vector<double> ph(static_cast<size_t>(W) * H), pv(static_cast<size_t>(W) * H);
-  std::vector<int> bh(static_cast<size_t>(W) * H), bv(static_cast<size_t>(W) * H);
+}
+
+// detourProbe, part 2: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13> void detourProbePart2(T0 &g, T1 &usage, T2 &prices, T3 &amount, T4 &x0, T5 &x1, T6 &y0, T7 &y1, T8 &W, T9 &H, T10 &ph, T11 &pv, T12 &bh, T13 &bv) {
   for (int y = y0; y <= y1; ++y) {
     size_t r = static_cast<size_t>(y - y0) * W;
     ph[r] = 0;
@@ -5241,38 +5270,10 @@ void detourProbe(const RoutingGrid &g, const Usage &usage, const Prices &prices,
       bv[c + (y - y0) + 1] = bv[c + (y - y0)] + (usage.capV[i] - usage.v[i] < amount ? 1 : 0);
     }
   }
-  auto rowC = [&](int y, int xa, int xb) {
-    size_t r = static_cast<size_t>(y - y0) * W;
-    return std::fabs(ph[r + (xb - x0)] - ph[r + (xa - x0)]);
-  };
-  auto rowB = [&](int y, int xa, int xb) {
-    size_t r = static_cast<size_t>(y - y0) * W;
-    return std::abs(bh[r + (xb - x0)] - bh[r + (xa - x0)]);
-  };
-  auto colC = [&](int x, int ya, int yb) {
-    size_t c = static_cast<size_t>(x - x0) * H;
-    return std::fabs(pv[c + (yb - y0)] - pv[c + (ya - y0)]);
-  };
-  auto colB = [&](int x, int ya, int yb) {
-    size_t c = static_cast<size_t>(x - x0) * H;
-    return std::abs(bv[c + (yb - y0)] - bv[c + (ya - y0)]);
-  };
-  // an L from p to q, horizontal first (corner (q.x, p.y)) or vertical first (corner (p.x, q.y))
-  auto lCost = [&](Point p, Point q, bool hFirst, double &cost) {
-    if (hFirst) {
-      cost += rowC(p.y, p.x, q.x) + colC(q.x, p.y, q.y);
-      return rowB(p.y, p.x, q.x) + colB(q.x, p.y, q.y);
-    }
-    cost += colC(p.x, p.y, q.y) + rowC(q.y, p.x, q.x);
-    return colB(p.x, p.y, q.y) + rowB(q.y, p.x, q.x);
-  };
-  struct Cand {
-    double cost;
-    int dx, dy;
-    bool h1, h2;
-    bool operator<(const Cand &o) const { return cost < o.cost; }
-  };
-  std::priority_queue<Cand> keep; // the 64 cheapest that fit, largest on top
+}
+
+// detourProbe, part 3: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7> void detourProbePart3(T0 &a, T1 &b, T2 &x0, T3 &x1, T4 &y0, T5 &y1, T6 &lCost, T7 &keep) {
   for (int dy = y0; dy <= y1; ++dy) {
     for (int dx = x0; dx <= x1; ++dx) {
       for (int k = 0; k < 4; ++k) {
@@ -5290,15 +5291,20 @@ void detourProbe(const RoutingGrid &g, const Usage &usage, const Prices &prices,
       }
     }
   }
-  std::vector<Cand> cands;
+}
+
+// detourProbe, part 4: the next statements of the test
+template <class T0, class T1> void detourProbePart4(T0 &keep, T1 &cands) {
   while (!keep.empty()) {
     cands.push_back(keep.top());
     keep.pop();
   }
   std::sort(cands.begin(), cands.end());
-  double best = std::numeric_limits<double>::infinity();
-  const long long ka = key(a.x, a.y), kb = key(b.x, b.y);
-  for (const Cand &cd : cands) {
+}
+
+// detourProbe, part 5: walk the path's tiles: no repeats, no tree tile but the two ends
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7> void detourProbePart5(T0 &a, T1 &b, T2 &tree, T3 &key, T4 &cands, T5 &best, T6 &ka, T7 &kb) {
+  for (const DetourProbeCand &cd : cands) {
     // walk the path's tiles: no repeats, no tree tile but the two ends
     std::vector<long long> tiles;
     Point cur = a;
@@ -5332,7 +5338,10 @@ void detourProbe(const RoutingGrid &g, const Usage &usage, const Prices &prices,
       break;
     }
   }
-  DetourProbeStats &st = gDetourStats;
+}
+
+// detourProbe, part 6: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7> void detourProbePart6(T0 &mazeNs, T1 &t0, T2 &mazeCost, T3 &mazeFits, T4 &W, T5 &H, T6 &best, T7 &st) {
   st.sampled++;
   st.cells += static_cast<long long>(W) * H;
   st.mazeNs += mazeNs;
@@ -5356,6 +5365,57 @@ void detourProbe(const RoutingGrid &g, const Usage &usage, const Prices &prices,
     }
   }
   st.probeNs += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
+}
+
+void detourProbe(const RoutingGrid &g, const Usage &usage, const Prices &prices, int amount, Point a, Point b,
+                 int margin, const std::set<long long> &tree, const std::vector<std::array<int, 3>> &mazeEdges,
+                 long long mazeNs) {
+  auto t0 = std::chrono::steady_clock::now();
+  auto key = [](int x, int y) { return (static_cast<long long>(x) << 32) | static_cast<unsigned>(y); };
+  auto roomH = [&](int x, int y) { size_t i = g.hIndex(x, y, 0); return usage.capH[i] - usage.h[i]; };
+  auto roomV = [&](int x, int y) { size_t i = g.vIndex(x, y, 0); return usage.capV[i] - usage.v[i]; };
+  double mazeCost = 0;
+  bool mazeFits = true;
+  detourProbePart1(g, prices, amount, mazeEdges, roomH, roomV, mazeCost, mazeFits);
+  const int x0 = std::max(0, std::min(a.x, b.x) - margin), x1 = std::min(g.nx - 1, std::max(a.x, b.x) + margin);
+  const int y0 = std::max(0, std::min(a.y, b.y) - margin), y1 = std::min(g.ny - 1, std::max(a.y, b.y) + margin);
+  const int W = x1 - x0 + 1, H = y1 - y0 + 1;
+  std::vector<double> ph(static_cast<size_t>(W) * H), pv(static_cast<size_t>(W) * H);
+  std::vector<int> bh(static_cast<size_t>(W) * H), bv(static_cast<size_t>(W) * H);
+  detourProbePart2(g, usage, prices, amount, x0, x1, y0, y1, W, H, ph, pv, bh, bv);
+  auto rowC = [&](int y, int xa, int xb) {
+    size_t r = static_cast<size_t>(y - y0) * W;
+    return std::fabs(ph[r + (xb - x0)] - ph[r + (xa - x0)]);
+  };
+  auto rowB = [&](int y, int xa, int xb) {
+    size_t r = static_cast<size_t>(y - y0) * W;
+    return std::abs(bh[r + (xb - x0)] - bh[r + (xa - x0)]);
+  };
+  auto colC = [&](int x, int ya, int yb) {
+    size_t c = static_cast<size_t>(x - x0) * H;
+    return std::fabs(pv[c + (yb - y0)] - pv[c + (ya - y0)]);
+  };
+  auto colB = [&](int x, int ya, int yb) {
+    size_t c = static_cast<size_t>(x - x0) * H;
+    return std::abs(bv[c + (yb - y0)] - bv[c + (ya - y0)]);
+  };
+  auto lCost = [&](Point p, Point q, bool hFirst, double &cost) {
+    if (hFirst) {
+      cost += rowC(p.y, p.x, q.x) + colC(q.x, p.y, q.y);
+      return rowB(p.y, p.x, q.x) + colB(q.x, p.y, q.y);
+    }
+    cost += colC(p.x, p.y, q.y) + rowC(q.y, p.x, q.x);
+    return colB(p.x, p.y, q.y) + rowB(q.y, p.x, q.x);
+  };
+  std::priority_queue<DetourProbeCand> keep; // the 64 cheapest that fit, largest on top
+  detourProbePart3(a, b, x0, x1, y0, y1, lCost, keep);
+  std::vector<DetourProbeCand> cands;
+  detourProbePart4(keep, cands);
+  double best = std::numeric_limits<double>::infinity();
+  const long long ka = key(a.x, a.y), kb = key(b.x, b.y);
+  detourProbePart5(a, b, tree, key, cands, best, ka, kb);
+  DetourProbeStats &st = gDetourStats;
+  detourProbePart6(mazeNs, t0, mazeCost, mazeFits, W, H, best, st);
 }
 void reportDetourProbe(std::ostream &os) {
   const DetourProbeStats &st = gDetourStats;
@@ -5965,21 +6025,19 @@ AcceptMode refineAcceptFor(const RefineSettings &rs, long long total) {
   return (rs.keepAbove > 0 && total >= rs.keepAbove) ? AcceptMode::kKeep : rs.accept;
 }
 
-RefineReport refine2D(const Design &d, std::vector<RoutedNet> &nets, const RefineSettings &rs,
-                      bool trace, const std::atomic<bool> *cancel = nullptr) {
-  const RoutingGrid &g = d.grid;
-  RefineReport rep;
-  Usage usage = usageFromCharges(g, nets);
-  Prices prices(g);
+// refine2D, part 1: the next statements of the test
+template <class T0, class T1> void refine2DPart1(T0 &usage, T1 &prices) {
   prices.model = CostModel::kRefine;
   prices.live = &usage;
-  LayerPlan lp(g);
-  SearchRegion region;
-  auto stageStart = std::chrono::steady_clock::now();
-  long long total = totalOverflow(g, usage);
+}
+
+// refine2D, part 2: the next statements of the test
+template <class T0, class T1> void refine2DPart2(T0 &rep, T1 &total) {
   rep.before = rep.after = total;
-  std::vector<long long> bestAfter{rep.after};
-  NetDelta best; // pd35route: the best state as a delta (was a full copy)
+}
+
+// refine2D, part 3: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10> void refine2DPart3(T0 &nets, T1 &rs, T2 &trace, T3 &g, T4 &rep, T5 &usage, T6 &prices, T7 &lp, T8 &region, T9 &total, T10 &bestAfter) {
   if (rs.shiftK > 0 && total > 0) { // Part 152: make room before the first iteration
     const ShiftOutcome so = shiftLegalPieces(g, usage, nets, rs.shiftK, rs.shiftRadius);
     rep.shiftCandidates = so.candidates;
@@ -6016,8 +6074,10 @@ RefineReport refine2D(const Design &d, std::vector<RoutedNet> &nets, const Refin
     rep.after = total;
     bestAfter.assign(1, rep.after);
   }
-  // Part 213: the acceptance this stage uses -- keep when it enters at or above rs.keepAbove.
-  const AcceptMode accept = refineAcceptFor(rs, total);
+}
+
+// refine2D, part 4: the next statements of the test
+template <class T0, class T1, class T2, class T3> void refine2DPart4(T0 &rs, T1 &trace, T2 &total, T3 &accept) {
   if (trace && rs.keepAbove > 0) {
     std::cerr << "refinement: entering at " << total << " units of 2D overflow, "
               << (accept == AcceptMode::kKeep && rs.accept != AcceptMode::kKeep
@@ -6025,111 +6085,154 @@ RefineReport refine2D(const Design &d, std::vector<RoutedNet> &nets, const Refin
                       : "acceptance unchanged")
               << "\n";
   }
-  // Part 147: annealed acceptance, on this thread for this stage only.
-  const bool anneal = rs.annealT0 > 0 && accept == AcceptMode::kRevert;
+}
+
+// refine2D, part 5: the next statements of the test
+template <class T0, class T1> void refine2DPart5(T0 &rs, T1 &anneal) {
   if (anneal) {
     gAnneal = AnnealState{};
     gAnneal.on = true;
     gAnneal.rng = 0x51ED2701ULL ^ (static_cast<uint64_t>(rs.seed) << 32);
   }
-  for (int it = 0; it < rs.iters && total > 0; ++it) {
-    if (cancel && cancel->load()) { // Part 168: a speculative variant no longer needed
-      rep.cancelled = true;
-      break;
+}
+
+// refine2DPart6Case, part 1: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void refine2DPart6CasePart1(T0 &nets, T1 &g, T2 &usage, T3 &ov, T4 &bbox) {
+  for (size_t i = 0; i < nets.size(); ++i) {
+    const RoutedNet &rn = nets[i];
+    if (rn.giant || rn.pts.size() < 2) {
+      continue;
     }
-    std::vector<long long> ov(nets.size(), 0);
-    std::vector<int> bbox(nets.size(), 0);
-    for (size_t i = 0; i < nets.size(); ++i) {
-      const RoutedNet &rn = nets[i];
-      if (rn.giant || rn.pts.size() < 2) {
+    ov[i] = netOverflowAmount(g, usage, rn);
+    int x0 = rn.pts[0].x, x1 = x0, y0 = rn.pts[0].y, y1 = y0;
+    for (const Point &p : rn.pts) {
+      x0 = std::min(x0, p.x);
+      x1 = std::max(x1, p.x);
+      y0 = std::min(y0, p.y);
+      y1 = std::max(y1, p.y);
+    }
+    bbox[i] = (x1 - x0) + (y1 - y0);
+  }
+}
+
+// refine2DPart6Case, part 2: the next statements of the test
+template <class T0, class T1> void refine2DPart6CasePart2(T0 &rep, T1 &margin) {
+  rep.lastMargin = margin;
+}
+
+// refine2DPart6Case, part 3: the next statements of the test
+template <class T0, class T1, class T2> void refine2DPart6CasePart3(T0 &rs, T1 &anneal, T2 &it) {
+  if (anneal) { // Part 147
+    gAnneal.T = rs.annealT0 * detmath::pow(rs.annealAlpha, static_cast<double>(it));
+  }
+}
+
+// refine2DPart6Case, part 4: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20> void refine2DPart6CasePart4(T0 &nets, T1 &rs, T2 &trace, T3 &g, T4 &rep, T5 &usage, T6 &prices, T7 &lp, T8 &region, T9 &total, T10 &best, T11 &accept, T12 &anneal, T13 &it, T14 &ov, T15 &bbox, T16 &margin, T17 &rerouted, T18 &reverted, T19 &worse0, T20 &kept0) {
+  for (size_t i : refineOrderFor(ov, bbox, rs, it)) {
+    RoutedNet &rn = nets[i];
+    if (!netOverflowed(g, usage, rn)) {
+      continue; // an earlier reroute this iteration already cleared it
+    }
+    best.save(nets, i);
+    if (rs.pieces) {
+      PieceStats ps = rerouteNetPieces(g, usage, prices, lp, region, rn, margin, accept, nullptr);
+      if (ps.ok) {
+        rerouted += ps.pieces;
+        reverted += ps.reverted;
         continue;
       }
-      ov[i] = netOverflowAmount(g, usage, rn);
-      int x0 = rn.pts[0].x, x1 = x0, y0 = rn.pts[0].y, y1 = y0;
-      for (const Point &p : rn.pts) {
-        x0 = std::min(x0, p.x);
-        x1 = std::max(x1, p.x);
-        y0 = std::min(y0, p.y);
-        y1 = std::max(y1, p.y);
-      }
-      bbox[i] = (x1 - x0) + (y1 - y0);
     }
-    int margin = stageMargin(rs.boxInit, rs.boxInc, it, rs.boxCap);
-    rep.lastMargin = margin;
-    int rerouted = 0, reverted = 0;
-    if (anneal) { // Part 147
-      gAnneal.T = rs.annealT0 * detmath::pow(rs.annealAlpha, static_cast<double>(it));
-    }
-    const long long worse0 = gAnneal.worse, kept0 = gAnneal.kept;
-    for (size_t i : refineOrderFor(ov, bbox, rs, it)) {
-      RoutedNet &rn = nets[i];
-      if (!netOverflowed(g, usage, rn)) {
-        continue; // an earlier reroute this iteration already cleared it
+    std::vector<ChargeRecord> oldCharges = rn.charges;
+    std::vector<Seg> oldSegs = rn.segs;
+    long long localBefore = overflowOverUnion(g, usage, oldCharges, oldCharges);
+    rn.boxMargin = margin;
+    routeNetSlowMSMV(g, prices, usage, lp, region, 0.0, rn);
+    ++rerouted;
+    long long localAfter = overflowOverUnion(g, usage, oldCharges, rn.charges);
+    if (revertReroute(accept, localBefore, localAfter)) {
+      for (const ChargeRecord &c : rn.charges) {
+        undoCharge(g, usage, c);
       }
-      best.save(nets, i);
-      if (rs.pieces) {
-        PieceStats ps = rerouteNetPieces(g, usage, prices, lp, region, rn, margin, accept, nullptr);
-        if (ps.ok) {
-          rerouted += ps.pieces;
-          reverted += ps.reverted;
-          continue;
-        }
-      }
-      std::vector<ChargeRecord> oldCharges = rn.charges;
-      std::vector<Seg> oldSegs = rn.segs;
-      long long localBefore = overflowOverUnion(g, usage, oldCharges, oldCharges);
-      rn.boxMargin = margin;
-      routeNetSlowMSMV(g, prices, usage, lp, region, 0.0, rn);
-      ++rerouted;
-      long long localAfter = overflowOverUnion(g, usage, oldCharges, rn.charges);
-      if (revertReroute(accept, localBefore, localAfter)) {
-        for (const ChargeRecord &c : rn.charges) {
-          undoCharge(g, usage, c);
-        }
-        rn.charges = oldCharges;
-        rn.segs = oldSegs;
-        for (const ChargeRecord &c : rn.charges) {
-          if (c.horizontal) {
-            for (int x = c.a; x < c.b; ++x) {
-              usage.h[g.hIndex(x, c.cross, c.layer)] += c.amount;
-            }
-          } else {
-            for (int y = c.a; y < c.b; ++y) {
-              usage.v[g.vIndex(c.cross, y, c.layer)] += c.amount;
-            }
+      rn.charges = oldCharges;
+      rn.segs = oldSegs;
+      for (const ChargeRecord &c : rn.charges) {
+        if (c.horizontal) {
+          for (int x = c.a; x < c.b; ++x) {
+            usage.h[g.hIndex(x, c.cross, c.layer)] += c.amount;
+          }
+        } else {
+          for (int y = c.a; y < c.b; ++y) {
+            usage.v[g.vIndex(c.cross, y, c.layer)] += c.amount;
           }
         }
-        ++reverted;
       }
+      ++reverted;
     }
-    total = totalOverflow(g, usage);
-    rep.itersRun = it + 1;
-    if (trace) {
-      std::cerr << "refine iter " << it << " margin " << margin << ": 2D overflow " << total
-                << " (rerouted " << rerouted << ", reverted " << reverted << ")";
-      if (anneal) {
-        std::cerr << " anneal T " << gAnneal.T << ": kept " << gAnneal.kept - kept0 << " of "
-                  << gAnneal.worse - worse0 << " worse";
-      }
-      std::cerr << "\n";
+  }
+  total = totalOverflow(g, usage);
+  rep.itersRun = it + 1;
+  if (trace) {
+    std::cerr << "refine iter " << it << " margin " << margin << ": 2D overflow " << total
+              << " (rerouted " << rerouted << ", reverted " << reverted << ")";
+    if (anneal) {
+      std::cerr << " anneal T " << gAnneal.T << ": kept " << gAnneal.kept - kept0 << " of "
+                << gAnneal.worse - worse0 << " worse";
     }
-    if (total < rep.after) {
-      rep.after = total;
-      best.mark();
-      rep.longestWait = std::max(rep.longestWait, it - rep.lastGain - 1); // Part 168 (trace)
-      rep.lastGain = it;
-    }
-    bestAfter.push_back(rep.after);
-    if (total > 0 && plateauReached(bestAfter, rs.plateau, rs.plateauGain, rs.plateauMin)) {
-      rep.plateaued = true;
-      break;
-    }
-    if (total > 0 && rs.lowStop > 0 && rep.after < rs.plateauMin && // Part 168
-        plateauReached(bestAfter, rs.lowStop, 0.0, 0)) {
-      rep.lowStopped = true;
+    std::cerr << "\n";
+  }
+}
+
+// refine2DPart6Case, part 5: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void refine2DPart6CasePart5(T0 &rep, T1 &total, T2 &bestAfter, T3 &best, T4 &it) {
+  if (total < rep.after) {
+    rep.after = total;
+    best.mark();
+    rep.longestWait = std::max(rep.longestWait, it - rep.lastGain - 1); // Part 168 (trace)
+    rep.lastGain = it;
+  }
+  bestAfter.push_back(rep.after);
+}
+
+// refine2DPart6Case: the body of a loop of refine2DPart6.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15> bool refine2DPart6Case(T0 &nets, T1 &rs, T2 &trace, T3 &cancel, T4 &g, T5 &rep, T6 &usage, T7 &prices, T8 &lp, T9 &region, T10 &total, T11 &bestAfter, T12 &best, T13 &accept, T14 &anneal, T15 &it) {
+  if (cancel && cancel->load()) { // Part 168: a speculative variant no longer needed
+    rep.cancelled = true;
+    return true;
+  }
+  std::vector<long long> ov(nets.size(), 0);
+  std::vector<int> bbox(nets.size(), 0);
+  refine2DPart6CasePart1(nets, g, usage, ov, bbox);
+  int margin = stageMargin(rs.boxInit, rs.boxInc, it, rs.boxCap);
+  refine2DPart6CasePart2(rep, margin);
+  int rerouted = 0, reverted = 0;
+  refine2DPart6CasePart3(rs, anneal, it);
+  const long long worse0 = gAnneal.worse, kept0 = gAnneal.kept;
+  refine2DPart6CasePart4(nets, rs, trace, g, rep, usage, prices, lp, region, total, best, accept, anneal, it, ov, bbox, margin, rerouted, reverted, worse0, kept0);
+  refine2DPart6CasePart5(rep, total, bestAfter, best, it);
+  if (total > 0 && plateauReached(bestAfter, rs.plateau, rs.plateauGain, rs.plateauMin)) {
+    rep.plateaued = true;
+    return true;
+  }
+  if (total > 0 && rs.lowStop > 0 && rep.after < rs.plateauMin && // Part 168
+      plateauReached(bestAfter, rs.lowStop, 0.0, 0)) {
+    rep.lowStopped = true;
+    return true;
+  }
+  return false;
+}
+
+// refine2D, part 6: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14> void refine2DPart6(T0 &nets, T1 &rs, T2 &trace, T3 &cancel, T4 &g, T5 &rep, T6 &usage, T7 &prices, T8 &lp, T9 &region, T10 &total, T11 &bestAfter, T12 &best, T13 &accept, T14 &anneal) {
+  for (int it = 0; it < rs.iters && total > 0; ++it) {
+    if (refine2DPart6Case(nets, rs, trace, cancel, g, rep, usage, prices, lp, region, total, bestAfter, best, accept, anneal, it)) {
       break;
     }
   }
+}
+
+// refine2D, part 7: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void refine2DPart7(T0 &nets, T1 &rep, T2 &stageStart, T3 &best, T4 &anneal) {
   best.restore(nets);
   if (anneal) { // Part 147
     rep.annealWorse = gAnneal.worse;
@@ -6137,6 +6240,29 @@ RefineReport refine2D(const Design &d, std::vector<RoutedNet> &nets, const Refin
     gAnneal.on = false;
   }
   rep.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - stageStart).count();
+}
+
+RefineReport refine2D(const Design &d, std::vector<RoutedNet> &nets, const RefineSettings &rs,
+                      bool trace, const std::atomic<bool> *cancel = nullptr) {
+  const RoutingGrid &g = d.grid;
+  RefineReport rep;
+  Usage usage = usageFromCharges(g, nets);
+  Prices prices(g);
+  refine2DPart1(usage, prices);
+  LayerPlan lp(g);
+  SearchRegion region;
+  auto stageStart = std::chrono::steady_clock::now();
+  long long total = totalOverflow(g, usage);
+  refine2DPart2(rep, total);
+  std::vector<long long> bestAfter{rep.after};
+  NetDelta best; // pd35route: the best state as a delta (was a full copy)
+  refine2DPart3(nets, rs, trace, g, rep, usage, prices, lp, region, total, bestAfter);
+  const AcceptMode accept = refineAcceptFor(rs, total);
+  refine2DPart4(rs, trace, total, accept);
+  const bool anneal = rs.annealT0 > 0 && accept == AcceptMode::kRevert;
+  refine2DPart5(rs, anneal);
+  refine2DPart6(nets, rs, trace, cancel, g, rep, usage, prices, lp, region, total, bestAfter, best, accept, anneal);
+  refine2DPart7(nets, rep, stageStart, best, anneal);
   return rep;
 }
 
@@ -6606,34 +6732,30 @@ void regionA1Replay(const RoutingGrid &g, const std::vector<RoutedNet> &nets, co
                     bool pieces, int round);
 
 // One region stage as configured; regionNegotiate (below) adds Part 167's sequential rerun.
-RegionReport regionNegotiateOnce(const Design &d, std::vector<RoutedNet> &nets, const RegionSettings &rs,
-                                 bool trace, const std::atomic<bool> *cancel) {
-  const RoutingGrid &g = d.grid;
-  RegionReport rep;
-  auto stageStart = std::chrono::steady_clock::now();
-  Usage usage = usageFromCharges(g, nets);
+// regionNegotiateOnce, part 1: the next statements of the test
+template <class T0, class T1, class T2> void regionNegotiateOncePart1(T0 &g, T1 &rep, T2 &usage) {
   rep.before = rep.after = totalOverflow(g, usage);
-  if (!overflowRegion(g, usage, rs.expand, rep.box)) {
-    return rep;
-  }
-  std::vector<long long> bestAfter{rep.after};
-  long long popsAtStart = gSearchPops;
-  std::vector<long long> popsAfter{gSearchPops};
-  std::vector<long long> reroutesAfter{0}; // Part 199: cumulative reroutes, alongside popsAfter
-  std::vector<size_t> members;
+}
+
+// regionNegotiateOnce, part 2: the next statements of the test
+template <class T0, class T1, class T2> void regionNegotiateOncePart2(T0 &nets, T1 &rep, T2 &members) {
   for (size_t i = 0; i < nets.size(); ++i) {
     if (!nets[i].giant && nets[i].pts.size() >= 2 && netTouchesBox(nets[i], rep.box)) {
       members.push_back(i);
     }
   }
   rep.regionNets = static_cast<int>(members.size());
-  Prices prices(g);
-  CostSettings cs;
+}
+
+// regionNegotiateOnce, part 3: the next statements of the test
+template <class T0, class T1, class T2, class T3> void regionNegotiateOncePart3(T0 &rs, T1 &usage, T2 &prices, T3 &cs) {
   cs.model = CostModel::kPresentDemand;
   cs.wlFloor = rs.wlFloor; // Part 138 (0 = NTHU's decay, as before)
   configureCostModel(prices, usage, cs);
-  // pd22route: virtual capacity around the overflow the stage starts from.
-  std::vector<int> vredH, vredV;
+}
+
+// regionNegotiateOnce, part 4: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7> void regionNegotiateOncePart4(T0 &rs, T1 &trace, T2 &g, T3 &rep, T4 &usage, T5 &prices, T6 &vredH, T7 &vredV) {
   if (rs.vcapTracks > 0) {
     rep.vcapReduction = rs.vcapTracks * (1 + g.minSpacing[0]);
     rep.vcapEdges = virtualCapZone(g, usage, rep.vcapReduction, rs.vcapRadius, vredH, vredV);
@@ -6645,8 +6767,10 @@ RegionReport regionNegotiateOnce(const Design &d, std::vector<RoutedNet> &nets, 
                 << rs.vcapTracks << " tracks)\n";
     }
   }
-  // Part 135: Lagrangian multipliers, all 0 at the start
-  std::vector<double> lagH, lagV;
+}
+
+// regionNegotiateOnce, part 5: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5> void regionNegotiateOncePart5(T0 &rs, T1 &trace, T2 &usage, T3 &prices, T4 &lagH, T5 &lagV) {
   if (rs.lagrange > 0) {
     lagH.assign(usage.h.size(), 0.0);
     lagV.assign(usage.v.size(), 0.0);
@@ -6657,17 +6781,18 @@ RegionReport regionNegotiateOnce(const Design &d, std::vector<RoutedNet> &nets, 
   if (rs.overSlack >= 0 && trace) {
     std::cerr << "region over-capacity cost: demand priced at most capacity + " << rs.overSlack << " x capacity\n";
   }
-  LayerPlan lp(g);
-  SearchRegion region;
-  std::vector<std::pair<std::vector<ChargeRecord>, std::vector<Seg>>> best;
+}
+
+// regionNegotiateOnce, part 6: the next statements of the test
+template <class T0, class T1, class T2> void regionNegotiateOncePart6(T0 &nets, T1 &members, T2 &best) {
   for (size_t i : members) {
     best.push_back({nets[i].charges, nets[i].segs});
   }
   gSearchTrace = SearchTraceStats{}; // Part 138 (trace): this stage's rounds only
-  // Part 140 (trace only): the region dump.
-  std::unique_ptr<std::ofstream> dump;
-  std::vector<int> haloH, haloV;
-  const int haloUnit = 1 + g.minSpacing[0];
+}
+
+// regionNegotiateOnce, part 7: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void regionNegotiateOncePart7(T0 &rs, T1 &g, T2 &rep, T3 &members, T4 &dump) {
   if (!gRegionDumpPrefix.empty()) {
     dump = std::make_unique<std::ofstream>(gRegionDumpPrefix + "." + rs.dumpTag + ".txt");
     if (!*dump) {
@@ -6676,9 +6801,10 @@ RegionReport regionNegotiateOnce(const Design &d, std::vector<RoutedNet> &nets, 
     *dump << "G " << g.nx << " " << g.ny << " members " << members.size() << " start " << rep.before
           << " lagrange " << rs.lagrange << " vcap " << rs.vcapTracks << " over " << rs.overSlack << "\n";
   }
-  // Part 144: damping state.
-  std::vector<uint32_t> incH, incV;
-  uint32_t incStamp = 0;
+}
+
+// regionNegotiateOnce, part 8: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void regionNegotiateOncePart8(T0 &rs, T1 &usage, T2 &prices, T3 &incH, T4 &incV) {
   if (rs.damp > 0) {
     incH.assign(usage.h.size(), 0);
     incV.assign(usage.v.size(), 0);
@@ -6686,409 +6812,519 @@ RegionReport regionNegotiateOnce(const Design &d, std::vector<RoutedNet> &nets, 
     prices.incV = &incV;
     prices.incBeta = rs.damp;
   }
-  std::vector<int> lastRerouted(rs.cooldown > 0 ? members.size() : 0, -1000000);
-  // Part 150: the wall-aware heuristic's table, this stage's own (each portfolio variant on its own thread).
-  WallBound wall;
+}
+
+// regionNegotiateOnce, part 9: the next statements of the test
+template <class T0, class T1, class T2> void regionNegotiateOncePart9(T0 &rs, T1 &g, T2 &wall) {
   wall.B = rs.wallB;
   wall.amount = 1 + g.minSpacing[0];
-  WallBound *const savedWall = gWall;
-  // Part 138: per-net margins for the evidence rule (unused otherwise).
-  const int evCap = rs.boxCap > 0 ? rs.boxCap : std::numeric_limits<int>::max();
-  std::vector<int> evMargin(rs.evidenceStep > 0 ? members.size() : 0, std::min(rs.boxInit, evCap));
-  // Part 161: the adaptive batched stage's budget, and whether it has switched to sequential rounds
-  const bool pathA = !rs.dumpTag.empty() && rs.dumpTag[0] == 'A';
-  const bool batchEntry = rs.batchMax <= 0 || rep.before <= rs.batchMax; // Part 165
+}
+
+// regionNegotiateOnce, part 10: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void regionNegotiateOncePart10(T0 &rs, T1 &trace, T2 &rep, T3 &pathA, T4 &batchEntry) {
   if (rs.batch > 0 && pathA && trace) {
     std::cerr << "region stage: " << rep.before << " units of 2D overflow entering; "
               << (batchEntry ? "batched rounds on " + std::to_string(batchThreads()) + " threads"
                              : "sequential rounds (above PD39ROUTE_REGION_BATCH_MAX " + std::to_string(rs.batchMax) + ")")
               << "\n";
   }
-  const bool adaptive = rs.batch > 0 && rs.batchAdapt > 0 && pathA && batchEntry;
-  const int budget = rs.batch > 0 && pathA && batchEntry && rs.batchRounds > 0 // Part 163
-                         ? static_cast<int>(std::min<long long>(1000000, 1LL * rs.rounds * rs.batchRounds))
-                         : rs.rounds;
-  const int roundCap = adaptive ? static_cast<int>(std::min<long long>(1000000, 1LL * budget * rs.batchAdapt))
-                                : budget;
-  bool switched = false;
-  // Part 167: the members' entry routes, for a sequential rerun if the batched rounds fall short
-  std::vector<RoutedNet> entryRoutes;
+}
+
+// regionNegotiateOnce, part 11: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5> void regionNegotiateOncePart11(T0 &nets, T1 &rs, T2 &members, T3 &pathA, T4 &batchEntry, T5 &entryRoutes) {
   if (rs.batchFallback > 0 && rs.batch > 0 && pathA && batchEntry) {
     entryRoutes.reserve(members.size());
     for (size_t i : members) {
       entryRoutes.push_back(nets[i]);
     }
   }
-  double spent = 0;                 // Part 161: the budget used, in sequential rounds
-  std::vector<long long> trajBest; // Part 161: the best round total so far, per round -- the stage's own
-                                    // trajectory, not its start (round 0 throws every member up, and the stage
-                                    // takes ~50 rounds to come back below where it began)
-  for (int r = 0; r < roundCap && spent < budget - 1e-9; ++r) {
-    if (cancel && cancel->load()) {
-      rep.cancelled = true;
-      break;
-    }
-    int rerouted = 0;
-    long long roundLimited = 0, roundGrew = 0;
-    rep.lastMargin = stageMargin(rs.boxInit, rs.boxGrow, r, rs.boxCap);
-    if (dump) {
-      edgeHalo(g, usage, haloUnit, haloH, haloV); // Part 140: at the round's start
-    }
-    const bool wallOn = rs.wallB > 0 && r >= rs.wallFrom; // Part 150
-    if (wallOn) {
-      wallBuild(wall, g, prices);
-    }
-    gWall = wallOn ? &wall : nullptr;
-    // Part 157 (trace only): the A1 measurements, on path A's own stage, in rounds without per-net state
-    const bool a1 = rs.dumpTag == "A" &&
-                    std::find(gRegionA1Rounds.begin(), gRegionA1Rounds.end(), r) != gRegionA1Rounds.end();
-    std::vector<int> a1Chain;     // per tile: the longest chain of nets whose writes reach it, this round
-    std::vector<double> a1Weight; // per tile: the same, weighted by each net's search work
-    int a1MaxChain = 0;
-    double a1MaxWeight = 0, a1Seconds = 0;
-    long long a1Nets = 0, a1Pops = 0;
-    if (a1) {
-      if (rs.evidenceStep > 0 || rs.cooldown > 0 || rs.damp > 0 || wallOn) {
-        std::cerr << "region A1 round " << r << ": skipped (evidence boxes, cooldown, damping or the wall bound "
-                     "keep per-net state the replay does not copy)\n";
-      } else {
-        std::vector<size_t> list;
-        for (size_t k = 0; k < members.size(); ++k) {
-          if ((r == 0 && !gRegionRound0Over) || netOverflowed(g, usage, nets[members[k]])) {
-            list.push_back(members[k]);
-          }
-        }
-        regionA1Replay(g, nets, list, usage, prices, lp, stageMargin(rs.boxInit, rs.boxGrow, r, rs.boxCap),
-                       (r == 0 && !gRegionRound0Over) ? &rep.box : nullptr, rs.pieces, r);
-        a1Chain.assign(static_cast<size_t>(g.nx) * g.ny, 0);
-        a1Weight.assign(a1Chain.size(), 0.0);
-      }
-    }
-    const bool a1Seq = !a1Chain.empty();
-    const auto a1T0 = std::chrono::steady_clock::now();
-    const bool batched = rs.batch > 0 && pathA && batchEntry &&  // Part 159: path A only; Part 165: entry gate
-                         (rs.batchUntil == 0 || r < rs.batchUntil) && // Part 160
-                         !switched;                                    // Part 161
-    if (batched && (rs.evidenceStep > 0 || rs.cooldown > 0 || rs.damp > 0 || wallOn)) {
-      fail("PD39ROUTE_REGION_BATCH: a batched region stage cannot run with evidence boxes, cooldown, damping or the "
-           "wall bound (a portfolio variant asked for one)");
-    }
-    // Part 236 (trace only): the speculative-exact ceiling of the sequential round, per window size
-    const bool spec = !gRegionSpec.empty() && !batched && !a1Seq;
-    std::vector<SpecWindow> specW;
-    if (spec) {
-      for (int B : gRegionSpec) {
-        SpecWindow w;
-        w.B = B;
-        w.stamp.assign(static_cast<size_t>(g.nx) * g.ny, 0);
-        specW.push_back(std::move(w));
-      }
-    }
-    std::vector<int> specRead;
-    auto specTiles = [&](const std::vector<ChargeRecord> &cs, const std::function<void(int)> &f) {
-      for (const ChargeRecord &ch : cs) {
-        for (int t = ch.a; t <= ch.b; ++t) {
-          f((ch.horizontal ? ch.cross : t) * g.nx + (ch.horizontal ? t : ch.cross));
-        }
-      }
-    };
-    RegionBatchStats bstats;
-    if (batched) {
-      std::vector<size_t> list; // the round's nets: overflowed at its start (every member in round 0)
+}
+
+// regionNegotiateOncePart12Case, part 1: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void regionNegotiateOncePart12CasePart1(T0 &rs, T1 &g, T2 &rep, T3 &usage, T4 &dump, T5 &haloH, T6 &haloV, T7 &haloUnit, T8 &r) {
+  rep.lastMargin = stageMargin(rs.boxInit, rs.boxGrow, r, rs.boxCap);
+  if (dump) {
+    edgeHalo(g, usage, haloUnit, haloH, haloV); // Part 140: at the round's start
+  }
+}
+
+// regionNegotiateOncePart12Case, part 2: the next statements of the test
+template <class T0, class T1, class T2, class T3> void regionNegotiateOncePart12CasePart2(T0 &g, T1 &prices, T2 &wall, T3 &wallOn) {
+  if (wallOn) {
+    wallBuild(wall, g, prices);
+  }
+  gWall = wallOn ? &wall : nullptr;
+}
+
+// regionNegotiateOncePart12Case, part 3: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12> void regionNegotiateOncePart12CasePart3(T0 &nets, T1 &rs, T2 &g, T3 &rep, T4 &usage, T5 &members, T6 &prices, T7 &lp, T8 &r, T9 &wallOn, T10 &a1, T11 &a1Chain, T12 &a1Weight) {
+  if (a1) {
+    if (rs.evidenceStep > 0 || rs.cooldown > 0 || rs.damp > 0 || wallOn) {
+      std::cerr << "region A1 round " << r << ": skipped (evidence boxes, cooldown, damping or the wall bound "
+                   "keep per-net state the replay does not copy)\n";
+    } else {
+      std::vector<size_t> list;
       for (size_t k = 0; k < members.size(); ++k) {
         if ((r == 0 && !gRegionRound0Over) || netOverflowed(g, usage, nets[members[k]])) {
           list.push_back(members[k]);
         }
       }
-      bstats = regionBatchedRound(g, nets, list, usage, prices, lp, stageMargin(rs.boxInit, rs.boxGrow, r, rs.boxCap),
-                                  (r == 0 && !gRegionRound0Over) ? &rep.box : nullptr, rs.pieces, r, rs.batch, rs.batchSpread, rs.batchBox);
-      rerouted = static_cast<int>(bstats.rerouted);
-      rep.threadsMin = rep.threadsMin > 0 ? std::min(rep.threadsMin, bstats.threads) : bstats.threads;
-      rep.threadsMax = std::max(rep.threadsMax, bstats.threads);
-    } else {
-      for (size_t k = 0; k < members.size(); ++k) {
-        RoutedNet &rn = nets[members[k]];
-        if ((r > 0 || gRegionRound0Over) && !netOverflowed(g, usage, rn)) {
-          continue;
-        }
-        const int margin = rs.evidenceStep > 0 ? evMargin[k] : stageMargin(rs.boxInit, rs.boxGrow, r, rs.boxCap);
-        // Part 157: what this reroute can read -- the net's box plus the search margin -- and the chain into it
-        NetBox a1Box;
-        int a1In = 0;
-        double a1WIn = 0;
-        std::vector<ChargeRecord> a1Old;
-        if (a1Seq) {
-          a1Box = netBoxOf(g, rn);
-          a1Box.x0 = std::max(0, a1Box.x0 - margin);
-          a1Box.y0 = std::max(0, a1Box.y0 - margin);
-          a1Box.x1 = std::min(g.nx - 1, a1Box.x1 + margin);
-          a1Box.y1 = std::min(g.ny - 1, a1Box.y1 + margin);
-          for (int y = a1Box.y0; y <= a1Box.y1; ++y) {
-            for (int x = a1Box.x0; x <= a1Box.x1; ++x) {
-              const size_t t = static_cast<size_t>(y) * g.nx + x;
-              a1In = std::max(a1In, a1Chain[t]);
-              a1WIn = std::max(a1WIn, a1Weight[t]);
-            }
-          }
-          a1Old = rn.charges;
-        }
-        if (rs.cooldown > 0) { // Part 144: sit out the rounds after a reroute
-          if (r - lastRerouted[k] <= rs.cooldown) {
-            continue;
-          }
-          lastRerouted[k] = r;
-        }
-        if (rs.damp > 0) {       // Part 144: stamp the net's current route
-          if (++incStamp == 0) { // wrapped: clear and restart
-            std::fill(incH.begin(), incH.end(), 0);
-            std::fill(incV.begin(), incV.end(), 0);
-            incStamp = 1;
-          }
-          prices.incStamp = incStamp;
-          for (const ChargeRecord &c : rn.charges) {
-            for (int t = c.a; t < c.b; ++t) {
-              if (c.horizontal) {
-                incH[g.hIndex(t, c.cross, 0)] = incStamp;
-              } else {
-                incV[g.vIndex(c.cross, t, 0)] = incStamp;
-              }
-            }
-          }
-        }
-        if (wallOn) { // Part 150: what the net's own rip-up will make cheaper
-          wallLower(wall, g, prices, usage, rn.charges);
-        }
-        std::vector<ChargeRecord> specOld;
-        if (spec) { // Part 236: the reroute's reads start with its own route (its overflow test reads it)
-          specRead.clear();
-          specOld = rn.charges;
-          specTiles(specOld, [&](int t) { specRead.push_back(t); });
-          gReadNx = g.nx;
-          gReadTiles = &specRead;
-        }
-        gSearchDumpHere = true; // Part 153 (trace only)
-        const int haloNow = dump ? netHalo(g, usage, rn, haloH, haloV) : 0;
-        const long long popsBefore = gSearchPops;
-        gBoxLimited = false;
-        bool done = false;
-        if (rs.pieces) {
-          // Round 0: every piece with wire in the box; later: overflowed ones.
-          PieceStats ps = rerouteNetPieces(g, usage, prices, lp, region, rn, margin, AcceptMode::kKeep,
-                                           (r == 0 && !gRegionRound0Over) ? &rep.box : nullptr);
-          if (ps.ok) {
-            rerouted += ps.pieces;
-            done = true;
-          }
-        }
-        if (!done) {
-          rn.boxMargin = margin;
-          routeNetSlowMSMV(g, prices, usage, lp, region, 0.0, rn);
-          ++rerouted;
-        }
-        gSearchDumpHere = false; // Part 153
-        if (spec) {              // Part 236: did an earlier reroute of this window write a tile this one read?
-          gReadTiles = nullptr;
-          const double p = static_cast<double>(gSearchPops - popsBefore);
-          const double T = std::max(1, gThreads);
-          for (SpecWindow &w : specW) {
-            if (w.inWin == w.B) { // the window closes: its parallel phase
-              w.units += std::max(w.winSum / T, w.winMax);
-              ++w.win;
-              w.inWin = 0;
-              w.winSum = w.winMax = 0;
-            }
-            bool conflict = false;
-            for (int t : specRead) {
-              if (w.stamp[static_cast<size_t>(t)] == w.win + 1) {
-                conflict = true;
-                break;
-              }
-            }
-            ++w.nets;
-            ++w.inWin;
-            w.pops += p;
-            w.winSum += p; // every net is searched speculatively
-            w.winMax = std::max(w.winMax, p);
-            if (conflict) { // and searched again, in order, at commit
-              ++w.conflicts;
-              w.conflictPops += p;
-              w.units += p;
-            }
-            specTiles(specOld, [&](int t) { w.stamp[static_cast<size_t>(t)] = w.win + 1; });
-            specTiles(rn.charges, [&](int t) { w.stamp[static_cast<size_t>(t)] = w.win + 1; });
-          }
-        }
-        if (a1Seq) { // Part 157: the net's writes -- every tile of its old and new routes -- carry its chain on
-          const long long p = gSearchPops - popsBefore;
-          const int c = a1In + 1;
-          const double w = a1WIn + static_cast<double>(p);
-          ++a1Nets;
-          a1Pops += p;
-          a1MaxChain = std::max(a1MaxChain, c);
-          a1MaxWeight = std::max(a1MaxWeight, w);
-          auto mark = [&](const std::vector<ChargeRecord> &cs) {
-            for (const ChargeRecord &ch : cs) {
-              for (int t = ch.a; t <= ch.b; ++t) {
-                const int x = ch.horizontal ? t : ch.cross, y = ch.horizontal ? ch.cross : t;
-                const size_t i = static_cast<size_t>(y) * g.nx + x;
-                a1Chain[i] = std::max(a1Chain[i], c);
-                a1Weight[i] = std::max(a1Weight[i], w);
-              }
-            }
-          };
-          mark(a1Old);
-          mark(rn.charges);
-        }
-        if (dump) { // Part 140: N round net margin limited pops halo
-          *dump << "N " << r << " " << members[k] << " " << margin << " " << (gBoxLimited ? 1 : 0) << " "
-                << gSearchPops - popsBefore << " " << haloNow << "\n";
-        }
-        if (rs.evidenceStep > 0) {
-          ++rep.evReroutes;
-          if (gBoxLimited) {
-            ++roundLimited;
-            if (evMargin[k] < evCap && netOverflowed(g, usage, rn)) {
-              evMargin[k] =
-                  static_cast<int>(std::min<long long>(evCap, static_cast<long long>(evMargin[k]) + rs.evidenceStep));
-              ++roundGrew;
-            }
-          }
+      regionA1Replay(g, nets, list, usage, prices, lp, stageMargin(rs.boxInit, rs.boxGrow, r, rs.boxCap),
+                     (r == 0 && !gRegionRound0Over) ? &rep.box : nullptr, rs.pieces, r);
+      a1Chain.assign(static_cast<size_t>(g.nx) * g.ny, 0);
+      a1Weight.assign(a1Chain.size(), 0.0);
+    }
+  }
+}
+
+// regionNegotiateOncePart12Case, part 4: the next statements of the test
+template <class T0, class T1, class T2> void regionNegotiateOncePart12CasePart4(T0 &rs, T1 &wallOn, T2 &batched) {
+  if (batched && (rs.evidenceStep > 0 || rs.cooldown > 0 || rs.damp > 0 || wallOn)) {
+    fail("PD39ROUTE_REGION_BATCH: a batched region stage cannot run with evidence boxes, cooldown, damping or the "
+         "wall bound (a portfolio variant asked for one)");
+  }
+}
+
+// regionNegotiateOncePart12Case, part 5: the next statements of the test
+template <class T0, class T1, class T2> void regionNegotiateOncePart12CasePart5(T0 &g, T1 &spec, T2 &specW) {
+  if (spec) {
+    for (int B : gRegionSpec) {
+      SpecWindow w;
+      w.B = B;
+      w.stamp.assign(static_cast<size_t>(g.nx) * g.ny, 0);
+      specW.push_back(std::move(w));
+    }
+  }
+}
+
+// regionNegotiateOncePart12CasePart6Case: the body of a branch of regionNegotiateOncePart12CasePart6.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10> void regionNegotiateOncePart12CasePart6Case(T0 &nets, T1 &rs, T2 &g, T3 &rep, T4 &usage, T5 &members, T6 &prices, T7 &lp, T8 &r, T9 &rerouted, T10 &bstats) {
+  std::vector<size_t> list; // the round's nets: overflowed at its start (every member in round 0)
+  for (size_t k = 0; k < members.size(); ++k) {
+    if ((r == 0 && !gRegionRound0Over) || netOverflowed(g, usage, nets[members[k]])) {
+      list.push_back(members[k]);
+    }
+  }
+  bstats = regionBatchedRound(g, nets, list, usage, prices, lp, stageMargin(rs.boxInit, rs.boxGrow, r, rs.boxCap),
+                              (r == 0 && !gRegionRound0Over) ? &rep.box : nullptr, rs.pieces, r, rs.batch, rs.batchSpread, rs.batchBox);
+  rerouted = static_cast<int>(bstats.rerouted);
+  rep.threadsMin = rep.threadsMin > 0 ? std::min(rep.threadsMin, bstats.threads) : bstats.threads;
+  rep.threadsMax = std::max(rep.threadsMax, bstats.threads);
+}
+
+// regionNegotiateOncePart12CasePart6Case2Part1Case, part 1: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> void regionNegotiateOncePart12CasePart6Case2Part1CasePart1(T0 &g, T1 &a1Chain, T2 &a1Weight, T3 &a1Seq, T4 &rn, T5 &margin, T6 &a1Box, T7 &a1In, T8 &a1WIn, T9 &a1Old) {
+  if (a1Seq) {
+    a1Box = netBoxOf(g, rn);
+    a1Box.x0 = std::max(0, a1Box.x0 - margin);
+    a1Box.y0 = std::max(0, a1Box.y0 - margin);
+    a1Box.x1 = std::min(g.nx - 1, a1Box.x1 + margin);
+    a1Box.y1 = std::min(g.ny - 1, a1Box.y1 + margin);
+    for (int y = a1Box.y0; y <= a1Box.y1; ++y) {
+      for (int x = a1Box.x0; x <= a1Box.x1; ++x) {
+        const size_t t = static_cast<size_t>(y) * g.nx + x;
+        a1In = std::max(a1In, a1Chain[t]);
+        a1WIn = std::max(a1WIn, a1Weight[t]);
+      }
+    }
+    a1Old = rn.charges;
+  }
+}
+
+// regionNegotiateOncePart12CasePart6Case2Part1Case, part 2: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> void regionNegotiateOncePart12CasePart6Case2Part1CasePart2(T0 &rs, T1 &g, T2 &usage, T3 &prices, T4 &incH, T5 &incV, T6 &incStamp, T7 &wall, T8 &wallOn, T9 &rn) {
+  if (rs.damp > 0) {       // Part 144: stamp the net's current route
+    if (++incStamp == 0) { // wrapped: clear and restart
+      std::fill(incH.begin(), incH.end(), 0);
+      std::fill(incV.begin(), incV.end(), 0);
+      incStamp = 1;
+    }
+    prices.incStamp = incStamp;
+    for (const ChargeRecord &c : rn.charges) {
+      for (int t = c.a; t < c.b; ++t) {
+        if (c.horizontal) {
+          incH[g.hIndex(t, c.cross, 0)] = incStamp;
+        } else {
+          incV[g.vIndex(c.cross, t, 0)] = incStamp;
         }
       }
     }
-    if (a1Seq) { // Part 157
-      a1Seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - a1T0).count();
-      std::cerr << "region A1 round " << r << " sequential: " << a1Nets << " nets rerouted, " << a1Seconds
-                << " s, pops " << a1Pops << "; exact dependency chain " << a1MaxChain << " (ceiling "
-                << (a1MaxChain > 0 ? double(a1Nets) / a1MaxChain : 0.0) << "x), work-weighted critical path "
-                << a1MaxWeight << " pops (ceiling " << (a1MaxWeight > 0 ? double(a1Pops) / a1MaxWeight : 0.0)
-                << "x)\n";
+  }
+  if (wallOn) { // Part 150: what the net's own rip-up will make cheaper
+    wallLower(wall, g, prices, usage, rn.charges);
+  }
+}
+
+// regionNegotiateOncePart12CasePart6Case2Part1Case, part 3: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5> void regionNegotiateOncePart12CasePart6Case2Part1CasePart3(T0 &g, T1 &spec, T2 &specRead, T3 &specTiles, T4 &rn, T5 &specOld) {
+  if (spec) { // Part 236: the reroute's reads start with its own route (its overflow test reads it)
+    specRead.clear();
+    specOld = rn.charges;
+    specTiles(specOld, [&](int t) { specRead.push_back(t); });
+    gReadNx = g.nx;
+    gReadTiles = &specRead;
+  }
+  gSearchDumpHere = true; // Part 153 (trace only)
+}
+
+// regionNegotiateOncePart12CasePart6Case2Part1Case, part 4: the next statements of the test
+void regionNegotiateOncePart12CasePart6Case2Part1CasePart4() {
+  gBoxLimited = false;
+}
+
+// regionNegotiateOncePart12CasePart6Case2Part1Case, part 5: Round 0: every piece with wire in the box; later: overflowed ones.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17> void regionNegotiateOncePart12CasePart6Case2Part1CasePart5(T0 &rs, T1 &g, T2 &rep, T3 &usage, T4 &prices, T5 &lp, T6 &region, T7 &r, T8 &rerouted, T9 &spec, T10 &specW, T11 &specRead, T12 &specTiles, T13 &rn, T14 &margin, T15 &specOld, T16 &popsBefore, T17 &done) {
+  if (rs.pieces) {
+    // Round 0: every piece with wire in the box; later: overflowed ones.
+    PieceStats ps = rerouteNetPieces(g, usage, prices, lp, region, rn, margin, AcceptMode::kKeep,
+                                     (r == 0 && !gRegionRound0Over) ? &rep.box : nullptr);
+    if (ps.ok) {
+      rerouted += ps.pieces;
+      done = true;
     }
-    if (spec && !specW.empty() && specW[0].nets > 0) { // Part 236
-      std::cerr << "region spec round " << r << ": " << specW[0].nets << " reroutes, pops " << std::fixed
-                << std::setprecision(0) << specW[0].pops << std::setprecision(1);
-      for (SpecWindow &w : specW) {
-        w.units += std::max(w.winSum / std::max(1, gThreads), w.winMax);
-        std::cerr << "; B " << w.B << ": replayed " << w.conflicts << " (" << 100.0 * w.conflicts / w.nets
-                  << "% of reroutes, " << (w.pops > 0 ? 100.0 * w.conflictPops / w.pops : 0.0) << "% of pops), ceiling "
-                  << std::setprecision(2) << (w.units > 0 ? w.pops / w.units : 0.0) << "x on " << gThreads
-                  << " threads" << std::setprecision(1);
-        std::lock_guard<std::mutex> lock(gRegionSpecMutex);
-        gRegionSpecTotal[w.B].first += w.pops;
-        gRegionSpecTotal[w.B].second += w.units;
+  }
+  if (!done) {
+    rn.boxMargin = margin;
+    routeNetSlowMSMV(g, prices, usage, lp, region, 0.0, rn);
+    ++rerouted;
+  }
+  gSearchDumpHere = false; // Part 153
+  if (spec) {              // Part 236: did an earlier reroute of this window write a tile this one read?
+    gReadTiles = nullptr;
+    const double p = static_cast<double>(gSearchPops - popsBefore);
+    const double T = std::max(1, gThreads);
+    for (SpecWindow &w : specW) {
+      if (w.inWin == w.B) { // the window closes: its parallel phase
+        w.units += std::max(w.winSum / T, w.winMax);
+        ++w.win;
+        w.inWin = 0;
+        w.winSum = w.winMax = 0;
       }
-      std::cerr << std::defaultfloat << std::setprecision(6) << "\n";
-    }
-    rep.evLimited += roundLimited;
-    rep.evGrew += roundGrew;
-    advancePresentDemand(prices, usage);
-    if (rs.lagrange > 0) {
-      advanceLagrange(lagH, usage.h, usage.capH, rs.lagrange);
-      advanceLagrange(lagV, usage.v, usage.capV, rs.lagrange);
-    }
-    long long total = totalOverflow(g, usage);
-    rep.roundsRun = r + 1;
-    if (dump) { // Part 140: R round total, then O h|v edge excess for every edge over capacity
-      *dump << "R " << r << " " << total << "\n";
-      for (size_t e = 0; e < usage.h.size(); ++e) {
-        if (usage.h[e] > usage.capH[e]) {
-          *dump << "O h " << e << " " << usage.h[e] - usage.capH[e] << "\n";
+      bool conflict = false;
+      for (int t : specRead) {
+        if (w.stamp[static_cast<size_t>(t)] == w.win + 1) {
+          conflict = true;
+          break;
         }
       }
-      for (size_t e = 0; e < usage.v.size(); ++e) {
-        if (usage.v[e] > usage.capV[e]) {
-          *dump << "O v " << e << " " << usage.v[e] - usage.capV[e] << "\n";
+      ++w.nets;
+      ++w.inWin;
+      w.pops += p;
+      w.winSum += p; // every net is searched speculatively
+      w.winMax = std::max(w.winMax, p);
+      if (conflict) { // and searched again, in order, at commit
+        ++w.conflicts;
+        w.conflictPops += p;
+        w.units += p;
+      }
+      specTiles(specOld, [&](int t) { w.stamp[static_cast<size_t>(t)] = w.win + 1; });
+      specTiles(rn.charges, [&](int t) { w.stamp[static_cast<size_t>(t)] = w.win + 1; });
+    }
+  }
+}
+
+// regionNegotiateOncePart12CasePart6Case2Part1Case, part 6: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21, class T22, class T23, class T24, class T25, class T26> void regionNegotiateOncePart12CasePart6Case2Part1CasePart6(T0 &rs, T1 &g, T2 &rep, T3 &usage, T4 &members, T6 &dump, T7 &evCap, T8 &evMargin, T9 &r, T10 &roundLimited, T11 &roundGrew, T12 &a1Chain, T13 &a1Weight, T14 &a1MaxChain, T15 &a1MaxWeight, T16 &a1Nets, T17 &a1Pops, T18 &a1Seq, T19 &k, T20 &rn, T21 &margin, T22 &a1In, T23 &a1WIn, T24 &a1Old, T25 &haloNow, T26 &popsBefore) {
+  if (a1Seq) { // Part 157: the net's writes -- every tile of its old and new routes -- carry its chain on
+    const long long p = gSearchPops - popsBefore;
+    const int c = a1In + 1;
+    const double w = a1WIn + static_cast<double>(p);
+    ++a1Nets;
+    a1Pops += p;
+    a1MaxChain = std::max(a1MaxChain, c);
+    a1MaxWeight = std::max(a1MaxWeight, w);
+    auto mark = [&](const std::vector<ChargeRecord> &cs) {
+      for (const ChargeRecord &ch : cs) {
+        for (int t = ch.a; t <= ch.b; ++t) {
+          const int x = ch.horizontal ? t : ch.cross, y = ch.horizontal ? ch.cross : t;
+          const size_t i = static_cast<size_t>(y) * g.nx + x;
+          a1Chain[i] = std::max(a1Chain[i], c);
+          a1Weight[i] = std::max(a1Weight[i], w);
         }
       }
-    }
-    grprof::event("region round", r); // Part 126: Instruments marker
-    if (trace) {
-      std::cerr << "region round " << r << ": 2D overflow " << total << " (rerouted " << rerouted << ", pops "
-                << gSearchPops - (popsAfter.empty() ? popsAtStart : popsAfter.back()) << ")";
-      if (wallOn) { // Part 150
-        std::cerr << " wall-h B " << wall.B << " (lowered " << wall.lowered << ")";
-      }
-      if (batched) { // Part 159
-        std::cerr << " batched B " << rs.batch << " spread " << rs.batchSpread << (rs.batchBox ? " box rule" : "")
-                  << ": " << bstats.batches
-                  << " batches, committed " << bstats.committed << ", unchanged " << bstats.unchanged << ", carried "
-                  << bstats.carried << std::fixed << std::setprecision(3) << " (search " << bstats.searchS << " s, commit "
-                  << bstats.commitS << " s, sync " << bstats.syncS << " s; task sum " << bstats.taskS
-                  << " s, batches' longest " << bstats.longestS << " s)" << std::defaultfloat << std::setprecision(6);
-      }
-      if (rs.evidenceStep > 0) {
-        long long sum = 0;
-        int mx = 0;
-        for (int m : evMargin) {
-          sum += m;
-          mx = std::max(mx, m);
-        }
-        std::cerr << " box evidence: limited " << roundLimited << ", grew " << roundGrew << ", margin mean "
-                  << (evMargin.empty() ? 0.0 : double(sum) / evMargin.size()) << " max " << mx;
-      }
-      if (gSearchTraceOn) { // Part 138: this round's searches, by cost ratio and box fill (share of pops)
-        const SearchTraceStats &t = gSearchTrace;
-        auto pct = [&](long long x) { return t.pops > 0 ? 100.0 * double(x) / double(t.pops) : 0.0; };
-        std::cerr << std::fixed << std::setprecision(1) << " searches " << t.n << ", pops% by ratio <2 "
-                  << pct(t.popsR[0]) << " 2-10 " << pct(t.popsR[1]) << " 10-100 " << pct(t.popsR[2]) << " 100-1e3 "
-                  << pct(t.popsR[3]) << " >=1e3 " << pct(t.popsR[4]) << " h=0 " << pct(t.popsR[5])
-                  << "; by box fill <0.1 " << pct(t.popsF[0]) << " 0.1-0.5 " << pct(t.popsF[1]) << " 0.5-0.9 "
-                  << pct(t.popsF[2]) << " >=0.9 " << pct(t.popsF[3]) << "; searches by ratio";
-        for (int ri = 0; ri < SearchTraceStats::kR; ++ri) {
-          std::cerr << " " << t.nR[ri];
-        }
-        std::cerr << std::defaultfloat << std::setprecision(6);
-      }
-      std::cerr << "\n";
-    }
-    gSearchTrace = SearchTraceStats{};
-    if (total < rep.after) {
-      rep.after = total;
-      for (size_t k = 0; k < members.size(); ++k) {
-        best[k] = {nets[members[k]].charges, nets[members[k]].segs};
+    };
+    mark(a1Old);
+    mark(rn.charges);
+  }
+  if (dump) { // Part 140: N round net margin limited pops halo
+    *dump << "N " << r << " " << members[k] << " " << margin << " " << (gBoxLimited ? 1 : 0) << " "
+          << gSearchPops - popsBefore << " " << haloNow << "\n";
+  }
+  if (rs.evidenceStep > 0) {
+    ++rep.evReroutes;
+    if (gBoxLimited) {
+      ++roundLimited;
+      if (evMargin[k] < evCap && netOverflowed(g, usage, rn)) {
+        evMargin[k] =
+            static_cast<int>(std::min<long long>(evCap, static_cast<long long>(evMargin[k]) + rs.evidenceStep));
+        ++roundGrew;
       }
     }
-    if (total == 0) {
-      break;
+  }
+}
+
+// regionNegotiateOncePart12CasePart6Case2Part1Case: the body of a loop of regionNegotiateOncePart12CasePart6Case2Part1.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21, class T22, class T23, class T24, class T25, class T26, class T27, class T28, class T29, class T30, class T31, class T32, class T33, class T34, class T35, class T36> void regionNegotiateOncePart12CasePart6Case2Part1Case(T0 &nets, T1 &rs, T2 &g, T3 &rep, T4 &usage, T5 &members, T6 &prices, T8 &lp, T9 &region, T10 &dump, T11 &haloH, T12 &haloV, T13 &incH, T14 &incV, T15 &incStamp, T16 &lastRerouted, T17 &wall, T18 &evCap, T19 &evMargin, T20 &r, T21 &rerouted, T22 &roundLimited, T23 &roundGrew, T24 &wallOn, T25 &a1Chain, T26 &a1Weight, T27 &a1MaxChain, T28 &a1MaxWeight, T29 &a1Nets, T30 &a1Pops, T31 &a1Seq, T32 &spec, T33 &specW, T34 &specRead, T35 &specTiles, T36 &k) {
+  RoutedNet &rn = nets[members[k]];
+  if ((r > 0 || gRegionRound0Over) && !netOverflowed(g, usage, rn)) {
+    return;
+  }
+  const int margin = rs.evidenceStep > 0 ? evMargin[k] : stageMargin(rs.boxInit, rs.boxGrow, r, rs.boxCap);
+  NetBox a1Box;
+  int a1In = 0;
+  double a1WIn = 0;
+  std::vector<ChargeRecord> a1Old;
+  regionNegotiateOncePart12CasePart6Case2Part1CasePart1(g, a1Chain, a1Weight, a1Seq, rn, margin, a1Box, a1In, a1WIn, a1Old);
+  if (rs.cooldown > 0) { // Part 144: sit out the rounds after a reroute
+    if (r - lastRerouted[k] <= rs.cooldown) {
+      return;
     }
-    bestAfter.push_back(rep.after);
-    popsAfter.push_back(gSearchPops);
-    reroutesAfter.push_back(reroutesAfter.back() + rerouted); // Part 199
-    spent += batched && adaptive ? 1.0 / rs.batchAdapt : 1.0; // Part 161
-    trajBest.push_back(trajBest.empty() ? total : std::min(trajBest.back(), total));
-    if (adaptive && batched && plateauReached(trajBest, rs.plateau, rs.plateauGain, 0)) { // Part 161: stalled
-      switched = true;
-      rep.switchedAt = r + 1;
-      bestAfter.assign(1, rep.after);
-      popsAfter.assign(1, gSearchPops);
-      reroutesAfter.assign(1, 0);
-      if (trace) {
-        std::cerr << "region stage: batched rounds stopped improving (best " << trajBest.back() << ", under "
-                  << 100 * rs.plateauGain << "% in " << rs.plateau << " rounds) after round " << r
-                  << "; sequential rounds from round " << r + 1 << ", " << budget - spent
-                  << " of the " << budget << "-round budget left\n";
+    lastRerouted[k] = r;
+  }
+  regionNegotiateOncePart12CasePart6Case2Part1CasePart2(rs, g, usage, prices, incH, incV, incStamp, wall, wallOn, rn);
+  std::vector<ChargeRecord> specOld;
+  regionNegotiateOncePart12CasePart6Case2Part1CasePart3(g, spec, specRead, specTiles, rn, specOld);
+  const int haloNow = dump ? netHalo(g, usage, rn, haloH, haloV) : 0;
+  const long long popsBefore = gSearchPops;
+  regionNegotiateOncePart12CasePart6Case2Part1CasePart4();
+  bool done = false;
+  regionNegotiateOncePart12CasePart6Case2Part1CasePart5(rs, g, rep, usage, prices, lp, region, r, rerouted, spec, specW, specRead, specTiles, rn, margin, specOld, popsBefore, done);
+  regionNegotiateOncePart12CasePart6Case2Part1CasePart6(rs, g, rep, usage, members, dump, evCap, evMargin, r, roundLimited, roundGrew, a1Chain, a1Weight, a1MaxChain, a1MaxWeight, a1Nets, a1Pops, a1Seq, k, rn, margin, a1In, a1WIn, a1Old, haloNow, popsBefore);
+}
+
+// regionNegotiateOncePart12CasePart6Case2, part 1: Part 157: what this reroute can read -- the net's box plus the search margin -- and the chain into it
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21, class T22, class T23, class T24, class T25, class T26, class T27, class T28, class T29, class T30, class T31, class T32, class T33, class T34, class T35> void regionNegotiateOncePart12CasePart6Case2Part1(T0 &nets, T1 &rs, T2 &g, T3 &rep, T4 &usage, T5 &members, T6 &prices, T8 &lp, T9 &region, T10 &dump, T11 &haloH, T12 &haloV, T13 &incH, T14 &incV, T15 &incStamp, T16 &lastRerouted, T17 &wall, T18 &evCap, T19 &evMargin, T20 &r, T21 &rerouted, T22 &roundLimited, T23 &roundGrew, T24 &wallOn, T25 &a1Chain, T26 &a1Weight, T27 &a1MaxChain, T28 &a1MaxWeight, T29 &a1Nets, T30 &a1Pops, T31 &a1Seq, T32 &spec, T33 &specW, T34 &specRead, T35 &specTiles) {
+  for (size_t k = 0; k < members.size(); ++k) {
+    regionNegotiateOncePart12CasePart6Case2Part1Case(nets, rs, g, rep, usage, members, prices, lp, region, dump, haloH, haloV, incH, incV, incStamp, lastRerouted, wall, evCap, evMargin, r, rerouted, roundLimited, roundGrew, wallOn, a1Chain, a1Weight, a1MaxChain, a1MaxWeight, a1Nets, a1Pops, a1Seq, spec, specW, specRead, specTiles, k);
+  }
+}
+
+// regionNegotiateOncePart12CasePart6Case2: the body of a branch of regionNegotiateOncePart12CasePart6.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21, class T22, class T23, class T24, class T25, class T26, class T27, class T28, class T29, class T30, class T31, class T32, class T33, class T34, class T35> void regionNegotiateOncePart12CasePart6Case2(T0 &nets, T1 &rs, T2 &g, T3 &rep, T4 &usage, T5 &members, T6 &prices, T8 &lp, T9 &region, T10 &dump, T11 &haloH, T12 &haloV, T13 &incH, T14 &incV, T15 &incStamp, T16 &lastRerouted, T17 &wall, T18 &evCap, T19 &evMargin, T20 &r, T21 &rerouted, T22 &roundLimited, T23 &roundGrew, T24 &wallOn, T25 &a1Chain, T26 &a1Weight, T27 &a1MaxChain, T28 &a1MaxWeight, T29 &a1Nets, T30 &a1Pops, T31 &a1Seq, T32 &spec, T33 &specW, T34 &specRead, T35 &specTiles) {
+  regionNegotiateOncePart12CasePart6Case2Part1(nets, rs, g, rep, usage, members, prices, lp, region, dump, haloH, haloV, incH, incV, incStamp, lastRerouted, wall, evCap, evMargin, r, rerouted, roundLimited, roundGrew, wallOn, a1Chain, a1Weight, a1MaxChain, a1MaxWeight, a1Nets, a1Pops, a1Seq, spec, specW, specRead, specTiles);
+}
+
+// regionNegotiateOncePart12Case, part 6: Part 157: what this reroute can read -- the net's box plus the search margin -- and the chain into it
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21, class T22, class T23, class T24, class T25, class T26, class T27, class T28, class T29, class T30, class T31, class T32, class T33, class T34, class T35, class T36, class T37> void regionNegotiateOncePart12CasePart6(T0 &nets, T1 &rs, T2 &g, T3 &rep, T4 &usage, T5 &members, T6 &prices, T8 &lp, T9 &region, T10 &dump, T11 &haloH, T12 &haloV, T13 &incH, T14 &incV, T15 &incStamp, T16 &lastRerouted, T17 &wall, T18 &evCap, T19 &evMargin, T20 &r, T21 &rerouted, T22 &roundLimited, T23 &roundGrew, T24 &wallOn, T25 &a1Chain, T26 &a1Weight, T27 &a1MaxChain, T28 &a1MaxWeight, T29 &a1Nets, T30 &a1Pops, T31 &a1Seq, T32 &batched, T33 &spec, T34 &specW, T35 &specRead, T36 &specTiles, T37 &bstats) {
+  if (batched) {
+    regionNegotiateOncePart12CasePart6Case(nets, rs, g, rep, usage, members, prices, lp, r, rerouted, bstats);
+  } else {
+    regionNegotiateOncePart12CasePart6Case2(nets, rs, g, rep, usage, members, prices, lp, region, dump, haloH, haloV, incH, incV, incStamp, lastRerouted, wall, evCap, evMargin, r, rerouted, roundLimited, roundGrew, wallOn, a1Chain, a1Weight, a1MaxChain, a1MaxWeight, a1Nets, a1Pops, a1Seq, spec, specW, specRead, specTiles);
+  }
+}
+
+// regionNegotiateOncePart12Case, part 7: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17> void regionNegotiateOncePart12CasePart7(T0 &rs, T1 &rep, T2 &usage, T3 &prices, T4 &lagH, T5 &lagV, T6 &r, T7 &roundLimited, T8 &roundGrew, T9 &a1MaxChain, T10 &a1MaxWeight, T11 &a1Seconds, T12 &a1Nets, T13 &a1Pops, T14 &a1Seq, T15 &a1T0, T16 &spec, T17 &specW) {
+  if (a1Seq) { // Part 157
+    a1Seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - a1T0).count();
+    std::cerr << "region A1 round " << r << " sequential: " << a1Nets << " nets rerouted, " << a1Seconds
+              << " s, pops " << a1Pops << "; exact dependency chain " << a1MaxChain << " (ceiling "
+              << (a1MaxChain > 0 ? double(a1Nets) / a1MaxChain : 0.0) << "x), work-weighted critical path "
+              << a1MaxWeight << " pops (ceiling " << (a1MaxWeight > 0 ? double(a1Pops) / a1MaxWeight : 0.0)
+              << "x)\n";
+  }
+  if (spec && !specW.empty() && specW[0].nets > 0) { // Part 236
+    std::cerr << "region spec round " << r << ": " << specW[0].nets << " reroutes, pops " << std::fixed
+              << std::setprecision(0) << specW[0].pops << std::setprecision(1);
+    for (SpecWindow &w : specW) {
+      w.units += std::max(w.winSum / std::max(1, gThreads), w.winMax);
+      std::cerr << "; B " << w.B << ": replayed " << w.conflicts << " (" << 100.0 * w.conflicts / w.nets
+                << "% of reroutes, " << (w.pops > 0 ? 100.0 * w.conflictPops / w.pops : 0.0) << "% of pops), ceiling "
+                << std::setprecision(2) << (w.units > 0 ? w.pops / w.units : 0.0) << "x on " << gThreads
+                << " threads" << std::setprecision(1);
+      std::lock_guard<std::mutex> lock(gRegionSpecMutex);
+      gRegionSpecTotal[w.B].first += w.pops;
+      gRegionSpecTotal[w.B].second += w.units;
+    }
+    std::cerr << std::defaultfloat << std::setprecision(6) << "\n";
+  }
+  rep.evLimited += roundLimited;
+  rep.evGrew += roundGrew;
+  advancePresentDemand(prices, usage);
+  if (rs.lagrange > 0) {
+    advanceLagrange(lagH, usage.h, usage.capH, rs.lagrange);
+    advanceLagrange(lagV, usage.v, usage.capV, rs.lagrange);
+  }
+}
+
+// regionNegotiateOncePart12Case, part 8: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void regionNegotiateOncePart12CasePart8(T0 &rep, T1 &usage, T2 &dump, T3 &r, T4 &total) {
+  rep.roundsRun = r + 1;
+  if (dump) { // Part 140: R round total, then O h|v edge excess for every edge over capacity
+    *dump << "R " << r << " " << total << "\n";
+    for (size_t e = 0; e < usage.h.size(); ++e) {
+      if (usage.h[e] > usage.capH[e]) {
+        *dump << "O h " << e << " " << usage.h[e] - usage.capH[e] << "\n";
       }
-      continue;
     }
-    const bool plateau = plateauReached(bestAfter, rs.plateau, rs.plateauGain, rs.plateauMin);
-    const bool workStop =
-        !plateau &&
-        (workGatedPlateau(bestAfter, popsAfter, rs.costWindow, rs.costPops, rs.plateauGain) ||
-         (rs.costReroutes > 0 && // Part 199
-          workGatedPlateau(bestAfter, reroutesAfter, rs.costWindow, rs.costReroutes, rs.plateauGain)));
-    if (plateau) {
-      rep.plateaued = true;
-      break;
+    for (size_t e = 0; e < usage.v.size(); ++e) {
+      if (usage.v[e] > usage.capV[e]) {
+        *dump << "O v " << e << " " << usage.v[e] - usage.capV[e] << "\n";
+      }
     }
-    if (workStop) {
-      rep.costStopped = true;
-      break;
+  }
+  grprof::event("region round", r); // Part 126: Instruments marker
+}
+
+// regionNegotiateOncePart12Case, part 9: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17> void regionNegotiateOncePart12CasePart9(T0 &nets, T1 &rs, T2 &trace, T3 &rep, T4 &popsAtStart, T5 &popsAfter, T6 &members, T7 &best, T8 &wall, T9 &evMargin, T10 &r, T11 &rerouted, T12 &roundLimited, T13 &roundGrew, T14 &wallOn, T15 &batched, T16 &bstats, T17 &total) {
+  if (trace) {
+    std::cerr << "region round " << r << ": 2D overflow " << total << " (rerouted " << rerouted << ", pops "
+              << gSearchPops - (popsAfter.empty() ? popsAtStart : popsAfter.back()) << ")";
+    if (wallOn) { // Part 150
+      std::cerr << " wall-h B " << wall.B << " (lowered " << wall.lowered << ")";
     }
-    if (rs.abortAbove > 0 && rep.before > rs.abortAbove && r + 1 >= rs.abortRounds && rep.after >= rep.before) {
-      rep.aborted = true; // Part 146: no gain on a large start by now
+    if (batched) { // Part 159
+      std::cerr << " batched B " << rs.batch << " spread " << rs.batchSpread << (rs.batchBox ? " box rule" : "")
+                << ": " << bstats.batches
+                << " batches, committed " << bstats.committed << ", unchanged " << bstats.unchanged << ", carried "
+                << bstats.carried << std::fixed << std::setprecision(3) << " (search " << bstats.searchS << " s, commit "
+                << bstats.commitS << " s, sync " << bstats.syncS << " s; task sum " << bstats.taskS
+                << " s, batches' longest " << bstats.longestS << " s)" << std::defaultfloat << std::setprecision(6);
+    }
+    if (rs.evidenceStep > 0) {
+      long long sum = 0;
+      int mx = 0;
+      for (int m : evMargin) {
+        sum += m;
+        mx = std::max(mx, m);
+      }
+      std::cerr << " box evidence: limited " << roundLimited << ", grew " << roundGrew << ", margin mean "
+                << (evMargin.empty() ? 0.0 : double(sum) / evMargin.size()) << " max " << mx;
+    }
+    if (gSearchTraceOn) { // Part 138: this round's searches, by cost ratio and box fill (share of pops)
+      const SearchTraceStats &t = gSearchTrace;
+      auto pct = [&](long long x) { return t.pops > 0 ? 100.0 * double(x) / double(t.pops) : 0.0; };
+      std::cerr << std::fixed << std::setprecision(1) << " searches " << t.n << ", pops% by ratio <2 "
+                << pct(t.popsR[0]) << " 2-10 " << pct(t.popsR[1]) << " 10-100 " << pct(t.popsR[2]) << " 100-1e3 "
+                << pct(t.popsR[3]) << " >=1e3 " << pct(t.popsR[4]) << " h=0 " << pct(t.popsR[5])
+                << "; by box fill <0.1 " << pct(t.popsF[0]) << " 0.1-0.5 " << pct(t.popsF[1]) << " 0.5-0.9 "
+                << pct(t.popsF[2]) << " >=0.9 " << pct(t.popsF[3]) << "; searches by ratio";
+      for (int ri = 0; ri < SearchTraceStats::kR; ++ri) {
+        std::cerr << " " << t.nR[ri];
+      }
+      std::cerr << std::defaultfloat << std::setprecision(6);
+    }
+    std::cerr << "\n";
+  }
+  gSearchTrace = SearchTraceStats{};
+  if (total < rep.after) {
+    rep.after = total;
+    for (size_t k = 0; k < members.size(); ++k) {
+      best[k] = {nets[members[k]].charges, nets[members[k]].segs};
+    }
+  }
+}
+
+// regionNegotiateOncePart12Case, part 10: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10> void regionNegotiateOncePart12CasePart10(T0 &rs, T1 &rep, T2 &bestAfter, T3 &popsAfter, T4 &reroutesAfter, T5 &adaptive, T6 &spent, T7 &trajBest, T8 &rerouted, T9 &batched, T10 &total) {
+  bestAfter.push_back(rep.after);
+  popsAfter.push_back(gSearchPops);
+  reroutesAfter.push_back(reroutesAfter.back() + rerouted); // Part 199
+  spent += batched && adaptive ? 1.0 / rs.batchAdapt : 1.0; // Part 161
+  trajBest.push_back(trajBest.empty() ? total : std::min(trajBest.back(), total));
+}
+
+// regionNegotiateOncePart12CaseStep: one statement of regionNegotiateOncePart12Case that may end its run; true (or a value) when it did.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12> std::optional<bool> regionNegotiateOncePart12CaseStep(T0 &rs, T1 &trace, T2 &rep, T3 &bestAfter, T4 &popsAfter, T5 &reroutesAfter, T6 &adaptive, T7 &budget, T8 &switched, T9 &spent, T10 &trajBest, T11 &r, T12 &batched) {
+if (adaptive && batched && plateauReached(trajBest, rs.plateau, rs.plateauGain, 0)) { // Part 161: stalled
+  switched = true;
+  rep.switchedAt = r + 1;
+  bestAfter.assign(1, rep.after);
+  popsAfter.assign(1, gSearchPops);
+  reroutesAfter.assign(1, 0);
+  if (trace) {
+    std::cerr << "region stage: batched rounds stopped improving (best " << trajBest.back() << ", under "
+              << 100 * rs.plateauGain << "% in " << rs.plateau << " rounds) after round " << r
+              << "; sequential rounds from round " << r + 1 << ", " << budget - spent
+              << " of the " << budget << "-round budget left\n";
+  }
+  return std::optional<bool>(false);
+}
+  return std::nullopt;
+}
+
+// regionNegotiateOncePart12Case: the body of a loop of regionNegotiateOncePart12.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21, class T22, class T23, class T24, class T25, class T26, class T27, class T28, class T29, class T30, class T31, class T32, class T33, class T34, class T35, class T36, class T37> bool regionNegotiateOncePart12Case(T0 &nets, T1 &rs, T2 &trace, T3 &cancel, T4 &g, T5 &rep, T6 &usage, T7 &bestAfter, T8 &popsAtStart, T9 &popsAfter, T10 &reroutesAfter, T11 &members, T12 &prices, T14 &lagH, T15 &lagV, T16 &lp, T17 &region, T18 &best, T19 &dump, T20 &haloH, T21 &haloV, T22 &haloUnit, T23 &incH, T24 &incV, T25 &incStamp, T26 &lastRerouted, T27 &wall, T28 &evCap, T29 &evMargin, T30 &pathA, T31 &batchEntry, T32 &adaptive, T33 &budget, T34 &switched, T35 &spent, T36 &trajBest, T37 &r) {
+  if (cancel && cancel->load()) {
+    rep.cancelled = true;
+    return true;
+  }
+  int rerouted = 0;
+  long long roundLimited = 0, roundGrew = 0;
+  regionNegotiateOncePart12CasePart1(rs, g, rep, usage, dump, haloH, haloV, haloUnit, r);
+  const bool wallOn = rs.wallB > 0 && r >= rs.wallFrom; // Part 150
+  regionNegotiateOncePart12CasePart2(g, prices, wall, wallOn);
+  const bool a1 = rs.dumpTag == "A" &&
+                  std::find(gRegionA1Rounds.begin(), gRegionA1Rounds.end(), r) != gRegionA1Rounds.end();
+  std::vector<int> a1Chain;     // per tile: the longest chain of nets whose writes reach it, this round
+  std::vector<double> a1Weight; // per tile: the same, weighted by each net's search work
+  int a1MaxChain = 0;
+  double a1MaxWeight = 0, a1Seconds = 0;
+  long long a1Nets = 0, a1Pops = 0;
+  regionNegotiateOncePart12CasePart3(nets, rs, g, rep, usage, members, prices, lp, r, wallOn, a1, a1Chain, a1Weight);
+  const bool a1Seq = !a1Chain.empty();
+  const auto a1T0 = std::chrono::steady_clock::now();
+  const bool batched = rs.batch > 0 && pathA && batchEntry &&  // Part 159: path A only; Part 165: entry gate
+                       (rs.batchUntil == 0 || r < rs.batchUntil) && // Part 160
+                       !switched;                                    // Part 161
+  regionNegotiateOncePart12CasePart4(rs, wallOn, batched);
+  const bool spec = !gRegionSpec.empty() && !batched && !a1Seq;
+  std::vector<SpecWindow> specW;
+  regionNegotiateOncePart12CasePart5(g, spec, specW);
+  std::vector<int> specRead;
+  auto specTiles = [&](const std::vector<ChargeRecord> &cs, const std::function<void(int)> &f) {
+    for (const ChargeRecord &ch : cs) {
+      for (int t = ch.a; t <= ch.b; ++t) {
+        f((ch.horizontal ? ch.cross : t) * g.nx + (ch.horizontal ? t : ch.cross));
+      }
+    }
+  };
+  RegionBatchStats bstats;
+  regionNegotiateOncePart12CasePart6(nets, rs, g, rep, usage, members, prices, lp, region, dump, haloH, haloV, incH, incV, incStamp, lastRerouted, wall, evCap, evMargin, r, rerouted, roundLimited, roundGrew, wallOn, a1Chain, a1Weight, a1MaxChain, a1MaxWeight, a1Nets, a1Pops, a1Seq, batched, spec, specW, specRead, specTiles, bstats);
+  regionNegotiateOncePart12CasePart7(rs, rep, usage, prices, lagH, lagV, r, roundLimited, roundGrew, a1MaxChain, a1MaxWeight, a1Seconds, a1Nets, a1Pops, a1Seq, a1T0, spec, specW);
+  long long total = totalOverflow(g, usage);
+  regionNegotiateOncePart12CasePart8(rep, usage, dump, r, total);
+  regionNegotiateOncePart12CasePart9(nets, rs, trace, rep, popsAtStart, popsAfter, members, best, wall, evMargin, r, rerouted, roundLimited, roundGrew, wallOn, batched, bstats, total);
+  if (total == 0) {
+    return true;
+  }
+  regionNegotiateOncePart12CasePart10(rs, rep, bestAfter, popsAfter, reroutesAfter, adaptive, spent, trajBest, rerouted, batched, total);
+  if (auto optPart = regionNegotiateOncePart12CaseStep(rs, trace, rep, bestAfter, popsAfter, reroutesAfter, adaptive, budget, switched, spent, trajBest, r, batched)) {
+    return std::move(*optPart);
+  }
+  const bool plateau = plateauReached(bestAfter, rs.plateau, rs.plateauGain, rs.plateauMin);
+  const bool workStop =
+      !plateau &&
+      (workGatedPlateau(bestAfter, popsAfter, rs.costWindow, rs.costPops, rs.plateauGain) ||
+       (rs.costReroutes > 0 && // Part 199
+        workGatedPlateau(bestAfter, reroutesAfter, rs.costWindow, rs.costReroutes, rs.plateauGain)));
+  if (plateau) {
+    rep.plateaued = true;
+    return true;
+  }
+  if (workStop) {
+    rep.costStopped = true;
+    return true;
+  }
+  if (rs.abortAbove > 0 && rep.before > rs.abortAbove && r + 1 >= rs.abortRounds && rep.after >= rep.before) {
+    rep.aborted = true; // Part 146: no gain on a large start by now
+    return true;
+  }
+  return false;
+}
+
+// regionNegotiateOnce, part 12: Part 157 (trace only): the A1 measurements, on path A's own stage, in rounds without per-net state
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21, class T22, class T23, class T24, class T25, class T26, class T27, class T28, class T29, class T30, class T31, class T32, class T33, class T34, class T35, class T36, class T37> void regionNegotiateOncePart12(T0 &nets, T1 &rs, T2 &trace, T3 &cancel, T4 &g, T5 &rep, T6 &usage, T7 &bestAfter, T8 &popsAtStart, T9 &popsAfter, T10 &reroutesAfter, T11 &members, T12 &prices, T14 &lagH, T15 &lagV, T16 &lp, T17 &region, T18 &best, T19 &dump, T20 &haloH, T21 &haloV, T22 &haloUnit, T23 &incH, T24 &incV, T25 &incStamp, T26 &lastRerouted, T27 &wall, T28 &evCap, T29 &evMargin, T30 &pathA, T31 &batchEntry, T32 &adaptive, T33 &budget, T34 &roundCap, T35 &switched, T36 &spent, T37 &trajBest) {
+  for (int r = 0; r < roundCap && spent < budget - 1e-9; ++r) {
+    if (regionNegotiateOncePart12Case(nets, rs, trace, cancel, g, rep, usage, bestAfter, popsAtStart, popsAfter, reroutesAfter, members, prices, lagH, lagV, lp, region, best, dump, haloH, haloV, haloUnit, incH, incV, incStamp, lastRerouted, wall, evCap, evMargin, pathA, batchEntry, adaptive, budget, switched, spent, trajBest, r)) {
       break;
     }
   }
+}
+
+// regionNegotiateOnce, part 13: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12> void regionNegotiateOncePart13(T0 &nets, T1 &rs, T2 &rep, T3 &stageStart, T4 &popsAtStart, T5 &members, T6 &best, T7 &wall, T8 &savedWall, T9 &evMargin, T10 &switched, T11 &entryRoutes, T12 &trajBest) {
   gWall = savedWall; // Part 150
   rep.wallBuilds = wall.builds;
   rep.wallLowered = wall.lowered;
@@ -7112,6 +7348,64 @@ RegionReport regionNegotiateOnce(const Design &d, std::vector<RoutedNet> &nets, 
   }
   rep.pops = gSearchPops - popsAtStart;
   rep.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - stageStart).count();
+}
+
+RegionReport regionNegotiateOnce(const Design &d, std::vector<RoutedNet> &nets, const RegionSettings &rs,
+                                 bool trace, const std::atomic<bool> *cancel) {
+  const RoutingGrid &g = d.grid;
+  RegionReport rep;
+  auto stageStart = std::chrono::steady_clock::now();
+  Usage usage = usageFromCharges(g, nets);
+  regionNegotiateOncePart1(g, rep, usage);
+  if (!overflowRegion(g, usage, rs.expand, rep.box)) {
+    return rep;
+  }
+  std::vector<long long> bestAfter{rep.after};
+  long long popsAtStart = gSearchPops;
+  std::vector<long long> popsAfter{gSearchPops};
+  std::vector<long long> reroutesAfter{0}; // Part 199: cumulative reroutes, alongside popsAfter
+  std::vector<size_t> members;
+  regionNegotiateOncePart2(nets, rep, members);
+  Prices prices(g);
+  CostSettings cs;
+  regionNegotiateOncePart3(rs, usage, prices, cs);
+  std::vector<int> vredH, vredV;
+  regionNegotiateOncePart4(rs, trace, g, rep, usage, prices, vredH, vredV);
+  std::vector<double> lagH, lagV;
+  regionNegotiateOncePart5(rs, trace, usage, prices, lagH, lagV);
+  LayerPlan lp(g);
+  SearchRegion region;
+  std::vector<std::pair<std::vector<ChargeRecord>, std::vector<Seg>>> best;
+  regionNegotiateOncePart6(nets, members, best);
+  std::unique_ptr<std::ofstream> dump;
+  std::vector<int> haloH, haloV;
+  const int haloUnit = 1 + g.minSpacing[0];
+  regionNegotiateOncePart7(rs, g, rep, members, dump);
+  std::vector<uint32_t> incH, incV;
+  uint32_t incStamp = 0;
+  regionNegotiateOncePart8(rs, usage, prices, incH, incV);
+  std::vector<int> lastRerouted(rs.cooldown > 0 ? members.size() : 0, -1000000);
+  WallBound wall;
+  regionNegotiateOncePart9(rs, g, wall);
+  WallBound *const savedWall = gWall;
+  const int evCap = rs.boxCap > 0 ? rs.boxCap : std::numeric_limits<int>::max();
+  std::vector<int> evMargin(rs.evidenceStep > 0 ? members.size() : 0, std::min(rs.boxInit, evCap));
+  const bool pathA = !rs.dumpTag.empty() && rs.dumpTag[0] == 'A';
+  const bool batchEntry = rs.batchMax <= 0 || rep.before <= rs.batchMax; // Part 165
+  regionNegotiateOncePart10(rs, trace, rep, pathA, batchEntry);
+  const bool adaptive = rs.batch > 0 && rs.batchAdapt > 0 && pathA && batchEntry;
+  const int budget = rs.batch > 0 && pathA && batchEntry && rs.batchRounds > 0 // Part 163
+                         ? static_cast<int>(std::min<long long>(1000000, 1LL * rs.rounds * rs.batchRounds))
+                         : rs.rounds;
+  const int roundCap = adaptive ? static_cast<int>(std::min<long long>(1000000, 1LL * budget * rs.batchAdapt))
+                                : budget;
+  bool switched = false;
+  std::vector<RoutedNet> entryRoutes;
+  regionNegotiateOncePart11(nets, rs, members, pathA, batchEntry, entryRoutes);
+  double spent = 0;                 // Part 161: the budget used, in sequential rounds
+  std::vector<long long> trajBest; // Part 161: the best round total so far, per round -- the stage's own
+  regionNegotiateOncePart12(nets, rs, trace, cancel, g, rep, usage, bestAfter, popsAtStart, popsAfter, reroutesAfter, members, prices, lagH, lagV, lp, region, best, dump, haloH, haloV, haloUnit, incH, incV, incStamp, lastRerouted, wall, evCap, evMargin, pathA, batchEntry, adaptive, budget, roundCap, switched, spent, trajBest);
+  regionNegotiateOncePart13(nets, rs, rep, stageStart, popsAtStart, members, best, wall, savedWall, evMargin, switched, entryRoutes, trajBest);
   return rep;
 }
 
@@ -7156,13 +7450,8 @@ struct ForcedHotspot {
   long long worst = 0;
 };
 
-bool forcedOverflowReport(const Design &d, const std::vector<RoutedNet> &nets, int maxSide, int maxHotspots,
-                          const std::string &path) {
-  const RoutingGrid &g = d.grid;
-  Usage u = usageFromCharges(g, nets);
-  const size_t T = static_cast<size_t>(g.nx) * g.ny;
-  std::vector<long long> tileExcess(T, 0);
-  long long total = 0, nEdges = 0;
+// forcedOverflowReport, part 1: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void forcedOverflowReportPart1(T0 &g, T1 &u, T2 &tileExcess, T3 &total, T4 &nEdges) {
   for (int y = 0; y < g.ny; ++y) {
     for (int x = 0; x + 1 < g.nx; ++x) {
       const size_t e = g.hIndex(x, y, 0);
@@ -7187,13 +7476,10 @@ bool forcedOverflowReport(const Design &d, const std::vector<RoutedNet> &nets, i
       }
     }
   }
-  if (total == 0) {
-    return false;
-  }
-  // hotspots: overflowed tiles within 2 of each other (breadth-first)
-  std::vector<int> label(T, -1);
-  std::vector<ForcedHotspot> hs;
-  std::vector<size_t> queue;
+}
+
+// forcedOverflowReport, part 2: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5> void forcedOverflowReportPart2(T0 &g, T1 &T, T2 &tileExcess, T3 &label, T4 &hs, T5 &queue) {
   for (size_t t0 = 0; t0 < T; ++t0) {
     if (tileExcess[t0] == 0 || label[t0] >= 0) {
       continue;
@@ -7237,12 +7523,17 @@ bool forcedOverflowReport(const Design &d, const std::vector<RoutedNet> &nets, i
   std::sort(hs.begin(), hs.end(), [](const ForcedHotspot &a, const ForcedHotspot &b) {
     return a.excess != b.excess ? a.excess > b.excess : (a.y0 != b.y0 ? a.y0 < b.y0 : a.x0 < b.x0);
   });
-  const auto t0 = std::chrono::steady_clock::now();
+}
+
+// forcedOverflowReport, part 3: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void forcedOverflowReportPart3(T0 &maxSide, T1 &maxHotspots, T2 &total, T3 &nEdges, T4 &hs) {
   std::cerr << "forced-overflow report: 2D overflow " << total << " on " << nEdges << " edges in " << hs.size()
             << " hotspots; the " << std::min<size_t>(hs.size(), static_cast<size_t>(maxHotspots))
             << " largest checked (cuts up to " << maxSide << " tiles a side):\n";
-  std::vector<cut::Rect> packedAll;
-  std::FILE *f = nullptr;
+}
+
+// forcedOverflowReport, part 4: the next statements of the test
+template <class T0, class T1> void forcedOverflowReportPart4(T0 &path, T1 &f) {
   if (!path.empty()) {
     f = std::fopen(path.c_str(), "w");
     if (!f) {
@@ -7250,6 +7541,10 @@ bool forcedOverflowReport(const Design &d, const std::vector<RoutedNet> &nets, i
     }
     std::fprintf(f, "# forced-overflow report (pd39route, Part 162): per hotspot, its tightest cut's crossing nets\n");
   }
+}
+
+// forcedOverflowReport, part 5: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void forcedOverflowReportPart5(T0 &d, T1 &maxSide, T2 &maxHotspots, T3 &g, T4 &hs, T5 &packedAll, T6 &f) {
   for (size_t k = 0; k < hs.size() && k < static_cast<size_t>(maxHotspots); ++k) {
     const ForcedHotspot &h = hs[k];
     int bx0 = std::max(0, h.x0 - 2), by0 = std::max(0, h.y0 - 2);
@@ -7300,13 +7595,19 @@ bool forcedOverflowReport(const Design &d, const std::vector<RoutedNet> &nets, i
       }
     }
   }
+}
+
+// forcedOverflowReport, part 6: the certified total: rectangles from every hotspot, greedily, boundaries disjoint
+template <class T0, class T1, class T2> void forcedOverflowReportPart6(T0 &path, T1 &packedAll, T2 &f) {
   if (f && std::fclose(f) != 0) {
     fail("PD39ROUTE_FORCED_REPORT: write failed: " + path);
   }
   // the certified total: rectangles from every hotspot, greedily, boundaries disjoint
   std::sort(packedAll.begin(), packedAll.end(), [](const cut::Rect &a, const cut::Rect &b) { return a.bound > b.bound; });
-  std::vector<char> usedH(T, 0), usedV(T, 0);
-  long long certified = 0;
+}
+
+// forcedOverflowReport, part 7: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7> void forcedOverflowReportPart7(T0 &path, T1 &g, T2 &total, T3 &t0, T4 &packedAll, T5 &usedH, T6 &usedV, T7 &certified) {
   for (const cut::Rect &r : packedAll) {
     bool clash = false;
     cut::forBoundary(g, r, [&](bool hz, int x, int y) { clash = clash || (hz ? usedH : usedV)[static_cast<size_t>(y) * g.nx + x]; });
@@ -7320,6 +7621,33 @@ bool forcedOverflowReport(const Design &d, const std::vector<RoutedNet> &nets, i
             << " is forced for any router (cuts checked); "
             << std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() << " s"
             << (path.empty() ? "" : "; crossing nets written to " + path) << "\n";
+}
+
+bool forcedOverflowReport(const Design &d, const std::vector<RoutedNet> &nets, int maxSide, int maxHotspots,
+                          const std::string &path) {
+  const RoutingGrid &g = d.grid;
+  Usage u = usageFromCharges(g, nets);
+  const size_t T = static_cast<size_t>(g.nx) * g.ny;
+  std::vector<long long> tileExcess(T, 0);
+  long long total = 0, nEdges = 0;
+  forcedOverflowReportPart1(g, u, tileExcess, total, nEdges);
+  if (total == 0) {
+    return false;
+  }
+  std::vector<int> label(T, -1);
+  std::vector<ForcedHotspot> hs;
+  std::vector<size_t> queue;
+  forcedOverflowReportPart2(g, T, tileExcess, label, hs, queue);
+  const auto t0 = std::chrono::steady_clock::now();
+  forcedOverflowReportPart3(maxSide, maxHotspots, total, nEdges, hs);
+  std::vector<cut::Rect> packedAll;
+  std::FILE *f = nullptr;
+  forcedOverflowReportPart4(path, f);
+  forcedOverflowReportPart5(d, maxSide, maxHotspots, g, hs, packedAll, f);
+  forcedOverflowReportPart6(path, packedAll, f);
+  std::vector<char> usedH(T, 0), usedV(T, 0);
+  long long certified = 0;
+  forcedOverflowReportPart7(path, g, total, t0, packedAll, usedH, usedV, certified);
   return true;
 }
 
@@ -8759,8 +9087,8 @@ FallbackReport reclaimWithFallback(const Design &d, std::vector<RoutedNet> &nets
       fr.refineB = refine2D(d, b, refine, trace);
     }
   };
-  if (auto r = reclaimWithFallbackStep(d, nets, reclaim, region, refine, bFirst, aMax, parallel, fr, g, b, regionB, cancelB, runA, runB)) {
-    return std::move(*r);
+  if (auto optPart = reclaimWithFallbackStep(d, nets, reclaim, region, refine, bFirst, aMax, parallel, fr, g, b, regionB, cancelB, runA, runB)) {
+    return std::move(*optPart);
   }
   reclaimWithFallbackPart3(nets, fr, g, b);
   return fr;
@@ -9716,272 +10044,304 @@ CommutingDagPlan buildCommutingDag(size_t n, size_t nCells, const CellsOfFn &cel
   return plan;
 }
 
-void runCommutingDagPlan(const CommutingDagPlan &plan, int threads, const std::function<void(size_t)> &f) {
-  const size_t n = plan.n;
-  const std::vector<uint32_t> &succStart = plan.succStart, &succ = plan.succ;
-  std::vector<std::atomic<uint32_t>> waiting(n);
+// runCommutingDagPlan, part 1: the next statements of the test
+template <class T0, class T1, class T2> void runCommutingDagPlanPart1(T0 &plan, T1 &n, T2 &waiting) {
   for (size_t k = 0; k < n; ++k) {
     waiting[k].store(plan.indeg[k], std::memory_order_relaxed);
   }
-  // ready positions, lowest first (keeps the long tail of the order moving),
-  // or with priorities set, the largest bottom level first (Part 132)
-  const float *prio = plan.prio.size() == n && n ? plan.prio.data() : nullptr;
-  const DagReadyOrder better{prio};
-  std::priority_queue<uint32_t, std::vector<uint32_t>, DagReadyOrder> ready(better);
+}
+
+// runCommutingDagPlan, part 2: the next statements of the test
+template <class T0, class T1, class T2> void runCommutingDagPlanPart2(T0 &n, T1 &waiting, T2 &ready) {
   for (size_t k = 0; k < n; ++k) {
     if (waiting[k].load(std::memory_order_relaxed) == 0) {
       ready.push(static_cast<uint32_t>(k));
     }
   }
-  // Part 132: the queue top's bottom level (under m to write; read relaxed
-  // as a hint), so a worker about to keep a freed position can see whether
-  // a queued one is more urgent.
+}
+
+// runCommutingDagPlanLambdaWorker: the body of the helper worker of runCommutingDagPlan.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21, class T22, class T23> auto runCommutingDagPlanLambdaWorker(T0 &f, T1 &n, T2 &succStart, T3 &succ, T4 &waiting, T5 &prio, T6 &better, T7 &ready, T8 &topOf, T9 &topPrio, T10 &m, T11 &cv, T12 &done, T13 &sleepers, T14 &readyN, T15 &finished, T16 &dagTrace, T17 &statM, T18 &taskTime, T19 &sWork, T20 &sWait, T21 &sQueued, T22 &sDirect, T23 &sSleeps) {
+  bool have = false;
+  uint32_t k = 0;
+  std::vector<uint32_t> freed;
+  double tWork = 0, tWait = 0;
+  size_t nQueued = 0, nDirect = 0, nSleeps = 0;
+  auto statNow = [&]() { return dagTrace ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point(); };
+  struct Flush { std::function<void()> f; ~Flush() { guardedFlush(f, "a slow-tier worker's counters"); }
+  } flush{[&]() {
+    if (!dagTrace) {
+      return;
+    }
+    std::lock_guard<std::mutex> lk(statM);
+    sWork += tWork;
+    sWait += tWait;
+    sQueued += nQueued;
+    sDirect += nDirect;
+    sSleeps += nSleeps;
+  }};
+  while (true) {
+    if (have && dagTrace) {
+      ++nDirect;
+    }
+    if (!have) {
+      const auto w0 = statNow();
+      for (int spin = 0;
+           spin < 4000 && readyN.load(std::memory_order_acquire) == 0 && !finished.load(std::memory_order_acquire);
+           ++spin) {
+        std::this_thread::yield();
+      }
+      std::unique_lock<std::mutex> lk(m);
+      while (ready.empty() && done.load(std::memory_order_acquire) < n) {
+        ++sleepers;
+        if (dagTrace) {
+          ++nSleeps;
+        }
+        cv.wait(lk);
+        --sleepers;
+      }
+      if (dagTrace) {
+        tWait += std::chrono::duration<double>(std::chrono::steady_clock::now() - w0).count();
+      }
+      if (ready.empty()) {
+        return; // done == n
+      }
+      k = ready.top();
+      ready.pop();
+      topPrio.store(topOf(), std::memory_order_relaxed);
+      readyN.fetch_sub(1, std::memory_order_release);
+      have = true;
+      if (dagTrace) {
+        ++nQueued;
+      }
+    }
+    const auto f0 = statNow();
+    f(k);
+    if (dagTrace) {
+      double d = std::chrono::duration<double>(std::chrono::steady_clock::now() - f0).count();
+      tWork += d;
+      taskTime[k] = static_cast<float>(d);
+    }
+    have = false;
+    freed.clear();
+    for (uint32_t e = succStart[k]; e < succStart[k + 1]; ++e) {
+      if (waiting[succ[e]].fetch_sub(1, std::memory_order_acq_rel) == 1) {
+        freed.push_back(succ[e]);
+      }
+    }
+    // keep the best freed position for this thread (the lowest, or with
+    // priorities the most urgent); queue the rest
+    if (!freed.empty()) {
+      size_t lo = 0;
+      for (size_t j = 1; j < freed.size(); ++j) {
+        if (better(freed[lo], freed[j])) {
+          lo = j;
+        }
+      }
+      k = freed[lo];
+      freed[lo] = freed.back();
+      freed.pop_back();
+      have = true;
+    }
+    // Part 132: a queued position more urgent than the kept one runs
+    // first; the kept one goes to the queue.
+    const bool swapTop = prio && have && prio[k] < topPrio.load(std::memory_order_relaxed);
+    int wake = 0, asleep = 0;
+    // pd38route: a task that frees nothing beyond the one this thread
+    // keeps needs no lock (most do); sleepers recheck `done` under the
+    // lock, and the last task takes it to wake them.
+    const bool last = done.fetch_add(1, std::memory_order_acq_rel) + 1 == n;
+    if (!freed.empty() || last || swapTop) {
+      std::lock_guard<std::mutex> lk(m);
+      for (uint32_t s2 : freed) {
+        ready.push(s2);
+      }
+      if (swapTop && !ready.empty() && better(k, ready.top())) {
+        ready.push(k);
+        k = ready.top();
+        ready.pop();
+      }
+      if (prio) {
+        topPrio.store(topOf(), std::memory_order_relaxed);
+      }
+      readyN.fetch_add(freed.size(), std::memory_order_release);
+      if (last) {
+        finished.store(true, std::memory_order_release);
+      }
+      asleep = sleepers; // pd39route (Part 127): read under the lock (ThreadSanitizer: it was read after)
+      wake = std::min<int>(asleep, static_cast<int>(freed.size()));
+      if (last) {
+        wake = asleep;
+      }
+    }
+    if (wake >= asleep && wake > 0) {
+      cv.notify_all();
+    } else {
+      for (int w = 0; w < wake; ++w) {
+        cv.notify_one();
+      }
+    }
+  }
+}
+
+// runCommutingDagPlan, part 3: the next statements of the test
+template <class T0, class T1> void runCommutingDagPlanPart3(T0 &threads, T1 &worker) {
+  runOnThreads(std::max(1, threads), [&](size_t) { worker(); }); // pd39route (Part 127): the pool
+}
+
+// runCommutingDagPlanPart4Case, part 1: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void runCommutingDagPlanPart4CasePart1(T0 &sWork, T1 &sWait, T2 &sQueued, T3 &sDirect, T4 &sSleeps) {
+  std::cerr << "dependency graph: workers' task time " << sWork << " s, waiting " << sWait << " s ("
+            << sSleeps << " sleeps); tasks from the queue " << sQueued << ", handed on directly " << sDirect << "\n";
+}
+
+// runCommutingDagPlanPart4Case, part 2: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> void runCommutingDagPlanPart4CasePart2(T0 &threads, T1 &n, T2 &succStart, T3 &succ, T4 &taskTime, T5 &sWork, T6 &start, T7 &from, T8 &cp, T9 &cpEnd) {
+  for (size_t k = 0; k < n; ++k) {
+    double fin = start[k] + taskTime[k];
+    if (fin > cp) {
+      cp = fin;
+      cpEnd = k;
+    }
+    for (uint32_t e = succStart[k]; e < succStart[k + 1]; ++e) {
+      if (fin > start[succ[e]]) {
+        start[succ[e]] = fin;
+        from[succ[e]] = static_cast<int64_t>(k);
+      }
+    }
+  }
+  { // Part 132: what the critical path is made of
+    std::vector<float> onPath;
+    for (int64_t k = static_cast<int64_t>(cpEnd); k >= 0 && n; k = from[static_cast<size_t>(k)]) {
+      onPath.push_back(taskTime[static_cast<size_t>(k)]);
+    }
+    std::sort(onPath.begin(), onPath.end(), std::greater<float>());
+    double big[3] = {0, 0, 0}; // time in path tasks >= 1 ms, 10 ms, 100 ms
+    size_t bigN[3] = {0, 0, 0};
+    for (float t : onPath) {
+      for (int b = 0; b < 3; ++b) {
+        if (t >= (b == 0 ? 1e-3f : b == 1 ? 1e-2f : 1e-1f)) {
+          big[b] += t, ++bigN[b];
+        }
+      }
+    }
+    std::cerr << "dependency graph: critical path " << onPath.size() << " positions; in tasks >= 1 ms " << big[0]
+              << " s (" << bigN[0] << "), >= 10 ms " << big[1] << " s (" << bigN[1] << "), >= 100 ms " << big[2]
+              << " s (" << bigN[2] << "); longest";
+    for (size_t j = 0; j < std::min<size_t>(5, onPath.size()); ++j) {
+      std::cerr << " " << onPath[j];
+    }
+    std::cerr << " s\n";
+    std::vector<float> all(taskTime);
+    std::sort(all.begin(), all.end(), std::greater<float>());
+    double top = 0;
+    for (size_t j = 0; j < std::min<size_t>(100, all.size()); ++j) {
+      top += all[j];
+    }
+    std::cerr << "dependency graph: longest 100 tasks " << top << " s of " << sWork << " s; longest";
+    for (size_t j = 0; j < std::min<size_t>(5, all.size()); ++j) {
+      std::cerr << " " << all[j];
+    }
+    std::cerr << " s\n";
+  }
+  std::cerr << "dependency graph: time-weighted critical path " << cp << " s (ends at position " << cpEnd << " of " << n
+            << "); work / threads " << sWork / std::max(1, threads) << " s\n";
+}
+
+// runCommutingDagPlanPart4Case, part 3: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void runCommutingDagPlanPart4CasePart3(T0 &plan, T1 &threads, T2 &n, T3 &prio, T4 &taskTime) {
+  {
+    CommutingDagPlan oracle;
+    oracle.n = n;
+    oracle.succStart = plan.succStart;
+    oracle.succ = plan.succ;
+    oracle.indeg = plan.indeg;
+    setCriticalPathPriority(oracle, [&](size_t k) { return static_cast<double>(taskTime[k]); });
+    const int T = std::max(1, threads);
+    std::cerr << "dependency graph: simulated schedule on " << T << " threads -- lowest position first "
+              << simulateDagSchedule(plan, taskTime, T, DagReadyOrder{nullptr}) << " s";
+    if (prio) {
+      std::cerr << ", estimated critical path first " << simulateDagSchedule(plan, taskTime, T, DagReadyOrder{prio})
+                << " s";
+    }
+    std::vector<double> busy;
+    std::cerr << ", measured critical path first "
+              << simulateDagSchedule(oracle, taskTime, T, DagReadyOrder{oracle.prio.data()}, &busy) << " s\n";
+    std::cerr << "dependency graph: that schedule's time with 1.." << T << " workers busy:";
+    for (size_t b = 1; b < busy.size(); ++b) {
+      std::cerr << " " << busy[b];
+    }
+    std::cerr << " s\n";
+    if (prio) { // Pearson correlation of log bottom levels, estimated vs measured
+      double sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
+      size_t m2 = 0;
+      for (size_t k = 0; k < n; ++k) {
+        if (prio[k] > 0 && oracle.prio[k] > 0) {
+          double x = std::log(prio[k]), y = std::log(oracle.prio[k]);
+          sx += x, sy += y, sxx += x * x, syy += y * y, sxy += x * y, ++m2;
+        }
+      }
+      double cov = sxy - sx * sy / std::max<size_t>(1, m2), vx = sxx - sx * sx / std::max<size_t>(1, m2),
+             vy = syy - sy * sy / std::max<size_t>(1, m2);
+      std::cerr << "dependency graph: log bottom level, estimated vs measured: correlation "
+                << (vx > 0 && vy > 0 ? cov / std::sqrt(vx * vy) : 0.0) << " over " << m2 << " positions\n";
+    }
+  }
+}
+
+// runCommutingDagPlanPart4Case: the body of a branch of runCommutingDagPlanPart4.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11> void runCommutingDagPlanPart4Case(T0 &plan, T1 &threads, T2 &n, T3 &succStart, T4 &succ, T5 &prio, T6 &taskTime, T7 &sWork, T8 &sWait, T9 &sQueued, T10 &sDirect, T11 &sSleeps) {
+  runCommutingDagPlanPart4CasePart1(sWork, sWait, sQueued, sDirect, sSleeps);
+  std::vector<double> start(n, 0.0);
+  std::vector<int64_t> from(n, -1); // Part 132: the path's previous position
+  double cp = 0;
+  size_t cpEnd = 0;
+  runCommutingDagPlanPart4CasePart2(threads, n, succStart, succ, taskTime, sWork, start, from, cp, cpEnd);
+  runCommutingDagPlanPart4CasePart3(plan, threads, n, prio, taskTime);
+}
+
+// runCommutingDagPlan, part 4: The time-weighted longest path: no schedule on any number of threads
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12> void runCommutingDagPlanPart4(T0 &plan, T1 &threads, T2 &n, T3 &succStart, T4 &succ, T5 &prio, T6 &dagTrace, T7 &taskTime, T8 &sWork, T9 &sWait, T10 &sQueued, T11 &sDirect, T12 &sSleeps) {
+  if (dagTrace) {
+    runCommutingDagPlanPart4Case(plan, threads, n, succStart, succ, prio, taskTime, sWork, sWait, sQueued, sDirect, sSleeps);
+  }
+}
+
+// runCommutingDagPlan, part 5: the next statements of the test
+template <class T0> void runCommutingDagPlanPart5(T0 &tRun0) {
+  if (settings::get("PD37ROUTE_BATCH_TRACE")) {
+    std::cerr << "dependency graph: run " << std::chrono::duration<double>(std::chrono::steady_clock::now() - tRun0).count()
+              << " s\n";
+  }
+}
+
+void runCommutingDagPlan(const CommutingDagPlan &plan, int threads, const std::function<void(size_t)> &f) {
+  const size_t n = plan.n;
+  const std::vector<uint32_t> &succStart = plan.succStart, &succ = plan.succ;
+  std::vector<std::atomic<uint32_t>> waiting(n);
+  runCommutingDagPlanPart1(plan, n, waiting);
+  const float *prio = plan.prio.size() == n && n ? plan.prio.data() : nullptr;
+  const DagReadyOrder better{prio};
+  std::priority_queue<uint32_t, std::vector<uint32_t>, DagReadyOrder> ready(better);
+  runCommutingDagPlanPart2(n, waiting, ready);
   auto topOf = [&]() { return prio && !ready.empty() ? prio[ready.top()] : -1.0f; };
   std::atomic<float> topPrio{topOf()};
-  // Workers: run one freed successor directly (no queue round trip), spin
-  // briefly before sleeping, and wake sleepers only when they exist. Which
-  // thread runs what, and when, does not matter: dependencies alone decide
-  // when a position may run.
   std::mutex m;
   std::condition_variable cv;
   std::atomic<size_t> done{0}; // pd38route: atomic; the lock is taken only to queue or to finish
   int sleepers = 0;          // under m
   std::atomic<size_t> readyN{ready.size()};
   std::atomic<bool> finished{n == 0};
-  // pd39route (Part 129), PD37ROUTE_BATCH_TRACE only: where each worker's
-  // time goes -- running tasks, or waiting for one (spinning or asleep) --
-  // and how tasks reached it (from the shared queue, or handed on directly).
   const bool dagTrace = settings::get("PD37ROUTE_BATCH_TRACE") != nullptr;
   std::mutex statM;
   std::vector<float> taskTime(dagTrace ? n : 0); // per position, for the critical path
   double sWork = 0, sWait = 0;
   size_t sQueued = 0, sDirect = 0, sSleeps = 0;
-  auto worker = [&]() {
-    bool have = false;
-    uint32_t k = 0;
-    std::vector<uint32_t> freed;
-    double tWork = 0, tWait = 0;
-    size_t nQueued = 0, nDirect = 0, nSleeps = 0;
-    auto statNow = [&]() { return dagTrace ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point(); };
-    struct Flush { std::function<void()> f; ~Flush() { guardedFlush(f, "a slow-tier worker's counters"); }
-    } flush{[&]() {
-      if (!dagTrace) {
-        return;
-      }
-      std::lock_guard<std::mutex> lk(statM);
-      sWork += tWork;
-      sWait += tWait;
-      sQueued += nQueued;
-      sDirect += nDirect;
-      sSleeps += nSleeps;
-    }};
-    while (true) {
-      if (have && dagTrace) {
-        ++nDirect;
-      }
-      if (!have) {
-        const auto w0 = statNow();
-        for (int spin = 0;
-             spin < 4000 && readyN.load(std::memory_order_acquire) == 0 && !finished.load(std::memory_order_acquire);
-             ++spin) {
-          std::this_thread::yield();
-        }
-        std::unique_lock<std::mutex> lk(m);
-        while (ready.empty() && done.load(std::memory_order_acquire) < n) {
-          ++sleepers;
-          if (dagTrace) {
-            ++nSleeps;
-          }
-          cv.wait(lk);
-          --sleepers;
-        }
-        if (dagTrace) {
-          tWait += std::chrono::duration<double>(std::chrono::steady_clock::now() - w0).count();
-        }
-        if (ready.empty()) {
-          return; // done == n
-        }
-        k = ready.top();
-        ready.pop();
-        topPrio.store(topOf(), std::memory_order_relaxed);
-        readyN.fetch_sub(1, std::memory_order_release);
-        have = true;
-        if (dagTrace) {
-          ++nQueued;
-        }
-      }
-      const auto f0 = statNow();
-      f(k);
-      if (dagTrace) {
-        double d = std::chrono::duration<double>(std::chrono::steady_clock::now() - f0).count();
-        tWork += d;
-        taskTime[k] = static_cast<float>(d);
-      }
-      have = false;
-      freed.clear();
-      for (uint32_t e = succStart[k]; e < succStart[k + 1]; ++e) {
-        if (waiting[succ[e]].fetch_sub(1, std::memory_order_acq_rel) == 1) {
-          freed.push_back(succ[e]);
-        }
-      }
-      // keep the best freed position for this thread (the lowest, or with
-      // priorities the most urgent); queue the rest
-      if (!freed.empty()) {
-        size_t lo = 0;
-        for (size_t j = 1; j < freed.size(); ++j) {
-          if (better(freed[lo], freed[j])) {
-            lo = j;
-          }
-        }
-        k = freed[lo];
-        freed[lo] = freed.back();
-        freed.pop_back();
-        have = true;
-      }
-      // Part 132: a queued position more urgent than the kept one runs
-      // first; the kept one goes to the queue.
-      const bool swapTop = prio && have && prio[k] < topPrio.load(std::memory_order_relaxed);
-      int wake = 0, asleep = 0;
-      // pd38route: a task that frees nothing beyond the one this thread
-      // keeps needs no lock (most do); sleepers recheck `done` under the
-      // lock, and the last task takes it to wake them.
-      const bool last = done.fetch_add(1, std::memory_order_acq_rel) + 1 == n;
-      if (!freed.empty() || last || swapTop) {
-        std::lock_guard<std::mutex> lk(m);
-        for (uint32_t s2 : freed) {
-          ready.push(s2);
-        }
-        if (swapTop && !ready.empty() && better(k, ready.top())) {
-          ready.push(k);
-          k = ready.top();
-          ready.pop();
-        }
-        if (prio) {
-          topPrio.store(topOf(), std::memory_order_relaxed);
-        }
-        readyN.fetch_add(freed.size(), std::memory_order_release);
-        if (last) {
-          finished.store(true, std::memory_order_release);
-        }
-        asleep = sleepers; // pd39route (Part 127): read under the lock (ThreadSanitizer: it was read after)
-        wake = std::min<int>(asleep, static_cast<int>(freed.size()));
-        if (last) {
-          wake = asleep;
-        }
-      }
-      if (wake >= asleep && wake > 0) {
-        cv.notify_all();
-      } else {
-        for (int w = 0; w < wake; ++w) {
-          cv.notify_one();
-        }
-      }
-    }
-  };
+  auto worker = [&]() { return runCommutingDagPlanLambdaWorker(f, n, succStart, succ, waiting, prio, better, ready, topOf, topPrio, m, cv, done, sleepers, readyN, finished, dagTrace, statM, taskTime, sWork, sWait, sQueued, sDirect, sSleeps); };
   const auto tRun0 = std::chrono::steady_clock::now();
-  runOnThreads(std::max(1, threads), [&](size_t) { worker(); }); // pd39route (Part 127): the pool
-  if (dagTrace) {
-    std::cerr << "dependency graph: workers' task time " << sWork << " s, waiting " << sWait << " s ("
-              << sSleeps << " sleeps); tasks from the queue " << sQueued << ", handed on directly " << sDirect << "\n";
-    // The time-weighted longest path: no schedule on any number of threads
-    // can finish sooner. Positions are already in dependency order.
-    std::vector<double> start(n, 0.0);
-    std::vector<int64_t> from(n, -1); // Part 132: the path's previous position
-    double cp = 0;
-    size_t cpEnd = 0;
-    for (size_t k = 0; k < n; ++k) {
-      double fin = start[k] + taskTime[k];
-      if (fin > cp) {
-        cp = fin;
-        cpEnd = k;
-      }
-      for (uint32_t e = succStart[k]; e < succStart[k + 1]; ++e) {
-        if (fin > start[succ[e]]) {
-          start[succ[e]] = fin;
-          from[succ[e]] = static_cast<int64_t>(k);
-        }
-      }
-    }
-    { // Part 132: what the critical path is made of
-      std::vector<float> onPath;
-      for (int64_t k = static_cast<int64_t>(cpEnd); k >= 0 && n; k = from[static_cast<size_t>(k)]) {
-        onPath.push_back(taskTime[static_cast<size_t>(k)]);
-      }
-      std::sort(onPath.begin(), onPath.end(), std::greater<float>());
-      double big[3] = {0, 0, 0}; // time in path tasks >= 1 ms, 10 ms, 100 ms
-      size_t bigN[3] = {0, 0, 0};
-      for (float t : onPath) {
-        for (int b = 0; b < 3; ++b) {
-          if (t >= (b == 0 ? 1e-3f : b == 1 ? 1e-2f : 1e-1f)) {
-            big[b] += t, ++bigN[b];
-          }
-        }
-      }
-      std::cerr << "dependency graph: critical path " << onPath.size() << " positions; in tasks >= 1 ms " << big[0]
-                << " s (" << bigN[0] << "), >= 10 ms " << big[1] << " s (" << bigN[1] << "), >= 100 ms " << big[2]
-                << " s (" << bigN[2] << "); longest";
-      for (size_t j = 0; j < std::min<size_t>(5, onPath.size()); ++j) {
-        std::cerr << " " << onPath[j];
-      }
-      std::cerr << " s\n";
-      std::vector<float> all(taskTime);
-      std::sort(all.begin(), all.end(), std::greater<float>());
-      double top = 0;
-      for (size_t j = 0; j < std::min<size_t>(100, all.size()); ++j) {
-        top += all[j];
-      }
-      std::cerr << "dependency graph: longest 100 tasks " << top << " s of " << sWork << " s; longest";
-      for (size_t j = 0; j < std::min<size_t>(5, all.size()); ++j) {
-        std::cerr << " " << all[j];
-      }
-      std::cerr << " s\n";
-    }
-    std::cerr << "dependency graph: time-weighted critical path " << cp << " s (ends at position " << cpEnd << " of " << n
-              << "); work / threads " << sWork / std::max(1, threads) << " s\n";
-    // Part 132: the same measured tasks replayed under three ready orders,
-    // and how well the estimate (if any) ranks the measured times.
-    {
-      CommutingDagPlan oracle;
-      oracle.n = n;
-      oracle.succStart = plan.succStart;
-      oracle.succ = plan.succ;
-      oracle.indeg = plan.indeg;
-      setCriticalPathPriority(oracle, [&](size_t k) { return static_cast<double>(taskTime[k]); });
-      const int T = std::max(1, threads);
-      std::cerr << "dependency graph: simulated schedule on " << T << " threads -- lowest position first "
-                << simulateDagSchedule(plan, taskTime, T, DagReadyOrder{nullptr}) << " s";
-      if (prio) {
-        std::cerr << ", estimated critical path first " << simulateDagSchedule(plan, taskTime, T, DagReadyOrder{prio})
-                  << " s";
-      }
-      std::vector<double> busy;
-      std::cerr << ", measured critical path first "
-                << simulateDagSchedule(oracle, taskTime, T, DagReadyOrder{oracle.prio.data()}, &busy) << " s\n";
-      std::cerr << "dependency graph: that schedule's time with 1.." << T << " workers busy:";
-      for (size_t b = 1; b < busy.size(); ++b) {
-        std::cerr << " " << busy[b];
-      }
-      std::cerr << " s\n";
-      if (prio) { // Pearson correlation of log bottom levels, estimated vs measured
-        double sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
-        size_t m2 = 0;
-        for (size_t k = 0; k < n; ++k) {
-          if (prio[k] > 0 && oracle.prio[k] > 0) {
-            double x = std::log(prio[k]), y = std::log(oracle.prio[k]);
-            sx += x, sy += y, sxx += x * x, syy += y * y, sxy += x * y, ++m2;
-          }
-        }
-        double cov = sxy - sx * sy / std::max<size_t>(1, m2), vx = sxx - sx * sx / std::max<size_t>(1, m2),
-               vy = syy - sy * sy / std::max<size_t>(1, m2);
-        std::cerr << "dependency graph: log bottom level, estimated vs measured: correlation "
-                  << (vx > 0 && vy > 0 ? cov / std::sqrt(vx * vy) : 0.0) << " over " << m2 << " positions\n";
-      }
-    }
-  }
-  if (settings::get("PD37ROUTE_BATCH_TRACE")) {
-    std::cerr << "dependency graph: run " << std::chrono::duration<double>(std::chrono::steady_clock::now() - tRun0).count()
-              << " s\n";
-  }
+  runCommutingDagPlanPart3(threads, worker);
+  runCommutingDagPlanPart4(plan, threads, n, succStart, succ, prio, dagTrace, taskTime, sWork, sWait, sQueued, sDirect, sSleeps);
+  runCommutingDagPlanPart5(tRun0);
 }
 
 // pd37route: the pattern stage's batch coloring. Pieces (by coarse-cell
@@ -11656,8 +12016,8 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   bool reclaimNow = round + 1 < maxSlowRounds &&
                     ((stopNow && gSlowReclaim.atStop && !reclaimedAtStop) ||
                      (gSlowReclaim.every > 0 && (round + 1) % gSlowReclaim.every == 0 && !stopNow));
-  if (auto r = routePart11CaseStep(d, g, rep, usage, trace, nets, deltaBest, slowBest, reclaimedAtStop, slowReclaims, slowCut, round, stopNow, reclaimNow)) {
-    return std::move(*r);
+  if (auto optPart = routePart11CaseStep(d, g, rep, usage, trace, nets, deltaBest, slowBest, reclaimedAtStop, slowReclaims, slowCut, round, stopNow, reclaimNow)) {
+    return std::move(*optPart);
   }
   if (stopNow) {
     if (trace) {
@@ -11738,8 +12098,8 @@ RunReport route(const Design &d, int maxFastRounds, int maxSlowRounds, double ep
   NetDelta slowBest;
   routePart5(maxFastRounds, pattern, g, rep, prices, usage, trace, nets, patternOn);
   int roundsSinceImprovement = 0;
-  if (auto r = routeStep(maxFastRounds, epsilon, histStep, histMode, histFactor, streakThreshold, scaleByOverflow, relaxEnabled, ratioExponent, exponentEscalation, g, rep, prices, usage, lp, trace, nets, giantFastTier, roundsSinceImprovement)) {
-    return std::move(*r);
+  if (auto optPart = routeStep(maxFastRounds, epsilon, histStep, histMode, histFactor, streakThreshold, scaleByOverflow, relaxEnabled, ratioExponent, exponentEscalation, g, rep, prices, usage, lp, trace, nets, giantFastTier, roundsSinceImprovement)) {
+    return std::move(*optPart);
   }
   routePart6(epsilon, histStep, histMode, histFactor, streakThreshold, scaleByOverflow, relaxEnabled, ratioExponent, exponentEscalation, g, rep, prices, usage, lp, nets, patternOn, deltaBest);
   if (rep.bestOverflow == 0) {
@@ -13291,8 +13651,8 @@ bool buildNetTree(const std::vector<Seg> &segs, NetTree &t, bool dropCycles = fa
   buildNetTreePart7(t, uf);
   auto find = [&](int a) { return buildNetTreeLambdaFind(uf, a); };
   auto addEdge = [&](int a, int b, bool horizontal, int cross, int lo, int hi) { return buildNetTreeLambdaAddEdge(t, uf, find, a, b, horizontal, cross, lo, hi); };
-  if (auto r = buildNetTreeStep(dropCycles, sc, nodeFor, legs, addEdge)) {
-    return std::move(*r);
+  if (auto optPart = buildNetTreeStep(dropCycles, sc, nodeFor, legs, addEdge)) {
+    return std::move(*optPart);
   }
   buildNetTreePart8(t);
   if (t.edges.size() != t.nodes.size() - 1) {
@@ -13496,8 +13856,8 @@ bool buildNetTreeReference(const std::vector<Seg> &segs, NetTree &t, bool dropCy
     t.edges.push_back({a, b, horizontal, cross, lo, hi});
     return true;
   };
-  if (auto r = buildNetTreeReferenceStep(t, dropCycles, sc, nodeFor, legs, addEdge)) {
-    return std::move(*r);
+  if (auto optPart = buildNetTreeReferenceStep(t, dropCycles, sc, nodeFor, legs, addEdge)) {
+    return std::move(*optPart);
   }
   buildNetTreeReferencePart6(t);
   if (t.edges.size() != t.nodes.size() - 1) {
@@ -14689,31 +15049,26 @@ struct RerouteNetPiecesUE {
 };
 
 // rerouteNetPieces, part 1: the next statements of the test
-template <class T0> void rerouteNetPiecesPart1(T0 &rn) {
-  NetClock netClock(rn.net, kNtMaze); // Part 131
-}
-
-// rerouteNetPieces, part 2: the next statements of the test
-template <class T0, class T1> void rerouteNetPiecesPart2(T0 &rn, T1 &pinTiles) {
+template <class T0, class T1> void rerouteNetPiecesPart1(T0 &rn, T1 &pinTiles) {
   for (const Pin &p : rn.net->pins) {
     pinTiles.push_back({p.x, p.y});
   }
 }
 
-// rerouteNetPieces, part 3: the next statements of the test
-template <class T0, class T1> void rerouteNetPiecesPart3(T0 &legs, T1 &tree) {
+// rerouteNetPieces, part 2: the next statements of the test
+template <class T0, class T1> void rerouteNetPiecesPart2(T0 &legs, T1 &tree) {
   splitToUnitEdges(legs, tree);
 }
 
-// rerouteNetPieces, part 4: the next statements of the test
-template <class T0, class T1> void rerouteNetPiecesPart4(T0 &tree, T1 &ue) {
+// rerouteNetPieces, part 3: the next statements of the test
+template <class T0, class T1> void rerouteNetPiecesPart3(T0 &tree, T1 &ue) {
   for (const NetTree::Edge &e : tree.edges) {
     ue.push_back(e.horizontal ? RerouteNetPiecesUE{true, e.lo, e.cross} : RerouteNetPiecesUE{false, e.cross, e.lo});
   }
 }
 
-// rerouteNetPieces, part 5: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5> void rerouteNetPiecesPart5(T0 &g, T1 &usage, T2 &rn, T3 &ue, T4 &charge, T5 &apply) {
+// rerouteNetPieces, part 4: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5> void rerouteNetPiecesPart4(T0 &g, T1 &usage, T2 &rn, T3 &ue, T4 &charge, T5 &apply) {
   for (const ChargeRecord &c : rn.charges) {
     undoCharge(g, usage, c);
   }
@@ -14722,15 +15077,15 @@ template <class T0, class T1, class T2, class T3, class T4, class T5> void rerou
   }
 }
 
-// rerouteNetPieces, part 6: the next statements of the test
-template <class T0, class T1, class T2> void rerouteNetPiecesPart6(T0 &pinTiles, T1 &key, T2 &pins) {
+// rerouteNetPieces, part 5: the next statements of the test
+template <class T0, class T1, class T2> void rerouteNetPiecesPart5(T0 &pinTiles, T1 &key, T2 &pins) {
   for (const Point &p : pinTiles) {
     pins.insert(key(p.x, p.y));
   }
 }
 
-// rerouteNetPiecesPart7Case, part 1: the next statements of the test
-template <class T0, class T1, class T2, class T3> void rerouteNetPiecesPart7CasePart1(T0 &ue, T1 &key, T2 &ends, T3 &adj) {
+// rerouteNetPiecesPart6Case, part 1: the next statements of the test
+template <class T0, class T1, class T2, class T3> void rerouteNetPiecesPart6CasePart1(T0 &ue, T1 &key, T2 &ends, T3 &adj) {
   for (int i = 0; i < static_cast<int>(ue.size()); ++i) {
     auto [a, b] = ends(ue[i]);
     adj[key(a.x, a.y)].push_back(i);
@@ -14738,8 +15093,8 @@ template <class T0, class T1, class T2, class T3> void rerouteNetPiecesPart7Case
   }
 }
 
-// rerouteNetPiecesPart7Case, part 2: Grow the maximal path through `start` in both directions.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11> void rerouteNetPiecesPart7CasePart2(T0 &box, T1 &ue, T2 &key, T3 &overflowed, T4 &ends, T5 &tried, T6 &adj, T7 &isKey, T8 &used, T9 &piece, T10 &endA, T11 &endB) {
+// rerouteNetPiecesPart6Case, part 2: Grow the maximal path through `start` in both directions.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11> void rerouteNetPiecesPart6CasePart2(T0 &box, T1 &ue, T2 &key, T3 &overflowed, T4 &ends, T5 &tried, T6 &adj, T7 &isKey, T8 &used, T9 &piece, T10 &endA, T11 &endB) {
   for (int start = 0; start < static_cast<int>(ue.size()) && piece.empty(); ++start) {
     if (used[start]) {
       continue;
@@ -14787,20 +15142,20 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   }
 }
 
-// rerouteNetPiecesPart7Case, part 3: the next statements of the test
-template <class T0, class T1, class T2> void rerouteNetPiecesPart7CasePart3(T0 &tried, T1 &endA, T2 &endB) {
+// rerouteNetPiecesPart6Case, part 3: the next statements of the test
+template <class T0, class T1, class T2> void rerouteNetPiecesPart6CasePart3(T0 &tried, T1 &endA, T2 &endB) {
   tried.insert(std::minmax(endA, endB));
 }
 
-// rerouteNetPiecesPart7Case, part 4: the next statements of the test
-template <class T0, class T1> void rerouteNetPiecesPart7CasePart4(T0 &piece, T1 &inPiece) {
+// rerouteNetPiecesPart6Case, part 4: the next statements of the test
+template <class T0, class T1> void rerouteNetPiecesPart6CasePart4(T0 &piece, T1 &inPiece) {
   for (int e : piece) {
     inPiece[e] = 1;
   }
 }
 
-// rerouteNetPiecesPart7Case, part 5: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5> void rerouteNetPiecesPart7CasePart5(T0 &ue, T1 &key, T2 &ends, T3 &inPiece, T4 &uf, T5 &find) {
+// rerouteNetPiecesPart6Case, part 5: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5> void rerouteNetPiecesPart6CasePart5(T0 &ue, T1 &key, T2 &ends, T3 &inPiece, T4 &uf, T5 &find) {
   for (int i = 0; i < static_cast<int>(ue.size()); ++i) {
     if (!inPiece[i]) {
       auto [a, b] = ends(ue[i]);
@@ -14812,8 +15167,8 @@ template <class T0, class T1, class T2, class T3, class T4, class T5> void rerou
   }
 }
 
-// rerouteNetPiecesPart7Case, part 6: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void rerouteNetPiecesPart7CasePart6(T0 &ue, T1 &key, T2 &ends, T3 &endA, T4 &endB, T5 &inPiece, T6 &addTile) {
+// rerouteNetPiecesPart6Case, part 6: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void rerouteNetPiecesPart6CasePart6(T0 &ue, T1 &key, T2 &ends, T3 &endA, T4 &endB, T5 &inPiece, T6 &addTile) {
   addTile(endA);
   addTile(endB);
   for (int i = 0; i < static_cast<int>(ue.size()); ++i) {
@@ -14825,22 +15180,22 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> 
   }
 }
 
-// rerouteNetPiecesPart7Case, part 7: the next statements of the test
-template <class T0, class T1, class T2, class T3> void rerouteNetPiecesPart7CasePart7(T0 &ue, T1 &charge, T2 &piece, T3 &oldCh) {
+// rerouteNetPiecesPart6Case, part 7: the next statements of the test
+template <class T0, class T1, class T2, class T3> void rerouteNetPiecesPart6CasePart7(T0 &ue, T1 &charge, T2 &piece, T3 &oldCh) {
   for (int e : piece) {
     oldCh.push_back(charge(ue[e]));
   }
 }
 
-// rerouteNetPiecesPart7Case, part 8: the next statements of the test
-template <class T0, class T1> void rerouteNetPiecesPart7CasePart8(T0 &apply, T1 &oldCh) {
+// rerouteNetPiecesPart6Case, part 8: the next statements of the test
+template <class T0, class T1> void rerouteNetPiecesPart6CasePart8(T0 &apply, T1 &oldCh) {
   for (const ChargeRecord &c : oldCh) {
     apply(c, -1);
   }
 }
 
-// rerouteNetPiecesPart7Case, part 9: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11> void rerouteNetPiecesPart7CasePart9(T0 &g, T1 &usage, T2 &prices, T3 &st, T4 &amount, T5 &key, T6 &ends, T7 &endA, T8 &endB, T9 &seenT, T10 &fresh, T11 &patterned) {
+// rerouteNetPiecesPart6Case, part 9: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11> void rerouteNetPiecesPart6CasePart9(T0 &g, T1 &usage, T2 &prices, T3 &st, T4 &amount, T5 &key, T6 &ends, T7 &endA, T8 &endB, T9 &seenT, T10 &fresh, T11 &patterned) {
   if (patternFirst) {
     Point pa{static_cast<int>(endA >> 32), static_cast<int>(static_cast<unsigned>(endA & 0xffffffffLL))};
     Point pb{static_cast<int>(endB >> 32), static_cast<int>(static_cast<unsigned>(endB & 0xffffffffLL))};
@@ -14898,8 +15253,8 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   }
 }
 
-// rerouteNetPiecesPart7CaseStep: one statement of rerouteNetPiecesPart7Case that may end its run; true (or a value) when it did.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16> std::optional<bool> rerouteNetPiecesPart7CaseStep(T0 &g, T1 &usage, T2 &prices, T3 &lp, T4 &region, T5 &rn, T6 &margin, T7 &amount, T8 &apply, T9 &endA, T10 &endB, T11 &sources, T12 &sinks, T13 &seenT, T14 &oldCh, T15 &fresh, T16 &patterned) {
+// rerouteNetPiecesPart6CaseStep: one statement of rerouteNetPiecesPart6Case that may end its run; true (or a value) when it did.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16> std::optional<bool> rerouteNetPiecesPart6CaseStep(T0 &g, T1 &usage, T2 &prices, T3 &lp, T4 &region, T5 &rn, T6 &margin, T7 &amount, T8 &apply, T9 &endA, T10 &endB, T11 &sources, T12 &sinks, T13 &seenT, T14 &oldCh, T15 &fresh, T16 &patterned) {
 if (!patterned) {
   const bool probe = detourProbeSample(std::min(endA, endB), std::max(endA, endB)); // Part 235, trace only
   const auto tm0 = std::chrono::steady_clock::now();
@@ -14929,15 +15284,15 @@ if (!patterned) {
   return std::nullopt;
 }
 
-// rerouteNetPiecesPart7Case, part 10: the next statements of the test
-void rerouteNetPiecesPart7CasePart10() {
+// rerouteNetPiecesPart6Case, part 10: the next statements of the test
+void rerouteNetPiecesPart6CasePart10() {
   if (!gA1Dry) {
     ++piecesTotal;
   }
 }
 
-// rerouteNetPiecesPart7Case, part 11: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4> void rerouteNetPiecesPart7CasePart11(T0 &st, T1 &charge, T2 &apply, T3 &fresh, T4 &newCh) {
+// rerouteNetPiecesPart6Case, part 11: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void rerouteNetPiecesPart6CasePart11(T0 &st, T1 &charge, T2 &apply, T3 &fresh, T4 &newCh) {
   for (const RerouteNetPiecesUE &u : fresh) {
     newCh.push_back(charge(u));
     apply(newCh.back(), +1);
@@ -14945,8 +15300,8 @@ template <class T0, class T1, class T2, class T3, class T4> void rerouteNetPiece
   ++st.pieces;
 }
 
-// rerouteNetPiecesPart7Case, part 12: the next statements of the test
-template <class T0, class T1, class T2, class T3> void rerouteNetPiecesPart7CasePart12(T0 &ue, T1 &inPiece, T2 &fresh, T3 &next) {
+// rerouteNetPiecesPart6Case, part 12: the next statements of the test
+template <class T0, class T1, class T2, class T3> void rerouteNetPiecesPart6CasePart12(T0 &ue, T1 &inPiece, T2 &fresh, T3 &next) {
   for (int i = 0; i < static_cast<int>(ue.size()); ++i) {
     if (!inPiece[i]) {
       next.push_back(ue[i]);
@@ -14956,21 +15311,21 @@ template <class T0, class T1, class T2, class T3> void rerouteNetPiecesPart7Case
   ue = std::move(next);
 }
 
-// rerouteNetPiecesPart7Case: the body of a loop of rerouteNetPiecesPart7.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18> bool rerouteNetPiecesPart7Case(T0 &g, T1 &usage, T2 &prices, T3 &lp, T4 &region, T5 &rn, T6 &margin, T7 &accept, T8 &box, T9 &st, T10 &ue, T11 &amount, T12 &charge, T13 &apply, T14 &key, T15 &pins, T16 &overflowed, T17 &ends, T18 &tried) {
+// rerouteNetPiecesPart6Case: the body of a loop of rerouteNetPiecesPart6.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18> bool rerouteNetPiecesPart6Case(T0 &g, T1 &usage, T2 &prices, T3 &lp, T4 &region, T5 &rn, T6 &margin, T7 &accept, T8 &box, T9 &st, T10 &ue, T11 &amount, T12 &charge, T13 &apply, T14 &key, T15 &pins, T16 &overflowed, T17 &ends, T18 &tried) {
   std::map<long long, std::vector<int>> adj;
-  rerouteNetPiecesPart7CasePart1(ue, key, ends, adj);
+  rerouteNetPiecesPart6CasePart1(ue, key, ends, adj);
   auto isKey = [&](long long t) { return pins.count(t) || adj[t].size() != 2; };
   std::vector<char> used(ue.size(), 0);
   std::vector<int> piece;
   long long endA = 0, endB = 0;
-  rerouteNetPiecesPart7CasePart2(box, ue, key, overflowed, ends, tried, adj, isKey, used, piece, endA, endB);
+  rerouteNetPiecesPart6CasePart2(box, ue, key, overflowed, ends, tried, adj, isKey, used, piece, endA, endB);
   if (piece.empty()) {
     return true;
   }
-  rerouteNetPiecesPart7CasePart3(tried, endA, endB);
+  rerouteNetPiecesPart6CasePart3(tried, endA, endB);
   std::vector<char> inPiece(ue.size(), 0);
-  rerouteNetPiecesPart7CasePart4(piece, inPiece);
+  rerouteNetPiecesPart6CasePart4(piece, inPiece);
   std::map<long long, long long> uf;
   std::function<long long(long long)> find = [&](long long a) {
     auto it = uf.find(a);
@@ -14979,7 +15334,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
     }
     return it->second = find(it->second);
   };
-  rerouteNetPiecesPart7CasePart5(ue, key, ends, inPiece, uf, find);
+  rerouteNetPiecesPart6CasePart5(ue, key, ends, inPiece, uf, find);
   long long rootA = find(endA), rootB = find(endB);
   if (rootA == rootB) {
     return false; // not a tree after all -- leave this piece alone
@@ -14999,20 +15354,20 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
       sinks.push_back({x, y});
     }
   };
-  rerouteNetPiecesPart7CasePart6(ue, key, ends, endA, endB, inPiece, addTile);
+  rerouteNetPiecesPart6CasePart6(ue, key, ends, endA, endB, inPiece, addTile);
   std::vector<ChargeRecord> oldCh;
-  rerouteNetPiecesPart7CasePart7(ue, charge, piece, oldCh);
+  rerouteNetPiecesPart6CasePart7(ue, charge, piece, oldCh);
   long long before = overflowOverUnion(g, usage, oldCh, oldCh);
-  rerouteNetPiecesPart7CasePart8(apply, oldCh);
+  rerouteNetPiecesPart6CasePart8(apply, oldCh);
   std::vector<RerouteNetPiecesUE> fresh;
   bool patterned = false;
-  rerouteNetPiecesPart7CasePart9(g, usage, prices, st, amount, key, ends, endA, endB, seenT, fresh, patterned);
-  if (auto r = rerouteNetPiecesPart7CaseStep(g, usage, prices, lp, region, rn, margin, amount, apply, endA, endB, sources, sinks, seenT, oldCh, fresh, patterned)) {
-    return std::move(*r);
+  rerouteNetPiecesPart6CasePart9(g, usage, prices, st, amount, key, ends, endA, endB, seenT, fresh, patterned);
+  if (auto optPart = rerouteNetPiecesPart6CaseStep(g, usage, prices, lp, region, rn, margin, amount, apply, endA, endB, sources, sinks, seenT, oldCh, fresh, patterned)) {
+    return std::move(*optPart);
   }
-  rerouteNetPiecesPart7CasePart10();
+  rerouteNetPiecesPart6CasePart10();
   std::vector<ChargeRecord> newCh;
-  rerouteNetPiecesPart7CasePart11(st, charge, apply, fresh, newCh);
+  rerouteNetPiecesPart6CasePart11(st, charge, apply, fresh, newCh);
   long long after = overflowOverUnion(g, usage, oldCh, newCh);
   if (revertReroute(accept, before, after)) {
     for (const ChargeRecord &c : newCh) {
@@ -15025,21 +15380,21 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
     return false;
   }
   std::vector<RerouteNetPiecesUE> next;
-  rerouteNetPiecesPart7CasePart12(ue, inPiece, fresh, next);
+  rerouteNetPiecesPart6CasePart12(ue, inPiece, fresh, next);
   return false;
 }
 
-// rerouteNetPieces, part 7: Tile adjacency and degree in the net's current state.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18> void rerouteNetPiecesPart7(T0 &g, T1 &usage, T2 &prices, T3 &lp, T4 &region, T5 &rn, T6 &margin, T7 &accept, T8 &box, T9 &st, T10 &ue, T11 &amount, T12 &charge, T13 &apply, T14 &key, T15 &pins, T16 &overflowed, T17 &ends, T18 &tried) {
+// rerouteNetPieces, part 6: Tile adjacency and degree in the net's current state.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18> void rerouteNetPiecesPart6(T0 &g, T1 &usage, T2 &prices, T3 &lp, T4 &region, T5 &rn, T6 &margin, T7 &accept, T8 &box, T9 &st, T10 &ue, T11 &amount, T12 &charge, T13 &apply, T14 &key, T15 &pins, T16 &overflowed, T17 &ends, T18 &tried) {
   for (int guard = 0; guard < 100000; ++guard) {
-    if (rerouteNetPiecesPart7Case(g, usage, prices, lp, region, rn, margin, accept, box, st, ue, amount, charge, apply, key, pins, overflowed, ends, tried)) {
+    if (rerouteNetPiecesPart6Case(g, usage, prices, lp, region, rn, margin, accept, box, st, ue, amount, charge, apply, key, pins, overflowed, ends, tried)) {
       break;
     }
   }
 }
 
-// rerouteNetPieces, part 8: the next statements of the test
-template <class T0, class T1, class T2> void rerouteNetPiecesPart8(T0 &rn, T1 &ue, T2 &charge) {
+// rerouteNetPieces, part 7: the next statements of the test
+template <class T0, class T1, class T2> void rerouteNetPiecesPart7(T0 &rn, T1 &ue, T2 &charge) {
   rn.segs.clear();
   rn.charges.clear();
   for (const RerouteNetPiecesUE &u : ue) {
@@ -15051,18 +15406,18 @@ template <class T0, class T1, class T2> void rerouteNetPiecesPart8(T0 &rn, T1 &u
 PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Prices &prices, const LayerPlan &lp,
                             SearchRegion &region, RoutedNet &rn, int margin, AcceptMode accept,
                             const TileBox *box) {
-  rerouteNetPiecesPart1(rn);
+  NetClock netClock(rn.net, kNtMaze); // Part 131
   PieceStats st;
   std::vector<Point> pinTiles;
-  rerouteNetPiecesPart2(rn, pinTiles);
+  rerouteNetPiecesPart1(rn, pinTiles);
   NetTree legs, tree;
   if (!buildNetTree(rn.segs, legs, true, &pinTiles) || legs.edges.empty()) {
     st.ok = false;
     return st;
   }
-  rerouteNetPiecesPart3(legs, tree);
+  rerouteNetPiecesPart2(legs, tree);
   std::vector<RerouteNetPiecesUE> ue;
-  rerouteNetPiecesPart4(tree, ue);
+  rerouteNetPiecesPart3(tree, ue);
   const int amount = rn.net->minWidth + g.minSpacing[0];
   auto charge = [&](const RerouteNetPiecesUE &u) { return ChargeRecord{u.h, u.h ? u.y : u.x, u.h ? u.x : u.y, (u.h ? u.x : u.y) + 1, 0, amount}; };
   auto apply = [&](const ChargeRecord &c, int sign) {
@@ -15072,10 +15427,10 @@ PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Prices &pr
       usage.v[g.vIndex(c.cross, c.a, 0)] += sign * c.amount;
     }
   };
-  rerouteNetPiecesPart5(g, usage, rn, ue, charge, apply);
+  rerouteNetPiecesPart4(g, usage, rn, ue, charge, apply);
   auto key = [](int x, int y) { return (static_cast<long long>(x) << 32) | static_cast<unsigned>(y); };
   std::set<long long> pins;
-  rerouteNetPiecesPart6(pinTiles, key, pins);
+  rerouteNetPiecesPart5(pinTiles, key, pins);
   auto overflowed = [&](const RerouteNetPiecesUE &u) {
     size_t i = u.h ? g.hIndex(u.x, u.y, 0) : g.vIndex(u.x, u.y, 0);
     return u.h ? usage.h[i] > usage.capH[i] : usage.v[i] > usage.capV[i];
@@ -15084,8 +15439,8 @@ PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Prices &pr
     return std::make_pair(Point{u.x, u.y}, u.h ? Point{u.x + 1, u.y} : Point{u.x, u.y + 1});
   };
   std::set<std::pair<long long, long long>> tried; // piece endpoint pairs attempted this call
-  rerouteNetPiecesPart7(g, usage, prices, lp, region, rn, margin, accept, box, st, ue, amount, charge, apply, key, pins, overflowed, ends, tried);
-  rerouteNetPiecesPart8(rn, ue, charge);
+  rerouteNetPiecesPart6(g, usage, prices, lp, region, rn, margin, accept, box, st, ue, amount, charge, apply, key, pins, overflowed, ends, tried);
+  rerouteNetPiecesPart7(rn, ue, charge);
   return st;
 }
 
@@ -16000,7 +16355,7 @@ double viaDemandCost(const RoutingGrid &g, const RealUsage &ru, int x, int y, in
   return c;
 }
 
-} // namespace p3d
+} using namespace p3d; // namespace p3d; the file-scope using: pattern3DNet's generated parts (Part 286)
 
 // Part 264 (trace only): PD39ROUTE_P3D_DUMP=prefix,every writes every `every`-th pattern3DNet call that reaches its
 // dynamic program as a binary instance (prefix.<n>.bin): the key nodes, pieces and alternative shapes, every run's
@@ -16016,42 +16371,40 @@ struct P3dDump {
 P3dDump gP3dDump;
 
 // Reroutes one net; returns true (and the new charge) if the score fell.
-bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const RealLayerPlan &lp, RoutedNet &rn,
-                  NetCharge &charge, double &gainOut) {
-  NetClock netClock(rn.net, kNt3D); // Part 131
-  LayerBiasScope layerBias(rn.net); // Part 133
+using DumpClock = std::chrono::steady_clock; // Part 264 (trace only)
+
+struct Pattern3DNetScratch {
+  std::vector<std::tuple<int, int, int>> unit;
+  std::vector<long long> nodeKey;
+  std::vector<int> la, lb;                 // links, in link order
+  std::vector<int> adjStart, adjFill, adj; // CSR, neighbours in link order
+  std::vector<int> parent, bfs, kidStart, kidFill, kid, nkids, keyIdx, keyNode, pinLo, pinHi;
+  std::vector<char> dead;
+  std::vector<long long> keys;
+  std::vector<int> pieceBegin, pieceEnd;     // per key: its child pieces
+  std::vector<int> pieceParent, pieceChild;  // per piece: key indices
+  std::vector<int> altBegin;                 // per piece: first alt (size pieces + 1)
+  std::vector<int> cornerBegin;              // per alt: first corner (size alts + 1)
+  std::vector<Point> corners, path, cur;
+  std::vector<int> parentPiece;
+  std::vector<double> G, nodeCost, keyVd, cornerVd, rc, curD, nxtD, altH;
+  std::vector<int> gAlt, gLast, nodeLo, nodeHi, childOff, childLayer, ch, bestCh, from, layOff, altLay;
+  std::vector<char> keyVdReady;
+  std::vector<std::pair<int, int>> todo;
+};
+
+struct Pattern3DNetP3dDumpWriter {
+  std::function<void()> f;
+  ~Pattern3DNetP3dDumpWriter() {
+    if (f) {
+      guardedFlush(f, "a 3D pattern dump file");
+    }
+  }
+} p3dDumpWriter;
+
+// pattern3DNet, part 1: the next statements of the test
+template <class T0, class T1> void pattern3DNetPart1(T0 &rn, T1 &sc) {
   using namespace p3d;
-  using DumpClock = std::chrono::steady_clock; // Part 264 (trace only)
-  const DumpClock::time_point dumpT0 = gP3dDump.every > 0 ? DumpClock::now() : DumpClock::time_point();
-  const int L = g.nLayers;
-  const double kInf = std::numeric_limits<double>::max() / 4;
-  // pd36route: flat scratch, reused across nets (thread_local, for step 3),
-  // in place of the maps, sets and nested vectors pd35route built per net.
-  // Nodes are indices into the sorted unique GCell keys; every order the
-  // old containers gave (unit edges sorted, neighbours in link order, BFS,
-  // children in BFS order, pieces per key in discovery order) is kept, so
-  // the DP sees the same tree and adds the same terms in the same order.
-  struct Scratch {
-    std::vector<std::tuple<int, int, int>> unit;
-    std::vector<long long> nodeKey;
-    std::vector<int> la, lb;                 // links, in link order
-    std::vector<int> adjStart, adjFill, adj; // CSR, neighbours in link order
-    std::vector<int> parent, bfs, kidStart, kidFill, kid, nkids, keyIdx, keyNode, pinLo, pinHi;
-    std::vector<char> dead;
-    std::vector<long long> keys;
-    std::vector<int> pieceBegin, pieceEnd;     // per key: its child pieces
-    std::vector<int> pieceParent, pieceChild;  // per piece: key indices
-    std::vector<int> altBegin;                 // per piece: first alt (size pieces + 1)
-    std::vector<int> cornerBegin;              // per alt: first corner (size alts + 1)
-    std::vector<Point> corners, path, cur;
-    std::vector<int> parentPiece;
-    std::vector<double> G, nodeCost, keyVd, cornerVd, rc, curD, nxtD, altH;
-    std::vector<int> gAlt, gLast, nodeLo, nodeHi, childOff, childLayer, ch, bestCh, from, layOff, altLay;
-    std::vector<char> keyVdReady;
-    std::vector<std::pair<int, int>> todo;
-  };
-  static thread_local Scratch sc;
-  // 1. The 2D tree of the current wires.
   sc.unit.clear();
   for (const Seg &s : rn.segs) {
     if (s.l1 != s.l2) {
@@ -16069,9 +16422,11 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
   }
   std::sort(sc.unit.begin(), sc.unit.end());
   sc.unit.erase(std::unique(sc.unit.begin(), sc.unit.end()), sc.unit.end());
-  if (sc.unit.empty()) {
-    return false;
-  }
+}
+
+// pattern3DNet, part 2: the next statements of the test
+template <class T0> void pattern3DNetPart2(T0 &sc) {
+  using namespace p3d;
   sc.nodeKey.clear();
   for (const auto &e : sc.unit) {
     int x = std::get<1>(e), y = std::get<2>(e);
@@ -16080,11 +16435,11 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
   }
   std::sort(sc.nodeKey.begin(), sc.nodeKey.end());
   sc.nodeKey.erase(std::unique(sc.nodeKey.begin(), sc.nodeKey.end()), sc.nodeKey.end());
-  const int N = static_cast<int>(sc.nodeKey.size());
-  auto nodeOf = [&](long long k) {
-    auto it = std::lower_bound(sc.nodeKey.begin(), sc.nodeKey.end(), k);
-    return it != sc.nodeKey.end() && *it == k ? static_cast<int>(it - sc.nodeKey.begin()) : -1;
-  };
+}
+
+// pattern3DNet, part 3: pin layer ranges per node; a pin off the wire tree: leave this net alone
+template <class T0, class T1, class T2> void pattern3DNetPart3(T0 &sc, T1 &N, T2 &nodeOf) {
+  using namespace p3d;
   sc.la.clear();
   sc.lb.clear();
   for (const auto &e : sc.unit) {
@@ -16109,22 +16464,11 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
   // pin layer ranges per node; a pin off the wire tree: leave this net alone
   sc.pinLo.assign(N, -1);
   sc.pinHi.assign(N, -1);
-  for (const Pin &p : rn.net->pins) {
-    int v = nodeOf(key2(p.x, p.y));
-    if (v < 0) {
-      return false;
-    }
-    if (sc.pinLo[v] < 0) {
-      sc.pinLo[v] = p.layer;
-      sc.pinHi[v] = p.layer;
-    } else {
-      sc.pinLo[v] = std::min(sc.pinLo[v], p.layer);
-      sc.pinHi[v] = std::max(sc.pinHi[v], p.layer);
-    }
-  }
-  auto isPin = [&](int v) { return sc.pinLo[v] >= 0; };
-  // BFS spanning tree from the first pin; then prune non-pin leaves.
-  const int root = nodeOf(key2(rn.net->pins[0].x, rn.net->pins[0].y));
+}
+
+// pattern3DNet, part 4: the next statements of the test
+template <class T0, class T1, class T2> void pattern3DNetPart4(T0 &sc, T1 &N, T2 &root) {
+  using namespace p3d;
   sc.parent.assign(N, -1);
   sc.bfs.assign(1, root);
   sc.parent[root] = root;
@@ -16137,11 +16481,11 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
       }
     }
   }
-  for (int v = 0; v < N; ++v) {
-    if (isPin(v) && sc.parent[v] < 0) {
-      return false; // disconnected: leave it
-    }
-  }
+}
+
+// pattern3DNet, part 5: the next statements of the test
+template <class T0, class T1, class T2, class T3> void pattern3DNetPart5(T0 &sc, T1 &N, T2 &isPin, T3 &root) {
+  using namespace p3d;
   sc.kidStart.assign(N + 1, 0);
   for (int v : sc.bfs) {
     if (v != root) {
@@ -16170,12 +16514,17 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
       --sc.nkids[sc.parent[v]];
     }
   }
-  auto xOf = [](long long k) { return static_cast<int>(static_cast<unsigned>(k & 0xffffffffLL)); };
-  auto yOf = [](long long k) { return static_cast<int>(k >> 32); };
-  auto isKey = [&](int v) { return v == root || isPin(v) || sc.nkids[v] != 1; };
-  // key nodes and pieces (parent key -> chain -> child key), alts flat
+}
+
+// pattern3DNet, part 6: the next statements of the test
+template <class T0, class T1> void pattern3DNetPart6(T0 &sc, T1 &root) {
+  using namespace p3d;
   sc.keys.assign(1, sc.nodeKey[root]);
-  std::vector<int> &keyNode = sc.keyNode; // key index -> node
+}
+
+// pattern3DNet, part 7: the next statements of the test
+template <class T0, class T1, class T2, class T3> void pattern3DNetPart7(T0 &sc, T1 &N, T2 &root, T3 &keyNode) {
+  using namespace p3d;
   keyNode.assign(1, root);
   sc.keyIdx.assign(N, -1);
   sc.keyIdx[root] = 0;
@@ -16183,15 +16532,20 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
   sc.pieceEnd.clear();
   sc.pieceParent.clear();
   sc.pieceChild.clear();
-  static thread_local std::vector<int> pieceLen; // Part 227: each piece's steps (its current shape)
+}
+
+// pattern3DNet, part 8: the next statements of the test
+template <class T0, class T1> void pattern3DNetPart8(T0 &sc, T1 &pieceLen) {
+  using namespace p3d;
   pieceLen.clear();
   sc.altBegin.assign(1, 0);
   sc.cornerBegin.assign(1, 0);
   sc.corners.clear();
-  auto pushAlt = [&](const Point *c, size_t n) {
-    sc.corners.insert(sc.corners.end(), c, c + n);
-    sc.cornerBegin.push_back(static_cast<int>(sc.corners.size()));
-  };
+}
+
+// pattern3DNet, part 9: current shape: corners of the path
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void pattern3DNetPart9(T0 &sc, T1 &xOf, T2 &yOf, T3 &isKey, T4 &keyNode, T5 &pieceLen, T6 &pushAlt) {
+  using namespace p3d;
   for (size_t ki = 0; ki < sc.keys.size(); ++ki) {
     sc.pieceBegin.push_back(static_cast<int>(sc.pieceParent.size()));
     int u = keyNode[ki];
@@ -16258,21 +16612,26 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
     }
     sc.pieceEnd.push_back(static_cast<int>(sc.pieceParent.size()));
   }
-  const size_t P = sc.pieceParent.size();
-  if (P > 2000) {
-    return false;
-  }
-  const int K = static_cast<int>(sc.keys.size());
+}
+
+// pattern3DNet, part 10: the next statements of the test
+template <class T0, class T1, class T2> void pattern3DNetPart10(T0 &sc, T1 &P, T2 &K) {
+  using namespace p3d;
   sc.parentPiece.assign(K, -1);
   for (size_t p = 0; p < P; ++p) {
     sc.parentPiece[sc.pieceChild[p]] = static_cast<int>(p);
   }
-  // Part 227: PD39ROUTE_TIMING_TREE -- each piece's path-aware row, on the tree of key nodes (root: the driver).
-  // keyRows empty: every piece keeps the net's row.
-  static thread_local std::vector<double> keyRows, keyMax;
+}
+
+// pattern3DNet, part 11: the next statements of the test
+template <class T0> void pattern3DNetPart11(T0 &keyRows) {
+  using namespace p3d;
   keyRows.clear();
-  const TimingTree::Entry *tte =
-      gTimingTree.on() && tLayerBias && !mode2008() ? gTimingTree.entryFor(rn.net) : nullptr;
+}
+
+// pattern3DNet, part 12: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void pattern3DNetPart12(T0 &rn, T1 &L, T2 &sc, T3 &nodeOf, T4 &pieceLen, T5 &K, T6 &keyRows, T7 &keyMax, T8 &tte) {
+  using namespace p3d;
   if (tte && static_cast<size_t>(L) == gTimingTree.R.size()) {
     static thread_local std::vector<int> kOrder, kParent, kLen;
     static thread_local std::vector<double> kCap, kCrit;
@@ -16311,12 +16670,11 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
       gTimingTree.fellBack.fetch_add(1, std::memory_order_relaxed);
     }
   }
-  // Part 264 (trace only): is this call one PD39ROUTE_P3D_DUMP writes? (its runs' and corners' costs are kept by alt)
-  const bool p3dDumpThis =
-      gP3dDump.every > 0 && gP3dDump.seen.fetch_add(1, std::memory_order_relaxed) % gP3dDump.every == 0;
-  const DumpClock::time_point dumpT1 = p3dDumpThis ? DumpClock::now() : DumpClock::time_point();
-  static thread_local std::vector<int> dumpOff; // per alt: offset of its R x L rows
-  static thread_local std::vector<double> dumpRc, dumpVd;
+}
+
+// pattern3DNet, part 13: 2. Rip the net up, then the DP (children before parents: reverse key order).
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void pattern3DNetPart13(T0 &ru, T1 &rvu, T2 &charge, T3 &L, T4 &sc, T5 &p3dDumpThis, T6 &dumpOff, T7 &dumpRc, T8 &dumpVd) {
+  using namespace p3d;
   if (p3dDumpThis) {
     const int na = static_cast<int>(sc.cornerBegin.size()) - 1;
     dumpOff.assign(na + 1, 0);
@@ -16328,9 +16686,11 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
   }
   // 2. Rip the net up, then the DP (children before parents: reverse key order).
   undoCharge(ru, rvu, charge);
-  const int width = rn.net->minWidth;
-  const int nAlts = static_cast<int>(sc.cornerBegin.size()) - 1;
-  // per alt: h[lf][ll] and the run layers for each (lf, ll)
+}
+
+// pattern3DNet, part 14: node resolution: node[k][ref] (ref = L means root/virtual), flat
+template <class T0, class T1, class T2, class T3, class T4, class T5> void pattern3DNetPart14(T0 &L, T1 &kInf, T2 &sc, T3 &P, T4 &K, T5 &nAlts) {
+  using namespace p3d;
   sc.altH.assign(static_cast<size_t>(nAlts) * L * L, kInf);
   sc.layOff.assign(nAlts + 1, 0);
   for (int a = 0; a < nAlts; ++a) {
@@ -16349,253 +16709,293 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
     sc.childOff[k + 1] = sc.childOff[k] + (L + 1) * (sc.pieceEnd[k] - sc.pieceBegin[k]);
   }
   sc.childLayer.assign(sc.childOff[K], 0);
-  auto candidates = [&](bool h) -> const std::vector<int> & { return h ? lp.hLayers : lp.vLayers; };
-  // pd36route: viaDemandCost at a point, once per layer (usage is fixed
-  // while the net is ripped up; the same values, added in the same order).
-  auto viaDemandRow = [&](int x, int y, double *row) {
-    row[0] = 0.0;
-    for (int z = 1; z < L; ++z) {
-      row[z] = viaDemandCost(g, ru, x, y, z);
-    }
-  };
+}
+
+// pattern3DNet, part 15: the next statements of the test
+template <class T0, class T1, class T2> void pattern3DNetPart15(T0 &L, T1 &sc, T2 &K) {
+  using namespace p3d;
   sc.keyVd.assign(static_cast<size_t>(K) * L, 0.0);
   sc.keyVdReady.assign(K, 0);
-  // Part 264: a key's via-stack ranges do not depend on the parent layer, so they are built once per key
-  // (prepareNode): a running minimum per child finds each child's first cheapest layer in [lo, hi] as the old scan
-  // did, and the children's sum is taken in the same order. resolveNode then tries them cheapest base first and stops
-  // at the first base above its best total when every via-demand term at the key is >= 0 (adding them can only raise
-  // a total; a key with a negative or non-number term is tried in full); equal totals keep the lowest (lo, hi), the
-  // range the full lexicographic scan kept. Same cost, range and child layers as before.
-  static thread_local std::vector<double> rBase, runBest;
-  static thread_local std::vector<uint64_t> rCov;
-  static thread_local std::vector<char> rOk;
-  static thread_local std::vector<int> rOrder, rChoice, runLayer;
-  bool keyNonneg = true;
-  auto prepareNode = [&](int k) {
-    long long kv = sc.keys[k];
-    if (!sc.keyVdReady[k]) {
-      viaDemandRow(xOf(kv), yOf(kv), &sc.keyVd[static_cast<size_t>(k) * L]);
-      sc.keyVdReady[k] = 1;
-    }
-    const double *vd = &sc.keyVd[static_cast<size_t>(k) * L];
-    keyNonneg = true;
-    for (int z = 1; z < L; ++z) {
-      keyNonneg = keyNonneg && vd[z] >= 0;
-    }
-    const int pb = sc.pieceBegin[k], nc = sc.pieceEnd[k] - pb;
-    const size_t LL = static_cast<size_t>(L) * L;
-    rBase.resize(LL);
-    rCov.resize(LL);
-    rOk.assign(LL, 0);
-    rChoice.resize(LL * static_cast<size_t>(nc));
-    runBest.resize(nc);
-    runLayer.resize(nc);
-    for (int lo = 0; lo < L; ++lo) {
-      for (int j = 0; j < nc; ++j) {
-        runBest[j] = kInf;
-        runLayer[j] = -1;
-      }
-      for (int hi = lo; hi < L; ++hi) {
-        const size_t rs = static_cast<size_t>(lo) * L + hi;
-        for (int j = 0; j < nc; ++j) {
-          const double gv = sc.G[static_cast<size_t>(pb + j) * L + hi];
-          if (gv < runBest[j]) {
-            runBest[j] = gv;
-            runLayer[j] = hi;
-          }
-        }
-        double c = viaUnit() * (hi - lo);
-        uint64_t cov = 0;
-        bool ok = true;
-        for (int j = 0; j < nc; ++j) {
-          if (runBest[j] >= kInf) {
-            ok = false;
-            break;
-          }
-          c += runBest[j];
-          cov |= uint64_t(1) << runLayer[j];
-          rChoice[rs * nc + j] = runLayer[j];
-        }
-        rBase[rs] = c;
-        rCov[rs] = cov;
-        rOk[rs] = ok;
-      }
-    }
-    rOrder.clear();
-    for (int rs = 0; rs < static_cast<int>(LL); ++rs) {
-      if (rOk[rs]) {
-        rOrder.push_back(rs);
-      }
-    }
-    for (size_t a = 1; a < rOrder.size(); ++a) { // stable insertion sort by base
-      const int v = rOrder[a];
-      const double b = rBase[v];
-      size_t j = a;
-      for (; j > 0 && b < rBase[rOrder[j - 1]]; --j) {
-        rOrder[j] = rOrder[j - 1];
-      }
-      rOrder[j] = v;
-    }
-  };
-  auto resolveNode = [&](int k, int ref) {
-    const double *vd = &sc.keyVd[static_cast<size_t>(k) * L];
-    int loMax = ref < L ? ref : L - 1, hiMin = ref < L ? ref : 0;
-    int kn = keyNode[k];
-    if (isPin(kn)) {
-      loMax = std::min(loMax, sc.pinLo[kn]);
-      hiMin = std::max(hiMin, sc.pinHi[kn]);
-    }
-    double bestCost = kInf;
-    int bestRs = -1;
-    const uint64_t refBit = ref < L ? uint64_t(1) << ref : 0;
-    for (int rs : rOrder) {
-      const int lo = rs / L, hi = rs % L;
-      if (lo > loMax || hi < hiMin) {
-        continue;
-      }
-      if (keyNonneg && rBase[rs] > bestCost) {
-        break;
-      }
-      double c = rBase[rs];
-      const uint64_t cov = rCov[rs] | refBit;
-      for (int z = std::max(lo, 1); z < hi; ++z) {
-        if (!(cov & (uint64_t(1) << z))) {
-          c += vd[z];
-        }
-      }
-      if (c < bestCost || (bestRs >= 0 && c == bestCost && rs < bestRs)) {
-        bestCost = c;
-        bestRs = rs;
-      }
-    }
-    const int pb = sc.pieceBegin[k], nc = sc.pieceEnd[k] - pb;
-    size_t slot = static_cast<size_t>(k) * (L + 1) + ref;
-    sc.nodeCost[slot] = bestCost;
-    sc.nodeLo[slot] = bestRs >= 0 ? bestRs / L : 0;
-    sc.nodeHi[slot] = bestRs >= 0 ? bestRs % L : 0;
-    // a never-improved resolution keeps an empty choice, as NodeSol did
-    int *out = &sc.childLayer[sc.childOff[k] + ref * nc];
+}
+
+// pattern3DNetLambdaPrepareNode: the body of the helper prepareNode of pattern3DNet.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13> auto pattern3DNetLambdaPrepareNode(T0 &L, T1 &kInf, T2 &sc, T3 &xOf, T4 &yOf, T5 &viaDemandRow, T6 &rBase, T7 &runBest, T8 &rCov, T9 &rOk, T10 &rOrder, T11 &rChoice, T12 &runLayer, T13 &keyNonneg, int k) {
+  using namespace p3d;
+  long long kv = sc.keys[k];
+  if (!sc.keyVdReady[k]) {
+    viaDemandRow(xOf(kv), yOf(kv), &sc.keyVd[static_cast<size_t>(k) * L]);
+    sc.keyVdReady[k] = 1;
+  }
+  const double *vd = &sc.keyVd[static_cast<size_t>(k) * L];
+  keyNonneg = true;
+  for (int z = 1; z < L; ++z) {
+    keyNonneg = keyNonneg && vd[z] >= 0;
+  }
+  const int pb = sc.pieceBegin[k], nc = sc.pieceEnd[k] - pb;
+  const size_t LL = static_cast<size_t>(L) * L;
+  rBase.resize(LL);
+  rCov.resize(LL);
+  rOk.assign(LL, 0);
+  rChoice.resize(LL * static_cast<size_t>(nc));
+  runBest.resize(nc);
+  runLayer.resize(nc);
+  for (int lo = 0; lo < L; ++lo) {
     for (int j = 0; j < nc; ++j) {
-      out[j] = bestRs < 0 ? 0 : rChoice[static_cast<size_t>(bestRs) * nc + j];
+      runBest[j] = kInf;
+      runLayer[j] = -1;
     }
-  };
-  // process keys in reverse BFS discovery order (children have larger indices)
-  for (int k = K - 1; k >= 0; --k) {
-    prepareNode(k);
-    if (k != 0) {
-      for (int ref = 0; ref < L; ++ref) {
-        resolveNode(k, ref);
+    for (int hi = lo; hi < L; ++hi) {
+      const size_t rs = static_cast<size_t>(lo) * L + hi;
+      for (int j = 0; j < nc; ++j) {
+        const double gv = sc.G[static_cast<size_t>(pb + j) * L + hi];
+        if (gv < runBest[j]) {
+          runBest[j] = gv;
+          runLayer[j] = hi;
+        }
       }
-    } else {
-      resolveNode(0, L);
+      double c = viaUnit() * (hi - lo);
+      uint64_t cov = 0;
+      bool ok = true;
+      for (int j = 0; j < nc; ++j) {
+        if (runBest[j] >= kInf) {
+          ok = false;
+          break;
+        }
+        c += runBest[j];
+        cov |= uint64_t(1) << runLayer[j];
+        rChoice[rs * nc + j] = runLayer[j];
+      }
+      rBase[rs] = c;
+      rCov[rs] = cov;
+      rOk[rs] = ok;
     }
-    if (k == 0) {
+  }
+  rOrder.clear();
+  for (int rs = 0; rs < static_cast<int>(LL); ++rs) {
+    if (rOk[rs]) {
+      rOrder.push_back(rs);
+    }
+  }
+  for (size_t a = 1; a < rOrder.size(); ++a) { // stable insertion sort by base
+    const int v = rOrder[a];
+    const double b = rBase[v];
+    size_t j = a;
+    for (; j > 0 && b < rBase[rOrder[j - 1]]; --j) {
+      rOrder[j] = rOrder[j - 1];
+    }
+    rOrder[j] = v;
+  }
+}
+
+// pattern3DNetLambdaResolveNode: the body of the helper resolveNode of pattern3DNet.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> auto pattern3DNetLambdaResolveNode(T0 &L, T1 &kInf, T2 &sc, T3 &isPin, T4 &keyNode, T5 &rBase, T6 &rCov, T7 &rOrder, T8 &rChoice, T9 &keyNonneg, int k, int ref) {
+  using namespace p3d;
+  const double *vd = &sc.keyVd[static_cast<size_t>(k) * L];
+  int loMax = ref < L ? ref : L - 1, hiMin = ref < L ? ref : 0;
+  int kn = keyNode[k];
+  if (isPin(kn)) {
+    loMax = std::min(loMax, sc.pinLo[kn]);
+    hiMin = std::max(hiMin, sc.pinHi[kn]);
+  }
+  double bestCost = kInf;
+  int bestRs = -1;
+  const uint64_t refBit = ref < L ? uint64_t(1) << ref : 0;
+  for (int rs : rOrder) {
+    const int lo = rs / L, hi = rs % L;
+    if (lo > loMax || hi < hiMin) {
+      continue;
+    }
+    if (keyNonneg && rBase[rs] > bestCost) {
       break;
     }
-    // the piece ending at k: compute G
-    const size_t p = static_cast<size_t>(sc.parentPiece[k]);
-    // Part 227: its runs priced with the piece's own row (restored after the piece)
-    struct PieceBias {
-      const double *b = tLayerBias;
-      double m = tLayerBiasMax;
-      ~PieceBias() {
-        tLayerBias = b;
-        tLayerBiasMax = m;
+    double c = rBase[rs];
+    const uint64_t cov = rCov[rs] | refBit;
+    for (int z = std::max(lo, 1); z < hi; ++z) {
+      if (!(cov & (uint64_t(1) << z))) {
+        c += vd[z];
       }
-    } pieceBias;
-    if (!keyRows.empty()) {
-      tLayerBias = keyRows.data() + static_cast<size_t>(k) * static_cast<size_t>(L);
-      tLayerBiasMax = keyMax[static_cast<size_t>(k)];
     }
-    for (int a = sc.altBegin[p]; a < sc.altBegin[p + 1]; ++a) {
-      const Point *al = &sc.corners[sc.cornerBegin[a]];
-      const size_t R = static_cast<size_t>(sc.cornerBegin[a + 1] - sc.cornerBegin[a]) - 1;
-      sc.rc.assign(R * L, kInf);
-      for (size_t r = 0; r < R; ++r) {
-        bool hr = al[r].y == al[r + 1].y;
-        for (int l : candidates(hr)) {
-          sc.rc[r * L + l] = runCost(g, ru, al[r], al[r + 1], l, width);
-        }
-      }
-      // pd36route: each inner corner's via-demand row, once per alt.
-      sc.cornerVd.assign(R * L, 0.0);
-      for (size_t r = 1; r < R; ++r) {
-        viaDemandRow(al[r].x, al[r].y, &sc.cornerVd[r * L]);
-      }
-      if (p3dDumpThis) { // Part 264 (trace only)
-        std::copy(sc.rc.begin(), sc.rc.end(), dumpRc.begin() + dumpOff[a]);
-        std::copy(sc.cornerVd.begin(), sc.cornerVd.end(), dumpVd.begin() + dumpOff[a]);
-      }
-      double *ah = &sc.altH[static_cast<size_t>(a) * L * L];
-      int *alay = &sc.altLay[sc.layOff[a]];
-      for (int lf = 0; lf < L; ++lf) {
-        if (sc.rc[lf] >= kInf) {
+    if (c < bestCost || (bestRs >= 0 && c == bestCost && rs < bestRs)) {
+      bestCost = c;
+      bestRs = rs;
+    }
+  }
+  const int pb = sc.pieceBegin[k], nc = sc.pieceEnd[k] - pb;
+  size_t slot = static_cast<size_t>(k) * (L + 1) + ref;
+  sc.nodeCost[slot] = bestCost;
+  sc.nodeLo[slot] = bestRs >= 0 ? bestRs / L : 0;
+  sc.nodeHi[slot] = bestRs >= 0 ? bestRs % L : 0;
+  // a never-improved resolution keeps an empty choice, as NodeSol did
+  int *out = &sc.childLayer[sc.childOff[k] + ref * nc];
+  for (int j = 0; j < nc; ++j) {
+    out[j] = bestRs < 0 ? 0 : rChoice[static_cast<size_t>(bestRs) * nc + j];
+  }
+}
+
+struct Pattern3DNetPart16CasePieceBias {
+  const double *b = tLayerBias;
+  double m = tLayerBiasMax;
+  ~Pattern3DNetPart16CasePieceBias() {
+    tLayerBias = b;
+    tLayerBiasMax = m;
+  }
+} pieceBias;
+
+// pattern3DNetPart16Case, part 1: the next statements of the test
+template <class T0, class T1, class T2, class T3> void pattern3DNetPart16CasePart1(T0 &L, T1 &prepareNode, T2 &resolveNode, T3 &k) {
+  using namespace p3d;
+  prepareNode(k);
+  if (k != 0) {
+    for (int ref = 0; ref < L; ++ref) {
+      resolveNode(k, ref);
+    }
+  } else {
+    resolveNode(0, L);
+  }
+}
+
+// pattern3DNetPart16Case, part 2: the next statements of the test
+template <class T0, class T1, class T2, class T3> void pattern3DNetPart16CasePart2(T0 &L, T1 &keyRows, T2 &keyMax, T3 &k) {
+  using namespace p3d;
+  if (!keyRows.empty()) {
+    tLayerBias = keyRows.data() + static_cast<size_t>(k) * static_cast<size_t>(L);
+    tLayerBiasMax = keyMax[static_cast<size_t>(k)];
+  }
+}
+
+// pattern3DNetPart16CasePart3Case, part 1: pd36route: each inner corner's via-demand row, once per alt.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14> void pattern3DNetPart16CasePart3CasePart1(T0 &g, T1 &ru, T2 &L, T3 &kInf, T4 &sc, T5 &p3dDumpThis, T6 &dumpOff, T7 &dumpRc, T8 &dumpVd, T9 &width, T10 &candidates, T11 &viaDemandRow, T12 &a, T13 &al, T14 &R) {
+  using namespace p3d;
+  sc.rc.assign(R * L, kInf);
+  for (size_t r = 0; r < R; ++r) {
+    bool hr = al[r].y == al[r + 1].y;
+    for (int l : candidates(hr)) {
+      sc.rc[r * L + l] = runCost(g, ru, al[r], al[r + 1], l, width);
+    }
+  }
+  // pd36route: each inner corner's via-demand row, once per alt.
+  sc.cornerVd.assign(R * L, 0.0);
+  for (size_t r = 1; r < R; ++r) {
+    viaDemandRow(al[r].x, al[r].y, &sc.cornerVd[r * L]);
+  }
+  if (p3dDumpThis) { // Part 264 (trace only)
+    std::copy(sc.rc.begin(), sc.rc.end(), dumpRc.begin() + dumpOff[a]);
+    std::copy(sc.cornerVd.begin(), sc.cornerVd.end(), dumpVd.begin() + dumpOff[a]);
+  }
+}
+
+// pattern3DNetPart16CasePart3Case, part 2: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5> void pattern3DNetPart16CasePart3CasePart2(T0 &L, T1 &kInf, T2 &sc, T3 &R, T4 &ah, T5 &alay) {
+  using namespace p3d;
+  for (int lf = 0; lf < L; ++lf) {
+    if (sc.rc[lf] >= kInf) {
+      continue;
+    }
+    sc.curD.assign(L, kInf);
+    sc.from.assign(R * L, -1);
+    sc.curD[lf] = sc.rc[lf];
+    for (size_t r = 1; r < R; ++r) {
+      sc.nxtD.assign(L, kInf);
+      for (int la = 0; la < L; ++la) {
+        if (sc.curD[la] >= kInf) {
           continue;
         }
-        sc.curD.assign(L, kInf);
-        sc.from.assign(R * L, -1);
-        sc.curD[lf] = sc.rc[lf];
-        for (size_t r = 1; r < R; ++r) {
-          sc.nxtD.assign(L, kInf);
-          for (int la = 0; la < L; ++la) {
-            if (sc.curD[la] >= kInf) {
-              continue;
-            }
-            for (int lb = 0; lb < L; ++lb) {
-              if (sc.rc[r * L + lb] >= kInf) {
-                continue;
-              }
-              double c = sc.curD[la] + sc.rc[r * L + lb] + viaUnit() * std::abs(la - lb);
-              for (int z = std::max(std::min(la, lb) + 1, 1); z < std::max(la, lb); ++z) {
-                c += sc.cornerVd[r * L + z];
-              }
-              if (c < sc.nxtD[lb]) {
-                sc.nxtD[lb] = c;
-                sc.from[r * L + lb] = la;
-              }
-            }
-          }
-          sc.curD.swap(sc.nxtD);
-        }
-        for (int ll = 0; ll < L; ++ll) {
-          if (sc.curD[ll] >= kInf) {
+        for (int lb = 0; lb < L; ++lb) {
+          if (sc.rc[r * L + lb] >= kInf) {
             continue;
           }
-          ah[lf * L + ll] = sc.curD[ll];
-          int *lay = &alay[static_cast<size_t>(lf * L + ll) * R];
-          lay[R - 1] = ll;
-          for (size_t r = R - 1; r > 0; --r) {
-            lay[r - 1] = sc.from[r * L + lay[r]];
+          double c = sc.curD[la] + sc.rc[r * L + lb] + viaUnit() * std::abs(la - lb);
+          for (int z = std::max(std::min(la, lb) + 1, 1); z < std::max(la, lb); ++z) {
+            c += sc.cornerVd[r * L + z];
+          }
+          if (c < sc.nxtD[lb]) {
+            sc.nxtD[lb] = c;
+            sc.from[r * L + lb] = la;
           }
         }
       }
-      const int ai = a - sc.altBegin[p];
-      for (int lf = 0; lf < L; ++lf) {
-        for (int ll = 0; ll < L; ++ll) {
-          double nk = sc.nodeCost[static_cast<size_t>(k) * (L + 1) + ll];
-          if (ah[lf * L + ll] >= kInf || nk >= kInf) {
-            continue;
-          }
-          double c = ah[lf * L + ll] + nk;
-          if (c < sc.G[p * L + lf]) {
-            sc.G[p * L + lf] = c;
-            sc.gAlt[p * L + lf] = ai;
-            sc.gLast[p * L + lf] = ll;
-          }
-        }
+      sc.curD.swap(sc.nxtD);
+    }
+    for (int ll = 0; ll < L; ++ll) {
+      if (sc.curD[ll] >= kInf) {
+        continue;
+      }
+      ah[lf * L + ll] = sc.curD[ll];
+      int *lay = &alay[static_cast<size_t>(lf * L + ll) * R];
+      lay[R - 1] = ll;
+      for (size_t r = R - 1; r > 0; --r) {
+        lay[r - 1] = sc.from[r * L + lay[r]];
       }
     }
   }
-  // Part 264 (trace only): the instance, written when the call returns (with the time of what follows the program)
-  const DumpClock::time_point dumpT2 = p3dDumpThis ? DumpClock::now() : DumpClock::time_point();
-  struct P3dDumpWriter {
-    std::function<void()> f;
-    ~P3dDumpWriter() {
-      if (f) {
-        guardedFlush(f, "a 3D pattern dump file");
+}
+
+// pattern3DNetPart16CasePart3Case, part 3: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void pattern3DNetPart16CasePart3CasePart3(T0 &L, T1 &kInf, T2 &sc, T3 &k, T4 &p, T5 &ah, T6 &ai) {
+  using namespace p3d;
+  for (int lf = 0; lf < L; ++lf) {
+    for (int ll = 0; ll < L; ++ll) {
+      double nk = sc.nodeCost[static_cast<size_t>(k) * (L + 1) + ll];
+      if (ah[lf * L + ll] >= kInf || nk >= kInf) {
+        continue;
+      }
+      double c = ah[lf * L + ll] + nk;
+      if (c < sc.G[p * L + lf]) {
+        sc.G[p * L + lf] = c;
+        sc.gAlt[p * L + lf] = ai;
+        sc.gLast[p * L + lf] = ll;
       }
     }
-  } p3dDumpWriter;
+  }
+}
+
+// pattern3DNetPart16CasePart3Case: the body of a loop of pattern3DNetPart16CasePart3.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14> void pattern3DNetPart16CasePart3Case(T0 &g, T1 &ru, T2 &L, T3 &kInf, T4 &sc, T5 &p3dDumpThis, T6 &dumpOff, T7 &dumpRc, T8 &dumpVd, T9 &width, T10 &candidates, T11 &viaDemandRow, T12 &k, T13 &p, T14 &a) {
+  using namespace p3d;
+  const Point *al = &sc.corners[sc.cornerBegin[a]];
+  const size_t R = static_cast<size_t>(sc.cornerBegin[a + 1] - sc.cornerBegin[a]) - 1;
+  pattern3DNetPart16CasePart3CasePart1(g, ru, L, kInf, sc, p3dDumpThis, dumpOff, dumpRc, dumpVd, width, candidates, viaDemandRow, a, al, R);
+  double *ah = &sc.altH[static_cast<size_t>(a) * L * L];
+  int *alay = &sc.altLay[sc.layOff[a]];
+  pattern3DNetPart16CasePart3CasePart2(L, kInf, sc, R, ah, alay);
+  const int ai = a - sc.altBegin[p];
+  pattern3DNetPart16CasePart3CasePart3(L, kInf, sc, k, p, ah, ai);
+}
+
+// pattern3DNetPart16Case, part 3: pd36route: each inner corner's via-demand row, once per alt.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13> void pattern3DNetPart16CasePart3(T0 &g, T1 &ru, T2 &L, T3 &kInf, T4 &sc, T5 &p3dDumpThis, T6 &dumpOff, T7 &dumpRc, T8 &dumpVd, T9 &width, T10 &candidates, T11 &viaDemandRow, T12 &k, T13 &p) {
+  using namespace p3d;
+  for (int a = sc.altBegin[p]; a < sc.altBegin[p + 1]; ++a) {
+    pattern3DNetPart16CasePart3Case(g, ru, L, kInf, sc, p3dDumpThis, dumpOff, dumpRc, dumpVd, width, candidates, viaDemandRow, k, p, a);
+  }
+}
+
+// pattern3DNetPart16Case: the body of a loop of pattern3DNetPart16.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16> bool pattern3DNetPart16Case(T0 &g, T1 &ru, T2 &L, T3 &kInf, T4 &sc, T5 &keyRows, T6 &keyMax, T7 &p3dDumpThis, T8 &dumpOff, T9 &dumpRc, T10 &dumpVd, T11 &width, T12 &candidates, T13 &viaDemandRow, T14 &prepareNode, T15 &resolveNode, T16 &k) {
+  using namespace p3d;
+  pattern3DNetPart16CasePart1(L, prepareNode, resolveNode, k);
+  if (k == 0) {
+    return true;
+  }
+  const size_t p = static_cast<size_t>(sc.parentPiece[k]);
+  pattern3DNetPart16CasePart2(L, keyRows, keyMax, k);
+  pattern3DNetPart16CasePart3(g, ru, L, kInf, sc, p3dDumpThis, dumpOff, dumpRc, dumpVd, width, candidates, viaDemandRow, k, p);
+  return false;
+}
+
+// pattern3DNet, part 16: the piece ending at k: compute G
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16> void pattern3DNetPart16(T0 &g, T1 &ru, T2 &L, T3 &kInf, T4 &sc, T5 &K, T6 &keyRows, T7 &keyMax, T8 &p3dDumpThis, T9 &dumpOff, T10 &dumpRc, T11 &dumpVd, T12 &width, T13 &candidates, T14 &viaDemandRow, T15 &prepareNode, T16 &resolveNode) {
+  using namespace p3d;
+  for (int k = K - 1; k >= 0; --k) {
+    if (pattern3DNetPart16Case(g, ru, L, kInf, sc, keyRows, keyMax, p3dDumpThis, dumpOff, dumpRc, dumpVd, width, candidates, viaDemandRow, prepareNode, resolveNode, k)) {
+      break;
+    }
+  }
+}
+
+// pattern3DNet, part 17: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14> void pattern3DNetPart17(T0 &dumpT0, T1 &L, T2 &kInf, T3 &sc, T4 &isPin, T5 &xOf, T6 &yOf, T7 &keyNode, T8 &P, T9 &K, T10 &p3dDumpThis, T11 &dumpT1, T12 &dumpRc, T13 &dumpVd, T14 &dumpT2) {
+  using namespace p3d;
   if (p3dDumpThis) {
     p3dDumpWriter.f = [&]() {
       const DumpClock::time_point t3 = DumpClock::now();
@@ -16663,17 +17063,11 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
       i64(ns(t3 - dumpT2));
     };
   }
-  if (sc.nodeCost[static_cast<size_t>(0) * (L + 1) + L] >= kInf) {
-    applyCharge(ru, rvu, charge);
-    return false;
-  }
-  // 3. Traceback into segments.
-  std::vector<Seg> segs;
-  auto emitStack = [&](int x, int y, int lo, int hi) {
-    for (int l = lo; l < hi; ++l) {
-      segs.push_back({x, y, l, x, y, l + 1});
-    }
-  };
+}
+
+// pattern3DNet, part 18: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5> void pattern3DNetPart18(T0 &L, T1 &sc, T2 &xOf, T3 &yOf, T4 &segs, T5 &emitStack) {
+  using namespace p3d;
   sc.todo.assign(1, {0, L}); // (key, ref)
   while (!sc.todo.empty()) {
     auto [k, ref] = sc.todo.back();
@@ -16699,204 +17093,338 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
       sc.todo.push_back({sc.pieceChild[p], ll});
     }
   }
-  // 4. Commit and compare exactly.
-  auto chargeSegs = [&](const std::vector<Seg> &ss, NetCharge &c) {
-    for (const Seg &s : ss) {
-      if (s.l1 == s.l2) {
-        int am = rn.net->minWidth + g.minSpacing[s.l1];
-        if (s.y1 == s.y2) {
-          for (int x = std::min(s.x1, s.x2); x < std::max(s.x1, s.x2); ++x) {
-            size_t idx = g.hIndex(x, s.y1, s.l1);
-            ru.h[idx] += am;
-            c.ruH.push_back({static_cast<uint32_t>(idx), static_cast<int32_t>(am)});
-          }
-        } else {
-          for (int y = std::min(s.y1, s.y2); y < std::max(s.y1, s.y2); ++y) {
-            size_t idx = g.vIndex(s.x1, y, s.l1);
-            ru.v[idx] += am;
-            c.ruV.push_back({static_cast<uint32_t>(idx), static_cast<int32_t>(am)});
-          }
-        }
-      } else {
-        for (int l = std::min(s.l1, s.l2); l < std::max(s.l1, s.l2); ++l) {
-          size_t idx = viaIndex(g, s.x1, s.y1, l);
-          rvu.usage[idx] += 1;
-          c.rvuIdx.push_back(static_cast<uint32_t>(idx)); // < 2^32: RealViaUsage checks
-        }
-      }
-    }
-    chargeViaDemand(g, ru, ss, &c);
-  };
-  // Part 227: with PD39ROUTE_TIMING_TREE, each route is judged by its own path-aware weights: its 2D wire rooted
-  // at the driver, (A, B) per unit step (see TimingTree). A route whose driver or a sink is off its wire is judged
-  // with the net's row.
-  static thread_local std::unordered_map<long long, std::pair<double, double>> stepAB;
-  auto stepKey = [](int x, int y, bool h) { return (key2(x, y) << 1) | (h ? 1 : 0); };
-  auto buildStepAB = [&](const std::vector<Seg> &ss) -> bool {
-    stepAB.clear();
-    if (!tte) {
-      return false;
-    }
-    static thread_local std::unordered_map<long long, int> id;
-    static thread_local std::vector<Point> at;
-    static thread_local std::vector<std::vector<int>> nb;
-    id.clear();
-    at.clear();
-    nb.clear();
-    auto node = [&](int x, int y) {
-      auto ins = id.emplace(key2(x, y), static_cast<int>(at.size()));
-      if (ins.second) {
-        at.push_back({x, y});
-        nb.emplace_back();
-      }
-      return ins.first->second;
-    };
-    static thread_local std::unordered_set<long long> seen;
-    seen.clear();
-    auto link = [&](int x1, int y1, int x2, int y2, bool h) {
-      if (!seen.insert(stepKey(std::min(x1, x2), std::min(y1, y2), h)).second) {
-        return; // the same step on another layer
-      }
-      const int a = node(x1, y1), b = node(x2, y2);
-      nb[static_cast<size_t>(a)].push_back(b);
-      nb[static_cast<size_t>(b)].push_back(a);
-    };
-    for (const Seg &sg : ss) {
-      if (sg.l1 != sg.l2) {
-        continue;
-      }
-      if (sg.y1 == sg.y2) {
-        for (int x = std::min(sg.x1, sg.x2); x < std::max(sg.x1, sg.x2); ++x) {
-          link(x, sg.y1, x + 1, sg.y1, true);
-        }
-      } else {
-        for (int y = std::min(sg.y1, sg.y2); y < std::max(sg.y1, sg.y2); ++y) {
-          link(sg.x1, y, sg.x1, y + 1, false);
-        }
-      }
-    }
-    const std::vector<Pin> &pns = rn.net->pins;
-    auto it = id.find(key2(pns[0].x, pns[0].y));
-    if (it == id.end()) {
-      return false;
-    }
-    const size_t N = at.size();
-    static thread_local std::vector<int> order, parent, len;
-    static thread_local std::vector<double> cap, crit;
-    cap.assign(N, 0.0);
-    crit.assign(N, 0.0);
-    for (uint32_t q = tte->s0; q < tte->s1; ++q) {
-      const TimingTree::Sink &sk = gTimingTree.sinks[q];
-      if (static_cast<size_t>(sk.pin) >= pns.size()) {
-        return false;
-      }
-      auto jt = id.find(key2(pns[static_cast<size_t>(sk.pin)].x, pns[static_cast<size_t>(sk.pin)].y));
-      if (jt == id.end()) {
-        return false;
-      }
-      cap[static_cast<size_t>(jt->second)] += sk.cap;
-      crit[static_cast<size_t>(jt->second)] += sk.crit;
-    }
-    parent.assign(N, -2);
-    len.assign(N, 1);
-    order.assign(1, it->second);
-    parent[static_cast<size_t>(it->second)] = -1;
-    for (size_t q = 0; q < order.size(); ++q) {
-      for (int v : nb[static_cast<size_t>(order[q])]) {
-        if (parent[static_cast<size_t>(v)] == -2) {
-          parent[static_cast<size_t>(v)] = order[q];
-          order.push_back(v);
-        }
-      }
-    }
-    for (size_t v = 0; v < N; ++v) {
-      if (parent[v] == -2) { // wire not connected to the driver: judge with the net's row
-        return false;
-      }
-    }
-    static thread_local std::vector<double> A, B;
-    gTimingTree.nodeAB(*tte, order, parent, len, cap, crit, A, B);
-    for (size_t q = 1; q < order.size(); ++q) {
-      const size_t v = static_cast<size_t>(order[q]), u = static_cast<size_t>(parent[v]);
-      const bool h = at[u].y == at[v].y;
-      stepAB[stepKey(std::min(at[u].x, at[v].x), std::min(at[u].y, at[v].y), h)] = {A[v], B[v]};
-    }
-    // a cycle's closing step is not a tree edge: it is weighed like the tree step into its far end
-    for (size_t a = 0; a < N; ++a) {
-      for (int v : nb[a]) {
-        const size_t b = static_cast<size_t>(v);
-        const bool h = at[a].y == at[b].y;
-        const long long sk = stepKey(std::min(at[a].x, at[b].x), std::min(at[a].y, at[b].y), h);
-        if (!stepAB.count(sk)) {
-          stepAB[sk] = {A[b], B[b]};
-        }
-      }
-    }
-    return true;
-  };
-  // the bias on one step of the judged route (stepAB built for it), or the net's row
-  auto stepBias = [&](bool useAB, int x, int y, bool h, int l, long long demand, double capT) -> double {
-    if (useAB) {
-      auto it = stepAB.find(stepKey(x, y, h));
-      if (it != stepAB.end()) {
-        const TimingTree &tt = gTimingTree;
-        auto w = [&](size_t z) { return tt.rowAt(*tte, it->second.first, it->second.second, z); };
-        if (gTiming.gate && static_cast<double>(demand) > 2.0 * capT) {
-          double mx = 0;
-          for (size_t z = 0; z < tt.R.size(); ++z) {
-            mx = std::max(mx, w(z));
-          }
-          return mx;
-        }
-        return w(static_cast<size_t>(l));
-      }
-    }
-    return layerBiasAt(l, demand, capT);
-  };
-  auto wlAndVias = [&](const std::vector<Seg> &ss) {
-    const bool useAB = tte && tLayerBias && !mode2008() && buildStepAB(ss);
-    double t = 0;
-    for (const Seg &s : ss) {
-      if (s.l1 != s.l2) {
-        t += viaUnit() * std::abs(s.l2 - s.l1);
-        continue;
-      }
-      // Part 133: a critical net's wire is weighed as the DP weighed it
-      // (usage here already holds the net being judged)
-      const bool biased = tLayerBias && !mode2008();
+}
+
+// pattern3DNetLambdaChargeSegs: the body of the helper chargeSegs of pattern3DNet.
+template <class T0, class T1, class T2, class T3> auto pattern3DNetLambdaChargeSegs(T0 &g, T1 &ru, T2 &rvu, T3 &rn, const std::vector<Seg> &ss, NetCharge &c) {
+  using namespace p3d;
+  for (const Seg &s : ss) {
+    if (s.l1 == s.l2) {
+      int am = rn.net->minWidth + g.minSpacing[s.l1];
       if (s.y1 == s.y2) {
         for (int x = std::min(s.x1, s.x2); x < std::max(s.x1, s.x2); ++x) {
-          const size_t idx = g.hIndex(x, s.y1, s.l1);
-          const double mult = biased ? 1.0 + stepBias(useAB, x, s.y1, true, s.l1, ru.h[idx], gScore.capOf(true, idx)) : 1.0;
-          t += mult * wlEdge(true, x, s.y1);
+          size_t idx = g.hIndex(x, s.y1, s.l1);
+          ru.h[idx] += am;
+          c.ruH.push_back({static_cast<uint32_t>(idx), static_cast<int32_t>(am)});
         }
       } else {
         for (int y = std::min(s.y1, s.y2); y < std::max(s.y1, s.y2); ++y) {
-          const size_t idx = g.vIndex(s.x1, y, s.l1);
-          const double mult = biased ? 1.0 + stepBias(useAB, s.x1, y, false, s.l1, ru.v[idx], gScore.capOf(false, idx)) : 1.0;
-          t += mult * wlEdge(false, s.x1, y);
+          size_t idx = g.vIndex(s.x1, y, s.l1);
+          ru.v[idx] += am;
+          c.ruV.push_back({static_cast<uint32_t>(idx), static_cast<int32_t>(am)});
         }
       }
+    } else {
+      for (int l = std::min(s.l1, s.l2); l < std::max(s.l1, s.l2); ++l) {
+        size_t idx = viaIndex(g, s.x1, s.y1, l);
+        rvu.usage[idx] += 1;
+        c.rvuIdx.push_back(static_cast<uint32_t>(idx)); // < 2^32: RealViaUsage checks
+      }
     }
-    return t;
-  };
-  NetCharge fresh;
-  chargeSegs(segs, fresh);
-  auto local = [&]() {
-    return mode2008() ? localOverflow2008(g, ru, charge, fresh) : localScore(g, ru, charge, fresh);
-  };
-  double sNew = local() + wlAndVias(segs);
-  undoCharge(ru, rvu, fresh);
-  applyCharge(ru, rvu, charge);
-  double sOld = local() + wlAndVias(rn.segs);
-  if (!(sNew < sOld - 1e-9)) {
+  }
+  chargeViaDemand(g, ru, ss, &c);
+}
+
+// pattern3DNetLambdaBuildStepAB: the body of the helper buildStepAB of pattern3DNet.
+template <class T0, class T1, class T2, class T3> auto pattern3DNetLambdaBuildStepAB(T0 &rn, T1 &tte, T2 &stepAB, T3 &stepKey, const std::vector<Seg> &ss) -> bool {
+  using namespace p3d;
+  stepAB.clear();
+  if (!tte) {
     return false;
   }
+  static thread_local std::unordered_map<long long, int> id;
+  static thread_local std::vector<Point> at;
+  static thread_local std::vector<std::vector<int>> nb;
+  id.clear();
+  at.clear();
+  nb.clear();
+  auto node = [&](int x, int y) {
+    auto ins = id.emplace(key2(x, y), static_cast<int>(at.size()));
+    if (ins.second) {
+      at.push_back({x, y});
+      nb.emplace_back();
+    }
+    return ins.first->second;
+  };
+  static thread_local std::unordered_set<long long> seen;
+  seen.clear();
+  auto link = [&](int x1, int y1, int x2, int y2, bool h) {
+    if (!seen.insert(stepKey(std::min(x1, x2), std::min(y1, y2), h)).second) {
+      return; // the same step on another layer
+    }
+    const int a = node(x1, y1), b = node(x2, y2);
+    nb[static_cast<size_t>(a)].push_back(b);
+    nb[static_cast<size_t>(b)].push_back(a);
+  };
+  for (const Seg &sg : ss) {
+    if (sg.l1 != sg.l2) {
+      continue;
+    }
+    if (sg.y1 == sg.y2) {
+      for (int x = std::min(sg.x1, sg.x2); x < std::max(sg.x1, sg.x2); ++x) {
+        link(x, sg.y1, x + 1, sg.y1, true);
+      }
+    } else {
+      for (int y = std::min(sg.y1, sg.y2); y < std::max(sg.y1, sg.y2); ++y) {
+        link(sg.x1, y, sg.x1, y + 1, false);
+      }
+    }
+  }
+  const std::vector<Pin> &pns = rn.net->pins;
+  auto it = id.find(key2(pns[0].x, pns[0].y));
+  if (it == id.end()) {
+    return false;
+  }
+  const size_t N = at.size();
+  static thread_local std::vector<int> order, parent, len;
+  static thread_local std::vector<double> cap, crit;
+  cap.assign(N, 0.0);
+  crit.assign(N, 0.0);
+  for (uint32_t q = tte->s0; q < tte->s1; ++q) {
+    const TimingTree::Sink &sk = gTimingTree.sinks[q];
+    if (static_cast<size_t>(sk.pin) >= pns.size()) {
+      return false;
+    }
+    auto jt = id.find(key2(pns[static_cast<size_t>(sk.pin)].x, pns[static_cast<size_t>(sk.pin)].y));
+    if (jt == id.end()) {
+      return false;
+    }
+    cap[static_cast<size_t>(jt->second)] += sk.cap;
+    crit[static_cast<size_t>(jt->second)] += sk.crit;
+  }
+  parent.assign(N, -2);
+  len.assign(N, 1);
+  order.assign(1, it->second);
+  parent[static_cast<size_t>(it->second)] = -1;
+  for (size_t q = 0; q < order.size(); ++q) {
+    for (int v : nb[static_cast<size_t>(order[q])]) {
+      if (parent[static_cast<size_t>(v)] == -2) {
+        parent[static_cast<size_t>(v)] = order[q];
+        order.push_back(v);
+      }
+    }
+  }
+  for (size_t v = 0; v < N; ++v) {
+    if (parent[v] == -2) { // wire not connected to the driver: judge with the net's row
+      return false;
+    }
+  }
+  static thread_local std::vector<double> A, B;
+  gTimingTree.nodeAB(*tte, order, parent, len, cap, crit, A, B);
+  for (size_t q = 1; q < order.size(); ++q) {
+    const size_t v = static_cast<size_t>(order[q]), u = static_cast<size_t>(parent[v]);
+    const bool h = at[u].y == at[v].y;
+    stepAB[stepKey(std::min(at[u].x, at[v].x), std::min(at[u].y, at[v].y), h)] = {A[v], B[v]};
+  }
+  // a cycle's closing step is not a tree edge: it is weighed like the tree step into its far end
+  for (size_t a = 0; a < N; ++a) {
+    for (int v : nb[a]) {
+      const size_t b = static_cast<size_t>(v);
+      const bool h = at[a].y == at[b].y;
+      const long long sk = stepKey(std::min(at[a].x, at[b].x), std::min(at[a].y, at[b].y), h);
+      if (!stepAB.count(sk)) {
+        stepAB[sk] = {A[b], B[b]};
+      }
+    }
+  }
+  return true;
+}
+
+// pattern3DNetLambdaStepBias: the body of the helper stepBias of pattern3DNet.
+template <class T0, class T1, class T2> auto pattern3DNetLambdaStepBias(T0 &tte, T1 &stepAB, T2 &stepKey, bool useAB, int x, int y, bool h, int l, long long demand, double capT) -> double {
+  using namespace p3d;
+  if (useAB) {
+    auto it = stepAB.find(stepKey(x, y, h));
+    if (it != stepAB.end()) {
+      const TimingTree &tt = gTimingTree;
+      auto w = [&](size_t z) { return tt.rowAt(*tte, it->second.first, it->second.second, z); };
+      if (gTiming.gate && static_cast<double>(demand) > 2.0 * capT) {
+        double mx = 0;
+        for (size_t z = 0; z < tt.R.size(); ++z) {
+          mx = std::max(mx, w(z));
+        }
+        return mx;
+      }
+      return w(static_cast<size_t>(l));
+    }
+  }
+  return layerBiasAt(l, demand, capT);
+}
+
+// pattern3DNetLambdaWlAndVias: the body of the helper wlAndVias of pattern3DNet.
+template <class T0, class T1, class T2, class T3, class T4> auto pattern3DNetLambdaWlAndVias(T0 &g, T1 &ru, T2 &tte, T3 &buildStepAB, T4 &stepBias, const std::vector<Seg> &ss) {
+  using namespace p3d;
+  const bool useAB = tte && tLayerBias && !mode2008() && buildStepAB(ss);
+  double t = 0;
+  for (const Seg &s : ss) {
+    if (s.l1 != s.l2) {
+      t += viaUnit() * std::abs(s.l2 - s.l1);
+      continue;
+    }
+    // Part 133: a critical net's wire is weighed as the DP weighed it
+    // (usage here already holds the net being judged)
+    const bool biased = tLayerBias && !mode2008();
+    if (s.y1 == s.y2) {
+      for (int x = std::min(s.x1, s.x2); x < std::max(s.x1, s.x2); ++x) {
+        const size_t idx = g.hIndex(x, s.y1, s.l1);
+        const double mult = biased ? 1.0 + stepBias(useAB, x, s.y1, true, s.l1, ru.h[idx], gScore.capOf(true, idx)) : 1.0;
+        t += mult * wlEdge(true, x, s.y1);
+      }
+    } else {
+      for (int y = std::min(s.y1, s.y2); y < std::max(s.y1, s.y2); ++y) {
+        const size_t idx = g.vIndex(s.x1, y, s.l1);
+        const double mult = biased ? 1.0 + stepBias(useAB, s.x1, y, false, s.l1, ru.v[idx], gScore.capOf(false, idx)) : 1.0;
+        t += mult * wlEdge(false, s.x1, y);
+      }
+    }
+  }
+  return t;
+}
+
+// pattern3DNet, part 19: the next statements of the test
+template <class T0, class T1, class T2> void pattern3DNetPart19(T0 &segs, T1 &chargeSegs, T2 &fresh) {
+  using namespace p3d;
+  chargeSegs(segs, fresh);
+}
+
+// pattern3DNet, part 20: the next statements of the test
+template <class T0, class T1, class T2, class T3> void pattern3DNetPart20(T0 &ru, T1 &rvu, T2 &charge, T3 &fresh) {
+  using namespace p3d;
+  undoCharge(ru, rvu, fresh);
+  applyCharge(ru, rvu, charge);
+}
+
+// pattern3DNet, part 21: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void pattern3DNetPart21(T0 &ru, T1 &rvu, T2 &rn, T3 &charge, T4 &gainOut, T5 &segs, T6 &fresh, T7 &sNew, T8 &sOld) {
+  using namespace p3d;
   undoCharge(ru, rvu, charge);
   applyCharge(ru, rvu, fresh);
   charge = std::move(fresh);
   rn.segs = std::move(segs);
   gainOut += sOld - sNew;
+}
+
+bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const RealLayerPlan &lp, RoutedNet &rn,
+                  NetCharge &charge, double &gainOut) {
+  NetClock netClock(rn.net, kNt3D); // Part 131
+  LayerBiasScope layerBias(rn.net); // Part 133
+  const DumpClock::time_point dumpT0 = gP3dDump.every > 0 ? DumpClock::now() : DumpClock::time_point();
+  const int L = g.nLayers;
+  const double kInf = std::numeric_limits<double>::max() / 4;
+  static thread_local Pattern3DNetScratch sc;
+  pattern3DNetPart1(rn, sc);
+  if (sc.unit.empty()) {
+    return false;
+  }
+  pattern3DNetPart2(sc);
+  const int N = static_cast<int>(sc.nodeKey.size());
+  auto nodeOf = [&](long long k) {
+    auto it = std::lower_bound(sc.nodeKey.begin(), sc.nodeKey.end(), k);
+    return it != sc.nodeKey.end() && *it == k ? static_cast<int>(it - sc.nodeKey.begin()) : -1;
+  };
+  pattern3DNetPart3(sc, N, nodeOf);
+  for (const Pin &p : rn.net->pins) {
+    int v = nodeOf(key2(p.x, p.y));
+    if (v < 0) {
+      return false;
+    }
+    if (sc.pinLo[v] < 0) {
+      sc.pinLo[v] = p.layer;
+      sc.pinHi[v] = p.layer;
+    } else {
+      sc.pinLo[v] = std::min(sc.pinLo[v], p.layer);
+      sc.pinHi[v] = std::max(sc.pinHi[v], p.layer);
+    }
+  }
+  auto isPin = [&](int v) { return sc.pinLo[v] >= 0; };
+  const int root = nodeOf(key2(rn.net->pins[0].x, rn.net->pins[0].y));
+  pattern3DNetPart4(sc, N, root);
+  for (int v = 0; v < N; ++v) {
+    if (isPin(v) && sc.parent[v] < 0) {
+      return false; // disconnected: leave it
+    }
+  }
+  pattern3DNetPart5(sc, N, isPin, root);
+  auto xOf = [](long long k) { return static_cast<int>(static_cast<unsigned>(k & 0xffffffffLL)); };
+  auto yOf = [](long long k) { return static_cast<int>(k >> 32); };
+  auto isKey = [&](int v) { return v == root || isPin(v) || sc.nkids[v] != 1; };
+  pattern3DNetPart6(sc, root);
+  std::vector<int> &keyNode = sc.keyNode; // key index -> node
+  pattern3DNetPart7(sc, N, root, keyNode);
+  static thread_local std::vector<int> pieceLen; // Part 227: each piece's steps (its current shape)
+  pattern3DNetPart8(sc, pieceLen);
+  auto pushAlt = [&](const Point *c, size_t n) {
+    sc.corners.insert(sc.corners.end(), c, c + n);
+    sc.cornerBegin.push_back(static_cast<int>(sc.corners.size()));
+  };
+  pattern3DNetPart9(sc, xOf, yOf, isKey, keyNode, pieceLen, pushAlt);
+  const size_t P = sc.pieceParent.size();
+  if (P > 2000) {
+    return false;
+  }
+  const int K = static_cast<int>(sc.keys.size());
+  pattern3DNetPart10(sc, P, K);
+  static thread_local std::vector<double> keyRows, keyMax;
+  pattern3DNetPart11(keyRows);
+  const TimingTree::Entry *tte =
+      gTimingTree.on() && tLayerBias && !mode2008() ? gTimingTree.entryFor(rn.net) : nullptr;
+  pattern3DNetPart12(rn, L, sc, nodeOf, pieceLen, K, keyRows, keyMax, tte);
+  const bool p3dDumpThis =
+      gP3dDump.every > 0 && gP3dDump.seen.fetch_add(1, std::memory_order_relaxed) % gP3dDump.every == 0;
+  const DumpClock::time_point dumpT1 = p3dDumpThis ? DumpClock::now() : DumpClock::time_point();
+  static thread_local std::vector<int> dumpOff; // per alt: offset of its R x L rows
+  static thread_local std::vector<double> dumpRc, dumpVd;
+  pattern3DNetPart13(ru, rvu, charge, L, sc, p3dDumpThis, dumpOff, dumpRc, dumpVd);
+  const int width = rn.net->minWidth;
+  const int nAlts = static_cast<int>(sc.cornerBegin.size()) - 1;
+  pattern3DNetPart14(L, kInf, sc, P, K, nAlts);
+  auto candidates = [&](bool h) -> const std::vector<int> & { return h ? lp.hLayers : lp.vLayers; };
+  auto viaDemandRow = [&](int x, int y, double *row) {
+    row[0] = 0.0;
+    for (int z = 1; z < L; ++z) {
+      row[z] = viaDemandCost(g, ru, x, y, z);
+    }
+  };
+  pattern3DNetPart15(L, sc, K);
+  static thread_local std::vector<double> rBase, runBest;
+  static thread_local std::vector<uint64_t> rCov;
+  static thread_local std::vector<char> rOk;
+  static thread_local std::vector<int> rOrder, rChoice, runLayer;
+  bool keyNonneg = true;
+  auto prepareNode = [&](int k) { return pattern3DNetLambdaPrepareNode(L, kInf, sc, xOf, yOf, viaDemandRow, rBase, runBest, rCov, rOk, rOrder, rChoice, runLayer, keyNonneg, k); };
+  auto resolveNode = [&](int k, int ref) { return pattern3DNetLambdaResolveNode(L, kInf, sc, isPin, keyNode, rBase, rCov, rOrder, rChoice, keyNonneg, k, ref); };
+  pattern3DNetPart16(g, ru, L, kInf, sc, K, keyRows, keyMax, p3dDumpThis, dumpOff, dumpRc, dumpVd, width, candidates, viaDemandRow, prepareNode, resolveNode);
+  const DumpClock::time_point dumpT2 = p3dDumpThis ? DumpClock::now() : DumpClock::time_point();
+  pattern3DNetPart17(dumpT0, L, kInf, sc, isPin, xOf, yOf, keyNode, P, K, p3dDumpThis, dumpT1, dumpRc, dumpVd, dumpT2);
+  if (sc.nodeCost[static_cast<size_t>(0) * (L + 1) + L] >= kInf) {
+    applyCharge(ru, rvu, charge);
+    return false;
+  }
+  std::vector<Seg> segs;
+  auto emitStack = [&](int x, int y, int lo, int hi) {
+    for (int l = lo; l < hi; ++l) {
+      segs.push_back({x, y, l, x, y, l + 1});
+    }
+  };
+  pattern3DNetPart18(L, sc, xOf, yOf, segs, emitStack);
+  auto chargeSegs = [&](const std::vector<Seg> &ss, NetCharge &c) { return pattern3DNetLambdaChargeSegs(g, ru, rvu, rn, ss, c); };
+  static thread_local std::unordered_map<long long, std::pair<double, double>> stepAB;
+  auto stepKey = [](int x, int y, bool h) { return (key2(x, y) << 1) | (h ? 1 : 0); };
+  auto buildStepAB = [&](const std::vector<Seg> &ss) -> bool { return pattern3DNetLambdaBuildStepAB(rn, tte, stepAB, stepKey, ss); };
+  auto stepBias = [&](bool useAB, int x, int y, bool h, int l, long long demand, double capT) -> double { return pattern3DNetLambdaStepBias(tte, stepAB, stepKey, useAB, x, y, h, l, demand, capT); };
+  auto wlAndVias = [&](const std::vector<Seg> &ss) { return pattern3DNetLambdaWlAndVias(g, ru, tte, buildStepAB, stepBias, ss); };
+  NetCharge fresh;
+  pattern3DNetPart19(segs, chargeSegs, fresh);
+  auto local = [&]() {
+    return mode2008() ? localOverflow2008(g, ru, charge, fresh) : localScore(g, ru, charge, fresh);
+  };
+  double sNew = local() + wlAndVias(segs);
+  pattern3DNetPart20(ru, rvu, charge, fresh);
+  double sOld = local() + wlAndVias(rn.segs);
+  if (!(sNew < sOld - 1e-9)) {
+    return false;
+  }
+  pattern3DNetPart21(ru, rvu, rn, charge, gainOut, segs, fresh, sNew, sOld);
   return true;
 }
 
@@ -17079,8 +17607,8 @@ Pattern3DStats pattern3DPass(const RoutingGrid &g, RealUsage &ru, RealViaUsage &
   };
   auto examine = [&](size_t i, size_t k, const NetBox &bx) { return pattern3DPassLambdaExamine(sk, base, forCells, i, k, bx); };
   auto accepted = [&](size_t k, const std::vector<Seg> &oldSegs, const std::vector<Seg> &newSegs) { return pattern3DPassLambdaAccepted(g, cell, cw, sk, base, k, oldSegs, newSegs); };
-  if (auto r = pattern3DPassStep(g, ru, rvu, nets, charges, eligible, order, memo, st, lp, sk, examine, accepted)) {
-    return std::move(*r);
+  if (auto optPart = pattern3DPassStep(g, ru, rvu, nets, charges, eligible, order, memo, st, lp, sk, examine, accepted)) {
+    return std::move(*optPart);
   }
   std::vector<size_t> run;
   pattern3DPassPart2(nets, eligible, order, run);
@@ -17140,166 +17668,104 @@ double routerScore(const RoutingGrid &g, const RealUsage &ru, const std::vector<
   return total + gScore.boundaryFloor + gScore.unitVia * static_cast<double>(vias);
 }
 
-ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<RoutedNet> &nets,
-                                             int maxRounds = 60, int patience = 20,
-                                             double viaWeight = 1.0,
-                                             HistKnobs viaKnobs = HistKnobs(),
-                                             HistKnobs wireKnobs = HistKnobs(),
-                                             LaMode laMode = LaMode::kInherited, bool laPins = false) {
-  // pd39route (Part 129), PD37ROUTE_BATCH_TRACE only: where round 0's wall time goes.
-  const bool laTrace = settings::get("PD37ROUTE_BATCH_TRACE") != nullptr;
-  auto laT = std::chrono::steady_clock::now();
-  auto laLap = [&](const char *what) {
-    if (!laTrace) {
-      return;
-    }
-    auto now = std::chrono::steady_clock::now();
-    std::cerr << "layer assignment timing: " << what << " " << std::chrono::duration<double>(now - laT).count() << " s\n";
-    laT = now;
-  };
+struct NegotiateViaAssignmentSeg16 {
+  int16_t x1, y1, x2, y2;
+  int8_t l1, l2;
+};
+
+// negotiateViaAssignmentLambdaLaLap: the body of the helper laLap of negotiateViaAssignment.
+template <class T0, class T1> auto negotiateViaAssignmentLambdaLaLap(T0 &laTrace, T1 &laT, const char *what) {
+  if (!laTrace) {
+    return;
+  }
+  auto now = std::chrono::steady_clock::now();
+  std::cerr << "layer assignment timing: " << what << " " << std::chrono::duration<double>(now - laT).count() << " s\n";
+  laT = now;
+}
+
+// negotiateViaAssignment, part 1: the next statements of the test
+template <class T0, class T1> void negotiateViaAssignmentPart1(T0 &laTrace, T1 &laT) {
   if (laTrace && gStages.on) {
     std::cerr << "layer assignment timing: from the last stage mark to entry "
               << std::chrono::duration<double>(laT - gStages.last).count() << " s\n";
   }
-  ViaNegotiationReport rep;
-  const bool nthu = laMode == LaMode::kNthu;
-  // pd7route: per-net, per-tree-node pin layer ranges (kNthu with laPins).
-  // (kInherited only; kNthu rebuilds each net's ranges with its tree.)
-  std::vector<std::vector<std::pair<int, int>>> pinRange(laMode == LaMode::kNthu ? 0 : nets.size());
-  RealLayerPlan lp(g);
-  RealUsage ru(g);
-  RealViaUsage rvu(g);
-  std::vector<int> viaCap = viaCapacityPerLayerPair(g);
-  // pd35route (memory): NTHU's cost never reads via-site history (spanCost
-  // counts vias only), so in that mode it is neither allocated nor updated.
-  ViaPrices vp(g, !nthu);
-  bool trace = settings::get("NV2ROUTE_TRACE") != nullptr;
+}
 
-  bool viaAware = true;
+// negotiateViaAssignment, part 2: the next statements of the test
+template <class T0> void negotiateViaAssignmentPart2(T0 &viaAware) {
   if (const char *r = settings::get("NV2ROUTE_VIA_AWARE"); r) {
     viaAware = std::string(r) != "0";
   }
-  // This file's own new mechanism: independent of viaAware -- a run can be
-  // via-aware, wire-aware, both, or neither, for clean ablation testing.
-  // 0 passes nullptr for both historyWire pointers below, reproducing
-  // nv1route's exact output for direct comparison.
-  bool wireAware = true;
+}
+
+// negotiateViaAssignment, part 3: the next statements of the test
+template <class T0> void negotiateViaAssignmentPart3(T0 &wireAware) {
   if (const char *r = settings::get("NV2ROUTE_WIRE_AWARE"); r) {
     wireAware = std::string(r) != "0";
   }
-  // pd37route (memory): with no negotiation rounds the wire history is
-  // never read after round 0, where every value is 1.0 -- the factor the
-  // DP uses with no history -- so it is not allocated (3.7 GB of doubles
-  // and 0.46 GB of streaks on mempool_cluster) and not updated.
-  const bool keepWireHist = wireAware && maxRounds > 0;
-  WirePrices wireHist(g, keepWireHist);
-  const std::vector<double> *wireHistH = keepWireHist ? &wireHist.histH : nullptr;
-  const std::vector<double> *wireHistV = keepWireHist ? &wireHist.histV : nullptr;
+}
 
-  std::vector<NetCharge> charges(nets.size());
-  // pd35route (memory): under kNthu no tree is kept per net. Each net's 2D
-  // route (after dropDegenerateSegs) is kept in segs2D and its tree and pin
-  // ranges rebuilt from it whenever the net is assigned (buildLaTree) --
-  // the same input every time, so the same tree, and byte-identical routes.
-  // A unit-edge tree with per-node adjacency costs ~100+ bytes per tile
-  // edge; on mempool_group_rank (3.2M nets, 58.5M tile edges) the trees
-  // held every net at once pushed the footprint to 26 GB (Part 107).
-  // kInherited keeps its lazily built per-net trees, as before.
-  std::vector<NetTree> trees(nthu ? 0 : nets.size());
-  // pd35route (memory, Part 112): each 2D route packed into 10-byte
-  // segments (int16 coordinates, int8 layers) when the grid allows -- the
-  // same segments, in the same order, when unpacked; full Segs otherwise.
-  struct Seg16 {
-    int16_t x1, y1, x2, y2;
-    int8_t l1, l2;
-  };
-  const bool pack16 = g.nx <= 32767 && g.ny <= 32767 && g.nLayers <= 127;
-  std::vector<std::vector<Seg16>> segs2D16(nthu && pack16 ? nets.size() : 0);
-  std::vector<std::vector<Seg>> segs2D(nthu && !pack16 ? nets.size() : 0);
-  auto keepSegs2D = [&](size_t i) {
-    if (!pack16) {
-      segs2D[i] = nets[i].segs;
-      return;
-    }
-    std::vector<Seg16> &v = segs2D16[i];
-    v.reserve(nets[i].segs.size());
-    for (const Seg &sg : nets[i].segs) {
-      v.push_back({static_cast<int16_t>(sg.x1), static_cast<int16_t>(sg.y1), static_cast<int16_t>(sg.x2),
-                   static_cast<int16_t>(sg.y2), static_cast<int8_t>(sg.l1), static_cast<int8_t>(sg.l2)});
-    }
-  };
-  auto segs2DOf = [&](size_t i) -> const std::vector<Seg> & {
-    if (!pack16) {
-      return segs2D[i];
-    }
-    static thread_local std::vector<Seg> unpacked; // pd37route: one per thread
-    unpacked.clear();
-    for (const Seg16 &q : segs2D16[i]) {
-      unpacked.push_back({q.x1, q.y1, q.l1, q.x2, q.y2, q.l2});
-    }
-    return unpacked;
-  };
-  std::vector<char> usesTreeDP(nets.size(), 0);
-  std::atomic<long long> laFailTree{0}, laFailDp{0}; // Part 213
-  std::mutex laFailMu;
-  std::vector<std::string> laFailNames;
-  auto buildLaTree = [&](size_t i, NetTree &t, std::vector<std::pair<int, int>> &pr) -> bool {
-    // pd37route: per-thread scratch, reused across nets (t is rebuilt in
-    // full by splitToUnitEdges; on failure the caller does not read it);
-    // pin layer ranges from a sorted list instead of a std::map.
-    pr.clear();
-    static thread_local NetTree legs;
-    static thread_local std::vector<Point> pinTiles;
-    pinTiles.clear();
+// negotiateViaAssignmentLambdaKeepSegs2D: the body of the helper keepSegs2D of negotiateViaAssignment.
+template <class T0, class T1, class T2, class T3> auto negotiateViaAssignmentLambdaKeepSegs2D(T0 &nets, T1 &pack16, T2 &segs2D16, T3 &segs2D, size_t i) {
+  if (!pack16) {
+    segs2D[i] = nets[i].segs;
+    return;
+  }
+  std::vector<NegotiateViaAssignmentSeg16> &v = segs2D16[i];
+  v.reserve(nets[i].segs.size());
+  for (const Seg &sg : nets[i].segs) {
+    v.push_back({static_cast<int16_t>(sg.x1), static_cast<int16_t>(sg.y1), static_cast<int16_t>(sg.x2),
+                 static_cast<int16_t>(sg.y2), static_cast<int8_t>(sg.l1), static_cast<int8_t>(sg.l2)});
+  }
+}
+
+// negotiateViaAssignmentLambdaBuildLaTree: the body of the helper buildLaTree of negotiateViaAssignment.
+template <class T0, class T1, class T2> auto negotiateViaAssignmentLambdaBuildLaTree(T0 &nets, T1 &laPins, T2 &segs2DOf, size_t i, NetTree &t, std::vector<std::pair<int, int>> &pr) -> bool {
+  // pd37route: per-thread scratch, reused across nets (t is rebuilt in
+  // full by splitToUnitEdges; on failure the caller does not read it);
+  // pin layer ranges from a sorted list instead of a std::map.
+  pr.clear();
+  static thread_local NetTree legs;
+  static thread_local std::vector<Point> pinTiles;
+  pinTiles.clear();
+  for (const Pin &pn : nets[i].net->pins) {
+    pinTiles.push_back({pn.x, pn.y});
+  }
+  if (!buildNetTree(segs2DOf(i), legs, /*dropCycles=*/true, &pinTiles)) {
+    return false;
+  }
+  splitToUnitEdges(legs, t);
+  if (laPins) {
+    static thread_local std::vector<std::array<int, 4>> at; // (x, y, lowest, highest)
+    at.clear();
     for (const Pin &pn : nets[i].net->pins) {
-      pinTiles.push_back({pn.x, pn.y});
+      at.push_back({pn.x, pn.y, pn.layer, pn.layer});
     }
-    if (!buildNetTree(segs2DOf(i), legs, /*dropCycles=*/true, &pinTiles)) {
-      return false;
-    }
-    splitToUnitEdges(legs, t);
-    if (laPins) {
-      static thread_local std::vector<std::array<int, 4>> at; // (x, y, lowest, highest)
-      at.clear();
-      for (const Pin &pn : nets[i].net->pins) {
-        at.push_back({pn.x, pn.y, pn.layer, pn.layer});
-      }
-      std::sort(at.begin(), at.end());
-      size_t w = 0;
-      for (size_t r = 0; r < at.size(); ++r) {
-        if (w > 0 && at[w - 1][0] == at[r][0] && at[w - 1][1] == at[r][1]) {
-          at[w - 1][2] = std::min(at[w - 1][2], at[r][2]);
-          at[w - 1][3] = std::max(at[w - 1][3], at[r][3]);
-        } else {
-          at[w++] = at[r];
-        }
-      }
-      at.resize(w);
-      pr.assign(t.nodes.size(), {-1, -1});
-      for (size_t u = 0; u < t.nodes.size(); ++u) {
-        std::array<int, 4> k{t.nodes[u].x, t.nodes[u].y, INT_MIN, INT_MIN};
-        auto it = std::lower_bound(at.begin(), at.end(), k);
-        if (it != at.end() && (*it)[0] == t.nodes[u].x && (*it)[1] == t.nodes[u].y) {
-          pr[u] = {(*it)[2], (*it)[3]};
-        }
+    std::sort(at.begin(), at.end());
+    size_t w = 0;
+    for (size_t r = 0; r < at.size(); ++r) {
+      if (w > 0 && at[w - 1][0] == at[r][0] && at[w - 1][1] == at[r][1]) {
+        at[w - 1][2] = std::min(at[w - 1][2], at[r][2]);
+        at[w - 1][3] = std::max(at[w - 1][3], at[r][3]);
+      } else {
+        at[w++] = at[r];
       }
     }
-    return true;
-  };
+    at.resize(w);
+    pr.assign(t.nodes.size(), {-1, -1});
+    for (size_t u = 0; u < t.nodes.size(); ++u) {
+      std::array<int, 4> k{t.nodes[u].x, t.nodes[u].y, INT_MIN, INT_MIN};
+      auto it = std::lower_bound(at.begin(), at.end(), k);
+      if (it != at.end() && (*it)[0] == t.nodes[u].x && (*it)[1] == t.nodes[u].y) {
+        pr[u] = {(*it)[2], (*it)[3]};
+      }
+    }
+  }
+  return true;
+}
 
-  // Round 0 -- exactly fr7route's own single pass. With historyVia and
-  // historyWire all 1.0 (their own initial values) this is byte-identical
-  // to fr7route's own output at this point, a free regression checkpoint
-  // before any negotiation begins. Each net's own NetTree is built here and
-  // reused every later round -- buildNetTree assumes pure 2D wire geometry,
-  // and rebuilding it from a net's own *committed* 3D output (which mixes
-  // wire segs with via segs) would corrupt topology reconstruction, so
-  // storing the tree once sidesteps that entirely and is cheaper besides.
-  // pd3route: under kNthu every tree is built (and split to unit edges)
-  // up front so NTHU's net order can be computed before round 0 assigns
-  // anything. kInherited keeps the identity order and builds lazily below,
-  // exactly as before.
-  std::vector<size_t> order(nets.size());
+// negotiateViaAssignment, part 4: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void negotiateViaAssignmentPart4(T0 &nets, T1 &nthu, T2 &viaAware, T3 &keepSegs2D, T4 &order) {
   for (size_t i = 0; i < order.size(); ++i) {
     order[i] = i;
   }
@@ -17330,98 +17796,98 @@ ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<Ro
       std::cerr << "\n";
     }
   }
-  // pd37route: one net's round-0 assignment (the loop body before),
-  // touching nothing outside netBoxOf(net) but its own entries.
-  // Part 132, PD37ROUTE_BATCH_TRACE only: each net's round-0 time in three
-  // phases -- tree build, the dynamic program, commit (wires, vias, pins).
-  std::vector<std::array<float, 3>> laPhase(laTrace ? nets.size() : 0);
-  auto assignRound0 = [&](size_t i) {
-    NetClock netClock(nets[i].net, kNtLayer); // Part 131
-    LayerBiasScope layerBias(nets[i].net);   // Part 133
-    using PhClock = std::chrono::steady_clock;
-    const PhClock::time_point ph0 = laTrace ? PhClock::now() : PhClock::time_point();
-    PhClock::time_point ph1 = ph0, ph2 = ph0;
-    struct PhaseRec {
-      std::function<void()> f;
-      ~PhaseRec() { guardedFlush(f, "a layer-assignment phase time"); }
-    } phaseRec{[&]() {
-      if (!laTrace) {
-        return;
-      }
-      const PhClock::time_point ph3 = PhClock::now();
-      if (ph1 == ph0) {
-        ph1 = ph2 = ph3; // no tree DP: all of it counts as commit
-      } else if (ph2 == ph0) {
-        ph2 = ph3;
-      }
-      laPhase[i] = {static_cast<float>(std::chrono::duration<double>(ph1 - ph0).count()),
-                    static_cast<float>(std::chrono::duration<double>(ph2 - ph1).count()),
-                    static_cast<float>(std::chrono::duration<double>(ph3 - ph2).count())};
-    }};
-    RoutedNet &rn = nets[i];
-    dropDegenerateSegs(rn);
-    if (!viaAware) {
-      for (Seg &s : rn.segs) {
-        assignSegmentLayer(g, ru, lp, rn.net->minWidth, s);
-      }
-      stitchViasForNet(rn);
-      stitchPinAccessForNet(rn);
+}
+
+// negotiateViaAssignmentLambdaAssignRound0: the body of the helper assignRound0 of negotiateViaAssignment.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21, class T22, class T23, class T24, class T25, class T26> auto negotiateViaAssignmentLambdaAssignRound0(T0 &g, T1 &nets, T2 &maxRounds, T3 &viaWeight, T4 &laTrace, T5 &nthu, T6 &pinRange, T7 &lp, T8 &ru, T9 &rvu, T10 &viaCap, T11 &vp, T12 &viaAware, T13 &wireHistH, T14 &wireHistV, T15 &charges, T16 &trees, T17 &pack16, T18 &segs2D16, T19 &segs2D, T20 &usesTreeDP, T21 &laFailTree, T22 &laFailDp, T23 &laFailMu, T24 &laFailNames, T25 &buildLaTree, T26 &laPhase, size_t i) {
+  NetClock netClock(nets[i].net, kNtLayer); // Part 131
+  LayerBiasScope layerBias(nets[i].net);   // Part 133
+  using PhClock = std::chrono::steady_clock;
+  const PhClock::time_point ph0 = laTrace ? PhClock::now() : PhClock::time_point();
+  PhClock::time_point ph1 = ph0, ph2 = ph0;
+  struct PhaseRec {
+    std::function<void()> f;
+    ~PhaseRec() { guardedFlush(f, "a layer-assignment phase time"); }
+  } phaseRec{[&]() {
+    if (!laTrace) {
       return;
     }
-    // pd37route: per-thread scratch, reused across nets.
-    static thread_local std::vector<int> edgeLayer;
-    int rootLayer = 0;
-    static thread_local std::vector<std::pair<int, int>> nodeStackRange;
-    static thread_local NetTree laTree;
-    static thread_local std::vector<std::pair<int, int>> laPr;
-    bool built = nthu ? (viaAware && buildLaTree(i, laTree, laPr)) : buildNetTree(rn.segs, trees[i]);
-    // pd37route (memory): with no negotiation rounds a net's packed 2D
-    // route is read only by its own tree build just above; free it now
-    // (its own entry, so safe on any thread).
-    if (nthu && maxRounds <= 0) {
-      if (pack16) {
-        std::vector<Seg16>().swap(segs2D16[i]);
-      } else {
-        std::vector<Seg>().swap(segs2D[i]);
-      }
+    const PhClock::time_point ph3 = PhClock::now();
+    if (ph1 == ph0) {
+      ph1 = ph2 = ph3; // no tree DP: all of it counts as commit
+    } else if (ph2 == ph0) {
+      ph2 = ph3;
     }
-    NetTree &tree = nthu ? laTree : trees[i];
-    const std::vector<std::pair<int, int>> &pr0 = nthu ? laPr : pinRange[i];
-    if (laTrace) {
-      ph1 = PhClock::now();
-    }
-    TreeRowsScope treeRows(rn.net, tree, g.nLayers); // Part 227 (does nothing without PD39ROUTE_TIMING_TREE)
-    const bool dpOk = built && layerAssignDP(g, ru, rvu, viaCap, lp, rn.net->minWidth, tree, edgeLayer, rootLayer,
-                                             nodeStackRange, viaWeight, &vp.hist, wireHistH, wireHistV, nthu,
-                                             pr0.empty() ? nullptr : &pr0);
-    if (laTrace) {
-      ph2 = PhClock::now();
-    }
-    if (!dpOk) { // Part 213: which half failed (the tree, or the DP on a built tree), and a few names
-      (built ? laFailDp : laFailTree).fetch_add(1, std::memory_order_relaxed);
-      std::lock_guard<std::mutex> lk(laFailMu);
-      if (laFailNames.size() < 8) {
-        laFailNames.push_back(rn.net->name + (built ? " (dp)" : " (tree)"));
-      }
-    }
-    if (dpOk) {
-      commitNetTree(g, ru, rvu, rn.net->minWidth, tree, edgeLayer, nodeStackRange, rn,
-                    &charges[i]);
-      stitchPinAccessForNetChargingVias(g, rvu, rn, &charges[i]);
-      chargeViaDemand(g, ru, rn.segs, &charges[i]);
-      usesTreeDP[i] = 1;
-      return;
-    }
+    laPhase[i] = {static_cast<float>(std::chrono::duration<double>(ph1 - ph0).count()),
+                  static_cast<float>(std::chrono::duration<double>(ph2 - ph1).count()),
+                  static_cast<float>(std::chrono::duration<double>(ph3 - ph2).count())};
+  }};
+  RoutedNet &rn = nets[i];
+  dropDegenerateSegs(rn);
+  if (!viaAware) {
     for (Seg &s : rn.segs) {
       assignSegmentLayer(g, ru, lp, rn.net->minWidth, s);
     }
     stitchViasForNet(rn);
+    stitchPinAccessForNet(rn);
+    return;
+  }
+  // pd37route: per-thread scratch, reused across nets.
+  static thread_local std::vector<int> edgeLayer;
+  int rootLayer = 0;
+  static thread_local std::vector<std::pair<int, int>> nodeStackRange;
+  static thread_local NetTree laTree;
+  static thread_local std::vector<std::pair<int, int>> laPr;
+  bool built = nthu ? (viaAware && buildLaTree(i, laTree, laPr)) : buildNetTree(rn.segs, trees[i]);
+  // pd37route (memory): with no negotiation rounds a net's packed 2D
+  // route is read only by its own tree build just above; free it now
+  // (its own entry, so safe on any thread).
+  if (nthu && maxRounds <= 0) {
+    if (pack16) {
+      std::vector<NegotiateViaAssignmentSeg16>().swap(segs2D16[i]);
+    } else {
+      std::vector<Seg>().swap(segs2D[i]);
+    }
+  }
+  NetTree &tree = nthu ? laTree : trees[i];
+  const std::vector<std::pair<int, int>> &pr0 = nthu ? laPr : pinRange[i];
+  if (laTrace) {
+    ph1 = PhClock::now();
+  }
+  TreeRowsScope treeRows(rn.net, tree, g.nLayers); // Part 227 (does nothing without PD39ROUTE_TIMING_TREE)
+  const bool dpOk = built && layerAssignDP(g, ru, rvu, viaCap, lp, rn.net->minWidth, tree, edgeLayer, rootLayer,
+                                           nodeStackRange, viaWeight, &vp.hist, wireHistH, wireHistV, nthu,
+                                           pr0.empty() ? nullptr : &pr0);
+  if (laTrace) {
+    ph2 = PhClock::now();
+  }
+  if (!dpOk) { // Part 213: which half failed (the tree, or the DP on a built tree), and a few names
+    (built ? laFailDp : laFailTree).fetch_add(1, std::memory_order_relaxed);
+    std::lock_guard<std::mutex> lk(laFailMu);
+    if (laFailNames.size() < 8) {
+      laFailNames.push_back(rn.net->name + (built ? " (dp)" : " (tree)"));
+    }
+  }
+  if (dpOk) {
+    commitNetTree(g, ru, rvu, rn.net->minWidth, tree, edgeLayer, nodeStackRange, rn,
+                  &charges[i]);
     stitchPinAccessForNetChargingVias(g, rvu, rn, &charges[i]);
-    // Greedy-fallback nets are never rerouted, so their charge (logged only
-    // for the via demand) is never undone.
     chargeViaDemand(g, ru, rn.segs, &charges[i]);
-  };
-  std::string round0Work;
+    usesTreeDP[i] = 1;
+    return;
+  }
+  for (Seg &s : rn.segs) {
+    assignSegmentLayer(g, ru, lp, rn.net->minWidth, s);
+  }
+  stitchViasForNet(rn);
+  stitchPinAccessForNetChargingVias(g, rvu, rn, &charges[i]);
+  // Greedy-fallback nets are never rerouted, so their charge (logged only
+  // for the via demand) is never undone.
+  chargeViaDemand(g, ru, rn.segs, &charges[i]);
+}
+
+// negotiateViaAssignment, part 5: pd37route: layer assignment touches only its 2D route's tiles (and
+template <class T0, class T1, class T2, class T3, class T4, class T5> void negotiateViaAssignmentPart5(T0 &g, T1 &nets, T2 &laLap, T3 &order, T4 &assignRound0, T5 &round0Work) {
   laLap("setup (trees, order, tables)");
   if (gThreads <= 1) {
     for (size_t k = 0; k < nets.size(); ++k) {
@@ -17480,6 +17946,10 @@ ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<Ro
   }
 
   laLap("round 0 (graph build and run)");
+}
+
+// negotiateViaAssignment, part 6: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void negotiateViaAssignmentPart6(T0 &nets, T1 &laTrace, T2 &usesTreeDP, T3 &laFailTree, T4 &laFailDp, T5 &laFailNames, T6 &laPhase) {
   { // Part 213: nets whose tree or DP failed take the greedy per-segment path and are never revisited -- count them
     size_t greedy = 0, greedyWire = 0;
     for (size_t i = 0; i < nets.size(); ++i) {
@@ -17523,11 +17993,10 @@ ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<Ro
               << " s, commit " << all[2] << " s; nets >= 10 ms (" << nBig << "): tree " << big[0] << " s, dynamic program "
               << big[1] << " s, commit " << big[2] << " s\n";
   }
-  if (!viaAware) {
-    rep.roundsRun = 1;
-    return rep;
-  }
+}
 
+// negotiateViaAssignment, part 7: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void negotiateViaAssignmentPart7(T0 &g, T1 &nets, T2 &rep, T3 &ru, T4 &rvu, T5 &viaCap, T6 &trace) {
   rep.bestOverflow = totalRealOverflow(g, ru, rvu, viaCap, /*includeVia=*/false);
   rep.bestRound = 0;
   rep.roundsRun = 1;
@@ -17535,11 +18004,10 @@ ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<Ro
     std::cerr << "round 0: overflow " << rep.bestOverflow << "\n";
   }
   memTrace("layer assignment round 0", &nets);
-  // pd36route: the stage report's 3D objective.
-  auto stageObjective = [&]() {
-    return gScore.on ? routerScore(g, ru, nets)
-                     : static_cast<double>(totalRealOverflow(g, ru, rvu, viaCap, /*includeVia=*/false));
-  };
+}
+
+// negotiateViaAssignment, part 8: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void negotiateViaAssignmentPart8(T0 &nets, T1 &laTrace, T2 &laLap, T3 &round0Work, T4 &stageObjective) {
   laLap("overflow count");
   if (gStages.on && laTrace) {
     double obj = stageObjective();
@@ -17550,60 +18018,64 @@ ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<Ro
     gStages.mark("layer assignment, round 0", &nets, -1, stageObjective(),
                  std::to_string(nets.size()) + " nets" + round0Work);
   }
-  // pd38route: video trace frames from the 3D usage, layers summed per 2D edge
-  auto frame3D = [&](const std::string &stage, const std::string &label) {
-    if (!gFrames.on) {
-      return;
+}
+
+// negotiateViaAssignmentLambdaFrame3D: the body of the helper frame3D of negotiateViaAssignment.
+template <class T0, class T1, class T2> auto negotiateViaAssignmentLambdaFrame3D(T0 &g, T1 &ru, T2 &rvu, const std::string &stage, const std::string &label) {
+  if (!gFrames.on) {
+    return;
+  }
+  const size_t planeH = static_cast<size_t>(g.ny) * (g.nx - 1), planeV = static_cast<size_t>(g.ny - 1) * g.nx;
+  auto sumL = [&](const auto &arr, size_t i, size_t plane) {
+    long long t = 0;
+    for (int l = 0; l < g.nLayers; ++l) {
+      t += arr[static_cast<size_t>(l) * plane + i];
     }
-    const size_t planeH = static_cast<size_t>(g.ny) * (g.nx - 1), planeV = static_cast<size_t>(g.ny - 1) * g.nx;
-    auto sumL = [&](const auto &arr, size_t i, size_t plane) {
-      long long t = 0;
-      for (int l = 0; l < g.nLayers; ++l) {
-        t += arr[static_cast<size_t>(l) * plane + i];
-      }
-      return t;
-    };
-    { // tier 2: vias and the mean wire layer per GCell
-      const size_t n = static_cast<size_t>(g.nx) * g.ny;
-      std::vector<float> via(n, 0.0f), layer(n, -1.0f);
-      for (int y = 0; y < g.ny; ++y) {
-        for (int x = 0; x < g.nx; ++x) {
-          const size_t gi = static_cast<size_t>(y) * g.nx + x;
-          long long vsum = 0;
-          for (int l = 0; l + 1 < g.nLayers; ++l) {
-            vsum += rvu.usage[viaIndex(g, x, y, l)];
+    return t;
+  };
+  { // tier 2: vias and the mean wire layer per GCell
+    const size_t n = static_cast<size_t>(g.nx) * g.ny;
+    std::vector<float> via(n, 0.0f), layer(n, -1.0f);
+    for (int y = 0; y < g.ny; ++y) {
+      for (int x = 0; x < g.nx; ++x) {
+        const size_t gi = static_cast<size_t>(y) * g.nx + x;
+        long long vsum = 0;
+        for (int l = 0; l + 1 < g.nLayers; ++l) {
+          vsum += rvu.usage[viaIndex(g, x, y, l)];
+        }
+        via[gi] = static_cast<float>(vsum);
+        double w = 0, wl = 0;
+        for (int l = 0; l < g.nLayers; ++l) {
+          double u = 0;
+          if (x + 1 < g.nx) {
+            u += ru.h[g.hIndex(x, y, l)];
           }
-          via[gi] = static_cast<float>(vsum);
-          double w = 0, wl = 0;
-          for (int l = 0; l < g.nLayers; ++l) {
-            double u = 0;
-            if (x + 1 < g.nx) {
-              u += ru.h[g.hIndex(x, y, l)];
-            }
-            if (y + 1 < g.ny) {
-              u += ru.v[g.vIndex(x, y, l)];
-            }
-            w += u;
-            wl += u * (l + 1);
+          if (y + 1 < g.ny) {
+            u += ru.v[g.vIndex(x, y, l)];
           }
-          if (w > 0) {
-            layer[gi] = static_cast<float>(wl / w);
-          }
+          w += u;
+          wl += u * (l + 1);
+        }
+        if (w > 0) {
+          layer[gi] = static_cast<float>(wl / w);
         }
       }
-      gFrames.setLayerInfo(g, via, layer);
     }
-    gFrames.frame(g, stage, label, [&](size_t i) { return sumL(ru.h, i, planeH); },
-                  [&](size_t i) { return sumL(g.hcap, i, planeH); }, [&](size_t i) { return sumL(ru.v, i, planeV); },
-                  [&](size_t i) { return sumL(g.vcap, i, planeV); });
-  };
+    gFrames.setLayerInfo(g, via, layer);
+  }
+  gFrames.frame(g, stage, label, [&](size_t i) { return sumL(ru.h, i, planeH); },
+                [&](size_t i) { return sumL(g.hcap, i, planeH); }, [&](size_t i) { return sumL(ru.v, i, planeV); },
+                [&](size_t i) { return sumL(g.vcap, i, planeV); });
+}
+
+// negotiateViaAssignment, part 9: the next statements of the test
+template <class T0> void negotiateViaAssignmentPart9(T0 &frame3D) {
   gFrames.prevSum.clear(); // the 3D view counts usage differently: this frame is a new baseline, not a change
   frame3D("layer assignment", "every net on its layers (from here: all layers, via demand included)");
-  // The best-round snapshot feeds only the restore at the end, which the
-  // score cost skips (pd33route): not kept then (pd35route, memory).
-  const bool keepBest = !gScore.on;
-  std::vector<NetCharge> bestCharges;
-  std::vector<std::vector<Seg>> bestSegs;
+}
+
+// negotiateViaAssignment, part 10: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void negotiateViaAssignmentPart10(T0 &nets, T1 &charges, T2 &keepBest, T3 &bestCharges, T4 &bestSegs) {
   if (keepBest) {
     bestCharges = charges;
     bestSegs.resize(nets.size());
@@ -17611,43 +18083,39 @@ ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<Ro
       bestSegs[i] = nets[i].segs;
     }
   }
+}
 
-  // pd35route: the joint 3D pattern reroute, after layer assignment
-  // (score path only), on every DP-managed net in layer-assignment order.
-  auto runPattern3D = [&]() {
-    if (!gScore.on && !gPattern3D.mode2008) {
-      return;
-    }
-    Pattern3DMemo memo; // pd38route: PD38ROUTE_P3D_SKIP
-    for (int pass = 0; pass < gPattern3D.passes; ++pass) {
-      Pattern3DStats st = pattern3DPass(g, ru, rvu, nets, charges, usesTreeDP, order, &memo);
-      if (gP3dSkip && settings::get("PD37ROUTE_BATCH_TRACE")) {
-        std::cerr << "pattern 3D pass " << pass << " trace: " << st.skipped << " nets skipped (nothing changed nearby)\n";
-      }
-      memTrace("a pattern 3D pass", &nets);
-      if (gStages.on) {
-        gStages.mark("3D pattern pass " + std::to_string(pass), &nets, -1, stageObjective(),
-                     std::to_string(st.accepted) + " of " + std::to_string(st.nets) + " nets rerouted");
-      }
-      std::cerr << "pattern 3D pass " << pass << ": " << st.accepted << " of " << st.nets << " nets rerouted, score -"
-                << st.gain << ", real overflow " << totalRealOverflow(g, ru, rvu, viaCap, false) << "\n";
-      if (gTimingTree.on()) { // Part 227: cumulative, layer assignment's included
-        std::cerr << "pattern 3D pass " << pass << ": path-aware timing rows on " << gTimingTree.used.load()
-                  << " trees so far, " << gTimingTree.fellBack.load() << " fallbacks\n";
-      }
-      frame3D("3D pass", "pass " + std::to_string(pass) + ": " + std::to_string(st.accepted) + " nets reshaped");
-      if (st.accepted == 0) {
-        break;
-      }
-    }
-  };
-
-  if (rep.bestOverflow == 0) {
-    rep.convergedToZero = true;
-    runPattern3D();
-    return rep;
+// negotiateViaAssignmentLambdaRunPattern3D: the body of the helper runPattern3D of negotiateViaAssignment.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> auto negotiateViaAssignmentLambdaRunPattern3D(T0 &g, T1 &nets, T2 &ru, T3 &rvu, T4 &viaCap, T5 &charges, T6 &usesTreeDP, T7 &order, T8 &stageObjective, T9 &frame3D) {
+  if (!gScore.on && !gPattern3D.mode2008) {
+    return;
   }
+  Pattern3DMemo memo; // pd38route: PD38ROUTE_P3D_SKIP
+  for (int pass = 0; pass < gPattern3D.passes; ++pass) {
+    Pattern3DStats st = pattern3DPass(g, ru, rvu, nets, charges, usesTreeDP, order, &memo);
+    if (gP3dSkip && settings::get("PD37ROUTE_BATCH_TRACE")) {
+      std::cerr << "pattern 3D pass " << pass << " trace: " << st.skipped << " nets skipped (nothing changed nearby)\n";
+    }
+    memTrace("a pattern 3D pass", &nets);
+    if (gStages.on) {
+      gStages.mark("3D pattern pass " + std::to_string(pass), &nets, -1, stageObjective(),
+                   std::to_string(st.accepted) + " of " + std::to_string(st.nets) + " nets rerouted");
+    }
+    std::cerr << "pattern 3D pass " << pass << ": " << st.accepted << " of " << st.nets << " nets rerouted, score -"
+              << st.gain << ", real overflow " << totalRealOverflow(g, ru, rvu, viaCap, false) << "\n";
+    if (gTimingTree.on()) { // Part 227: cumulative, layer assignment's included
+      std::cerr << "pattern 3D pass " << pass << ": path-aware timing rows on " << gTimingTree.used.load()
+                << " trees so far, " << gTimingTree.fellBack.load() << " fallbacks\n";
+    }
+    frame3D("3D pass", "pass " + std::to_string(pass) + ": " + std::to_string(st.accepted) + " nets reshaped");
+    if (st.accepted == 0) {
+      break;
+    }
+  }
+}
 
+// negotiateViaAssignment, part 11: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> void negotiateViaAssignmentPart11(T0 &g, T1 &viaKnobs, T2 &wireKnobs, T3 &nthu, T4 &ru, T5 &rvu, T6 &viaCap, T7 &vp, T8 &keepWireHist, T9 &wireHist) {
   if (!nthu) {
     updateViaHistory(g, vp, rvu, viaCap, viaKnobs.step, viaKnobs.mode, viaKnobs.factor,
                      viaKnobs.streakThreshold, viaKnobs.scaleByOverflow, viaKnobs.relaxEnabled,
@@ -17658,152 +18126,171 @@ ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<Ro
                       wireKnobs.streakThreshold, wireKnobs.scaleByOverflow, wireKnobs.relaxEnabled,
                       wireKnobs.ratioExponent, wireKnobs.exponentEscalation);
   }
+}
 
-  int sinceImprovement = 0;
-  long long finalOverflow = rep.bestOverflow;
-  for (int round = 1; round <= maxRounds; ++round) {
-    int accepted = 0, rejected = 0;
-    for (size_t i = 0; i < nets.size(); ++i) {
-      if (!usesTreeDP[i]) {
-        continue;
-      }
-      // pd3route: under kNthu only real (scored) wire overflow earns a
-      // reroute -- via-site capacity is not scored and not in the cost.
-      if (nthu ? !netOverflowedWire(g, ru, charges[i]) : !netOverflowedVia(g, ru, rvu, viaCap, charges[i])) {
-        continue;
-      }
+// negotiateViaAssignmentPart12Case, part 1: pd3route: under kNthu only real (scored) wire overflow earns a
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17> void negotiateViaAssignmentPart12CasePart1(T0 &g, T1 &nets, T2 &viaWeight, T3 &nthu, T4 &pinRange, T5 &lp, T6 &ru, T7 &rvu, T8 &viaCap, T9 &vp, T10 &wireHistH, T11 &wireHistV, T12 &charges, T13 &trees, T14 &usesTreeDP, T15 &buildLaTree, T16 &accepted, T17 &rejected) {
+  for (size_t i = 0; i < nets.size(); ++i) {
+    if (!usesTreeDP[i]) {
+      continue;
+    }
+    // pd3route: under kNthu only real (scored) wire overflow earns a
+    // reroute -- via-site capacity is not scored and not in the cost.
+    if (nthu ? !netOverflowedWire(g, ru, charges[i]) : !netOverflowedVia(g, ru, rvu, viaCap, charges[i])) {
+      continue;
+    }
 
-      NetCharge oldCharge = charges[i];
-      std::vector<Seg> oldSegs = nets[i].segs;
-      // "Before" is measured over the old charge's own indices, while it
-      // is still live -- kroute's own idiom (overflowOverUnion(g, usage,
-      // oldCharges, oldCharges)), computed before anything is undone.
-      // includeVia=false: judge this net's outcome by real (wire-only)
-      // overflow, the metric gr_verify actually scores -- see
-      // localOverflow's own comment for why via sites don't belong here.
-      long long localBefore = localOverflow(g, ru, rvu, viaCap, oldCharge, oldCharge, false);
+    NetCharge oldCharge = charges[i];
+    std::vector<Seg> oldSegs = nets[i].segs;
+    // "Before" is measured over the old charge's own indices, while it
+    // is still live -- kroute's own idiom (overflowOverUnion(g, usage,
+    // oldCharges, oldCharges)), computed before anything is undone.
+    // includeVia=false: judge this net's outcome by real (wire-only)
+    // overflow, the metric gr_verify actually scores -- see
+    // localOverflow's own comment for why via sites don't belong here.
+    long long localBefore = localOverflow(g, ru, rvu, viaCap, oldCharge, oldCharge, false);
 
-      undoCharge(ru, rvu, oldCharge);
-      std::vector<int> edgeLayer;
-      int rootLayer = 0;
-      std::vector<std::pair<int, int>> nodeStackRange;
-      NetCharge newCharge;
-      NetTree laTree;
-      std::vector<std::pair<int, int>> laPr;
-      if (nthu) {
-        buildLaTree(i, laTree, laPr); // the same tree round 0 built (usesTreeDP[i] says it built)
-      }
-      NetTree &tree = nthu ? laTree : trees[i];
-      const std::vector<std::pair<int, int>> &pr0 = nthu ? laPr : pinRange[i];
-      LayerBiasScope layerBias(nets[i].net); // Part 133
-      TreeRowsScope treeRows(nets[i].net, tree, g.nLayers); // Part 227
-      bool ok = layerAssignDP(g, ru, rvu, viaCap, lp, nets[i].net->minWidth, tree, edgeLayer,
-                              rootLayer, nodeStackRange, viaWeight, &vp.hist, wireHistH, wireHistV,
-                              nthu, pr0.empty() ? nullptr : &pr0);
-      if (ok) {
-        commitNetTree(g, ru, rvu, nets[i].net->minWidth, tree, edgeLayer, nodeStackRange,
-                      nets[i], &newCharge);
-        stitchPinAccessForNetChargingVias(g, rvu, nets[i], &newCharge);
-        chargeViaDemand(g, ru, nets[i].segs, &newCharge);
-      } else {
-        // Defensive only -- this exact tree already succeeded in round 0
-        // with the same viaCap, so feasibility cannot have changed;
-        // restore the old charge and leave this net untouched.
-        applyCharge(ru, rvu, oldCharge);
-        continue;
-      }
+    undoCharge(ru, rvu, oldCharge);
+    std::vector<int> edgeLayer;
+    int rootLayer = 0;
+    std::vector<std::pair<int, int>> nodeStackRange;
+    NetCharge newCharge;
+    NetTree laTree;
+    std::vector<std::pair<int, int>> laPr;
+    if (nthu) {
+      buildLaTree(i, laTree, laPr); // the same tree round 0 built (usesTreeDP[i] says it built)
+    }
+    NetTree &tree = nthu ? laTree : trees[i];
+    const std::vector<std::pair<int, int>> &pr0 = nthu ? laPr : pinRange[i];
+    LayerBiasScope layerBias(nets[i].net); // Part 133
+    TreeRowsScope treeRows(nets[i].net, tree, g.nLayers); // Part 227
+    bool ok = layerAssignDP(g, ru, rvu, viaCap, lp, nets[i].net->minWidth, tree, edgeLayer,
+                            rootLayer, nodeStackRange, viaWeight, &vp.hist, wireHistH, wireHistV,
+                            nthu, pr0.empty() ? nullptr : &pr0);
+    if (ok) {
+      commitNetTree(g, ru, rvu, nets[i].net->minWidth, tree, edgeLayer, nodeStackRange,
+                    nets[i], &newCharge);
+      stitchPinAccessForNetChargingVias(g, rvu, nets[i], &newCharge);
+      chargeViaDemand(g, ru, nets[i].segs, &newCharge);
+    } else {
+      // Defensive only -- this exact tree already succeeded in round 0
+      // with the same viaCap, so feasibility cannot have changed;
+      // restore the old charge and leave this net untouched.
+      applyCharge(ru, rvu, oldCharge);
+      continue;
+    }
 
-      if (gScore.on) {
-        // pd33route: keep the new assignment only if it lowers the score.
-        double sNew = localScore(g, ru, oldCharge, newCharge) +
-                      gScore.unitVia * static_cast<double>(newCharge.rvuIdx.size());
-        undoCharge(ru, rvu, newCharge);
-        applyCharge(ru, rvu, oldCharge);
-        double sOld = localScore(g, ru, oldCharge, newCharge) +
-                      gScore.unitVia * static_cast<double>(oldCharge.rvuIdx.size());
-        if (sNew < sOld - 1e-9) {
-          gScore.roundGain += sOld - sNew;
-          undoCharge(ru, rvu, oldCharge);
-          applyCharge(ru, rvu, newCharge);
-          charges[i] = std::move(newCharge);
-          ++accepted;
-        } else {
-          nets[i].segs = std::move(oldSegs);
-          ++rejected;
-        }
-        continue;
-      }
-      long long localAfter = localOverflow(g, ru, rvu, viaCap, oldCharge, newCharge, false);
-      if (localAfter > localBefore) {
-        undoCharge(ru, rvu, newCharge);
-        applyCharge(ru, rvu, oldCharge);
-        nets[i].segs = std::move(oldSegs);
-        ++rejected;
-      } else {
+    if (gScore.on) {
+      // pd33route: keep the new assignment only if it lowers the score.
+      double sNew = localScore(g, ru, oldCharge, newCharge) +
+                    gScore.unitVia * static_cast<double>(newCharge.rvuIdx.size());
+      undoCharge(ru, rvu, newCharge);
+      applyCharge(ru, rvu, oldCharge);
+      double sOld = localScore(g, ru, oldCharge, newCharge) +
+                    gScore.unitVia * static_cast<double>(oldCharge.rvuIdx.size());
+      if (sNew < sOld - 1e-9) {
+        gScore.roundGain += sOld - sNew;
+        undoCharge(ru, rvu, oldCharge);
+        applyCharge(ru, rvu, newCharge);
         charges[i] = std::move(newCharge);
         ++accepted;
+      } else {
+        nets[i].segs = std::move(oldSegs);
+        ++rejected;
       }
+      continue;
     }
+    long long localAfter = localOverflow(g, ru, rvu, viaCap, oldCharge, newCharge, false);
+    if (localAfter > localBefore) {
+      undoCharge(ru, rvu, newCharge);
+      applyCharge(ru, rvu, oldCharge);
+      nets[i].segs = std::move(oldSegs);
+      ++rejected;
+    } else {
+      charges[i] = std::move(newCharge);
+      ++accepted;
+    }
+  }
+}
 
-    finalOverflow = totalRealOverflow(g, ru, rvu, viaCap, /*includeVia=*/false);
-    rep.roundsRun = round + 1;
-    if (trace) {
-      std::cerr << "round " << round << ": overflow " << finalOverflow << " (accepted "
-                << accepted << ", rejected " << rejected << ")"
-                << (gScore.on ? ", score -" + std::to_string(gScore.roundGain) : std::string()) << "\n";
-    }
-    // pd33route: under the score cost, progress is score, not overflow.
-    const bool scoreProgress = gScore.on && gScore.roundGain > 1e-6;
-    gScore.roundGain = 0;
-    if (scoreProgress) {
-      sinceImprovement = -1; // reset below (the overflow branch may add 1)
-    }
-    if (finalOverflow < rep.bestOverflow) {
-      rep.bestOverflow = finalOverflow;
-      rep.bestRound = round;
-      sinceImprovement = 0;
-      if (keepBest) {
-        for (size_t i = 0; i < nets.size(); ++i) {
-          if (usesTreeDP[i]) {
-            bestCharges[i] = charges[i];
-            bestSegs[i] = nets[i].segs;
-          }
+// negotiateViaAssignmentPart12Case, part 2: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> void negotiateViaAssignmentPart12CasePart2(T0 &g, T1 &rep, T2 &ru, T3 &rvu, T4 &viaCap, T5 &trace, T6 &finalOverflow, T7 &round, T8 &accepted, T9 &rejected) {
+  finalOverflow = totalRealOverflow(g, ru, rvu, viaCap, /*includeVia=*/false);
+  rep.roundsRun = round + 1;
+  if (trace) {
+    std::cerr << "round " << round << ": overflow " << finalOverflow << " (accepted "
+              << accepted << ", rejected " << rejected << ")"
+              << (gScore.on ? ", score -" + std::to_string(gScore.roundGain) : std::string()) << "\n";
+  }
+}
+
+// negotiateViaAssignmentPart12Case, part 3: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20> void negotiateViaAssignmentPart12CasePart3(T0 &g, T1 &nets, T2 &viaKnobs, T3 &wireKnobs, T4 &rep, T5 &nthu, T6 &ru, T7 &rvu, T8 &viaCap, T9 &vp, T10 &wireAware, T11 &wireHist, T12 &charges, T13 &usesTreeDP, T14 &keepBest, T15 &bestCharges, T16 &bestSegs, T17 &sinceImprovement, T18 &finalOverflow, T19 &round, T20 &scoreProgress) {
+  gScore.roundGain = 0;
+  if (scoreProgress) {
+    sinceImprovement = -1; // reset below (the overflow branch may add 1)
+  }
+  if (finalOverflow < rep.bestOverflow) {
+    rep.bestOverflow = finalOverflow;
+    rep.bestRound = round;
+    sinceImprovement = 0;
+    if (keepBest) {
+      for (size_t i = 0; i < nets.size(); ++i) {
+        if (usesTreeDP[i]) {
+          bestCharges[i] = charges[i];
+          bestSegs[i] = nets[i].segs;
         }
       }
-    } else {
-      ++sinceImprovement;
     }
-    if (!nthu) {
-      updateViaHistory(g, vp, rvu, viaCap, viaKnobs.step, viaKnobs.mode, viaKnobs.factor,
-                       viaKnobs.streakThreshold, viaKnobs.scaleByOverflow, viaKnobs.relaxEnabled,
-                       viaKnobs.ratioExponent, viaKnobs.exponentEscalation);
-    }
-    if (wireAware) {
-      updateWireHistory(g, wireHist, ru, wireKnobs.step, wireKnobs.mode, wireKnobs.factor,
-                        wireKnobs.streakThreshold, wireKnobs.scaleByOverflow,
-                        wireKnobs.relaxEnabled, wireKnobs.ratioExponent,
-                        wireKnobs.exponentEscalation);
-    }
-    if (finalOverflow == 0) {
-      rep.convergedToZero = true;
-      break;
-    }
-    if (accepted == 0) {
-      rep.stalled = true;
-      break;
-    }
-    if (sinceImprovement >= patience) {
-      rep.stalled = true;
+  } else {
+    ++sinceImprovement;
+  }
+  if (!nthu) {
+    updateViaHistory(g, vp, rvu, viaCap, viaKnobs.step, viaKnobs.mode, viaKnobs.factor,
+                     viaKnobs.streakThreshold, viaKnobs.scaleByOverflow, viaKnobs.relaxEnabled,
+                     viaKnobs.ratioExponent, viaKnobs.exponentEscalation);
+  }
+  if (wireAware) {
+    updateWireHistory(g, wireHist, ru, wireKnobs.step, wireKnobs.mode, wireKnobs.factor,
+                      wireKnobs.streakThreshold, wireKnobs.scaleByOverflow,
+                      wireKnobs.relaxEnabled, wireKnobs.ratioExponent,
+                      wireKnobs.exponentEscalation);
+  }
+}
+
+// negotiateViaAssignmentPart12Case: the body of a loop of negotiateViaAssignmentPart12.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21, class T22, class T23, class T24, class T25, class T26, class T27, class T28> bool negotiateViaAssignmentPart12Case(T0 &g, T1 &nets, T2 &patience, T3 &viaWeight, T4 &viaKnobs, T5 &wireKnobs, T6 &rep, T7 &nthu, T8 &pinRange, T9 &lp, T10 &ru, T11 &rvu, T12 &viaCap, T13 &vp, T14 &trace, T15 &wireAware, T16 &wireHist, T17 &wireHistH, T18 &wireHistV, T19 &charges, T20 &trees, T21 &usesTreeDP, T22 &buildLaTree, T23 &keepBest, T24 &bestCharges, T25 &bestSegs, T26 &sinceImprovement, T27 &finalOverflow, T28 &round) {
+  int accepted = 0, rejected = 0;
+  negotiateViaAssignmentPart12CasePart1(g, nets, viaWeight, nthu, pinRange, lp, ru, rvu, viaCap, vp, wireHistH, wireHistV, charges, trees, usesTreeDP, buildLaTree, accepted, rejected);
+  negotiateViaAssignmentPart12CasePart2(g, rep, ru, rvu, viaCap, trace, finalOverflow, round, accepted, rejected);
+  const bool scoreProgress = gScore.on && gScore.roundGain > 1e-6;
+  negotiateViaAssignmentPart12CasePart3(g, nets, viaKnobs, wireKnobs, rep, nthu, ru, rvu, viaCap, vp, wireAware, wireHist, charges, usesTreeDP, keepBest, bestCharges, bestSegs, sinceImprovement, finalOverflow, round, scoreProgress);
+  if (finalOverflow == 0) {
+    rep.convergedToZero = true;
+    return true;
+  }
+  if (accepted == 0) {
+    rep.stalled = true;
+    return true;
+  }
+  if (sinceImprovement >= patience) {
+    rep.stalled = true;
+    return true;
+  }
+  return false;
+}
+
+// negotiateViaAssignment, part 12: pd3route: under kNthu only real (scored) wire overflow earns a
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21, class T22, class T23, class T24, class T25, class T26, class T27, class T28> void negotiateViaAssignmentPart12(T0 &g, T1 &nets, T2 &maxRounds, T3 &patience, T4 &viaWeight, T5 &viaKnobs, T6 &wireKnobs, T7 &rep, T8 &nthu, T9 &pinRange, T10 &lp, T11 &ru, T12 &rvu, T13 &viaCap, T14 &vp, T15 &trace, T16 &wireAware, T17 &wireHist, T18 &wireHistH, T19 &wireHistV, T20 &charges, T21 &trees, T22 &usesTreeDP, T23 &buildLaTree, T24 &keepBest, T25 &bestCharges, T26 &bestSegs, T27 &sinceImprovement, T28 &finalOverflow) {
+  for (int round = 1; round <= maxRounds; ++round) {
+    if (negotiateViaAssignmentPart12Case(g, nets, patience, viaWeight, viaKnobs, wireKnobs, rep, nthu, pinRange, lp, ru, rvu, viaCap, vp, trace, wireAware, wireHist, wireHistH, wireHistV, charges, trees, usesTreeDP, buildLaTree, keepBest, bestCharges, bestSegs, sinceImprovement, finalOverflow, round)) {
       break;
     }
   }
+}
 
-  // Roll back to the best-known round if the loop didn't end there --
-  // kroute.cpp's own snapshot-restore (kroute.cpp:1301-1323), adapted to
-  // exact incremental undo/redo (simpler than kroute's own rebuild-from-
-  // zero, since via/wire usage here are exact integer counts with no drift
-  // concern, and only DP-managed nets ever change after round 0, so
-  // greedy-fallback nets never need to be touched).
+// negotiateViaAssignment, part 13: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11> void negotiateViaAssignmentPart13(T0 &nets, T1 &rep, T2 &ru, T3 &rvu, T4 &charges, T5 &usesTreeDP, T6 &stageObjective, T7 &keepBest, T8 &bestCharges, T9 &bestSegs, T10 &runPattern3D, T11 &finalOverflow) {
   if (rep.bestRound >= 0 && rep.bestOverflow < finalOverflow && keepBest) {
     for (size_t i = 0; i < nets.size(); ++i) {
       if (!usesTreeDP[i]) {
@@ -17821,6 +18308,91 @@ ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<Ro
                  rep.stalled ? "stopped: no improvement" : "round cap");
   }
   runPattern3D();
+}
+
+ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<RoutedNet> &nets,
+                                             int maxRounds = 60, int patience = 20,
+                                             double viaWeight = 1.0,
+                                             HistKnobs viaKnobs = HistKnobs(),
+                                             HistKnobs wireKnobs = HistKnobs(),
+                                             LaMode laMode = LaMode::kInherited, bool laPins = false) {
+  const bool laTrace = settings::get("PD37ROUTE_BATCH_TRACE") != nullptr;
+  auto laT = std::chrono::steady_clock::now();
+  auto laLap = [&](const char *what) { return negotiateViaAssignmentLambdaLaLap(laTrace, laT, what); };
+  negotiateViaAssignmentPart1(laTrace, laT);
+  ViaNegotiationReport rep;
+  const bool nthu = laMode == LaMode::kNthu;
+  std::vector<std::vector<std::pair<int, int>>> pinRange(laMode == LaMode::kNthu ? 0 : nets.size());
+  RealLayerPlan lp(g);
+  RealUsage ru(g);
+  RealViaUsage rvu(g);
+  std::vector<int> viaCap = viaCapacityPerLayerPair(g);
+  ViaPrices vp(g, !nthu);
+  bool trace = settings::get("NV2ROUTE_TRACE") != nullptr;
+  bool viaAware = true;
+  negotiateViaAssignmentPart2(viaAware);
+  bool wireAware = true;
+  negotiateViaAssignmentPart3(wireAware);
+  const bool keepWireHist = wireAware && maxRounds > 0;
+  WirePrices wireHist(g, keepWireHist);
+  const std::vector<double> *wireHistH = keepWireHist ? &wireHist.histH : nullptr;
+  const std::vector<double> *wireHistV = keepWireHist ? &wireHist.histV : nullptr;
+  std::vector<NetCharge> charges(nets.size());
+  std::vector<NetTree> trees(nthu ? 0 : nets.size());
+  const bool pack16 = g.nx <= 32767 && g.ny <= 32767 && g.nLayers <= 127;
+  std::vector<std::vector<NegotiateViaAssignmentSeg16>> segs2D16(nthu && pack16 ? nets.size() : 0);
+  std::vector<std::vector<Seg>> segs2D(nthu && !pack16 ? nets.size() : 0);
+  auto keepSegs2D = [&](size_t i) { return negotiateViaAssignmentLambdaKeepSegs2D(nets, pack16, segs2D16, segs2D, i); };
+  auto segs2DOf = [&](size_t i) -> const std::vector<Seg> & {
+    if (!pack16) {
+      return segs2D[i];
+    }
+    static thread_local std::vector<Seg> unpacked; // pd37route: one per thread
+    unpacked.clear();
+    for (const NegotiateViaAssignmentSeg16 &q : segs2D16[i]) {
+      unpacked.push_back({q.x1, q.y1, q.l1, q.x2, q.y2, q.l2});
+    }
+    return unpacked;
+  };
+  std::vector<char> usesTreeDP(nets.size(), 0);
+  std::atomic<long long> laFailTree{0}, laFailDp{0}; // Part 213
+  std::mutex laFailMu;
+  std::vector<std::string> laFailNames;
+  auto buildLaTree = [&](size_t i, NetTree &t, std::vector<std::pair<int, int>> &pr) -> bool { return negotiateViaAssignmentLambdaBuildLaTree(nets, laPins, segs2DOf, i, t, pr); };
+  std::vector<size_t> order(nets.size());
+  negotiateViaAssignmentPart4(nets, nthu, viaAware, keepSegs2D, order);
+  std::vector<std::array<float, 3>> laPhase(laTrace ? nets.size() : 0);
+  auto assignRound0 = [&](size_t i) { return negotiateViaAssignmentLambdaAssignRound0(g, nets, maxRounds, viaWeight, laTrace, nthu, pinRange, lp, ru, rvu, viaCap, vp, viaAware, wireHistH, wireHistV, charges, trees, pack16, segs2D16, segs2D, usesTreeDP, laFailTree, laFailDp, laFailMu, laFailNames, buildLaTree, laPhase, i); };
+  std::string round0Work;
+  negotiateViaAssignmentPart5(g, nets, laLap, order, assignRound0, round0Work);
+  negotiateViaAssignmentPart6(nets, laTrace, usesTreeDP, laFailTree, laFailDp, laFailNames, laPhase);
+  if (!viaAware) {
+    rep.roundsRun = 1;
+    return rep;
+  }
+  negotiateViaAssignmentPart7(g, nets, rep, ru, rvu, viaCap, trace);
+  auto stageObjective = [&]() {
+    return gScore.on ? routerScore(g, ru, nets)
+                     : static_cast<double>(totalRealOverflow(g, ru, rvu, viaCap, /*includeVia=*/false));
+  };
+  negotiateViaAssignmentPart8(nets, laTrace, laLap, round0Work, stageObjective);
+  auto frame3D = [&](const std::string &stage, const std::string &label) { return negotiateViaAssignmentLambdaFrame3D(g, ru, rvu, stage, label); };
+  negotiateViaAssignmentPart9(frame3D);
+  const bool keepBest = !gScore.on;
+  std::vector<NetCharge> bestCharges;
+  std::vector<std::vector<Seg>> bestSegs;
+  negotiateViaAssignmentPart10(nets, charges, keepBest, bestCharges, bestSegs);
+  auto runPattern3D = [&]() { return negotiateViaAssignmentLambdaRunPattern3D(g, nets, ru, rvu, viaCap, charges, usesTreeDP, order, stageObjective, frame3D); };
+  if (rep.bestOverflow == 0) {
+    rep.convergedToZero = true;
+    runPattern3D();
+    return rep;
+  }
+  negotiateViaAssignmentPart11(g, viaKnobs, wireKnobs, nthu, ru, rvu, viaCap, vp, keepWireHist, wireHist);
+  int sinceImprovement = 0;
+  long long finalOverflow = rep.bestOverflow;
+  negotiateViaAssignmentPart12(g, nets, maxRounds, patience, viaWeight, viaKnobs, wireKnobs, rep, nthu, pinRange, lp, ru, rvu, viaCap, vp, trace, wireAware, wireHist, wireHistH, wireHistV, charges, trees, usesTreeDP, buildLaTree, keepBest, bestCharges, bestSegs, sinceImprovement, finalOverflow);
+  negotiateViaAssignmentPart13(nets, rep, ru, rvu, charges, usesTreeDP, stageObjective, keepBest, bestCharges, bestSegs, runPattern3D, finalOverflow);
   return rep;
 }
 
@@ -18217,23 +18789,22 @@ size_t splitInteriorCrossings(std::vector<Seg> &segs) {
 // the 2D stage handed layer assignment: layer assignment only ever adds a
 // layer to each wire and via stacks between them. Nets are matched by id;
 // an unknown id, a malformed line, or a diagonal wire fails loudly.
-std::vector<RoutedNet> readRouteAs2D(const Design &d, const std::string &path) {
-  std::ifstream in(path);
+// readRouteAs2D, part 1: the next statements of the test
+template <class T0, class T1> void readRouteAs2DPart1(T0 &path, T1 &in) {
   if (!in) {
     fail("cannot read " + path);
   }
-  const RoutingGrid &g = d.grid;
-  std::map<long long, size_t> byId;
+}
+
+// readRouteAs2D, part 2: the next statements of the test
+template <class T0, class T1> void readRouteAs2DPart2(T0 &d, T1 &byId) {
   for (size_t i = 0; i < d.nets.size(); ++i) {
     byId[d.nets[i].id] = i;
   }
-  auto tileX = [&](long long x) { return static_cast<int>((x - g.llx) / g.tileW); };
-  auto tileY = [&](long long y) { return static_cast<int>((y - g.lly) / g.tileH); };
-  std::vector<RoutedNet> nets;
-  std::string line;
-  RoutedNet *cur = nullptr;
-  bool skipping = false;
-  std::set<std::tuple<int, int, int, int>> seen;
+}
+
+// readRouteAs2D, part 3: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> void readRouteAs2DPart3(T0 &d, T1 &in, T2 &byId, T3 &tileX, T4 &tileY, T5 &nets, T6 &line, T7 &cur, T8 &skipping, T9 &seen) {
   while (std::getline(in, line)) {
     if (line.empty()) {
       continue;
@@ -18291,7 +18862,10 @@ std::vector<RoutedNet> readRouteAs2D(const Design &d, const std::string &path) {
     cur->net = &d.nets[it->second];
     seen.clear();
   }
-  size_t crossings = 0, netsSplit = 0; // Part 213
+}
+
+// readRouteAs2D, part 4: the next statements of the test
+template <class T0, class T1, class T2> void readRouteAs2DPart4(T0 &nets, T1 &crossings, T2 &netsSplit) {
   for (RoutedNet &rn : nets) {
     size_t c = splitInteriorCrossings(rn.segs);
     crossings += c;
@@ -18300,6 +18874,24 @@ std::vector<RoutedNet> readRouteAs2D(const Design &d, const std::string &path) {
   if (crossings) {
     std::cerr << "route file: " << crossings << " interior wire crossings split in " << netsSplit << " nets\n";
   }
+}
+
+std::vector<RoutedNet> readRouteAs2D(const Design &d, const std::string &path) {
+  std::ifstream in(path);
+  readRouteAs2DPart1(path, in);
+  const RoutingGrid &g = d.grid;
+  std::map<long long, size_t> byId;
+  readRouteAs2DPart2(d, byId);
+  auto tileX = [&](long long x) { return static_cast<int>((x - g.llx) / g.tileW); };
+  auto tileY = [&](long long y) { return static_cast<int>((y - g.lly) / g.tileH); };
+  std::vector<RoutedNet> nets;
+  std::string line;
+  RoutedNet *cur = nullptr;
+  bool skipping = false;
+  std::set<std::tuple<int, int, int, int>> seen;
+  readRouteAs2DPart3(d, in, byId, tileX, tileY, nets, line, cur, skipping, seen);
+  size_t crossings = 0, netsSplit = 0; // Part 213
+  readRouteAs2DPart4(nets, crossings, netsSplit);
   return nets;
 }
 

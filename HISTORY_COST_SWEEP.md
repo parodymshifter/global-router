@@ -21628,3 +21628,25 @@ parameters a part does not use are repaired (a shadowing declaration made them u
 2024 `b054d5b1e7c63332`, 2025 `d59ca236977cfd80`, adaptec1 standard 2008 flow with the slow tier off and with 3 slow rounds (about 4 minutes at `-O2`; Part 284's
 33 minutes was the instrumented build) both `c65d6989a8055a7d`. Still over 75 source lines: the loop body of `route` (one if / else-if / else chain, 377 lines), the
 templated `runCommutingDagPlan` helper, `loadTimingTree` (91), `buildNetTree` (77), and the functions Part 284 covers at 55 to 77% (left unsplit).
+
+**Batch c5 (2026-12-21: `pd39route.cpp`, the functions Part 284 covered at 55 to 78%, after added coverage runs).** Extra coverage runs of the instrumented
+`-O2` build (`pd39route_cov3`) were driven by `GlobalRouterRuns/p286_red_splits/cov_sweep.sh` (adaptec1 with the region-batch, trace, slow-DAG and history-mode
+settings, and with the wall-height, box-evidence, cooldown and damp settings that cannot be combined with batching), `cov_sweep24.sh` (2024 `mempool_tile_rank` and 2025 `ariane`
+with traces, dumps and `PD39ROUTE_LA_FIRST`) and `cov_synth.py` (six synthetic designs under 22 settings combinations: refine shift, evict and anneal, region
+speculation, batching and its children, wall, evidence, cooldown and damp, traces, slow DAG, history mode, plateaus, dumps, frames and the detour probe), merged
+with Part 284's profiles by `cov_union.py` (result `cov_rows_p286.json`). Coverage before and after: `updateHistory` 75 to 86%, `multiSourceDijkstra` 76 to 97%,
+`detourProbe` 0 to 99%, `refine2D` 64 to 86%, `regionNegotiateOnce` 61 to 86%, `forcedOverflowReport` 77 to 83%, the templated helper 85 to 97%,
+`runCommutingDagPlan` 55 to 93%, the frame dumper 3 to 92%, `pattern3DNet` 71 to 80%, `negotiateViaAssignment` 69 to 85%, `writeG24Solution` 78% (unchanged).
+These twelve functions were split, with the splitter now also cutting an `if / else` statement into one function per branch, splitting a parameter list only at
+its top-level commas, and not capturing a name a lambda declares itself before any use. **A flaw found and corrected:** the splitter put a local scope object
+(`NetClock`, `LayerBiasScope`) into a part, so its destructor ran when the part returned, not at the end of the function. In `pattern3DNet` this changed the 2025
+`ariane` route (`d7f476af04744afb`, real overflow 20475 instead of 1281019); the proof caught it. The same flaw is in the already pushed `rerouteNetPieces` of
+batch c3 (6563d32): its `NetClock` ran only over the first part, so `PD39ROUTE_NET_TIMES` under-counted that function's time (a timing report only; no route
+changes, and the proofs could not have seen it). The splitter now keeps every declaration of a class with a destructor (`NetClock`, `LayerBiasScope`,
+`TreeRowsScope`, `PieceBias`, `P3dDumpWriter`, `PhaseRec`, `NetSpill`, `WorkerPool`, `SearchHeap`, `FastText`, locks and `*Scope` / `*Guard` types) in the driver;
+this batch regenerates every function of batches c1 to c4 with it. Proof on the final build: warning-free `-O2` build, `--selftest` text identical to the
+committed build's (980 lines), 2024 `b054d5b1e7c63332`, 2025 `d59ca236977cfd80`, adaptec1 with the slow tier off and with 3 slow rounds both `c65d6989a8055a7d`.
+Uncovered lines of moved code are compile-checked only. Still over 75 source lines by my counter: the loop body of `route` (377), the templated helper (278),
+`pattern3DNet` (123) and its lambda `BuildStepAB` (102), `runCommutingDagPlanLambdaWorker` (115), a `multiSourceDijkstra` part (95), `loadTimingTree` (91),
+`negotiateViaAssignment` (85), a `layerAssignDP` part (80), `bendAwareSearch` (78), `boundedDijkstra` (78). The disk filled during this batch (92 GB of coverage
+profiles and 16 GB of proof outputs under `GlobalRouterTemp`); both folders were deleted with the user's approval.
