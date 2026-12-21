@@ -21506,3 +21506,20 @@ Part 284 recorded. Work log and state: `GlobalRouterRuns/p286_red_splits/STATE.m
 identical on two real routes and a truncated one; `g24_verify` identical on the 2024 solution including its `--demand` and
 `--grid` dumps and a damaged solution; `grdiag` identical on newblue3 (radius 3 and 6) and bigblue4; `pd39route` self-test, 2024
 and 2025 hashes as above.
+
+**Batch a2 (`38f6a76`).** `escape_diag.cpp` `analyse`; `routability.cpp` split into helpers and three headers
+(`routability_spectrum.h`, `routability_extra.h`, `routability_selftest.h`; the main file is 411 source lines). Output identical on
+16 ISPD 2008 designs, all 2024 / 2025 designs, a `--net-times` file, the self-test text and the error paths.
+
+**Batch a3 (`add7a80`: Python tools and the pattern kernel).** `atlas_spectrum_eval.py`, `region_dump_analysis.py`, `grad_arcs.py`,
+`hotspot_flow.py`, `elmore_rows.py`, `tighten_gr.py`, `reorder_portfolio.py` (self-test and main), `difficulty_data.py`,
+`g25_capnet.py`, `settings_env.py` (self-test), `instruments_report.py` (main) and `gpu/pattern_kernel.h`
+(`CpuLocalPatternBackend::solve`: straight cost, prefix sums, best pattern, bent patterns). Checks, each old against new on the
+same inputs: the Atlas evaluator on two atlases; the region-dump analysis on the p140 dumps; `grad_arcs` on two designs at two
+gammas; `hotspot_flow` with a six-scenario mock and its real end-to-end self-test; `elmore_rows` on 16 variants; `tighten_gr` on
+12 cases; `reorder_portfolio` self-tests (22 ok, identical) and 10 bad command lines; `difficulty_data` on the 2008 (16 designs),
+2024 (11) and 2025 (10) sets without `mempool_cluster`, whose solution takes over ten minutes to decompress (those two designs
+are **unverified**); `g25_capnet` on the visible ariane dump (815,213 net lines, with and without `--expect`) through a stand-in
+OpenROAD that replays the recorded dump (the real OpenROAD was not run); `settings_env` self-test output identical;
+`instruments_report` on six cases from saved trace exports (no live trace). The pattern kernel: warning-free build, self-test,
+the 2024 and 2025 hashes as above and the adaptec1 slow-off route `c65d6989a8055a7d`.
