@@ -21434,3 +21434,41 @@ settings runs, a hand-written self-test case, or leaving those functions unsplit
 2025-with-OpenROAD runs were not measured (hours to days); whether they reach any of the 2,565 lines is **unverified**.
 `cut_bound.h` (4 findings) shows 0%: its tool (`cutbound`) was not in the set. Option D (raising Teamscale's limits)
 touches no code and needs no run.
+
+## Part 285: a literature search for new algorithm tests, and its cross-check against this record (2026-12-20)
+
+The user asked (2026-12-20) that the questions already posed about published work be fully considered and the references
+checked as far as possible, then for stage 2 and a comparison with the GPT-6 and Gemini texts. Files: `research/p285_literature/`
+(`BRIEF.md` the brief, `notes/` 13 research notes, `REPORT.md` the report, `STAGE2.md` the cross-check). No router source,
+setting or run was changed or made.
+
+**The search.** Nine researchers in parallel (ISPD 2008; ISPD 2024 / 2025; Steiner trees; layer assignment; optimization theory;
+learning; GPU / ray tracing / spectral; neighbouring fields; how anyone makes parallel routing run without long waits), then four
+that read in full what the first nine could not open. The researchers were told not to read the GPT-6 and Gemini texts. Their
+coverage logs, the papers they could not open (paywalled or blocked) and what was not covered are in `REPORT.md`.
+
+**Result.** Only three published ideas show a gain of 5% or more on official contest inputs with the full text opened, all for
+ISPD 2024 or 2025: HeLEM-GR (5.82% and 4.20% on two terapool designs, between -0.76% and +0.35% on 13 others; the paper's
+"4.8-5.8%" is a ratio of averaged scores), the ISPD 2026 gradient-guided RC weighting, and GAP-LA. Nothing published goes below
+our ISPD 2008 records (the best published newblue7 residue is 54, our certified floor; ours is 56). No learned method beat a
+strong classical router on unmodified inputs. The exponential-time-hypothesis result (two October 2026 preprints) has no routing
+consequence. For the parallel question: no outside paper gives a readable waiting-time or memory-bandwidth figure; our own Part
+129 (41% waiting, in a stage that already uses a dependency graph, Part 116) is the only hard number.
+
+**Stage 2 (this record, by grep and reading the Parts named; no source audit, nothing run).** Two of the three ideas were already
+in the flow: the gradient-guided weighting (Parts 245, 247, 252, 253, 254) and GAP-LA's look-ahead (Parts 224, 227, 279);
+cost-distance trees (Held-Perner) are closed by Parts 238-239 (critical trees sit 0.5-1.0% above the Steiner minimum);
+HeLEM-GR's price rule is a variant of Part 135's multipliers and Parts 89-90's virtual capacity; SPRoute 2.0's dealing of nets over
+tiles is partly in (Parts 119, 157, 159). Proposed, not run, in order: E2 count pattern-stage batches under boxes versus exact
+segments; E3 log idle time per slow-tier batch; E1 a multiplicative signed multiplier mode beside Part 135's (bar: newblue4 at 133
+or below against 140-154); then source check of pin-access handling during batch rip-up, weighted A*, a settings search, and two
+diagnostics. None has evidence of 5% on our flows.
+
+**GPT-6 and Gemini texts.** Gemini's four methods are all in the report and it was right that the gradient-guided weighting
+overlaps ours; GPT-6 said it could not substantiate five methods at 5%, as the report found. They add one lead the report missed
+(Bai et al. 2024, *Integration*, DOI 10.1016/j.vlsi.2024.102263, abstract only: 71% fewer overflows on ISPD 2018 / 2019) and one
+correction (the DGR repository `NVlabs/Differentiable-Global-Router` exists, `git ls-remote` shows refs). Unreconciled: Gemini's
+blackparrot_h 2.6% figure, GPT-6's ROC-AUC 0.92 paper (not found), several InstantGR figures.
+
+**Caveats.** The contests' "blind" and "hidden" designs were not held out from us. The ISPD 2027 contest is out of scope. Every
+"not tried" statement rests on grep of this file; the router source was read at only the lines `STAGE2.md` cites.
