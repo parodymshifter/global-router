@@ -26,7 +26,7 @@ tl = None  # the main module, set by timing_loop.py when it imports this part
 MANIFEST = 'run.json'
 
 
-MANIFEST_NOW = {}  # this run's manifest, kept up to date in WORK/run.json
+MANIFEST_NOW: dict[str, object] = {}  # this run's manifest, kept up to date in WORK/run.json
 
 
 MUST = ('design', 'router', 'router_settings', 'openroad', 'evaluator', 'scripts', 'endpoints', 'power',

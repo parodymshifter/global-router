@@ -21709,3 +21709,7 @@ every line printed, every call made and every file written identical (2,619 line
 `activity_reseed.py` and `session_smoke.py` (which import `timing_loop`) pass their self-tests; ruff finds the same 52 style findings as before (all in moved code) and no
 undefined name. The run manifest's script list is unchanged (the loop's own source was never in it), so a resumed run's `scripts` field is the same.
 **Not run:** a real OpenROAD loop (the stand-ins replace it, as in batch a4).
+Follow-up (same day): CI's mypy job (`mypy.ini` leaves only the module `timing_loop` out, so the four new parts are checked) found one finding in the parts,
+`MANIFEST_NOW = {}` needing an annotation (inferred before from its uses in the same file); it is `dict[str, object]` now. mypy 2.5.0 (the version CI pins),
+installed in `~/Code/GlobalRouterTemp/mypyenv`, reports no issues in the 49 tracked scripts. `mypy.ini`'s note says the main file's hash is in every loop's `run.json`; the code
+hashes only the eight files of `MANIFEST_SCRIPTS` (checked in `timing_loop_manifest.py`, `manifest_now`), so that note is **unverified** against an old `run.json`.
