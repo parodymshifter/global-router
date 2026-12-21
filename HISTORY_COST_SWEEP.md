@@ -21713,3 +21713,8 @@ Follow-up (same day): CI's mypy job (`mypy.ini` leaves only the module `timing_l
 `MANIFEST_NOW = {}` needing an annotation (inferred before from its uses in the same file); it is `dict[str, object]` now. mypy 2.5.0 (the version CI pins),
 installed in `~/Code/GlobalRouterTemp/mypyenv`, reports no issues in the 49 tracked scripts. `mypy.ini`'s note says the main file's hash is in every loop's `run.json`; the code
 hashes only the eight files of `MANIFEST_SCRIPTS` (checked in `timing_loop_manifest.py`, `manifest_now`), so that note is **unverified** against an old `run.json`.
+Follow-up 2 (same day, after Teamscale analysed `b01e5c7`): red findings 186 at the start of Part 286, 4 now, all "Multiple declarations of extern objects/functions":
+`wireCostH` and `wireCostV` were declared again in `pd39_core03.h` and `pd39_core05.h` (each file is now its own file for Teamscale), though both are defined
+in `pd39_core01.h`, earlier in the same translation unit; the four prototypes were redundant and are removed. Proof: warning-free `-O2` build, `--selftest` text
+identical, 2024 `b054d5b1e7c63332`, 2025 `d59ca236977cfd80`, adaptec1 with the slow tier off `c65d6989a8055a7d`, `e2e_settings.py` 72 of 72. CI on `b01e5c7`: Quality checks
+(mypy now passes) , CodeQL, Claude review and pages succeeded; Build and validate was still running.

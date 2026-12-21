@@ -158,8 +158,6 @@ inline bool detourProbeSample(long long endA, long long endB) {
   h ^= h >> 29;
   return h % static_cast<unsigned long long>(gDetourProbe) == 0;
 }
-double wireCostH(const Prices &pr, size_t e, int amount);
-double wireCostV(const Prices &pr, size_t e, int amount);
 // mazeEdges: the maze route's unit tile edges as (horizontal, x, y), (x,y)-(x+1,y) or (x,y)-(x,y+1).
 struct DetourProbeCand {
   double cost;

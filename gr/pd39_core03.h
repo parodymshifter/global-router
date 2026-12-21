@@ -603,9 +603,6 @@ struct WallBound {
 };
 thread_local WallBound *gWall = nullptr;
 
-double wireCostH(const Prices &pr, size_t e, int amount);
-double wireCostV(const Prices &pr, size_t e, int amount);
-
 void wallBuild(WallBound &wb, const RoutingGrid &g, const Prices &pr) {
   const int B = wb.B;
   wb.nbx = (g.nx + B - 1) / B;
