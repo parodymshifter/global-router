@@ -21668,3 +21668,16 @@ their long blocks to helpers; the loop body of `route` (377 lines), `runSlowBatc
 post-fix `fix_tmpl.py`) and the `pattern3DNet` lambda `BuildStepAB` were split by the generator. Proof on the final build: warning-free `-O2` build, `--selftest`
 text identical to the committed build's (980 lines), 2024 `b054d5b1e7c63332`, 2025 `d59ca236977cfd80`, adaptec1 with the slow tier off and with 3 slow rounds both
 `c65d6989a8055a7d`, `e2e_settings.py` 72 of 72. Still over 75 source lines by my counter: the `pattern3DNet` driver (123) and `loadTimingTree` (76).
+
+**Batch c7 (2026-12-21: `pd39route.cpp`, `pattern3DNet` in three phases, the last red findings that are not file sizes).** Teamscale after batch c6 (at 7d437a5) listed
+10 red findings, down from 186: `pattern3DNet`'s driver (120), `TreeRowsScope`'s constructor (77), `FrameDumper::frame` (92), two nesting findings in `relaxedCleanup`
+(depth 6), a possible null dereference in the route reader (`cur`), `environ` declared in both `pd39_settings.h` and `pd39_settings_checks.h`, and the long files
+`pd39route.cpp` and `timing_loop.py`. This batch: `pattern3DNet` becomes `pattern3DNetShape` (the net's route as key nodes and pieces), `pattern3DNetSolve` (the layer
+program and the optional dump) and `pattern3DNetCommit`, the driver holding what the dump writer's closure reads (`isPin`, `xOf`, `yOf`, the two timestamps) so they live as
+long as the writer, as in the original; the 21 forwarding wrappers the second splitter pass had left (`pattern3DNetXPart1` ...) are gone. A first attempt that let the
+writer outlive locals of the solve phase crashed `PD39ROUTE_P3D_DUMP` again (signal 11 in `e2e_settings.py`); the corrected build passes. `FrameDumper::frame` writes its files in
+`emitFrame`; `TreeRowsScope` orders its tree in `treeRowsOrder`; 11 copies of the restore-a-charge loop (the nesting findings) are calls of the existing `addCharge2D`
+(declared earlier; a first replacement also rewrote its own body into a call of itself, which `-Winfinite-recursion` caught); the null check of the route reader continues after
+`fail(...)`; `environ` is declared once. Proof on the final build: warning-free `-O2` build, `--selftest` text identical to the committed build's (980 lines), 2024
+`b054d5b1e7c63332`, 2025 `d59ca236977cfd80`, adaptec1 with the slow tier off and with 3 slow rounds both `c65d6989a8055a7d`, `e2e_settings.py` 72 of 72. Still red by my
+reading: the two long files (`pd39route.cpp`, about 14,700 source lines; `timing_loop.py`, 1,647).

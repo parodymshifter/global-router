@@ -15,7 +15,7 @@
 #include <vector>
 #include "gr_io.h"
 
-extern char **environ;
+// environ: declared in pd39_settings.h, which includes this file.
 
 namespace settings {
 
