@@ -21478,9 +21478,13 @@ blackparrot_h 2.6% figure, GPT-6's ROC-AUC 0.92 paper (not found), several Insta
 2024: 24 of 29 identifiers they cited do not exist and the other 5 belong to unrelated papers, so nothing was usable. A
 2006-to-latest survey prompt asked for one-line records, and every title was looked up in Crossref and arXiv: from memory 17
 of 198 titles verified; with web search on, GPT-6.3 Astra 66 of 72, Grok 4.7 37 of 42, Claude Fable 5.2 18 of 20, Kimi K2.5 11 of
-11. Perplexity Sonar Deep Research returned no usable reply; Gemini Helium and the first Fable run were cut off by the output cap
-(a longer cap and a rerun are not done). Their links are less reliable than their titles: only 17 of GPT-6.3 Astra's 57 links
+11. Perplexity Sonar Deep Research returned no usable reply; Gemini Helium and the first Fable run were cut off by the output cap;
+reruns at a 48,000-token cap finished: Fable 71 lines, 64 titles verified, 7 not found; Gemini Helium 41 lines, 34 verified,
+2 title-only, 5 not found (several are real papers listed under other titles). Their ideas are mostly the FastRoute / NTHU-Route lineage we already
+have; SALT shallow-light trees are closed by Part 232. Their links are less reliable than their titles: only 17 of GPT-6.3 Astra's 57 links
 were in its search tool's own returned list. Eight ideas from the Astra run that our record has no keyword hit for are
 `STAGE2.md` section 7, cards N1 to N8, each with the cheapest offline test; none is run and none changes the earlier verdicts.
-Grok also named "Dynamic Local Usage" (DAC 2025, title verified), a tile-internal wiring model with no hit in our history or
-source: **not yet a card**. Spend: about $7.06 of the $10 OpenRouter credit.
+Grok also named "Dynamic Local Usage" (DAC 2025, Bihler and Blankenburg, title verified), a tile-internal wiring model with no hit in
+our history or source: now card N9. The DAC text was not found open; the author's dissertation (Bonn, open PDF) was read as text: it
+evaluates only on industrial chips, never on ISPD inputs, so the card rates it low for contest score. Spend: about $8.79 of the
+$25 OpenRouter credit.
