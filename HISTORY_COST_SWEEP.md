@@ -21488,3 +21488,21 @@ Grok also named "Dynamic Local Usage" (DAC 2025, Bihler and Blankenburg, title v
 our history or source: now card N9. The DAC text was not found open; the author's dissertation (Bonn, open PDF) was read as text: it
 evaluates only on industrial chips, never on ISPD inputs, so the card rates it low for contest score. Spend: about $8.79 of the
 $25 OpenRouter credit.
+
+## Part 286: red-size splits for options A, B and C, in batches (started 2026-12-21)
+
+The user (2026-12-21): "continue with the red-size splits for options A, B and C" -- Part 284's plan, now run. Start: 186 red
+Teamscale findings (108 long method, 68 deep nesting, 10 long file) at `97b7255`. Every change keeps behavior: a tool is checked by
+its self-test and by identical output on real inputs (old and new binaries built from the same sources, `cmp`); `pd39route` by
+`prove.sh` (`GlobalRouterRuns/p286_red_splits/`): a fresh `-O2` build with no warnings, `--selftest`, the 2024
+mempool_tile_rank route (hash `b054d5b1e7c63332`) and the 2025 ariane one-route route (hash `d59ca236977cfd80`), both the hashes
+Part 284 recorded. Work log and state: `GlobalRouterRuns/p286_red_splits/STATE.md`.
+
+**Batch a (tools).** `gr_io.h` `readGrTextChecked` (a state struct and seven helpers); `g24_io.h`: `readResources` and
+`readResourcesFast` become one template over a stream adapter (the duplicate is gone), `emitNetSolution` and
+`emitNetSolutionFast` share templated segment-choice helpers over two coverage types, and the file is split in two
+(`g24_convert.h`, included at the end of `g24_io.h`, so no include changes); `gr_verify.cpp` `verify`; `g24_verify.cpp`
+`Scorer::score`; `grdiag.cpp` `analyze`. Checks: `input_check` identical on all 16 designs and three broken files; `gr_verify`
+identical on two real routes and a truncated one; `g24_verify` identical on the 2024 solution including its `--demand` and
+`--grid` dumps and a damaged solution; `grdiag` identical on newblue3 (radius 3 and 6) and bigblue4; `pd39route` self-test, 2024
+and 2025 hashes as above.

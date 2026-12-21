@@ -170,14 +170,16 @@ long long rmst(const std::vector<std::pair<int, int>> &p) {
   return total;
 }
 
-Result analyze(const Design &d, const std::vector<RouteNet> &sol, int radius) {
-  const RoutingGrid &g = d.grid;
-  Result r;
-  std::unordered_map<std::string, const Net *> byName;
-  for (const Net &n : d.nets) {
-    byName[n.name] = &n;
-  }
-  std::vector<int> hu(g.hCount(), 0), vu(g.vCount(), 0);
+using NameIndex = std::unordered_map<std::string, const Net *>;
+
+/** Per-edge usage of a routed solution: the h and v arrays, charged width plus the layer's spacing per wire edge. */
+struct Usage {
+  std::vector<int> hu, vu;
+};
+
+/** Charges every same-layer wire edge of every routed net to the usage arrays. */
+Usage chargeUsage(const RoutingGrid &g, const std::vector<RouteNet> &sol, const NameIndex &byName) {
+  Usage u{std::vector<int>(g.hCount(), 0), std::vector<int>(g.vCount(), 0)};
   for (const RouteNet &rn : sol) {
     auto it = byName.find(rn.name);
     int width = it == byName.end() ? 1 : it->second->minWidth;
@@ -187,74 +189,108 @@ Result analyze(const Design &d, const std::vector<RouteNet> &sol, int radius) {
       }
       if (s.y1 == s.y2 && s.x1 != s.x2) {
         for (int x = std::min(s.x1, s.x2); x < std::max(s.x1, s.x2); ++x) {
-          hu[g.hIndex(x, s.y1, s.l1)] += width + g.minSpacing[s.l1];
+          u.hu[g.hIndex(x, s.y1, s.l1)] += width + g.minSpacing[s.l1];
         }
       } else if (s.x1 == s.x2 && s.y1 != s.y2) {
         for (int y = std::min(s.y1, s.y2); y < std::max(s.y1, s.y2); ++y) {
-          vu[g.vIndex(s.x1, y, s.l1)] += width + g.minSpacing[s.l1];
+          u.vu[g.vIndex(s.x1, y, s.l1)] += width + g.minSpacing[s.l1];
         }
       }
     }
   }
-  // D1: real overflow, 2D collapse, clusters.
-  std::vector<char> mark(static_cast<size_t>(g.nx) * g.ny, 0);
-  std::vector<long long> tileOv(static_cast<size_t>(g.nx) * g.ny, 0);
-  auto markTile = [&](int x, int y, long long ov) {
-    mark[static_cast<size_t>(y) * g.nx + x] = 1;
-    tileOv[static_cast<size_t>(y) * g.nx + x] += ov;
-  };
+  return u;
+}
+
+/** Use and capacity of one 2D edge (summed over layers) and its 3D overflow and overflowed-layer-edge count. */
+struct EdgeSums {
+  long long use = 0, cap = 0, ov3 = 0, nOver = 0;
+};
+
+/** Sums one 2D edge over the layers; `index(l)` gives the layer-l edge's index. */
+template <class Index>
+EdgeSums sumEdge(int nLayers, const std::vector<int> &use, const std::vector<int> &cap, Index index) {
+  EdgeSums s;
+  for (int l = 0; l < nLayers; ++l) {
+    size_t i = index(l);
+    s.use += use[i];
+    s.cap += cap[i];
+    if (use[i] > cap[i]) {
+      s.ov3 += use[i] - cap[i];
+      ++s.nOver;
+    }
+  }
+  return s;
+}
+
+/** Adds one edge's overflow to the result's totals. */
+void tallyEdge(const EdgeSums &s, Result &r) {
+  long long ov2 = std::max(0LL, s.use - s.cap);
+  r.overflowedEdges += s.nOver;
+  r.overflow3D += s.ov3;
+  r.overflow2D += ov2;
+  if (ov2 == 0) {
+    r.overflowOnClean2D += s.ov3;
+  }
+}
+
+/** Tiles touched by an overflowed edge and the overflow charged to each. */
+struct TileMarks {
+  std::vector<char> mark;
+  std::vector<long long> tileOv;
+};
+
+/** D1: the real overflow, collapsed to 2D, and the tiles around overflowed edges. */
+TileMarks scanOverflow(const RoutingGrid &g, const Usage &u, Result &r) {
+  TileMarks m{std::vector<char>(static_cast<size_t>(g.nx) * g.ny, 0),
+              std::vector<long long>(static_cast<size_t>(g.nx) * g.ny, 0)};
   for (int y = 0; y < g.ny; ++y) {
     for (int x = 0; x + 1 < g.nx; ++x) {
-      long long u2 = 0, c2 = 0, ov3 = 0;
-      for (int l = 0; l < g.nLayers; ++l) {
-        size_t i = g.hIndex(x, y, l);
-        u2 += hu[i];
-        c2 += g.hcap[i];
-        if (hu[i] > g.hcap[i]) {
-          ov3 += hu[i] - g.hcap[i];
-          ++r.overflowedEdges;
-        }
-      }
-      long long ov2 = std::max(0LL, u2 - c2);
-      r.overflow3D += ov3;
-      r.overflow2D += ov2;
-      if (ov2 == 0) {
-        r.overflowOnClean2D += ov3;
-      }
-      if (ov3 > 0) {
-        markTile(x, y, ov3); // the edge's overflow is charged to its left tile
-        mark[static_cast<size_t>(y) * g.nx + x + 1] = 1;
+      EdgeSums s = sumEdge(g.nLayers, u.hu, g.hcap, [&](int l) { return g.hIndex(x, y, l); });
+      tallyEdge(s, r);
+      if (s.ov3 > 0) {
+        m.mark[static_cast<size_t>(y) * g.nx + x] = 1;
+        m.tileOv[static_cast<size_t>(y) * g.nx + x] += s.ov3; // the edge's overflow is charged to its left tile
+        m.mark[static_cast<size_t>(y) * g.nx + x + 1] = 1;
       }
     }
   }
   for (int y = 0; y + 1 < g.ny; ++y) {
     for (int x = 0; x < g.nx; ++x) {
-      long long u2 = 0, c2 = 0, ov3 = 0;
-      for (int l = 0; l < g.nLayers; ++l) {
-        size_t i = g.vIndex(x, y, l);
-        u2 += vu[i];
-        c2 += g.vcap[i];
-        if (vu[i] > g.vcap[i]) {
-          ov3 += vu[i] - g.vcap[i];
-          ++r.overflowedEdges;
-        }
-      }
-      long long ov2 = std::max(0LL, u2 - c2);
-      r.overflow3D += ov3;
-      r.overflow2D += ov2;
-      if (ov2 == 0) {
-        r.overflowOnClean2D += ov3;
-      }
-      if (ov3 > 0) {
-        markTile(x, y, ov3);
-        mark[static_cast<size_t>(y + 1) * g.nx + x] = 1;
+      EdgeSums s = sumEdge(g.nLayers, u.vu, g.vcap, [&](int l) { return g.vIndex(x, y, l); });
+      tallyEdge(s, r);
+      if (s.ov3 > 0) {
+        m.mark[static_cast<size_t>(y) * g.nx + x] = 1;
+        m.tileOv[static_cast<size_t>(y) * g.nx + x] += s.ov3;
+        m.mark[static_cast<size_t>(y + 1) * g.nx + x] = 1;
       }
     }
   }
-  // Cluster marked tiles: BFS joining marked tiles within `radius` in x and y.
-  std::vector<int> comp(mark.size(), -1);
-  for (size_t start = 0; start < mark.size(); ++start) {
-    if (!mark[start] || comp[start] >= 0) {
+  return m;
+}
+
+/** Marks the unvisited marked tiles within `radius` of tile (x, y) as part of cluster `id` and pushes them. */
+void joinNeighbours(const RoutingGrid &g, const std::vector<char> &mark, std::vector<int> &comp, int id, int radius,
+                    int x, int y, std::vector<size_t> &stack) {
+  for (int dy = -radius; dy <= radius; ++dy) {
+    for (int dx = -radius; dx <= radius; ++dx) {
+      int nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= g.nx || ny >= g.ny) {
+        continue;
+      }
+      size_t n = static_cast<size_t>(ny) * g.nx + nx;
+      if (mark[n] && comp[n] < 0) {
+        comp[n] = id;
+        stack.push_back(n);
+      }
+    }
+  }
+}
+
+/** Clusters the marked tiles: BFS joining marked tiles within `radius` in x and y. */
+void clusterTiles(const RoutingGrid &g, const TileMarks &m, int radius, Result &r) {
+  std::vector<int> comp(m.mark.size(), -1);
+  for (size_t start = 0; start < m.mark.size(); ++start) {
+    if (!m.mark[start] || comp[start] >= 0) {
       continue;
     }
     Cluster c;
@@ -265,33 +301,27 @@ Result analyze(const Design &d, const std::vector<RouteNet> &sol, int radius) {
       size_t t = stack.back();
       stack.pop_back();
       int x = static_cast<int>(t % g.nx), y = static_cast<int>(t / g.nx);
-      c.overflow += tileOv[t];
+      c.overflow += m.tileOv[t];
       c.box.x0 = std::min(c.box.x0, x);
       c.box.y0 = std::min(c.box.y0, y);
       c.box.x1 = std::max(c.box.x1, x);
       c.box.y1 = std::max(c.box.y1, y);
-      for (int dy = -radius; dy <= radius; ++dy) {
-        for (int dx = -radius; dx <= radius; ++dx) {
-          int nx = x + dx, ny = y + dy;
-          if (nx < 0 || ny < 0 || nx >= g.nx || ny >= g.ny) {
-            continue;
-          }
-          size_t n = static_cast<size_t>(ny) * g.nx + nx;
-          if (mark[n] && comp[n] < 0) {
-            comp[n] = id;
-            stack.push_back(n);
-          }
-        }
-      }
+      joinNeighbours(g, m.mark, comp, id, radius, x, y, stack);
     }
     r.clusters.push_back(c);
   }
-  auto grow = [&](Box b, int e) {
-    return Box{std::max(0, b.x0 - e), std::max(0, b.y0 - e), std::min(g.nx - 1, b.x1 + e), std::min(g.ny - 1, b.y1 + e)};
-  };
+}
+
+/** The box grown by `e` tiles on every side, kept inside the grid. */
+Box growBox(const RoutingGrid &g, Box b, int e) {
+  return Box{std::max(0, b.x0 - e), std::max(0, b.y0 - e), std::min(g.nx - 1, b.x1 + e), std::min(g.ny - 1, b.y1 + e)};
+}
+
+/** The grown box of every cluster; also sets `r.oneBox`, the grown box around all of them. */
+std::vector<Box> clusterBoxes(const RoutingGrid &g, Result &r) {
   std::vector<Box> boxes;
   for (const Cluster &c : r.clusters) {
-    boxes.push_back(grow(c.box, 5));
+    boxes.push_back(growBox(g, c.box, 5));
   }
   if (!r.clusters.empty()) {
     Box all{INT_MAX, INT_MAX, INT_MIN, INT_MIN};
@@ -301,179 +331,218 @@ Result analyze(const Design &d, const std::vector<RouteNet> &sol, int radius) {
       all.x1 = std::max(all.x1, c.box.x1);
       all.y1 = std::max(all.y1, c.box.y1);
     }
-    r.oneBox = grow(all, 5);
+    r.oneBox = growBox(g, all, 5);
   }
+  return boxes;
+}
 
-  // D2 and net counts per box.
+/** What walking one net's segments finds: its tile orientations, its vias by tile, and the hotspot boxes it touches. */
+struct NetWalk {
+  NetWl w;
+  std::unordered_map<long long, int> orient; // tile -> 1 (h) | 2 (v)
+  std::map<std::pair<int, int>, long long> viaAt;
+  std::vector<char> touches;
+  bool touchesOne = false;
+};
+
+/** Notes that the net uses tile (x, y), in every hotspot box that holds it and in the one-box. */
+void touchTile(const std::vector<Box> &boxes, const Result &r, NetWalk &nw, int x, int y) {
+  for (size_t b = 0; b < boxes.size(); ++b) {
+    if (!nw.touches[b] && boxes[b].has(x, y)) {
+      nw.touches[b] = 1;
+    }
+  }
+  if (r.oneBox.has(x, y)) {
+    nw.touchesOne = true;
+  }
+}
+
+/** Walks one net's segments: counts wire and vias, records each tile's orientation and the boxes touched. */
+NetWalk walkNet(const RoutingGrid &g, const RouteNet &rn, const std::vector<Box> &boxes, const Result &r) {
+  NetWalk nw;
+  nw.touches.assign(boxes.size(), 0);
+  for (const Segment &s : rn.segs) {
+    if (s.l1 != s.l2) {
+      nw.viaAt[{s.x1, s.y1}] += std::abs(s.l2 - s.l1);
+      nw.w.vias += std::abs(s.l2 - s.l1);
+      continue;
+    }
+    if (s.y1 == s.y2 && s.x1 != s.x2) {
+      for (int x = std::min(s.x1, s.x2); x < std::max(s.x1, s.x2); ++x) {
+        ++nw.w.wire;
+        nw.orient[static_cast<long long>(s.y1) * g.nx + x] |= 1;
+        nw.orient[static_cast<long long>(s.y1) * g.nx + x + 1] |= 1;
+        touchTile(boxes, r, nw, x, s.y1);
+        touchTile(boxes, r, nw, x + 1, s.y1);
+      }
+    } else if (s.x1 == s.x2 && s.y1 != s.y2) {
+      for (int y = std::min(s.y1, s.y2); y < std::max(s.y1, s.y2); ++y) {
+        ++nw.w.wire;
+        nw.orient[static_cast<long long>(y) * g.nx + s.x1] |= 2;
+        nw.orient[static_cast<long long>(y + 1) * g.nx + s.x1] |= 2;
+        touchTile(boxes, r, nw, s.x1, y);
+        touchTile(boxes, r, nw, s.x1, y + 1);
+      }
+    }
+  }
+  return nw;
+}
+
+/** Measures the net's pins: HPWL and rectilinear MST over its distinct pin tiles; returns the pin tile set. */
+std::unordered_set<long long> measurePins(const RoutingGrid &g, const Net &n, NetWl &w) {
+  std::unordered_set<long long> pinTiles;
+  std::vector<std::pair<int, int>> pts;
+  int x0 = INT_MAX, y0 = INT_MAX, x1 = INT_MIN, y1 = INT_MIN;
+  for (const gr_io::Pin &p : n.pins) {
+    if (pinTiles.insert(static_cast<long long>(p.y) * g.nx + p.x).second) {
+      pts.push_back({p.x, p.y});
+      x0 = std::min(x0, p.x);
+      y0 = std::min(y0, p.y);
+      x1 = std::max(x1, p.x);
+      y1 = std::max(y1, p.y);
+    }
+  }
+  if (pts.size() >= 2) {
+    w.hpwl = (x1 - x0) + (y1 - y0);
+    w.mst = pts.size() <= 1000 ? rmst(pts) : w.hpwl;
+  }
+  return pinTiles;
+}
+
+/** Counts the net's corners and sorts its vias into corner, pin and straight-run vias. */
+void classifyVias(const RoutingGrid &g, const NetWalk &nw, const std::unordered_set<long long> &pinTiles, NetWl &w) {
+  for (const auto &[t, b] : nw.orient) {
+    w.corners += b == 3;
+  }
+  for (const auto &[xy, cnt] : nw.viaAt) {
+    long long t = static_cast<long long>(xy.second) * g.nx + xy.first;
+    auto o = nw.orient.find(t);
+    if (o != nw.orient.end() && o->second == 3) {
+      w.viaCorner += cnt;
+    } else if (pinTiles.count(t)) {
+      w.viaPin += cnt;
+    } else {
+      w.viaStraight += cnt;
+    }
+  }
+}
+
+/** Adds one scored net to the result's totals. */
+void addNetTotals(const NetWl &w, Result &r) {
+  ++r.netsScored;
+  r.wire += w.wire;
+  r.vias += w.vias;
+  r.mst += w.mst;
+  r.hpwl += w.hpwl;
+  r.corners += w.corners;
+  r.viaCorner += w.viaCorner;
+  r.viaPin += w.viaPin;
+  r.viaStraight += w.viaStraight;
+  long long det = w.wire - w.mst;
+  (det >= 0 ? r.detourPos : r.detourNeg) += det;
+  if (w.inHotspot) {
+    ++r.hotNets;
+    r.hotWire += w.wire;
+    r.hotMst += w.mst;
+    r.hotVias += w.vias;
+  }
+}
+
+/** D2: wire, vias, detour and corners per net, and the net counts per hotspot box. */
+void scoreNets(const RoutingGrid &g, const std::vector<RouteNet> &sol, const NameIndex &byName,
+               const std::vector<Box> &boxes, Result &r) {
   for (const RouteNet &rn : sol) {
     auto it = byName.find(rn.name);
     if (it == byName.end()) {
       continue;
     }
-    const Net &n = *it->second;
-    NetWl w;
-    std::unordered_map<long long, int> orient; // tile -> 1 (h) | 2 (v)
-    std::map<std::pair<int, int>, long long> viaAt;
-    std::vector<char> touches(boxes.size(), 0);
-    bool touchesOne = false;
-    auto touch = [&](int x, int y) {
-      for (size_t b = 0; b < boxes.size(); ++b) {
-        if (!touches[b] && boxes[b].has(x, y)) {
-          touches[b] = 1;
-        }
-      }
-      if (r.oneBox.has(x, y)) {
-        touchesOne = true;
-      }
-    };
-    for (const Segment &s : rn.segs) {
-      if (s.l1 != s.l2) {
-        viaAt[{s.x1, s.y1}] += std::abs(s.l2 - s.l1);
-        w.vias += std::abs(s.l2 - s.l1);
-        continue;
-      }
-      if (s.y1 == s.y2 && s.x1 != s.x2) {
-        for (int x = std::min(s.x1, s.x2); x < std::max(s.x1, s.x2); ++x) {
-          ++w.wire;
-          orient[static_cast<long long>(s.y1) * g.nx + x] |= 1;
-          orient[static_cast<long long>(s.y1) * g.nx + x + 1] |= 1;
-          touch(x, s.y1);
-          touch(x + 1, s.y1);
-        }
-      } else if (s.x1 == s.x2 && s.y1 != s.y2) {
-        for (int y = std::min(s.y1, s.y2); y < std::max(s.y1, s.y2); ++y) {
-          ++w.wire;
-          orient[static_cast<long long>(y) * g.nx + s.x1] |= 2;
-          orient[static_cast<long long>(y + 1) * g.nx + s.x1] |= 2;
-          touch(s.x1, y);
-          touch(s.x1, y + 1);
-        }
-      }
-    }
-    std::unordered_set<long long> pinTiles;
-    std::vector<std::pair<int, int>> pts;
-    int x0 = INT_MAX, y0 = INT_MAX, x1 = INT_MIN, y1 = INT_MIN;
-    for (const gr_io::Pin &p : n.pins) {
-      if (pinTiles.insert(static_cast<long long>(p.y) * g.nx + p.x).second) {
-        pts.push_back({p.x, p.y});
-        x0 = std::min(x0, p.x);
-        y0 = std::min(y0, p.y);
-        x1 = std::max(x1, p.x);
-        y1 = std::max(y1, p.y);
-      }
-    }
-    if (pts.size() >= 2) {
-      w.hpwl = (x1 - x0) + (y1 - y0);
-      w.mst = pts.size() <= 1000 ? rmst(pts) : w.hpwl;
-    }
-    for (const auto &[t, b] : orient) {
-      w.corners += b == 3;
-    }
-    for (const auto &[xy, cnt] : viaAt) {
-      long long t = static_cast<long long>(xy.second) * g.nx + xy.first;
-      auto o = orient.find(t);
-      if (o != orient.end() && o->second == 3) {
-        w.viaCorner += cnt;
-      } else if (pinTiles.count(t)) {
-        w.viaPin += cnt;
-      } else {
-        w.viaStraight += cnt;
-      }
-    }
+    NetWalk nw = walkNet(g, rn, boxes, r);
+    NetWl &w = nw.w;
+    std::unordered_set<long long> pinTiles = measurePins(g, *it->second, w);
+    classifyVias(g, nw, pinTiles, w);
     for (size_t b = 0; b < boxes.size(); ++b) {
-      r.clusters[b].nets += touches[b];
+      r.clusters[b].nets += nw.touches[b];
     }
-    r.oneBoxNets += touchesOne;
-    w.inHotspot = std::any_of(touches.begin(), touches.end(), [](char c) { return c != 0; });
-    ++r.netsScored;
-    r.wire += w.wire;
-    r.vias += w.vias;
-    r.mst += w.mst;
-    r.hpwl += w.hpwl;
-    r.corners += w.corners;
-    r.viaCorner += w.viaCorner;
-    r.viaPin += w.viaPin;
-    r.viaStraight += w.viaStraight;
-    long long det = w.wire - w.mst;
-    (det >= 0 ? r.detourPos : r.detourNeg) += det;
-    if (w.inHotspot) {
-      ++r.hotNets;
-      r.hotWire += w.wire;
-      r.hotMst += w.mst;
-      r.hotVias += w.vias;
+    r.oneBoxNets += nw.touchesOne;
+    w.inHotspot = std::any_of(nw.touches.begin(), nw.touches.end(), [](char c) { return c != 0; });
+    addNetTotals(w, r);
+  }
+}
+
+/** The ring (distance band) a distance from a cluster falls into, or -1 outside every ring. */
+int ringOf(int dd) {
+  for (int q = 0; q < kRings; ++q) {
+    if (dd >= kRingLo[q] && dd <= kRingHi[q]) {
+      return q;
     }
   }
+  return -1;
+}
+
+/** Adds one edge's use and capacity to a ring. */
+void addToRing(Ring &rg, long long u2, long long c2, int amount) {
+  ++rg.edges;
+  rg.cap += c2;
+  rg.use += u2;
+  rg.freeUnits += std::max(0LL, c2 - u2);
+  rg.roomy += (c2 - u2 >= amount);
+}
+
+/** Chebyshev distance from tile (x, y) to the cluster's box (0 inside). */
+int distToBox(const Cluster &c, int x, int y) {
+  int dx = std::max({0, c.box.x0 - x, x - c.box.x1}), dy = std::max({0, c.box.y0 - y, y - c.box.y1});
+  return std::max(dx, dy);
+}
+
+/** D3: fills one hotspot's rings of horizontal and vertical edges, on 2D-collapsed usage. */
+void fillHood(const RoutingGrid &g, const Usage &u, Cluster &c, int amount) {
+  c.hood = true;
+  for (int y = 0; y < g.ny; ++y) {
+    for (int x = 0; x + 1 < g.nx; ++x) {
+      int dd = std::min(distToBox(c, x, y), distToBox(c, x + 1, y)), q = ringOf(dd);
+      if (q < 0) {
+        continue;
+      }
+      EdgeSums s = sumEdge(g.nLayers, u.hu, g.hcap, [&](int l) { return g.hIndex(x, y, l); });
+      addToRing(c.h[q], s.use, s.cap, amount);
+      if (dd == 0 && s.use > s.cap) {
+        c.ovCaps.push_back(s.cap);
+      }
+    }
+  }
+  for (int y = 0; y + 1 < g.ny; ++y) {
+    for (int x = 0; x < g.nx; ++x) {
+      int dd = std::min(distToBox(c, x, y), distToBox(c, x, y + 1)), q = ringOf(dd);
+      if (q < 0) {
+        continue;
+      }
+      EdgeSums s = sumEdge(g.nLayers, u.vu, g.vcap, [&](int l) { return g.vIndex(x, y, l); });
+      addToRing(c.v[q], s.use, s.cap, amount);
+      if (dd == 0 && s.use > s.cap) {
+        c.ovCaps.push_back(s.cap);
+      }
+    }
+  }
+  std::sort(c.ovCaps.begin(), c.ovCaps.end());
+}
+
+Result analyze(const Design &d, const std::vector<RouteNet> &sol, int radius) {
+  const RoutingGrid &g = d.grid;
+  Result r;
+  NameIndex byName;
+  for (const Net &n : d.nets) {
+    byName[n.name] = &n;
+  }
+  const Usage u = chargeUsage(g, sol, byName);
+  const TileMarks marks = scanOverflow(g, u, r);
+  clusterTiles(g, marks, radius, r);
+  const std::vector<Box> boxes = clusterBoxes(g, r);
+  scoreNets(g, sol, byName, boxes, r);
   std::sort(r.clusters.begin(), r.clusters.end(),
             [](const Cluster &a, const Cluster &b) { return a.overflow > b.overflow; });
-  // D3: neighborhoods of the largest hotspots, on 2D-collapsed usage.
   const int amount = 1 + g.minSpacing[0];
-  auto sumH = [&](int x, int y, long long &u2, long long &c2) {
-    u2 = c2 = 0;
-    for (int l = 0; l < g.nLayers; ++l) {
-      size_t i = g.hIndex(x, y, l);
-      u2 += hu[i];
-      c2 += g.hcap[i];
-    }
-  };
-  auto sumV = [&](int x, int y, long long &u2, long long &c2) {
-    u2 = c2 = 0;
-    for (int l = 0; l < g.nLayers; ++l) {
-      size_t i = g.vIndex(x, y, l);
-      u2 += vu[i];
-      c2 += g.vcap[i];
-    }
-  };
   for (size_t k = 0; k < r.clusters.size() && k < 4; ++k) {
-    Cluster &c = r.clusters[k];
-    c.hood = true;
-    auto dist = [&](int x, int y) {
-      int dx = std::max({0, c.box.x0 - x, x - c.box.x1}), dy = std::max({0, c.box.y0 - y, y - c.box.y1});
-      return std::max(dx, dy);
-    };
-    auto ringOf = [&](int dd) {
-      for (int q = 0; q < kRings; ++q) {
-        if (dd >= kRingLo[q] && dd <= kRingHi[q]) {
-          return q;
-        }
-      }
-      return -1;
-    };
-    auto add = [&](Ring &rg, long long u2, long long c2) {
-      ++rg.edges;
-      rg.cap += c2;
-      rg.use += u2;
-      rg.freeUnits += std::max(0LL, c2 - u2);
-      rg.roomy += (c2 - u2 >= amount);
-    };
-    for (int y = 0; y < g.ny; ++y) {
-      for (int x = 0; x + 1 < g.nx; ++x) {
-        int dd = std::min(dist(x, y), dist(x + 1, y)), q = ringOf(dd);
-        if (q < 0) {
-          continue;
-        }
-        long long u2, c2;
-        sumH(x, y, u2, c2);
-        add(c.h[q], u2, c2);
-        if (dd == 0 && u2 > c2) {
-          c.ovCaps.push_back(c2);
-        }
-      }
-    }
-    for (int y = 0; y + 1 < g.ny; ++y) {
-      for (int x = 0; x < g.nx; ++x) {
-        int dd = std::min(dist(x, y), dist(x, y + 1)), q = ringOf(dd);
-        if (q < 0) {
-          continue;
-        }
-        long long u2, c2;
-        sumV(x, y, u2, c2);
-        add(c.v[q], u2, c2);
-        if (dd == 0 && u2 > c2) {
-          c.ovCaps.push_back(c2);
-        }
-      }
-    }
-    std::sort(c.ovCaps.begin(), c.ovCaps.end());
+    fillHood(g, u, r.clusters[k], amount);
   }
   return r;
 }

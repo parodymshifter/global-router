@@ -102,192 +102,14 @@ public:
   }
 
   Report score(const std::vector<Net> &nets, std::istream &sol) {
-    Report rep;
-    std::unordered_map<std::string, int> byName;
-    for (size_t i = 0; i < nets.size(); ++i) {
-      byName[nets[i].name] = static_cast<int>(i);
-    }
-    std::vector<char> seen(nets.size(), 0);
-    std::vector<long long> viasPerLayer(r_.nLayers, 0);
-    auto problem = [&](const std::string &m) {
-      ++rep.structural;
-      if (rep.problems.size() < 20) {
-        rep.problems.push_back(m);
-      }
-    };
-    std::string line;
-    int cur = -1;       // net index, -1 outside a net
-    bool inBody = false, skipping = false;
-    std::vector<std::array<int, 3>> viaLoc; // x, y, z (lower layer)
-    bool bad = false;
-    while (std::getline(sol, line)) {
-      line = trimEnd(line);
-      if (line.empty()) {
-        continue;
-      }
-      if (cur < 0 && !skipping) {
-        auto it = byName.find(line);
-        if (it == byName.end()) {
-          problem("unknown net '" + line + "'");
-          skipping = true;
-          inBody = false;
-          continue;
-        }
-        cur = it->second;
-        if (seen[cur]) {
-          problem("net " + line + " appears twice");
-        }
-        seen[cur] = 1;
-        inBody = false;
-        bad = false;
-        viaLoc.clear();
-        continue;
-      }
-      if (line[0] == '(') {
-        inBody = true;
-        continue;
-      }
-      if (line[0] == ')') {
-        if (!skipping) {
-          finishNet(cur, viaLoc);
-          if (bad || !connected(nets[cur], cur, static_cast<int>(nets.size()))) {
-            ++rep.opens;
-          }
-        }
-        cur = -1;
-        skipping = false;
-        inBody = false;
-        continue;
-      }
-      if (skipping) {
-        continue;
-      }
-      if (!inBody) {
-        problem("net " + nets[cur].name + ": segment before '('");
-        continue;
-      }
-      std::istringstream ss(line);
-      int xl, yl, zl, xh, yh, zh;
-      if (!(ss >> xl >> yl >> zl >> xh >> yh >> zh)) {
-        problem("net " + nets[cur].name + ": unreadable segment '" + line + "'");
-        bad = true;
-        continue;
-      }
-      auto inGrid = [&](int x, int y, int z) {
-        return x >= 0 && x < r_.xSize && y >= 0 && y < r_.ySize && z >= 0 && z < r_.nLayers;
-      };
-      if (!inGrid(xl, yl, zl) || !inGrid(xh, yh, zh)) {
-        problem("net " + nets[cur].name + ": segment outside the grid '" + line + "'");
-        bad = true;
-        continue;
-      }
-      if (zl != zh) {
-        if (xl != xh || yl != yh || zl > zh) {
-          problem("net " + nets[cur].name + ": malformed via '" + line + "'");
-          bad = true;
-          continue;
-        }
-        for (int z = zl; z < zh; ++z) {
-          ++viasPerLayer[z];
-          viaLoc.push_back({xl, yl, z});
-        }
-        continue;
-      }
-      if (zl == 0) {
-        problem("net " + nets[cur].name + ": wire on layer 0 '" + line + "'");
-        bad = true;
-        continue;
-      }
-      if (r_.layers[zl].dir == 0) {
-        if (!(xh > xl && yh == yl)) {
-          problem("net " + nets[cur].name + ": not a left-to-right wire on horizontal layer " +
-                  std::to_string(zl) + " '" + line + "'");
-          bad = true;
-          continue;
-        }
-        for (int x = xl; x < xh; ++x) {
-          flag_[idx(zl, x, yl)] = cur;
-          ++wire_[idx(zl, x, yl)];
-        }
-        flag_[idx(zl, xh, yl)] = cur;
-      } else {
-        if (!(yh > yl && xh == xl)) {
-          problem("net " + nets[cur].name + ": not a bottom-to-top wire on vertical layer " +
-                  std::to_string(zl) + " '" + line + "'");
-          bad = true;
-          continue;
-        }
-        for (int y = yl; y < yh; ++y) {
-          flag_[idx(zl, xl, y)] = cur;
-          ++wire_[idx(zl, xl, y)];
-        }
-        flag_[idx(zl, xl, yh)] = cur;
-      }
-    }
-    if (cur >= 0 || skipping) {
-      problem("solution ends inside a net");
-    }
-    for (size_t i = 0; i < nets.size(); ++i) {
-      if (!seen[i]) {
-        ++rep.missing;
-      }
-    }
-
+    Scan sc(nets, r_.nLayers);
+    scanSolution(nets, sol, sc);
     // Costs, in the evaluator's order (z, then x, then y).
     for (int z = 0; z < r_.nLayers; ++z) {
-      rep.vias += viasPerLayer[z];
-      if (z == 0) {
-        rep.viaCost += static_cast<double>(viasPerLayer[z]) * r_.unitVia;
-        continue;
-      }
-      unsigned long long wl = 0;
-      double layerLoss = 0;
-      Report::LayerDetail det;
-      auto loss = [](double demand, double c) {
-        if (c > 0.001) {
-          return std::exp(0.5 * ((demand - 2.0 * c) / 2.0));
-        }
-        if (c >= 0 && demand > 0) {
-          return std::exp(0.5 * (1.5 * demand));
-        }
-        return 0.0;
-      };
-      for (int x = 0; x < r_.xSize; ++x) {
-        for (int y = 0; y < r_.ySize; ++y) {
-          size_t i = idx(z, x, y);
-          double demand = 2.0 * wire_[i] + viaDemand_[i]; // half tracks
-          double c = r_.capacity(z, x, y);
-          double l = loss(demand, c);
-          layerLoss += l;
-          det.lossWireOnly += loss(2.0 * wire_[i], c);
-          det.floor += loss(0, c);
-          double over = demand / 2.0 - c;
-          if (over > 1e-9) {
-            ++rep.overflowedGcells;
-            ++det.over;
-            det.lossOver += l;
-            rep.maxOverflowTracks = std::max(rep.maxOverflowTracks, over);
-          }
-          if (r_.layers[z].dir == 0 && x + 1 < r_.xSize) {
-            wl += static_cast<unsigned long long>(wire_[i]) * r_.xPitch[x];
-          } else if (r_.layers[z].dir == 1 && y + 1 < r_.ySize) {
-            wl += static_cast<unsigned long long>(wire_[i]) * r_.yPitch[y];
-          }
-        }
-      }
-      rep.wireLength += static_cast<long long>(wl);
-      rep.overflowCost += layerLoss * r_.overflowCost[z];
-      det.loss = layerLoss * r_.overflowCost[z];
-      det.lossOver *= r_.overflowCost[z];
-      det.lossWireOnly *= r_.overflowCost[z];
-      det.floor *= r_.overflowCost[z];
-      rep.layers.resize(z + 1);
-      rep.layers[z] = det;
-      rep.viaCost += static_cast<double>(viasPerLayer[z]) * r_.unitVia;
-      rep.wlCost += static_cast<double>(wl) * r_.unitLength;
+      costLayer(z, sc.viasPerLayer, sc.rep);
     }
-    rep.total = rep.overflowCost + rep.viaCost + rep.wlCost;
-    return rep;
+    sc.rep.total = sc.rep.overflowCost + sc.rep.viaCost + sc.rep.wlCost;
+    return std::move(sc.rep);
   }
 
   // Part 278, after score(): the demand rows described in the file header.
@@ -379,6 +201,229 @@ public:
 private:
   const Resources &r_;
   std::vector<int> flag_, wire_, viaDemand_;
+
+  /** What one pass over a solution file carries from line to line, and the report it fills. */
+  struct Scan {
+    Report rep;
+    std::unordered_map<std::string, int> byName;
+    std::vector<char> seen;
+    std::vector<long long> viasPerLayer;
+    int cur = -1; // net index, -1 outside a net
+    bool inBody = false, skipping = false, bad = false;
+    std::vector<std::array<int, 3>> viaLoc; // x, y, z (lower layer)
+
+    /** Indexes the nets by name for a solution over `nLayers` layers. */
+    Scan(const std::vector<Net> &nets, int nLayers) : seen(nets.size(), 0), viasPerLayer(nLayers, 0) {
+      for (size_t i = 0; i < nets.size(); ++i) {
+        byName[nets[i].name] = static_cast<int>(i);
+      }
+    }
+
+    /** Counts a structural problem and keeps the first few messages. */
+    void problem(const std::string &m) {
+      ++rep.structural;
+      if (rep.problems.size() < 20) {
+        rep.problems.push_back(m);
+      }
+    }
+
+    /** Counts a problem inside the current segment line and marks the net bad. */
+    void badSegment(const std::string &m) {
+      problem(m);
+      bad = true;
+    }
+  };
+
+  /** The six numbers of one segment line. */
+  struct SegLine {
+    int xl, yl, zl, xh, yh, zh;
+  };
+
+  /** Handles a line outside any net: the name of the next net, or an unknown one to skip. */
+  void startNet(const std::string &line, Scan &sc) {
+    auto it = sc.byName.find(line);
+    if (it == sc.byName.end()) {
+      sc.problem("unknown net '" + line + "'");
+      sc.skipping = true;
+      sc.inBody = false;
+      return;
+    }
+    sc.cur = it->second;
+    if (sc.seen[sc.cur]) {
+      sc.problem("net " + line + " appears twice");
+    }
+    sc.seen[sc.cur] = 1;
+    sc.inBody = false;
+    sc.bad = false;
+    sc.viaLoc.clear();
+  }
+
+  /** Handles the closing bracket of a net: charges its vias and counts it open if bad or disconnected. */
+  void endNet(const std::vector<Net> &nets, Scan &sc) {
+    if (!sc.skipping) {
+      finishNet(sc.cur, sc.viaLoc);
+      if (sc.bad || !connected(nets[sc.cur], sc.cur, static_cast<int>(nets.size()))) {
+        ++sc.rep.opens;
+      }
+    }
+    sc.cur = -1;
+    sc.skipping = false;
+    sc.inBody = false;
+  }
+
+  /** Marks a checked straight wire's GCells: the owner flag on all of them, the wire count on all but the last. */
+  void markWire(const SegLine &s, int net) {
+    if (r_.layers[s.zl].dir == 0) {
+      for (int x = s.xl; x < s.xh; ++x) {
+        flag_[idx(s.zl, x, s.yl)] = net;
+        ++wire_[idx(s.zl, x, s.yl)];
+      }
+      flag_[idx(s.zl, s.xh, s.yl)] = net;
+    } else {
+      for (int y = s.yl; y < s.yh; ++y) {
+        flag_[idx(s.zl, s.xl, y)] = net;
+        ++wire_[idx(s.zl, s.xl, y)];
+      }
+      flag_[idx(s.zl, s.xl, s.yh)] = net;
+    }
+  }
+
+  /** True if the point is inside the grid. */
+  bool inGrid(int x, int y, int z) const {
+    return x >= 0 && x < r_.xSize && y >= 0 && y < r_.ySize && z >= 0 && z < r_.nLayers;
+  }
+
+  /** Handles one segment line of the current net: a via stack or a wire, or a problem. */
+  void scanSegment(const Net &net, const std::string &line, Scan &sc) {
+    std::istringstream ss(line);
+    SegLine s;
+    if (!(ss >> s.xl >> s.yl >> s.zl >> s.xh >> s.yh >> s.zh)) {
+      sc.badSegment("net " + net.name + ": unreadable segment '" + line + "'");
+      return;
+    }
+    if (!inGrid(s.xl, s.yl, s.zl) || !inGrid(s.xh, s.yh, s.zh)) {
+      sc.badSegment("net " + net.name + ": segment outside the grid '" + line + "'");
+      return;
+    }
+    if (s.zl != s.zh) {
+      if (s.xl != s.xh || s.yl != s.yh || s.zl > s.zh) {
+        sc.badSegment("net " + net.name + ": malformed via '" + line + "'");
+        return;
+      }
+      for (int z = s.zl; z < s.zh; ++z) {
+        ++sc.viasPerLayer[z];
+        sc.viaLoc.push_back({s.xl, s.yl, z});
+      }
+      return;
+    }
+    if (s.zl == 0) {
+      sc.badSegment("net " + net.name + ": wire on layer 0 '" + line + "'");
+      return;
+    }
+    const bool horizontal = r_.layers[s.zl].dir == 0;
+    const bool direct = horizontal ? (s.xh > s.xl && s.yh == s.yl) : (s.yh > s.yl && s.xh == s.xl);
+    if (!direct) {
+      sc.badSegment("net " + net.name + (horizontal ? ": not a left-to-right wire on horizontal layer "
+                                                     : ": not a bottom-to-top wire on vertical layer ") +
+                    std::to_string(s.zl) + " '" + line + "'");
+      return;
+    }
+    markWire(s, sc.cur);
+  }
+
+  /** Reads a whole solution file, filling the wire, flag and via state and the structural counts. */
+  void scanSolution(const std::vector<Net> &nets, std::istream &sol, Scan &sc) {
+    std::string line;
+    while (std::getline(sol, line)) {
+      line = trimEnd(line);
+      if (line.empty()) {
+        continue;
+      }
+      if (sc.cur < 0 && !sc.skipping) {
+        startNet(line, sc);
+      } else if (line[0] == '(') {
+        sc.inBody = true;
+      } else if (line[0] == ')') {
+        endNet(nets, sc);
+      } else if (sc.skipping) {
+        continue;
+      } else if (!sc.inBody) {
+        sc.problem("net " + nets[sc.cur].name + ": segment before '('");
+      } else {
+        scanSegment(nets[sc.cur], line, sc);
+      }
+    }
+    if (sc.cur >= 0 || sc.skipping) {
+      sc.problem("solution ends inside a net");
+    }
+    for (size_t i = 0; i < nets.size(); ++i) {
+      if (!sc.seen[i]) {
+        ++sc.rep.missing;
+      }
+    }
+  }
+
+  /** The evaluator's overflow loss of one GCell for a demand (half tracks) and a capacity. */
+  static double cellLoss(double demand, double c) {
+    if (c > 0.001) {
+      return std::exp(0.5 * ((demand - 2.0 * c) / 2.0));
+    }
+    if (c >= 0 && demand > 0) {
+      return std::exp(0.5 * (1.5 * demand));
+    }
+    return 0.0;
+  }
+
+  /** Sums layer z's GCells: loss, overflowed GCells and wire length; returns the wire length. */
+  unsigned long long sumLayer(int z, double &layerLoss, Report::LayerDetail &det, Report &rep) const {
+    unsigned long long wl = 0;
+    for (int x = 0; x < r_.xSize; ++x) {
+      for (int y = 0; y < r_.ySize; ++y) {
+        size_t i = idx(z, x, y);
+        double demand = 2.0 * wire_[i] + viaDemand_[i]; // half tracks
+        double c = r_.capacity(z, x, y);
+        double l = cellLoss(demand, c);
+        layerLoss += l;
+        det.lossWireOnly += cellLoss(2.0 * wire_[i], c);
+        det.floor += cellLoss(0, c);
+        double over = demand / 2.0 - c;
+        if (over > 1e-9) {
+          ++rep.overflowedGcells;
+          ++det.over;
+          det.lossOver += l;
+          rep.maxOverflowTracks = std::max(rep.maxOverflowTracks, over);
+        }
+        if (r_.layers[z].dir == 0 && x + 1 < r_.xSize) {
+          wl += static_cast<unsigned long long>(wire_[i]) * r_.xPitch[x];
+        } else if (r_.layers[z].dir == 1 && y + 1 < r_.ySize) {
+          wl += static_cast<unsigned long long>(wire_[i]) * r_.yPitch[y];
+        }
+      }
+    }
+    return wl;
+  }
+
+  /** Adds layer z's via, wire and overflow costs to the report. */
+  void costLayer(int z, const std::vector<long long> &viasPerLayer, Report &rep) const {
+    rep.vias += viasPerLayer[z];
+    if (z == 0) {
+      rep.viaCost += static_cast<double>(viasPerLayer[z]) * r_.unitVia;
+      return;
+    }
+    double layerLoss = 0;
+    Report::LayerDetail det;
+    const unsigned long long wl = sumLayer(z, layerLoss, det, rep);
+    rep.wireLength += static_cast<long long>(wl);
+    rep.overflowCost += layerLoss * r_.overflowCost[z];
+    det.loss = layerLoss * r_.overflowCost[z];
+    det.lossOver *= r_.overflowCost[z];
+    det.lossWireOnly *= r_.overflowCost[z];
+    det.floor *= r_.overflowCost[z];
+    rep.layers.resize(z + 1);
+    rep.layers[z] = det;
+    rep.viaCost += static_cast<double>(viasPerLayer[z]) * r_.unitVia;
+    rep.wlCost += static_cast<double>(wl) * r_.unitLength;
+  }
 
   size_t idx(int z, int x, int y) const {
     return (static_cast<size_t>(z) * r_.xSize + x) * r_.ySize + y;

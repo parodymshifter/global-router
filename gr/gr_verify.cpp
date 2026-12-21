@@ -199,192 +199,183 @@ private:
   std::vector<int> parent_;
 };
 
-Report verify(const Design &d, const std::vector<RoutedNet> &sol) {
-  const RoutingGrid &g = d.grid;
-  Report rep;
+namespace {
 
-  std::vector<int> husage(g.hCount(), 0);
-  std::vector<int> vusage(g.vCount(), 0);
+/** The edges and tiles one routed net covers, collected segment by segment. */
+struct NetTrace {
+  // Per net edge lists, charged once per occurrence rather than deduplicated:
+  // the official ISPD scorer (eval2008.pl) charges every segment as written,
+  // so a net that emits overlapping segments pays for the overlap. Verified
+  // against eval2008.pl's total-overflow and wirelength output directly --
+  // deduplicating here silently undercounted both.
+  std::vector<size_t> hEdges, vEdges;
+  std::unordered_set<long long> nodes;
+  std::vector<std::pair<long long, long long>> links;
+  long long vias = 0;
+};
 
-  // Index the solution by net name so missing nets are detectable.
-  std::unordered_set<std::string> routed;
-  routed.reserve(sol.size() * 2);
+/** Maps a tile triple to a dense id, for union find inside one net. */
+long long tileKey(const RoutingGrid &g, int x, int y, int l) {
+  return (static_cast<long long>(l) * g.ny + y) * g.nx + x;
+}
 
-  // Map a tile triple to a dense id, for union find inside one net.
-  auto tileKey = [&](int x, int y, int l) -> long long {
-    return (static_cast<long long>(l) * g.ny + y) * g.nx + x;
-  };
+/** Adds a via stack to the trace, counting one via per layer crossed. */
+void traceVia(const RoutingGrid &g, const Segment &s, NetTrace &tr) {
+  int lo = std::min(s.l1, s.l2), hi = std::max(s.l1, s.l2);
+  tr.vias += (hi - lo);
+  for (int l = lo; l <= hi; ++l) {
+    tr.nodes.insert(tileKey(g, s.x1, s.y1, l));
+  }
+  for (int l = lo; l + 1 <= hi; ++l) {
+    tr.links.emplace_back(tileKey(g, s.x1, s.y1, l), tileKey(g, s.x1, s.y1, l + 1));
+  }
+}
 
-  for (const RoutedNet &rn : sol) {
-    routed.insert(rn.name);
-
-    // Per net edge lists, charged once per occurrence rather than deduplicated:
-    // the official ISPD scorer (eval2008.pl) charges every segment as written,
-    // so a net that emits overlapping segments pays for the overlap. Verified
-    // against eval2008.pl's total-overflow and wirelength output directly --
-    // deduplicating here silently undercounted both.
-    std::vector<size_t> hEdges, vEdges;
-    std::unordered_set<long long> nodes;
-    std::vector<std::pair<long long, long long>> links;
-    long long netVias = 0;
-
-    for (const Segment &s : rn.segs) {
-      bool sameLayer = (s.l1 == s.l2);
-      bool sameXY = (s.x1 == s.x2 && s.y1 == s.y2);
-
-      if (!g.inBounds(s.x1, s.y1, s.l1) || !g.inBounds(s.x2, s.y2, s.l2)) {
-        ++rep.outOfBoundsSegments;
-        rep.note("net " + rn.name + ": segment leaves the grid");
-        continue;
-      }
-
-      if (!sameLayer) {
-        if (!sameXY) {
-          ++rep.malformedSegments;
-          rep.note("net " + rn.name + ": layer change with x or y movement");
-          continue;
-        }
-        // Via stack. Count one via per layer crossed.
-        int lo = std::min(s.l1, s.l2), hi = std::max(s.l1, s.l2);
-        netVias += (hi - lo);
-        for (int l = lo; l <= hi; ++l) {
-          nodes.insert(tileKey(s.x1, s.y1, l));
-        }
-        for (int l = lo; l + 1 <= hi; ++l) {
-          links.emplace_back(tileKey(s.x1, s.y1, l),
-                             tileKey(s.x1, s.y1, l + 1));
-        }
-        continue;
-      }
-
-      if (s.x1 != s.x2 && s.y1 != s.y2) {
-        ++rep.malformedSegments;
-        rep.note("net " + rn.name + ": diagonal segment");
-        continue;
-      }
-
-      if (s.y1 == s.y2) { // horizontal
-        int a = std::min(s.x1, s.x2), b = std::max(s.x1, s.x2);
-        for (int x = a; x < b; ++x) {
-          hEdges.push_back(g.hIndex(x, s.y1, s.l1));
-        }
-        for (int x = a; x <= b; ++x) {
-          nodes.insert(tileKey(x, s.y1, s.l1));
-        }
-        for (int x = a; x < b; ++x) {
-          links.emplace_back(tileKey(x, s.y1, s.l1),
-                             tileKey(x + 1, s.y1, s.l1));
-        }
-      } else { // vertical
-        int a = std::min(s.y1, s.y2), b = std::max(s.y1, s.y2);
-        for (int y = a; y < b; ++y) {
-          vEdges.push_back(g.vIndex(s.x1, y, s.l1));
-        }
-        for (int y = a; y <= b; ++y) {
-          nodes.insert(tileKey(s.x1, y, s.l1));
-        }
-        for (int y = a; y < b; ++y) {
-          links.emplace_back(tileKey(s.x1, y, s.l1),
-                             tileKey(s.x1, y + 1, s.l1));
-        }
-      }
+/** Adds a straight same-layer wire to the trace: its edges, its tiles and the links between them. */
+void traceWire(const RoutingGrid &g, const Segment &s, NetTrace &tr) {
+  if (s.y1 == s.y2) { // horizontal
+    int a = std::min(s.x1, s.x2), b = std::max(s.x1, s.x2);
+    for (int x = a; x < b; ++x) {
+      tr.hEdges.push_back(g.hIndex(x, s.y1, s.l1));
     }
-
-    rep.viaCount += netVias;
-
-    // Find this net in the design so we can check its pins and width.
-    const Net *net = nullptr;
-    for (const Net &n : d.nets) {
-      if (n.name == rn.name) {
-        net = &n;
-        break;
-      }
+    for (int x = a; x <= b; ++x) {
+      tr.nodes.insert(tileKey(g, x, s.y1, s.l1));
     }
-    int width = net ? net->minWidth : 1;
-
-    // Charge usage. The ISPD capacity model measures available space, not
-    // track count: an edge's utilization is the sum of the widths of the nets
-    // crossing it plus the layer minimum spacing once per net. So a net on
-    // layer l consumes (minWidth + minSpacing[l]) units, not 1.
-    for (size_t e : hEdges) {
-      int l = static_cast<int>(e / (static_cast<size_t>(g.ny) * (g.nx - 1)));
-      husage[e] += width + g.minSpacing[l];
+    for (int x = a; x < b; ++x) {
+      tr.links.emplace_back(tileKey(g, x, s.y1, s.l1), tileKey(g, x + 1, s.y1, s.l1));
     }
-    for (size_t e : vEdges) {
-      int l = static_cast<int>(e / (static_cast<size_t>(g.ny - 1) * g.nx));
-      vusage[e] += width + g.minSpacing[l];
+  } else { // vertical
+    int a = std::min(s.y1, s.y2), b = std::max(s.y1, s.y2);
+    for (int y = a; y < b; ++y) {
+      tr.vEdges.push_back(g.vIndex(s.x1, y, s.l1));
     }
-    // Wirelength is reported in tile-to-tile steps, unweighted, as the contest
-    // scoring defines it.
-    rep.wirelength += static_cast<long long>(hEdges.size() + vEdges.size());
-
-    if (!net) {
-      continue;
+    for (int y = a; y <= b; ++y) {
+      tr.nodes.insert(tileKey(g, s.x1, y, s.l1));
     }
-
-    // Connectivity: all pins in one component of the routed subgraph.
-    if (net->pins.size() <= 1) {
-      continue;
-    }
-    if (nodes.empty()) {
-      ++rep.unroutedNets;
-      rep.note("net " + rn.name + ": multi pin net with no route");
-      continue;
-    }
-
-    std::vector<long long> nodeList(nodes.begin(), nodes.end());
-    std::sort(nodeList.begin(), nodeList.end());
-    auto idOf = [&](long long k) -> int {
-      auto it = std::lower_bound(nodeList.begin(), nodeList.end(), k);
-      if (it == nodeList.end() || *it != k) {
-        return -1;
-      }
-      return static_cast<int>(it - nodeList.begin());
-    };
-
-    DisjointSet ds;
-    for (size_t i = 0; i < nodeList.size(); ++i) {
-      ds.add();
-    }
-    for (auto &lk : links) {
-      int a = idOf(lk.first), b = idOf(lk.second);
-      if (a >= 0 && b >= 0) {
-        ds.unite(a, b);
-      }
-    }
-
-    int root = -1;
-    bool missing = false, split = false;
-    for (const Pin &p : net->pins) {
-      // The route must reach the pin's exact declared layer, not merely its
-      // tile on some other layer. The official ISPD scorer checks reachability
-      // this way (eval2008.pl does the BFS keyed on the pin's own layer with
-      // no fallback), so a looser check here would pass solutions the real
-      // scorer rejects.
-      int pid = idOf(tileKey(p.x, p.y, p.layer));
-      if (pid < 0) {
-        missing = true;
-        continue;
-      }
-      int r = ds.find(pid);
-      if (root < 0) {
-        root = r;
-      } else if (r != root) {
-        split = true;
-      }
-    }
-    if (missing) {
-      ++rep.netsWithMissingPins;
-      rep.note("net " + rn.name + ": route does not reach every pin");
-    }
-    if (split) {
-      ++rep.disconnectedNets;
-      rep.note("net " + rn.name + ": route is in more than one piece");
+    for (int y = a; y < b; ++y) {
+      tr.links.emplace_back(tileKey(g, s.x1, y, s.l1), tileKey(g, s.x1, y + 1, s.l1));
     }
   }
+}
 
-  // Nets present in the design but absent from the solution.
-  //
+/** Adds one segment to the trace, or counts and notes it when it leaves the grid or is malformed. */
+void traceSegment(const RoutingGrid &g, const std::string &netName, const Segment &s, NetTrace &tr, Report &rep) {
+  bool sameLayer = (s.l1 == s.l2);
+  bool sameXY = (s.x1 == s.x2 && s.y1 == s.y2);
+  if (!g.inBounds(s.x1, s.y1, s.l1) || !g.inBounds(s.x2, s.y2, s.l2)) {
+    ++rep.outOfBoundsSegments;
+    rep.note("net " + netName + ": segment leaves the grid");
+    return;
+  }
+  if (!sameLayer) {
+    if (!sameXY) {
+      ++rep.malformedSegments;
+      rep.note("net " + netName + ": layer change with x or y movement");
+      return;
+    }
+    traceVia(g, s, tr);
+    return;
+  }
+  if (s.x1 != s.x2 && s.y1 != s.y2) {
+    ++rep.malformedSegments;
+    rep.note("net " + netName + ": diagonal segment");
+    return;
+  }
+  traceWire(g, s, tr);
+}
+
+/** Finds a net of the design by name (null if it has none). */
+const Net *findNet(const Design &d, const std::string &name) {
+  for (const Net &n : d.nets) {
+    if (n.name == name) {
+      return &n;
+    }
+  }
+  return nullptr;
+}
+
+/** Charges a net's edges to the usage arrays and its length to the report. */
+void chargeUsage(const RoutingGrid &g, const NetTrace &tr, int width, std::vector<int> &husage,
+                 std::vector<int> &vusage, Report &rep) {
+  // The ISPD capacity model measures available space, not
+  // track count: an edge's utilization is the sum of the widths of the nets
+  // crossing it plus the layer minimum spacing once per net. So a net on
+  // layer l consumes (minWidth + minSpacing[l]) units, not 1.
+  for (size_t e : tr.hEdges) {
+    int l = static_cast<int>(e / (static_cast<size_t>(g.ny) * (g.nx - 1)));
+    husage[e] += width + g.minSpacing[l];
+  }
+  for (size_t e : tr.vEdges) {
+    int l = static_cast<int>(e / (static_cast<size_t>(g.ny - 1) * g.nx));
+    vusage[e] += width + g.minSpacing[l];
+  }
+  // Wirelength is reported in tile-to-tile steps, unweighted, as the contest
+  // scoring defines it.
+  rep.wirelength += static_cast<long long>(tr.hEdges.size() + tr.vEdges.size());
+}
+
+/** Checks that all pins of a net lie in one component of its routed subgraph. */
+void checkConnectivity(const RoutingGrid &g, const Net &net, const std::string &netName, const NetTrace &tr,
+                       Report &rep) {
+  if (net.pins.size() <= 1) {
+    return;
+  }
+  if (tr.nodes.empty()) {
+    ++rep.unroutedNets;
+    rep.note("net " + netName + ": multi pin net with no route");
+    return;
+  }
+  std::vector<long long> nodeList(tr.nodes.begin(), tr.nodes.end());
+  std::sort(nodeList.begin(), nodeList.end());
+  auto idOf = [&](long long k) -> int {
+    auto it = std::lower_bound(nodeList.begin(), nodeList.end(), k);
+    if (it == nodeList.end() || *it != k) {
+      return -1;
+    }
+    return static_cast<int>(it - nodeList.begin());
+  };
+  DisjointSet ds;
+  for (size_t i = 0; i < nodeList.size(); ++i) {
+    ds.add();
+  }
+  for (auto &lk : tr.links) {
+    int a = idOf(lk.first), b = idOf(lk.second);
+    if (a >= 0 && b >= 0) {
+      ds.unite(a, b);
+    }
+  }
+  int root = -1;
+  bool missing = false, split = false;
+  for (const Pin &p : net.pins) {
+    // The route must reach the pin's exact declared layer, not merely its
+    // tile on some other layer. The official ISPD scorer checks reachability
+    // this way (eval2008.pl does the BFS keyed on the pin's own layer with
+    // no fallback), so a looser check here would pass solutions the real
+    // scorer rejects.
+    int pid = idOf(tileKey(g, p.x, p.y, p.layer));
+    if (pid < 0) {
+      missing = true;
+      continue;
+    }
+    int r = ds.find(pid);
+    if (root < 0) {
+      root = r;
+    } else if (r != root) {
+      split = true;
+    }
+  }
+  if (missing) {
+    ++rep.netsWithMissingPins;
+    rep.note("net " + netName + ": route does not reach every pin");
+  }
+  if (split) {
+    ++rep.disconnectedNets;
+    rep.note("net " + netName + ": route is in more than one piece");
+  }
+}
+
+/** Notes the nets of the design that the solution file does not contain, except the exempt ones. */
+void checkMissingNets(const Design &d, const std::unordered_set<std::string> &routed, Report &rep) {
   // The contest rules exempt two categories: nets with more than 1000 pins,
   // and nets whose pins all land in a single tile. Flagging those as errors
   // would produce thousands of false positives on a real benchmark, which is
@@ -410,21 +401,47 @@ Report verify(const Design &d, const std::vector<RoutedNet> &sol) {
       rep.note("net " + n.name + ": missing from the solution file");
     }
   }
+}
 
-  // Congestion.
-  auto scan = [&](const std::vector<int> &use, const std::vector<int> &cap) {
-    for (size_t i = 0; i < use.size(); ++i) {
-      int ov = use[i] - cap[i];
-      if (ov > 0) {
-        rep.totalOverflow += ov;
-        rep.maxOverflow = std::max(rep.maxOverflow, ov);
-        ++rep.overflowedEdges;
-      }
+/** Adds an edge array's overflow (use above capacity) to the report's totals. */
+void scanOverflow(const std::vector<int> &use, const std::vector<int> &cap, Report &rep) {
+  for (size_t i = 0; i < use.size(); ++i) {
+    int ov = use[i] - cap[i];
+    if (ov > 0) {
+      rep.totalOverflow += ov;
+      rep.maxOverflow = std::max(rep.maxOverflow, ov);
+      ++rep.overflowedEdges;
     }
-  };
-  scan(husage, g.hcap);
-  scan(vusage, g.vcap);
+  }
+}
 
+} // namespace
+
+Report verify(const Design &d, const std::vector<RoutedNet> &sol) {
+  const RoutingGrid &g = d.grid;
+  Report rep;
+  std::vector<int> husage(g.hCount(), 0);
+  std::vector<int> vusage(g.vCount(), 0);
+  // Index the solution by net name so missing nets are detectable.
+  std::unordered_set<std::string> routed;
+  routed.reserve(sol.size() * 2);
+  for (const RoutedNet &rn : sol) {
+    routed.insert(rn.name);
+    NetTrace tr;
+    for (const Segment &s : rn.segs) {
+      traceSegment(g, rn.name, s, tr, rep);
+    }
+    rep.viaCount += tr.vias;
+    // Find this net in the design so we can check its pins and width.
+    const Net *net = findNet(d, rn.name);
+    chargeUsage(g, tr, net ? net->minWidth : 1, husage, vusage, rep);
+    if (net) {
+      checkConnectivity(g, *net, rn.name, tr, rep);
+    }
+  }
+  checkMissingNets(d, routed, rep);
+  scanOverflow(husage, g.hcap, rep);
+  scanOverflow(vusage, g.vcap, rep);
   return rep;
 }
 

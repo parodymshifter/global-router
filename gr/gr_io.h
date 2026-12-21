@@ -388,65 +388,108 @@ inline Design readGrText(const std::string &text, const std::string &name,
   return d;
 }
 
-inline Design readGrTextChecked(Tokens &tk, const std::string &name,
-                                std::vector<std::string> *warnings, std::vector<std::string> &noted, size_t &nNoted) {
-  auto note = [&](int line, const std::string &msg) {
+/** What the steps of reading one .gr text share: the tokens, where problems go, and the design being filled in. */
+struct GrReadState {
+  Tokens &tk;
+  const std::string &name;
+  std::vector<std::string> *warnings;
+  std::vector<std::string> &noted;
+  size_t &nNoted;
+  Design d;
+
+  /** Records a problem at `line`; only the first kMaxNoted are kept, every one is counted. */
+  void note(int line, const std::string &msg) {
     if (noted.size() < kMaxNoted) {
       noted.push_back(tk.where(line) + msg);
     }
     ++nNoted;
-  };
-  Design d;
-  RoutingGrid &g = d.grid;
-  auto warn = [&](int line, const std::string &msg) {
+  }
+
+  /** Reports a harmless oddity at `line`, to `warnings` when given, else to standard error. */
+  void warn(int line, const std::string &msg) {
     std::string w = name + ":" + std::to_string(line) + ": " + msg;
     if (warnings) {
       warnings->push_back(w);
     } else {
       std::cerr << "warning: " << w << "\n";
     }
-  };
-  const long long kIntMax = std::numeric_limits<int>::max();
+  }
+};
 
+/** Reads one per-layer vector introduced by one or two keywords (w2 may be null). */
+inline std::vector<int> readLayerVector(GrReadState &st, const char *w1, const char *w2, long long lo,
+                                        const std::string &what) {
+  const long long kIntMax = std::numeric_limits<int>::max();
+  st.tk.expectKeyword(w1);
+  if (w2) {
+    st.tk.expectKeyword(w2);
+  }
+  std::vector<int> v(st.d.grid.nLayers);
+  for (int i = 0; i < st.d.grid.nLayers; ++i) {
+    v[i] = st.tk.nextIntIn(lo, kIntMax, what + " of layer " + std::to_string(i + 1));
+  }
+  return v;
+}
+
+/** Reads the grid size, the per-layer vectors and the tile geometry, then allocates the grid. */
+inline void readGrHeader(GrReadState &st) {
+  const long long kIntMax = std::numeric_limits<int>::max();
+  Tokens &tk = st.tk;
+  RoutingGrid &g = st.d.grid;
   tk.expectKeyword("grid");
   g.nx = tk.nextIntIn(1, kIntMax, "grid width");
   g.ny = tk.nextIntIn(1, kIntMax, "grid height");
   g.nLayers = tk.nextIntIn(1, kIntMax, "layer count");
-
-  auto readVector = [&](const char *w1, const char *w2, long long lo, const std::string &what) {
-    tk.expectKeyword(w1);
-    if (w2) {
-      tk.expectKeyword(w2);
-    }
-    std::vector<int> v(g.nLayers);
-    for (int i = 0; i < g.nLayers; ++i) {
-      v[i] = tk.nextIntIn(lo, kIntMax, what + " of layer " + std::to_string(i + 1));
-    }
-    return v;
-  };
-
-  g.vCapLayer = readVector("vertical", "capacity", 0, "vertical capacity");
-  g.hCapLayer = readVector("horizontal", "capacity", 0, "horizontal capacity");
-  g.minWidth = readVector("minimum", "width", 1, "minimum width");
-  g.minSpacing = readVector("minimum", "spacing", 0, "minimum spacing");
-  g.viaSpacing = readVector("via", "spacing", 0, "via spacing");
-
+  g.vCapLayer = readLayerVector(st, "vertical", "capacity", 0, "vertical capacity");
+  g.hCapLayer = readLayerVector(st, "horizontal", "capacity", 0, "horizontal capacity");
+  g.minWidth = readLayerVector(st, "minimum", "width", 1, "minimum width");
+  g.minSpacing = readLayerVector(st, "minimum", "spacing", 0, "minimum spacing");
+  g.viaSpacing = readLayerVector(st, "via", "spacing", 0, "via spacing");
   g.llx = tk.nextInt();
   g.lly = tk.nextInt();
   g.tileW = tk.nextIntIn(1, kIntMax, "tile width");
   g.tileH = tk.nextIntIn(1, kIntMax, "tile height");
-
   g.allocate();
+}
 
+/** Reads one pin record (x y layer) of net `n`, noting a layer or position outside the grid. */
+inline Pin readGrPin(GrReadState &st, const Net &n, int p, int numPins) {
+  Tokens &tk = st.tk;
+  const RoutingGrid &g = st.d.grid;
+  const int pl = tk.expectRecord(3, "net " + n.name + ": pin " + std::to_string(p + 1) + " of " +
+                                        std::to_string(numPins) + " (x y layer)");
+  long long px = tk.nextInt();
+  long long py = tk.nextInt();
+  long long layer = tk.nextInt();
+  Pin pin;
+  pin.x = g.colOf(px);
+  pin.y = g.rowOf(py);
+  if (layer < 1 || layer > g.nLayers) {
+    st.note(pl, "net " + n.name + ": pin layer " + std::to_string(layer) + " is not in 1.." +
+                    std::to_string(g.nLayers));
+    layer = 1; // noted; read on (the design is not used)
+  }
+  pin.layer = static_cast<int>(layer) - 1; // file layers are one based
+  if (!g.inBounds(pin.x, pin.y, pin.layer)) {
+    st.note(pl, "net " + n.name + ": pin (" + std::to_string(px) + ", " + std::to_string(py) +
+                    ") is outside the grid (tile " + std::to_string(pin.x) + ", " + std::to_string(pin.y) + " of " +
+                    std::to_string(g.nx) + " x " + std::to_string(g.ny) + ")");
+  }
+  return pin;
+}
+
+/** Reads the net count and every net with its pins, noting repeated names and ids. */
+inline void readGrNets(GrReadState &st) {
+  const long long kIntMax = std::numeric_limits<int>::max();
+  Tokens &tk = st.tk;
   tk.expectKeyword("num");
   tk.expectKeyword("net");
   const int numNets = tk.nextIntIn(0, kIntMax, "net count");
-  d.nets.reserve(static_cast<size_t>(numNets));
+  st.d.nets.reserve(static_cast<size_t>(numNets));
   std::unordered_set<std::string> names;
   std::unordered_set<long long> ids;
   names.reserve(static_cast<size_t>(numNets));
   ids.reserve(static_cast<size_t>(numNets));
-
   for (int i = 0; i < numNets; ++i) {
     Net n;
     const int hl = tk.expectRecord(4, "net " + std::to_string(i + 1) + " of " + std::to_string(numNets) +
@@ -456,90 +499,97 @@ inline Design readGrTextChecked(Tokens &tk, const std::string &name,
     const int numPins = tk.nextIntIn(1, kIntMax, "net " + n.name + ": pin count");
     n.minWidth = tk.nextIntIn(1, kIntMax, "net " + n.name + ": minimum width");
     if (!names.insert(n.name).second) {
-      note(hl, "net name " + n.name + " appears twice");
+      st.note(hl, "net name " + n.name + " appears twice");
     }
     if (!ids.insert(n.id).second) {
-      note(hl, "net " + n.name + ": id " + std::to_string(n.id) + " is used by another net");
+      st.note(hl, "net " + n.name + ": id " + std::to_string(n.id) + " is used by another net");
     }
     n.pins.reserve(static_cast<size_t>(numPins));
     for (int p = 0; p < numPins; ++p) {
-      const int pl = tk.expectRecord(3, "net " + n.name + ": pin " + std::to_string(p + 1) + " of " +
-                                            std::to_string(numPins) + " (x y layer)");
-      long long px = tk.nextInt();
-      long long py = tk.nextInt();
-      long long layer = tk.nextInt();
-      Pin pin;
-      pin.x = g.colOf(px);
-      pin.y = g.rowOf(py);
-      if (layer < 1 || layer > g.nLayers) {
-        note(pl, "net " + n.name + ": pin layer " + std::to_string(layer) + " is not in 1.." +
-                     std::to_string(g.nLayers));
-        layer = 1; // noted; read on (the design is not used)
-      }
-      pin.layer = static_cast<int>(layer) - 1; // file layers are one based
-      if (!g.inBounds(pin.x, pin.y, pin.layer)) {
-        note(pl, "net " + n.name + ": pin (" + std::to_string(px) + ", " + std::to_string(py) +
-                     ") is outside the grid (tile " + std::to_string(pin.x) + ", " + std::to_string(pin.y) +
-                     " of " + std::to_string(g.nx) + " x " + std::to_string(g.ny) + ")");
-      }
-      n.pins.push_back(pin);
+      n.pins.push_back(readGrPin(st, n, p, numPins));
     }
-    d.nets.push_back(std::move(n));
+    st.d.nets.push_back(std::move(n));
   }
+}
 
-  // Capacity adjustments: optional as a block.
-  if (!tk.done()) {
-    tk.expectRecord(1, "the capacity adjustment count");
-    const int numAdj = tk.nextIntIn(0, kIntMax, "capacity adjustment count");
-    std::unordered_map<long long, int> seenH, seenV; // edge index -> adjusted capacity
-    for (int a = 0; a < numAdj; ++a) {
-      const int al = tk.expectRecord(7, "capacity adjustment " + std::to_string(a + 1) + " of " +
-                                            std::to_string(numAdj) + " (col row layer col row layer capacity)");
-      int c1 = tk.nextIntIn(0, kIntMax, "adjustment column");
-      int r1 = tk.nextIntIn(0, kIntMax, "adjustment row");
-      int l1 = tk.nextIntIn(1, kIntMax, "adjustment layer") - 1;
-      int c2 = tk.nextIntIn(0, kIntMax, "adjustment column");
-      int r2 = tk.nextIntIn(0, kIntMax, "adjustment row");
-      int l2 = tk.nextIntIn(1, kIntMax, "adjustment layer") - 1;
-      int cap = tk.nextIntIn(0, kIntMax, "adjusted capacity");
-      if (!g.inBounds(c1, r1, l1) || !g.inBounds(c2, r2, l2)) {
-        note(al, "capacity adjustment refers to a tile outside the grid (tile indices, not real coordinates, "
-                 "are expected here)");
-        continue; // no edge to adjust
-      }
-      if (l1 != l2) {
-        note(al, "capacity adjustment joins layers " + std::to_string(l1 + 1) + " and " + std::to_string(l2 + 1) +
-                     " (vias have no capacity in this format)");
-        continue;
-      }
-      const bool h = r1 == r2 && std::abs(c1 - c2) == 1, v = c1 == c2 && std::abs(r1 - r2) == 1;
-      if (!h && !v) {
-        note(al, "capacity adjustment joins tiles that are not neighbours");
-        continue;
-      }
-      const int def = h ? g.hCapLayer[l1] : g.vCapLayer[l1];
-      if (cap > def) {
-        note(al, "capacity adjustment raises a " + std::string(h ? "horizontal" : "vertical") + " edge on layer " +
-                     std::to_string(l1 + 1) + " to " + std::to_string(cap) + ", above the layer's default " +
-                     std::to_string(def) + " (the format reduces capacity)");
-      }
-      const size_t e = h ? g.hIndex(std::min(c1, c2), r1, l1) : g.vIndex(c1, std::min(r1, r2), l1);
-      auto &seen = h ? seenH : seenV;
-      auto [it, fresh] = seen.emplace(static_cast<long long>(e), cap);
-      if (!fresh) {
-        if (it->second != cap) {
-          note(al, "capacity adjustment sets an edge already adjusted to " + std::to_string(it->second) + " to " +
-                       std::to_string(cap));
-        }
-        warn(al, "the same capacity adjustment appears twice");
-      }
-      (h ? g.hcap : g.vcap)[e] = cap;
-    }
+/** Edges already adjusted, by edge index, so a repeated adjustment is noticed. */
+struct SeenAdjustments {
+  std::unordered_map<long long, int> h, v;
+};
+
+/** Reads one capacity adjustment (col row layer col row layer capacity) and applies it, or notes why not. */
+inline void readGrAdjustment(GrReadState &st, int a, int numAdj, SeenAdjustments &seenAll) {
+  const long long kIntMax = std::numeric_limits<int>::max();
+  Tokens &tk = st.tk;
+  RoutingGrid &g = st.d.grid;
+  const int al = tk.expectRecord(7, "capacity adjustment " + std::to_string(a + 1) + " of " +
+                                        std::to_string(numAdj) + " (col row layer col row layer capacity)");
+  int c1 = tk.nextIntIn(0, kIntMax, "adjustment column");
+  int r1 = tk.nextIntIn(0, kIntMax, "adjustment row");
+  int l1 = tk.nextIntIn(1, kIntMax, "adjustment layer") - 1;
+  int c2 = tk.nextIntIn(0, kIntMax, "adjustment column");
+  int r2 = tk.nextIntIn(0, kIntMax, "adjustment row");
+  int l2 = tk.nextIntIn(1, kIntMax, "adjustment layer") - 1;
+  int cap = tk.nextIntIn(0, kIntMax, "adjusted capacity");
+  if (!g.inBounds(c1, r1, l1) || !g.inBounds(c2, r2, l2)) {
+    st.note(al, "capacity adjustment refers to a tile outside the grid (tile indices, not real coordinates, "
+                "are expected here)");
+    return; // no edge to adjust
   }
+  if (l1 != l2) {
+    st.note(al, "capacity adjustment joins layers " + std::to_string(l1 + 1) + " and " + std::to_string(l2 + 1) +
+                    " (vias have no capacity in this format)");
+    return;
+  }
+  const bool h = r1 == r2 && std::abs(c1 - c2) == 1, v = c1 == c2 && std::abs(r1 - r2) == 1;
+  if (!h && !v) {
+    st.note(al, "capacity adjustment joins tiles that are not neighbours");
+    return;
+  }
+  const int def = h ? g.hCapLayer[l1] : g.vCapLayer[l1];
+  if (cap > def) {
+    st.note(al, "capacity adjustment raises a " + std::string(h ? "horizontal" : "vertical") + " edge on layer " +
+                    std::to_string(l1 + 1) + " to " + std::to_string(cap) + ", above the layer's default " +
+                    std::to_string(def) + " (the format reduces capacity)");
+  }
+  const size_t e = h ? g.hIndex(std::min(c1, c2), r1, l1) : g.vIndex(c1, std::min(r1, r2), l1);
+  auto &seen = h ? seenAll.h : seenAll.v;
+  auto [it, fresh] = seen.emplace(static_cast<long long>(e), cap);
+  if (!fresh) {
+    if (it->second != cap) {
+      st.note(al, "capacity adjustment sets an edge already adjusted to " + std::to_string(it->second) + " to " +
+                      std::to_string(cap));
+    }
+    st.warn(al, "the same capacity adjustment appears twice");
+  }
+  (h ? g.hcap : g.vcap)[e] = cap;
+}
+
+/** Reads the optional capacity adjustment block. */
+inline void readGrAdjustments(GrReadState &st) {
+  const long long kIntMax = std::numeric_limits<int>::max();
+  if (st.tk.done()) {
+    return;
+  }
+  st.tk.expectRecord(1, "the capacity adjustment count");
+  const int numAdj = st.tk.nextIntIn(0, kIntMax, "capacity adjustment count");
+  SeenAdjustments seen; // edge index -> adjusted capacity
+  for (int a = 0; a < numAdj; ++a) {
+    readGrAdjustment(st, a, numAdj, seen);
+  }
+}
+
+/** Reads a whole .gr text, noting every problem in `noted` (the design is not usable if any was noted). */
+inline Design readGrTextChecked(Tokens &tk, const std::string &name,
+                                std::vector<std::string> *warnings, std::vector<std::string> &noted, size_t &nNoted) {
+  GrReadState st{tk, name, warnings, noted, nNoted, Design{}};
+  readGrHeader(st);
+  readGrNets(st);
+  readGrAdjustments(st);
   if (!tk.done()) {
     tk.error(tk.line(), "unexpected '" + tk.peek() + "' after the end of the design");
   }
-  return d;
+  return std::move(st.d);
 }
 
 inline Design readGr(const std::string &path) {
