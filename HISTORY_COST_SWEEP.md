@@ -21615,3 +21615,9 @@ name with the function's name in front (`Scratch` was defined in two functions).
 `--selftest` pass; 2024 mempool_tile_rank solution `b054d5b1e7c63332`; 2025 ariane fallback `d59ca236977cfd80`; adaptec1 through the standard
 2008 flow with the slow tier off (`prove08.sh`) route `c65d6989a8055a7d` (the Part 284 hash). Part 284's coverage of these functions is 93 to 100%.
 Left in the batch: `loadTimingTree` driver 91 source lines, `buildNetTree` 77, and `TreeRowsScope` (a struct's method, not cut).
+
+**Batch c3 (2026-12-21: `pd39route.cpp`, `evictChains`, `bidirMSMV`, `rerouteNetPieces`).** The same script, now also cutting a long `for` / `while` /
+`if` statement into a `...Case` function of its body (a `continue` becomes `return`; a loop with `break` or `return` is left whole). Proof as in c1:
+warning-free `-O2` build, `--selftest` pass, 2024 `b054d5b1e7c63332`, 2025 `d59ca236977cfd80`, adaptec1 slow tier off `c65d6989a8055a7d`. Part 284's
+coverage of these three: 89 to 91%. Not split, and why: `patternStage2D` (preprocessor lines inside its body), the templated `runCommutingDagPlan` helper
+(its template parameters would have to be repeated on every part).

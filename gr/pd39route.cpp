@@ -3996,18 +3996,14 @@ bool gSearchBidir = false;
 bool gSearchBidirPotentials = false;
 std::atomic<long long> gBidirSearches{0}, gBidirFwd{0}, gBidirBwd{0}; // trace: searches and settled nodes per side
 
-bool bidirMSMV(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp, SearchRegion &region,
-               const std::vector<PathNode> &sources, const std::vector<Point> &sinks, int width, int x0, int y0,
-               int x1, int y1, MSMVResult &result, double &foundCost) {
-  const double inf = std::numeric_limits<double>::infinity();
-  const int amount = width + g.minSpacing[0];
-  SearchHeap &pf = region.heap, &pb = region.heapB;
+// bidirMSMV, part 1: the next statements of the test
+template <class T0, class T1, class T2> void bidirMSMVPart1(T0 &region, T1 &pf, T2 &pb) {
   pf.start(region.heapPos.data());
   pb.start(region.heapPosB.data());
-  // Part 199: the potentials (all zero unless PD39ROUTE_SEARCH_BIDIR=2)
-  const double hHalf = gSearchBidirPotentials ? 0.5 * heuristicScale(prices) : 0.0;
-  int tx0 = 0, tx1 = 0, ty0 = 0, ty1 = 0, ux0 = 0, ux1 = 0, uy0 = 0, uy1 = 0; // the sinks' box, the sources' box
-  bool haveT = false, haveS = false;
+}
+
+// bidirMSMV, part 2: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12> void bidirMSMVPart2(T0 &region, T1 &sources, T2 &sinks, T3 &tx0, T4 &tx1, T5 &ty0, T6 &ty1, T7 &ux0, T8 &ux1, T9 &uy0, T10 &uy1, T11 &haveT, T12 &haveS) {
   for (const Point &q : sinks) {
     if (region.inRegion(q.x, q.y)) {
       tx0 = haveT ? std::min(tx0, q.x) : q.x;
@@ -4026,15 +4022,10 @@ bool bidirMSMV(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp, 
       haveS = true;
     }
   }
-  auto pot = [&](int x, int y) {
-    if (hHalf == 0.0 || !haveT || !haveS) {
-      return 0.0;
-    }
-    const int dt = std::max({0, tx0 - x, x - tx1}) + std::max({0, ty0 - y, y - ty1});
-    const int ds = std::max({0, ux0 - x, x - ux1}) + std::max({0, uy0 - y, y - uy1});
-    return hHalf * static_cast<double>(dt - ds);
-  };
-  double pS = inf, pT = -inf;
+}
+
+// bidirMSMV, part 3: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7> void bidirMSMVPart3(T0 &region, T1 &sources, T2 &sinks, T3 &haveT, T4 &haveS, T5 &pot, T6 &pS, T7 &pT) {
   for (const PathNode &q : sources) {
     if (region.inRegion(q.x, q.y)) {
       pS = std::min(pS, pot(q.x, q.y));
@@ -4048,8 +4039,10 @@ bool bidirMSMV(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp, 
   if (!haveS || !haveT) {
     pS = pT = 0.0;
   }
-  const double off = pT - pS; // reduced cost of a path = its cost + off
-  int same = -1; // a source tile that is a sink: the empty route, as the one-ended search finds at its first pop
+}
+
+// bidirMSMV, part 4: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5> void bidirMSMVPart4(T0 &region, T1 &sources, T2 &pf, T3 &pot, T4 &pS, T5 &same) {
   for (const PathNode &s : sources) {
     if (!region.inRegion(s.x, s.y)) {
       continue;
@@ -4063,19 +4056,10 @@ bool bidirMSMV(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp, 
       pf.push(pot(s.x, s.y) - pS, i);
     }
   }
-  auto nodeOf = [&](int i) {
-    int x, y;
-    region.coordsOf2D(i, x, y);
-    return PathNode{x, y, 0};
-  };
-  if (same >= 0) {
-    ++gSearchPops;
-    result.found = true;
-    result.sinkIndex = region.sinkAt(same);
-    result.path.push_back(nodeOf(same));
-    foundCost = 0.0;
-    return true;
-  }
+}
+
+// bidirMSMV, part 5: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void bidirMSMVPart5(T0 &region, T1 &sinks, T2 &pb, T3 &pot, T4 &pT) {
   for (size_t k = 0; k < sinks.size(); ++k) {
     if (!region.inRegion(sinks[k].x, sinks[k].y)) {
       continue;
@@ -4088,11 +4072,10 @@ bool bidirMSMV(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp, 
     region.setDistB(i, 0.0, -1);
     pb.push(pT - pot(sinks[k].x, sinks[k].y), i);
   }
-  const bool growX0 = x0 > 0, growX1 = x1 < g.nx - 1, growY0 = y0 > 0, growY1 = y1 < g.ny - 1;
-  double mu = inf, minEdgeG = inf, topF = inf;
-  int meetF = -1, meetB = -1;
-  long long nf = 0, nb = 0;
-  const bool isH = lp.isH(0), isV = lp.isV(0);
+}
+
+// bidirMSMV, part 6: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21, class T22, class T23, class T24, class T25, class T26, class T27> void bidirMSMVPart6(T0 &g, T1 &prices, T2 &region, T3 &x0, T4 &y0, T5 &x1, T6 &y1, T7 &inf, T8 &amount, T9 &pf, T10 &pb, T11 &pot, T12 &pS, T13 &pT, T14 &off, T15 &growX0, T16 &growX1, T17 &growY0, T18 &growY1, T19 &mu, T20 &minEdgeG, T21 &topF, T22 &meetF, T23 &meetB, T24 &nf, T25 &nb, T26 &isH, T27 &isV) {
   for (;;) {
     const bool ef = pf.empty(), eb = pb.empty();
     topF = ef ? inf : pf.top().priority;
@@ -4165,16 +4148,17 @@ bool bidirMSMV(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp, 
       }
     }
   }
+}
+
+// bidirMSMV, part 7: the next statements of the test
+template <class T0, class T1> void bidirMSMVPart7(T0 &nf, T1 &nb) {
   gBidirSearches.fetch_add(1, std::memory_order_relaxed);
   gBidirFwd.fetch_add(nf, std::memory_order_relaxed);
   gBidirBwd.fetch_add(nb, std::memory_order_relaxed);
-  if (meetF < 0) {
-    return false;
-  }
-  // sources' side first, then the sinks' side; cut at the first sink tile and start at the last source tile before
-  // it (either can only happen across zero-cost edges), and drop any zero-cost loop, so the route is a simple path
-  // from one source tile to one sink tile, as the one-ended search's is.
-  std::vector<int> nodes;
+}
+
+// bidirMSMV, part 8: the next statements of the test
+template <class T0, class T1, class T2, class T3> void bidirMSMVPart8(T0 &region, T1 &meetF, T2 &meetB, T3 &nodes) {
   for (int i = meetF; i != -1; i = region.parent[i]) {
     nodes.push_back(i);
   }
@@ -4182,20 +4166,29 @@ bool bidirMSMV(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp, 
   for (int i = meetB; i != -1; i = region.parentB[i]) {
     nodes.push_back(i);
   }
-  size_t end = nodes.size() - 1;
+}
+
+// bidirMSMV, part 9: the next statements of the test
+template <class T0, class T1, class T2> void bidirMSMVPart9(T0 &region, T1 &nodes, T2 &end) {
   for (size_t k = 0; k < nodes.size(); ++k) {
     if (region.sinkAt(nodes[k]) >= 0) {
       end = k;
       break;
     }
   }
-  size_t begin = 0;
+}
+
+// bidirMSMV, part 10: the next statements of the test
+template <class T0, class T1, class T2, class T3> void bidirMSMVPart10(T0 &region, T1 &nodes, T2 &end, T3 &begin) {
   for (size_t k = 0; k <= end; ++k) {
     if (region.peek(nodes[k]) == 0.0 && region.parent[nodes[k]] == -1) {
       begin = k;
     }
   }
-  std::vector<int> simple;
+}
+
+// bidirMSMV, part 11: Part 199: with potentials an unsettled border node b has g(b) + p(b) - pS >= the forward top, and the rest of a
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15> void bidirMSMVPart11(T0 &region, T1 &result, T2 &foundCost, T3 &pS, T4 &nodeOf, T5 &growX0, T6 &growX1, T7 &growY0, T8 &growY1, T9 &mu, T10 &minEdgeG, T11 &topF, T12 &nodes, T13 &end, T14 &begin, T15 &simple) {
   for (size_t k = begin; k <= end; ++k) {
     const auto it = std::find(simple.begin(), simple.end(), nodes[k]);
     if (it != simple.end()) {
@@ -4218,6 +4211,64 @@ bool bidirMSMV(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp, 
   if (result.boxLimited) {
     gBoxLimited = true;
   }
+}
+
+bool bidirMSMV(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp, SearchRegion &region,
+               const std::vector<PathNode> &sources, const std::vector<Point> &sinks, int width, int x0, int y0,
+               int x1, int y1, MSMVResult &result, double &foundCost) {
+  const double inf = std::numeric_limits<double>::infinity();
+  const int amount = width + g.minSpacing[0];
+  SearchHeap &pf = region.heap, &pb = region.heapB;
+  bidirMSMVPart1(region, pf, pb);
+  const double hHalf = gSearchBidirPotentials ? 0.5 * heuristicScale(prices) : 0.0;
+  int tx0 = 0, tx1 = 0, ty0 = 0, ty1 = 0, ux0 = 0, ux1 = 0, uy0 = 0, uy1 = 0; // the sinks' box, the sources' box
+  bool haveT = false, haveS = false;
+  bidirMSMVPart2(region, sources, sinks, tx0, tx1, ty0, ty1, ux0, ux1, uy0, uy1, haveT, haveS);
+  auto pot = [&](int x, int y) {
+    if (hHalf == 0.0 || !haveT || !haveS) {
+      return 0.0;
+    }
+    const int dt = std::max({0, tx0 - x, x - tx1}) + std::max({0, ty0 - y, y - ty1});
+    const int ds = std::max({0, ux0 - x, x - ux1}) + std::max({0, uy0 - y, y - uy1});
+    return hHalf * static_cast<double>(dt - ds);
+  };
+  double pS = inf, pT = -inf;
+  bidirMSMVPart3(region, sources, sinks, haveT, haveS, pot, pS, pT);
+  const double off = pT - pS; // reduced cost of a path = its cost + off
+  int same = -1; // a source tile that is a sink: the empty route, as the one-ended search finds at its first pop
+  bidirMSMVPart4(region, sources, pf, pot, pS, same);
+  auto nodeOf = [&](int i) {
+    int x, y;
+    region.coordsOf2D(i, x, y);
+    return PathNode{x, y, 0};
+  };
+  if (same >= 0) {
+    ++gSearchPops;
+    result.found = true;
+    result.sinkIndex = region.sinkAt(same);
+    result.path.push_back(nodeOf(same));
+    foundCost = 0.0;
+    return true;
+  }
+  bidirMSMVPart5(region, sinks, pb, pot, pT);
+  const bool growX0 = x0 > 0, growX1 = x1 < g.nx - 1, growY0 = y0 > 0, growY1 = y1 < g.ny - 1;
+  double mu = inf, minEdgeG = inf, topF = inf;
+  int meetF = -1, meetB = -1;
+  long long nf = 0, nb = 0;
+  const bool isH = lp.isH(0), isV = lp.isV(0);
+  bidirMSMVPart6(g, prices, region, x0, y0, x1, y1, inf, amount, pf, pb, pot, pS, pT, off, growX0, growX1, growY0, growY1, mu, minEdgeG, topF, meetF, meetB, nf, nb, isH, isV);
+  bidirMSMVPart7(nf, nb);
+  if (meetF < 0) {
+    return false;
+  }
+  std::vector<int> nodes;
+  bidirMSMVPart8(region, meetF, meetB, nodes);
+  size_t end = nodes.size() - 1;
+  bidirMSMVPart9(region, nodes, end);
+  size_t begin = 0;
+  bidirMSMVPart10(region, nodes, end, begin);
+  std::vector<int> simple;
+  bidirMSMVPart11(region, result, foundCost, pS, nodeOf, growX0, growX1, growY0, growY1, mu, minEdgeG, topF, nodes, end, begin, simple);
   return true;
 }
 
@@ -5369,165 +5420,234 @@ template <class T0, class T1, class T2, class T3, class T4> void shiftLegalPiece
   }
 }
 
+// shiftLegalPiecesPart2Case, part 1: the next statements of the test
+template <class T0, class T1> void shiftLegalPiecesPart2CasePart1(T0 &rn, T1 &ue) {
+  for (const ChargeRecord &c : rn.charges) {
+    for (int t = c.a; t < c.b; ++t) {
+      ue.push_back(c.horizontal ? ShiftLegalPiecesUE{true, t, c.cross} : ShiftLegalPiecesUE{false, c.cross, t});
+    }
+  }
+}
+
+// shiftLegalPiecesPart2Case, part 2: the next statements of the test
+template <class T0, class T1, class T2> void shiftLegalPiecesPart2CasePart2(T0 &ue, T1 &target, T2 &any) {
+  for (const ShiftLegalPiecesUE &u : ue) {
+    any = any || target(u);
+  }
+}
+
+// shiftLegalPiecesPart2Case, part 3: the next statements of the test
+template <class T0> void shiftLegalPiecesPart2CasePart3(T0 &out) {
+  ++out.candidates;
+}
+
+// shiftLegalPiecesPart2Case, part 4: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void shiftLegalPiecesPart2CasePart4(T0 &key, T1 &ue, T2 &adj, T3 &seenE, T4 &dup) {
+  for (int i = 0; i < static_cast<int>(ue.size()); ++i) {
+    const long long a = key(ue[i].x, ue[i].y), b = ue[i].h ? key(ue[i].x + 1, ue[i].y) : key(ue[i].x, ue[i].y + 1);
+    dup = dup || !seenE.insert({a, b}).second;
+    adj[a].push_back(i);
+    adj[b].push_back(i);
+  }
+}
+
+// shiftLegalPiecesPart2Case, part 5: the next statements of the test
+template <class T0, class T1, class T2> void shiftLegalPiecesPart2CasePart5(T0 &key, T1 &rn, T2 &pins) {
+  for (const Point &p : rn.pts) {
+    pins.insert(key(p.x, p.y));
+  }
+}
+
+// shiftLegalPiecesPart2CasePart6CasePart1Case, part 1: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void shiftLegalPiecesPart2CasePart6CasePart1CasePart1(T0 &adj, T1 &isKey, T2 &other, T3 &done, T4 &piece, T5 &t, T6 &e) {
+  while (true) {
+    piece.push_back(e);
+    done[e] = 1;
+    t = other(e, t);
+    if (isKey(t)) {
+      break;
+    }
+    e = adj[t][0] == e ? adj[t][1] : adj[t][0];
+  }
+}
+
+// shiftLegalPiecesPart2CasePart6CasePart1Case, part 2: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void shiftLegalPiecesPart2CasePart6CasePart1CasePart2(T0 &ue, T1 &target, T2 &piece, T3 &horiz, T4 &cross, T5 &straight, T6 &hasTarget, T7 &lo, T8 &hi) {
+  for (int i : piece) {
+    straight = straight && ue[i].h == horiz && (horiz ? ue[i].y : ue[i].x) == cross;
+    hasTarget = hasTarget || target(ue[i]);
+    const int at = horiz ? ue[i].x : ue[i].y;
+    lo = std::min(lo, at);
+    hi = std::max(hi, at + 1);
+  }
+}
+
+// shiftLegalPiecesPart2CasePart6CasePart1Case, part 3: the U's tiles other than its two ends must not be on the net already
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15> void shiftLegalPiecesPart2CasePart6CasePart1CasePart3(T0 &g, T1 &usage, T2 &k, T3 &out, T4 &key, T5 &amount, T6 &ue, T7 &edgeOf, T8 &room, T9 &adj, T10 &shifted, T11 &piece, T12 &horiz, T13 &cross, T14 &lo, T15 &hi) {
+  for (int m = 1; m <= k && !shifted; ++m) {
+    for (int sgn : {1, -1}) {
+      const int off = sgn * m, c2 = cross + off;
+      if (c2 < 0 || c2 >= (horiz ? g.ny : g.nx)) {
+        continue;
+      }
+      std::vector<ShiftLegalPiecesUE> fresh;
+      auto jog = [&](int along) { // the edges from (along, cross) to (along, c2)
+        for (int c = std::min(cross, c2); c < std::max(cross, c2); ++c) {
+          fresh.push_back(horiz ? ShiftLegalPiecesUE{false, along, c} : ShiftLegalPiecesUE{true, c, along});
+        }
+      };
+      jog(lo);
+      for (int a = lo; a < hi; ++a) {
+        fresh.push_back(horiz ? ShiftLegalPiecesUE{true, a, c2} : ShiftLegalPiecesUE{false, c2, a});
+      }
+      jog(hi);
+      bool ok = true;
+      for (const ShiftLegalPiecesUE &u : fresh) {
+        ok = ok && room(u);
+      }
+      // the U's tiles other than its two ends must not be on the net already
+      const long long endA = horiz ? key(lo, cross) : key(cross, lo), endB = horiz ? key(hi, cross) : key(cross, hi);
+      for (const ShiftLegalPiecesUE &u : fresh) {
+        if (!ok) {
+          break;
+        }
+        for (long long tt : {key(u.x, u.y), u.h ? key(u.x + 1, u.y) : key(u.x, u.y + 1)}) {
+          if (tt != endA && tt != endB && adj.count(tt)) {
+            ok = false;
+            break;
+          }
+        }
+      }
+      if (!ok) {
+        continue;
+      }
+      for (int i : piece) {
+        (ue[i].h ? usage.h : usage.v)[edgeOf(ue[i])] -= amount;
+      }
+      for (const ShiftLegalPiecesUE &u : fresh) {
+        (u.h ? usage.h : usage.v)[edgeOf(u)] += amount;
+      }
+      std::vector<char> inPiece(ue.size(), 0);
+      for (int i : piece) {
+        inPiece[i] = 1;
+      }
+      std::vector<ShiftLegalPiecesUE> next;
+      for (size_t i = 0; i < ue.size(); ++i) {
+        if (!inPiece[i]) {
+          next.push_back(ue[i]);
+        }
+      }
+      next.insert(next.end(), fresh.begin(), fresh.end());
+      ue = std::move(next);
+      out.wireAdded += static_cast<long long>(fresh.size()) - static_cast<long long>(piece.size());
+      ++out.shifted;
+      shifted = true;
+      break;
+    }
+  }
+}
+
+// shiftLegalPiecesPart2CasePart6CasePart1Case: the body of a loop of shiftLegalPiecesPart2CasePart6CasePart1.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16> void shiftLegalPiecesPart2CasePart6CasePart1Case(T0 &g, T1 &usage, T2 &k, T3 &out, T4 &key, T5 &amount, T6 &ue, T7 &edgeOf, T8 &room, T9 &target, T10 &adj, T11 &isKey, T12 &other, T13 &shifted, T14 &done, T15 &it, T16 &start) {
+  if (done[start] || shifted) {
+    return;
+  }
+  std::vector<int> piece;
+  long long t = it->first;
+  int e = start;
+  shiftLegalPiecesPart2CasePart6CasePart1CasePart1(adj, isKey, other, done, piece, t, e);
+  const bool horiz = ue[piece[0]].h;
+  const int cross = horiz ? ue[piece[0]].y : ue[piece[0]].x;
+  bool straight = true, hasTarget = false;
+  int lo = std::numeric_limits<int>::max(), hi = std::numeric_limits<int>::min();
+  shiftLegalPiecesPart2CasePart6CasePart1CasePart2(ue, target, piece, horiz, cross, straight, hasTarget, lo, hi);
+  if (!straight || !hasTarget) {
+    return;
+  }
+  shiftLegalPiecesPart2CasePart6CasePart1CasePart3(g, usage, k, out, key, amount, ue, edgeOf, room, adj, shifted, piece, horiz, cross, lo, hi);
+}
+
+// shiftLegalPiecesPart2CasePart6Case, part 1: the U's tiles other than its two ends must not be on the net already
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15> void shiftLegalPiecesPart2CasePart6CasePart1(T0 &g, T1 &usage, T2 &k, T3 &out, T4 &key, T5 &amount, T6 &ue, T7 &edgeOf, T8 &room, T9 &target, T10 &adj, T11 &isKey, T12 &other, T13 &shifted, T14 &done, T15 &it) {
+  for (int start : it->second) {
+    shiftLegalPiecesPart2CasePart6CasePart1Case(g, usage, k, out, key, amount, ue, edgeOf, room, target, adj, isKey, other, shifted, done, it, start);
+  }
+}
+
+// shiftLegalPiecesPart2CasePart6Case: the body of a loop of shiftLegalPiecesPart2CasePart6.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15> void shiftLegalPiecesPart2CasePart6Case(T0 &g, T1 &usage, T2 &k, T3 &out, T4 &key, T5 &amount, T6 &ue, T7 &edgeOf, T8 &room, T9 &target, T10 &adj, T11 &isKey, T12 &other, T13 &shifted, T14 &done, T15 &it) {
+  if (!isKey(it->first)) {
+    return;
+  }
+  shiftLegalPiecesPart2CasePart6CasePart1(g, usage, k, out, key, amount, ue, edgeOf, room, target, adj, isKey, other, shifted, done, it);
+}
+
+// shiftLegalPiecesPart2Case, part 6: the U's tiles other than its two ends must not be on the net already
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14> void shiftLegalPiecesPart2CasePart6(T0 &g, T1 &usage, T2 &k, T3 &out, T4 &key, T5 &amount, T6 &ue, T7 &edgeOf, T8 &room, T9 &target, T10 &adj, T11 &isKey, T12 &other, T13 &shifted, T14 &done) {
+  for (auto it = adj.begin(); it != adj.end() && !shifted; ++it) {
+    shiftLegalPiecesPart2CasePart6Case(g, usage, k, out, key, amount, ue, edgeOf, room, target, adj, isKey, other, shifted, done, it);
+  }
+}
+
+// shiftLegalPiecesPart2Case, part 7: the next statements of the test
+template <class T0, class T1, class T2, class T3> void shiftLegalPiecesPart2CasePart7(T0 &rn, T1 &amount, T2 &ue, T3 &shifted) {
+  if (shifted) {
+    rn.segs.clear();
+    rn.charges.clear();
+    for (const ShiftLegalPiecesUE &u : ue) {
+      rn.charges.push_back(u.h ? ChargeRecord{true, u.y, u.x, u.x + 1, 0, amount} : ChargeRecord{false, u.x, u.y, u.y + 1, 0, amount});
+      rn.segs.push_back(u.h ? Seg{u.x, u.y, 0, u.x + 1, u.y, 0} : Seg{u.x, u.y, 0, u.x, u.y + 1, 0});
+    }
+  }
+}
+
+// shiftLegalPiecesPart2Case: the body of a loop of shiftLegalPiecesPart2.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7> void shiftLegalPiecesPart2Case(T0 &g, T1 &usage, T2 &k, T3 &out, T4 &nearH, T5 &nearV, T6 &key, T7 &rn) {
+  if (rn.giant || rn.pts.size() < 2 || netOverflowed(g, usage, rn)) {
+    return;
+  }
+  const int amount = rn.net->minWidth + g.minSpacing[0];
+  std::vector<ShiftLegalPiecesUE> ue;
+  shiftLegalPiecesPart2CasePart1(rn, ue);
+  auto edgeOf = [&](const ShiftLegalPiecesUE &u) { return u.h ? g.hIndex(u.x, u.y, 0) : g.vIndex(u.x, u.y, 0); };
+  auto room = [&](const ShiftLegalPiecesUE &u) {
+    const size_t e = edgeOf(u);
+    return u.h ? usage.h[e] + amount <= usage.capH[e] : usage.v[e] + amount <= usage.capV[e];
+  };
+  auto target = [&](const ShiftLegalPiecesUE &u) {
+    const size_t e = edgeOf(u);
+    return !room(u) && (u.h ? nearH[e] : nearV[e]);
+  };
+  bool any = false;
+  shiftLegalPiecesPart2CasePart2(ue, target, any);
+  if (!any) {
+    return;
+  }
+  shiftLegalPiecesPart2CasePart3(out);
+  std::map<long long, std::vector<int>> adj;
+  std::set<std::pair<long long, long long>> seenE;
+  bool dup = false;
+  shiftLegalPiecesPart2CasePart4(key, ue, adj, seenE, dup);
+  if (dup || adj.size() != ue.size() + 1) {
+    return; // a repeated edge or a cycle: leave this net alone
+  }
+  std::set<long long> pins;
+  shiftLegalPiecesPart2CasePart5(key, rn, pins);
+  auto isKey = [&](long long t) { return pins.count(t) || adj[t].size() != 2; };
+  auto other = [&](int i, long long t) {
+    const long long a = key(ue[i].x, ue[i].y);
+    return a == t ? (ue[i].h ? key(ue[i].x + 1, ue[i].y) : key(ue[i].x, ue[i].y + 1)) : a;
+  };
+  bool shifted = false;
+  std::vector<char> done(ue.size(), 0);
+  shiftLegalPiecesPart2CasePart6(g, usage, k, out, key, amount, ue, edgeOf, room, target, adj, isKey, other, shifted, done);
+  shiftLegalPiecesPart2CasePart7(rn, amount, ue, shifted);
+}
+
 // shiftLegalPieces, part 2: the tree: tiles, adjacency, key tiles; skip anything that is not a tree
 template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7> void shiftLegalPiecesPart2(T0 &g, T1 &usage, T2 &nets, T3 &k, T4 &out, T5 &nearH, T6 &nearV, T7 &key) {
   for (RoutedNet &rn : nets) {
-    if (rn.giant || rn.pts.size() < 2 || netOverflowed(g, usage, rn)) {
-      continue;
-    }
-    const int amount = rn.net->minWidth + g.minSpacing[0];
-    std::vector<ShiftLegalPiecesUE> ue;
-    for (const ChargeRecord &c : rn.charges) {
-      for (int t = c.a; t < c.b; ++t) {
-        ue.push_back(c.horizontal ? ShiftLegalPiecesUE{true, t, c.cross} : ShiftLegalPiecesUE{false, c.cross, t});
-      }
-    }
-    auto edgeOf = [&](const ShiftLegalPiecesUE &u) { return u.h ? g.hIndex(u.x, u.y, 0) : g.vIndex(u.x, u.y, 0); };
-    auto room = [&](const ShiftLegalPiecesUE &u) {
-      const size_t e = edgeOf(u);
-      return u.h ? usage.h[e] + amount <= usage.capH[e] : usage.v[e] + amount <= usage.capV[e];
-    };
-    auto target = [&](const ShiftLegalPiecesUE &u) {
-      const size_t e = edgeOf(u);
-      return !room(u) && (u.h ? nearH[e] : nearV[e]);
-    };
-    bool any = false;
-    for (const ShiftLegalPiecesUE &u : ue) {
-      any = any || target(u);
-    }
-    if (!any) {
-      continue;
-    }
-    ++out.candidates;
-    // the tree: tiles, adjacency, key tiles; skip anything that is not a tree
-    std::map<long long, std::vector<int>> adj;
-    std::set<std::pair<long long, long long>> seenE;
-    bool dup = false;
-    for (int i = 0; i < static_cast<int>(ue.size()); ++i) {
-      const long long a = key(ue[i].x, ue[i].y), b = ue[i].h ? key(ue[i].x + 1, ue[i].y) : key(ue[i].x, ue[i].y + 1);
-      dup = dup || !seenE.insert({a, b}).second;
-      adj[a].push_back(i);
-      adj[b].push_back(i);
-    }
-    if (dup || adj.size() != ue.size() + 1) {
-      continue; // a repeated edge or a cycle: leave this net alone
-    }
-    std::set<long long> pins;
-    for (const Point &p : rn.pts) {
-      pins.insert(key(p.x, p.y));
-    }
-    auto isKey = [&](long long t) { return pins.count(t) || adj[t].size() != 2; };
-    auto other = [&](int i, long long t) {
-      const long long a = key(ue[i].x, ue[i].y);
-      return a == t ? (ue[i].h ? key(ue[i].x + 1, ue[i].y) : key(ue[i].x, ue[i].y + 1)) : a;
-    };
-    bool shifted = false;
-    std::vector<char> done(ue.size(), 0);
-    for (auto it = adj.begin(); it != adj.end() && !shifted; ++it) {
-      if (!isKey(it->first)) {
-        continue;
-      }
-      for (int start : it->second) {
-        if (done[start] || shifted) {
-          continue;
-        }
-        std::vector<int> piece;
-        long long t = it->first;
-        int e = start;
-        while (true) {
-          piece.push_back(e);
-          done[e] = 1;
-          t = other(e, t);
-          if (isKey(t)) {
-            break;
-          }
-          e = adj[t][0] == e ? adj[t][1] : adj[t][0];
-        }
-        const bool horiz = ue[piece[0]].h;
-        const int cross = horiz ? ue[piece[0]].y : ue[piece[0]].x;
-        bool straight = true, hasTarget = false;
-        int lo = std::numeric_limits<int>::max(), hi = std::numeric_limits<int>::min();
-        for (int i : piece) {
-          straight = straight && ue[i].h == horiz && (horiz ? ue[i].y : ue[i].x) == cross;
-          hasTarget = hasTarget || target(ue[i]);
-          const int at = horiz ? ue[i].x : ue[i].y;
-          lo = std::min(lo, at);
-          hi = std::max(hi, at + 1);
-        }
-        if (!straight || !hasTarget) {
-          continue;
-        }
-        for (int m = 1; m <= k && !shifted; ++m) {
-          for (int sgn : {1, -1}) {
-            const int off = sgn * m, c2 = cross + off;
-            if (c2 < 0 || c2 >= (horiz ? g.ny : g.nx)) {
-              continue;
-            }
-            std::vector<ShiftLegalPiecesUE> fresh;
-            auto jog = [&](int along) { // the edges from (along, cross) to (along, c2)
-              for (int c = std::min(cross, c2); c < std::max(cross, c2); ++c) {
-                fresh.push_back(horiz ? ShiftLegalPiecesUE{false, along, c} : ShiftLegalPiecesUE{true, c, along});
-              }
-            };
-            jog(lo);
-            for (int a = lo; a < hi; ++a) {
-              fresh.push_back(horiz ? ShiftLegalPiecesUE{true, a, c2} : ShiftLegalPiecesUE{false, c2, a});
-            }
-            jog(hi);
-            bool ok = true;
-            for (const ShiftLegalPiecesUE &u : fresh) {
-              ok = ok && room(u);
-            }
-            // the U's tiles other than its two ends must not be on the net already
-            const long long endA = horiz ? key(lo, cross) : key(cross, lo), endB = horiz ? key(hi, cross) : key(cross, hi);
-            for (const ShiftLegalPiecesUE &u : fresh) {
-              if (!ok) {
-                break;
-              }
-              for (long long tt : {key(u.x, u.y), u.h ? key(u.x + 1, u.y) : key(u.x, u.y + 1)}) {
-                if (tt != endA && tt != endB && adj.count(tt)) {
-                  ok = false;
-                  break;
-                }
-              }
-            }
-            if (!ok) {
-              continue;
-            }
-            for (int i : piece) {
-              (ue[i].h ? usage.h : usage.v)[edgeOf(ue[i])] -= amount;
-            }
-            for (const ShiftLegalPiecesUE &u : fresh) {
-              (u.h ? usage.h : usage.v)[edgeOf(u)] += amount;
-            }
-            std::vector<char> inPiece(ue.size(), 0);
-            for (int i : piece) {
-              inPiece[i] = 1;
-            }
-            std::vector<ShiftLegalPiecesUE> next;
-            for (size_t i = 0; i < ue.size(); ++i) {
-              if (!inPiece[i]) {
-                next.push_back(ue[i]);
-              }
-            }
-            next.insert(next.end(), fresh.begin(), fresh.end());
-            ue = std::move(next);
-            out.wireAdded += static_cast<long long>(fresh.size()) - static_cast<long long>(piece.size());
-            ++out.shifted;
-            shifted = true;
-            break;
-          }
-        }
-      }
-    }
-    if (shifted) {
-      rn.segs.clear();
-      rn.charges.clear();
-      for (const ShiftLegalPiecesUE &u : ue) {
-        rn.charges.push_back(u.h ? ChargeRecord{true, u.y, u.x, u.x + 1, 0, amount} : ChargeRecord{false, u.x, u.y, u.y + 1, 0, amount});
-        rn.segs.push_back(u.h ? Seg{u.x, u.y, 0, u.x + 1, u.y, 0} : Seg{u.x, u.y, 0, u.x, u.y + 1, 0});
-      }
-    }
+    shiftLegalPiecesPart2Case(g, usage, k, out, nearH, nearV, key, rn);
   }
 }
 
@@ -5565,14 +5685,216 @@ struct EvictOutcome {
   long long noBlockers = 0, movedInFailed = 0, clearedButFailed = 0;
 };
 
+struct EvictChainsSaved {
+  int id;
+  std::vector<ChargeRecord> charges;
+  std::vector<Seg> segs;
+};
+
+// evictChains, part 1: the next statements of the test
+template <class T0, class T1, class T2> void evictChainsPart1(T0 &g, T1 &usage, T2 &out) {
+  out.before = out.after = totalOverflow(g, usage);
+}
+
+// evictChains, part 2: the next statements of the test
+template <class T0, class T1> void evictChainsPart2(T0 &nets, T1 &indexAdd) {
+  for (size_t i = 0; i < nets.size(); ++i) {
+    if (!nets[i].giant) {
+      indexAdd(static_cast<int>(i));
+    }
+  }
+}
+
+// evictChains, part 3: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5> void evictChainsPart3(T0 &g, T1 &usage, T2 &nets, T3 &maxNets, T4 &bboxOf, T5 &cand) {
+  for (size_t i = 0; i < nets.size(); ++i) {
+    const RoutedNet &rn = nets[i];
+    if (rn.giant || rn.pts.size() < 2) {
+      continue;
+    }
+    const long long ov = netOverflowAmount(g, usage, rn);
+    if (ov > 0) {
+      cand.emplace_back(-ov, bboxOf(rn), static_cast<int>(i));
+    }
+  }
+  std::sort(cand.begin(), cand.end());
+  if (cand.size() > static_cast<size_t>(maxNets)) {
+    cand.resize(static_cast<size_t>(maxNets));
+  }
+}
+
+// evictChainsPart4Case, part 1: the next statements of the test
+template <class T0> void evictChainsPart4CasePart1(T0 &out) {
+  ++out.tried;
+}
+
+// evictChainsPart4Case, part 2: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void evictChainsPart4CasePart2(T0 &g, T1 &usage, T2 &rn, T3 &amount, T4 &rel) {
+  for (const ChargeRecord &c : rn.charges) {
+    undoCharge(g, rel, c);
+  }
+  for (size_t e = 0; e < rel.h.size(); ++e) {
+    if (usage.h[e] <= usage.capH[e] && rel.capH[e] - amount >= 0) {
+      rel.h[e] = std::min(rel.h[e], rel.capH[e] - amount);
+    }
+  }
+  for (size_t e = 0; e < rel.v.size(); ++e) {
+    if (usage.v[e] <= usage.capV[e] && rel.capV[e] - amount >= 0) {
+      rel.v[e] = std::min(rel.v[e], rel.capV[e] - amount);
+    }
+  }
+}
+
+// evictChainsPart4Case, part 3: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7> void evictChainsPart4CasePart3(T0 &g, T1 &prices, T2 &lp, T3 &region, T4 &margin, T5 &liveBefore, T6 &rel, T7 &want) {
+  want.charges.clear(); // already off `rel`
+  want.segs.clear();
+  want.boxMargin = margin;
+  gLiveOverride = &rel;
+  routeNetSlowMSMV(g, prices, rel, lp, region, 0.0, want);
+  gLiveOverride = liveBefore;
+}
+
+// evictChainsPart4Case, part 4: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7> void evictChainsPart4CasePart4(T0 &usage, T1 &onH, T2 &onV, T3 &forEdges, T4 &id, T5 &amount, T6 &want, T7 &blockers) {
+  {
+    Usage &u = usage;
+    forEdges(want.charges, [&](bool h, size_t e) {
+      const int cap = h ? u.capH[e] : u.capV[e];
+      const int now = h ? u.h[e] : u.v[e];
+      if (now > cap) { // already over: its nets are overflowed, not blockers
+        return;
+      }
+      if (now + amount <= cap) {
+        return; // room for N here even with everyone staying
+      }
+      for (int b : (h ? onH : onV)[e]) {
+        if (b != id && std::find(blockers.begin(), blockers.end(), b) == blockers.end()) {
+          blockers.push_back(b);
+        }
+      }
+    });
+  }
+}
+
+// evictChainsPart4Case, part 5: the next statements of the test
+template <class T0, class T1, class T2> void evictChainsPart4CasePart5(T0 &nets, T1 &bboxOf, T2 &blockers) {
+  std::stable_sort(blockers.begin(), blockers.end(), [&](int a, int b) {
+    return bboxOf(nets[static_cast<size_t>(a)]) > bboxOf(nets[static_cast<size_t>(b)]);
+  });
+}
+
+// evictChainsPart4Case, part 6: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7> void evictChainsPart4CasePart6(T0 &g, T1 &usage, T2 &indexAdd, T3 &indexRemove, T4 &id, T5 &rn, T6 &want, T7 &undo) {
+  undo.push_back({id, rn.charges, rn.segs});
+  indexRemove(id);
+  for (const ChargeRecord &c : rn.charges) {
+    undoCharge(g, usage, c);
+  }
+  rn.charges = want.charges;
+  rn.segs = want.segs;
+  for (const ChargeRecord &c : rn.charges) {
+    addCharge2D(g, usage, c);
+  }
+  indexAdd(id);
+}
+
+// evictChainsPart4Case, part 7: 4. keep the chain only if the total fell
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21> void evictChainsPart4CasePart7(T0 &g, T1 &usage, T2 &prices, T3 &lp, T4 &region, T5 &nets, T6 &margin, T7 &maxBlockers, T8 &out, T9 &forEdges, T10 &indexAdd, T11 &indexRemove, T12 &wireOf, T13 &putBack, T14 &rn, T15 &tot0, T16 &wire0, T17 &blockers, T18 &undo, T19 &wireB, T20 &moved, T21 &triedB) {
+  for (int b : blockers) {
+    if (triedB >= maxBlockers) {
+      break;
+    }
+    RoutedNet &bn = nets[static_cast<size_t>(b)];
+    if (!netOverflowed(g, usage, bn)) {
+      continue; // the edges it shared with N have room again
+    }
+    ++triedB;
+    EvictChainsSaved s{b, bn.charges, bn.segs};
+    const long long localBefore = overflowOverUnion(g, usage, s.charges, s.charges);
+    const long long w0 = wireOf(bn.charges);
+    indexRemove(b);
+    const int savedMargin = bn.boxMargin;
+    bn.boxMargin = margin;
+    routeNetSlowMSMV(g, prices, usage, lp, region, 0.0, bn);
+    bn.boxMargin = savedMargin;
+    indexAdd(b);
+    if (overflowOverUnion(g, usage, s.charges, bn.charges) > localBefore) {
+      putBack(s);
+      continue;
+    }
+    undo.push_back(std::move(s));
+    wireB += wireOf(bn.charges) - w0;
+    ++moved;
+  }
+  out.blockersTried += triedB;
+  // 4. keep the chain only if the total fell
+  if (totalOverflow(g, usage) < tot0) {
+    ++out.kept;
+    out.blockersMoved += moved;
+    out.wireAdded += wireOf(rn.charges) - wire0 + wireB;
+  } else {
+    out.movedInFailed += moved;
+    bool cleared = true;
+    forEdges(rn.charges, [&](bool h, size_t e) {
+      cleared = cleared && (h ? usage.h[e] <= usage.capH[e] : usage.v[e] <= usage.capV[e]);
+    });
+    out.clearedButFailed += cleared;
+    for (auto it = undo.rbegin(); it != undo.rend(); ++it) {
+      putBack(*it);
+    }
+  }
+}
+
+// evictChainsPart4Case: the body of a loop of evictChainsPart4.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18> void evictChainsPart4Case(T0 &g, T1 &usage, T2 &prices, T3 &lp, T4 &region, T5 &nets, T6 &margin, T7 &maxBlockers, T8 &out, T9 &onH, T10 &onV, T11 &forEdges, T12 &indexAdd, T13 &indexRemove, T14 &bboxOf, T15 &wireOf, T16 &putBack, T17 &liveBefore, T18 &cd) {
+  const int id = std::get<2>(cd);
+  RoutedNet &rn = nets[static_cast<size_t>(id)];
+  if (!netOverflowed(g, usage, rn)) {
+    return; // an earlier chain already cleared it
+  }
+  evictChainsPart4CasePart1(out);
+  const long long tot0 = totalOverflow(g, usage);
+  const long long wire0 = wireOf(rn.charges);
+  const int amount = rn.net->minWidth + g.minSpacing[0];
+  Usage rel = usage;
+  evictChainsPart4CasePart2(g, usage, rn, amount, rel);
+  RoutedNet want = rn;
+  evictChainsPart4CasePart3(g, prices, lp, region, margin, liveBefore, rel, want);
+  std::vector<int> blockers;
+  evictChainsPart4CasePart4(usage, onH, onV, forEdges, id, amount, want, blockers);
+  if (blockers.empty()) {
+    ++out.noBlockers;
+    return; // the wanted route needs no one to move: plain refinement's job
+  }
+  evictChainsPart4CasePart5(nets, bboxOf, blockers);
+  std::vector<EvictChainsSaved> undo;
+  evictChainsPart4CasePart6(g, usage, indexAdd, indexRemove, id, rn, want, undo);
+  long long wireB = 0;
+  int moved = 0, triedB = 0;
+  evictChainsPart4CasePart7(g, usage, prices, lp, region, nets, margin, maxBlockers, out, forEdges, indexAdd, indexRemove, wireOf, putBack, rn, tot0, wire0, blockers, undo, wireB, moved, triedB);
+}
+
+// evictChains, part 4: 1. the wanted route, against the relaxed copy
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18> void evictChainsPart4(T0 &g, T1 &usage, T2 &prices, T3 &lp, T4 &region, T5 &nets, T6 &margin, T7 &maxBlockers, T8 &out, T9 &onH, T10 &onV, T11 &forEdges, T12 &indexAdd, T13 &indexRemove, T14 &bboxOf, T15 &wireOf, T16 &cand, T17 &putBack, T18 &liveBefore) {
+  for (const auto &cd : cand) {
+    evictChainsPart4Case(g, usage, prices, lp, region, nets, margin, maxBlockers, out, onH, onV, forEdges, indexAdd, indexRemove, bboxOf, wireOf, putBack, liveBefore, cd);
+  }
+}
+
+// evictChains, part 5: the next statements of the test
+template <class T0, class T1, class T2, class T3> void evictChainsPart5(T0 &g, T1 &usage, T2 &out, T3 &liveBefore) {
+  gLiveOverride = liveBefore;
+  out.after = totalOverflow(g, usage);
+}
+
 EvictOutcome evictChains(const RoutingGrid &g, Usage &usage, Prices &prices, LayerPlan &lp, SearchRegion &region,
                          std::vector<RoutedNet> &nets, int maxNets, int margin, int maxBlockers) {
   EvictOutcome out;
-  out.before = out.after = totalOverflow(g, usage);
+  evictChainsPart1(g, usage, out);
   if (out.before <= 0 || maxNets <= 0) {
     return out;
   }
-  // the nets on each 2D edge (dense, per CLAUDE.md), kept current as routes change
   std::vector<std::vector<int>> onH(usage.h.size()), onV(usage.v.size());
   auto forEdges = [&](const std::vector<ChargeRecord> &cs, auto &&f) {
     for (const ChargeRecord &c : cs) {
@@ -5599,11 +5921,7 @@ EvictOutcome evictChains(const RoutingGrid &g, Usage &usage, Prices &prices, Lay
       }
     });
   };
-  for (size_t i = 0; i < nets.size(); ++i) {
-    if (!nets[i].giant) {
-      indexAdd(static_cast<int>(i));
-    }
-  }
+  evictChainsPart2(nets, indexAdd);
   auto bboxOf = [&](const RoutedNet &rn) {
     int x0 = rn.pts[0].x, x1 = x0, y0 = rn.pts[0].y, y1 = y0;
     for (const Point &p : rn.pts) {
@@ -5622,26 +5940,8 @@ EvictOutcome evictChains(const RoutingGrid &g, Usage &usage, Prices &prices, Lay
     return w;
   };
   std::vector<std::tuple<long long, int, int>> cand; // (-overflow, bbox, id)
-  for (size_t i = 0; i < nets.size(); ++i) {
-    const RoutedNet &rn = nets[i];
-    if (rn.giant || rn.pts.size() < 2) {
-      continue;
-    }
-    const long long ov = netOverflowAmount(g, usage, rn);
-    if (ov > 0) {
-      cand.emplace_back(-ov, bboxOf(rn), static_cast<int>(i));
-    }
-  }
-  std::sort(cand.begin(), cand.end());
-  if (cand.size() > static_cast<size_t>(maxNets)) {
-    cand.resize(static_cast<size_t>(maxNets));
-  }
-  struct Saved {
-    int id;
-    std::vector<ChargeRecord> charges;
-    std::vector<Seg> segs;
-  };
-  auto putBack = [&](const Saved &s) {
+  evictChainsPart3(g, usage, nets, maxNets, bboxOf, cand);
+  auto putBack = [&](const EvictChainsSaved &s) {
     RoutedNet &rn = nets[static_cast<size_t>(s.id)];
     indexRemove(s.id);
     for (const ChargeRecord &c : rn.charges) {
@@ -5655,127 +5955,8 @@ EvictOutcome evictChains(const RoutingGrid &g, Usage &usage, Prices &prices, Lay
     indexAdd(s.id);
   };
   const Usage *const liveBefore = gLiveOverride;
-  for (const auto &cd : cand) {
-    const int id = std::get<2>(cd);
-    RoutedNet &rn = nets[static_cast<size_t>(id)];
-    if (!netOverflowed(g, usage, rn)) {
-      continue; // an earlier chain already cleared it
-    }
-    ++out.tried;
-    const long long tot0 = totalOverflow(g, usage);
-    const long long wire0 = wireOf(rn.charges);
-    const int amount = rn.net->minWidth + g.minSpacing[0];
-    // 1. the wanted route, against the relaxed copy
-    Usage rel = usage;
-    for (const ChargeRecord &c : rn.charges) {
-      undoCharge(g, rel, c);
-    }
-    for (size_t e = 0; e < rel.h.size(); ++e) {
-      if (usage.h[e] <= usage.capH[e] && rel.capH[e] - amount >= 0) {
-        rel.h[e] = std::min(rel.h[e], rel.capH[e] - amount);
-      }
-    }
-    for (size_t e = 0; e < rel.v.size(); ++e) {
-      if (usage.v[e] <= usage.capV[e] && rel.capV[e] - amount >= 0) {
-        rel.v[e] = std::min(rel.v[e], rel.capV[e] - amount);
-      }
-    }
-    RoutedNet want = rn;
-    want.charges.clear(); // already off `rel`
-    want.segs.clear();
-    want.boxMargin = margin;
-    gLiveOverride = &rel;
-    routeNetSlowMSMV(g, prices, rel, lp, region, 0.0, want);
-    gLiveOverride = liveBefore;
-    // the legal nets on the edges the wanted route would push over capacity
-    std::vector<int> blockers;
-    {
-      Usage &u = usage;
-      forEdges(want.charges, [&](bool h, size_t e) {
-        const int cap = h ? u.capH[e] : u.capV[e];
-        const int now = h ? u.h[e] : u.v[e];
-        if (now > cap) { // already over: its nets are overflowed, not blockers
-          return;
-        }
-        if (now + amount <= cap) {
-          return; // room for N here even with everyone staying
-        }
-        for (int b : (h ? onH : onV)[e]) {
-          if (b != id && std::find(blockers.begin(), blockers.end(), b) == blockers.end()) {
-            blockers.push_back(b);
-          }
-        }
-      });
-    }
-    if (blockers.empty()) {
-      ++out.noBlockers;
-      continue; // the wanted route needs no one to move: plain refinement's job
-    }
-    std::stable_sort(blockers.begin(), blockers.end(), [&](int a, int b) {
-      return bboxOf(nets[static_cast<size_t>(a)]) > bboxOf(nets[static_cast<size_t>(b)]);
-    });
-    // 2. commit N's wanted route
-    std::vector<Saved> undo;
-    undo.push_back({id, rn.charges, rn.segs});
-    indexRemove(id);
-    for (const ChargeRecord &c : rn.charges) {
-      undoCharge(g, usage, c);
-    }
-    rn.charges = want.charges;
-    rn.segs = want.segs;
-    for (const ChargeRecord &c : rn.charges) {
-      addCharge2D(g, usage, c);
-    }
-    indexAdd(id);
-    // 3. move the blockers
-    long long wireB = 0;
-    int moved = 0, triedB = 0;
-    for (int b : blockers) {
-      if (triedB >= maxBlockers) {
-        break;
-      }
-      RoutedNet &bn = nets[static_cast<size_t>(b)];
-      if (!netOverflowed(g, usage, bn)) {
-        continue; // the edges it shared with N have room again
-      }
-      ++triedB;
-      Saved s{b, bn.charges, bn.segs};
-      const long long localBefore = overflowOverUnion(g, usage, s.charges, s.charges);
-      const long long w0 = wireOf(bn.charges);
-      indexRemove(b);
-      const int savedMargin = bn.boxMargin;
-      bn.boxMargin = margin;
-      routeNetSlowMSMV(g, prices, usage, lp, region, 0.0, bn);
-      bn.boxMargin = savedMargin;
-      indexAdd(b);
-      if (overflowOverUnion(g, usage, s.charges, bn.charges) > localBefore) {
-        putBack(s);
-        continue;
-      }
-      undo.push_back(std::move(s));
-      wireB += wireOf(bn.charges) - w0;
-      ++moved;
-    }
-    out.blockersTried += triedB;
-    // 4. keep the chain only if the total fell
-    if (totalOverflow(g, usage) < tot0) {
-      ++out.kept;
-      out.blockersMoved += moved;
-      out.wireAdded += wireOf(rn.charges) - wire0 + wireB;
-    } else {
-      out.movedInFailed += moved;
-      bool cleared = true;
-      forEdges(rn.charges, [&](bool h, size_t e) {
-        cleared = cleared && (h ? usage.h[e] <= usage.capH[e] : usage.v[e] <= usage.capV[e]);
-      });
-      out.clearedButFailed += cleared;
-      for (auto it = undo.rbegin(); it != undo.rend(); ++it) {
-        putBack(*it);
-      }
-    }
-  }
-  gLiveOverride = liveBefore;
-  out.after = totalOverflow(g, usage);
+  evictChainsPart4(g, usage, prices, lp, region, nets, margin, maxBlockers, out, onH, onV, forEdges, indexAdd, indexRemove, bboxOf, wireOf, cand, putBack, liveBefore);
+  evictChainsPart5(g, usage, out, liveBefore);
   return out;
 }
 
@@ -14278,58 +14459,54 @@ void splitToUnitEdges(const NetTree &in, NetTree &out) {
 struct TileBox; // defined with the region stage; only its fields are read here
 bool tileInBox(const TileBox *box, int x, int y);
 
-PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Prices &prices, const LayerPlan &lp,
-                            SearchRegion &region, RoutedNet &rn, int margin, AcceptMode accept,
-                            const TileBox *box) {
+struct RerouteNetPiecesUE {
+  bool h;
+  int x, y; // h: (x,y)-(x+1,y); v: (x,y)-(x,y+1)
+};
+
+// rerouteNetPieces, part 1: the next statements of the test
+template <class T0> void rerouteNetPiecesPart1(T0 &rn) {
   NetClock netClock(rn.net, kNtMaze); // Part 131
-  PieceStats st;
-  std::vector<Point> pinTiles;
+}
+
+// rerouteNetPieces, part 2: the next statements of the test
+template <class T0, class T1> void rerouteNetPiecesPart2(T0 &rn, T1 &pinTiles) {
   for (const Pin &p : rn.net->pins) {
     pinTiles.push_back({p.x, p.y});
   }
-  NetTree legs, tree;
-  if (!buildNetTree(rn.segs, legs, true, &pinTiles) || legs.edges.empty()) {
-    st.ok = false;
-    return st;
-  }
+}
+
+// rerouteNetPieces, part 3: the next statements of the test
+template <class T0, class T1> void rerouteNetPiecesPart3(T0 &legs, T1 &tree) {
   splitToUnitEdges(legs, tree);
-  struct UE {
-    bool h;
-    int x, y; // h: (x,y)-(x+1,y); v: (x,y)-(x,y+1)
-  };
-  std::vector<UE> ue;
+}
+
+// rerouteNetPieces, part 4: the next statements of the test
+template <class T0, class T1> void rerouteNetPiecesPart4(T0 &tree, T1 &ue) {
   for (const NetTree::Edge &e : tree.edges) {
-    ue.push_back(e.horizontal ? UE{true, e.lo, e.cross} : UE{false, e.cross, e.lo});
+    ue.push_back(e.horizontal ? RerouteNetPiecesUE{true, e.lo, e.cross} : RerouteNetPiecesUE{false, e.cross, e.lo});
   }
-  const int amount = rn.net->minWidth + g.minSpacing[0];
-  auto charge = [&](const UE &u) { return ChargeRecord{u.h, u.h ? u.y : u.x, u.h ? u.x : u.y, (u.h ? u.x : u.y) + 1, 0, amount}; };
-  auto apply = [&](const ChargeRecord &c, int sign) {
-    if (c.horizontal) {
-      usage.h[g.hIndex(c.a, c.cross, 0)] += sign * c.amount;
-    } else {
-      usage.v[g.vIndex(c.cross, c.a, 0)] += sign * c.amount;
-    }
-  };
-  // Re-sync the net to its tree: its old charges out, the tree's in.
+}
+
+// rerouteNetPieces, part 5: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5> void rerouteNetPiecesPart5(T0 &g, T1 &usage, T2 &rn, T3 &ue, T4 &charge, T5 &apply) {
   for (const ChargeRecord &c : rn.charges) {
     undoCharge(g, usage, c);
   }
-  for (const UE &u : ue) {
+  for (const RerouteNetPiecesUE &u : ue) {
     apply(charge(u), +1);
   }
-  auto key = [](int x, int y) { return (static_cast<long long>(x) << 32) | static_cast<unsigned>(y); };
-  std::set<long long> pins;
+}
+
+// rerouteNetPieces, part 6: the next statements of the test
+template <class T0, class T1, class T2> void rerouteNetPiecesPart6(T0 &pinTiles, T1 &key, T2 &pins) {
   for (const Point &p : pinTiles) {
     pins.insert(key(p.x, p.y));
   }
-  auto overflowed = [&](const UE &u) {
-    size_t i = u.h ? g.hIndex(u.x, u.y, 0) : g.vIndex(u.x, u.y, 0);
-    return u.h ? usage.h[i] > usage.capH[i] : usage.v[i] > usage.capV[i];
-  };
-  auto ends = [](const UE &u) {
-    return std::make_pair(Point{u.x, u.y}, u.h ? Point{u.x + 1, u.y} : Point{u.x, u.y + 1});
-  };
-  std::set<std::pair<long long, long long>> tried; // piece endpoint pairs attempted this call
+}
+
+// rerouteNetPieces, part 7: Tile adjacency and degree in the net's current state.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18> void rerouteNetPiecesPart7(T0 &g, T1 &usage, T2 &prices, T3 &lp, T4 &region, T5 &rn, T6 &margin, T7 &accept, T8 &box, T9 &st, T10 &ue, T11 &amount, T12 &charge, T13 &apply, T14 &key, T15 &pins, T16 &overflowed, T17 &ends, T18 &tried) {
   for (int guard = 0; guard < 100000; ++guard) {
     // Tile adjacency and degree in the net's current state.
     std::map<long long, std::vector<int>> adj;
@@ -14450,7 +14627,7 @@ PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Prices &pr
     for (const ChargeRecord &c : oldCh) {
       apply(c, -1);
     }
-    std::vector<UE> fresh;
+    std::vector<RerouteNetPiecesUE> fresh;
     // pd10route: pattern first (NTHU's monotonic-before-maze rule). The
     // piece's own two endpoints are joined by the cheapest L or Z shape
     // that fits -- every tile edge has room for this net, and no tile of it
@@ -14468,17 +14645,17 @@ PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Prices &pr
         }
       }
       double bestCost = std::numeric_limits<double>::infinity();
-      std::vector<UE> best;
+      std::vector<RerouteNetPiecesUE> best;
       for (const Candidate &cand : generateCandidates(pa, pb)) {
-        std::vector<UE> edges;
+        std::vector<RerouteNetPiecesUE> edges;
         for (const Leg &leg : cand) {
           for (int c = leg.a; c < leg.b; ++c) {
-            edges.push_back(leg.horizontal ? UE{true, c, leg.cross} : UE{false, leg.cross, c});
+            edges.push_back(leg.horizontal ? RerouteNetPiecesUE{true, c, leg.cross} : RerouteNetPiecesUE{false, leg.cross, c});
           }
         }
         bool fits = true;
         double cost = 0;
-        for (const UE &u : edges) {
+        for (const RerouteNetPiecesUE &u : edges) {
           size_t i = u.h ? g.hIndex(u.x, u.y, 0) : g.vIndex(u.x, u.y, 0);
           long long room = u.h ? usage.capH[i] - usage.h[i] : usage.capV[i] - usage.v[i];
           if (room < amount) {
@@ -14524,13 +14701,13 @@ PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Prices &pr
       }
       for (size_t k = 1; k < r.path.size(); ++k) {
         const PathNode &p = r.path[k - 1], &q = r.path[k];
-        fresh.push_back(p.y == q.y ? UE{true, std::min(p.x, q.x), p.y} : UE{false, p.x, std::min(p.y, q.y)});
+        fresh.push_back(p.y == q.y ? RerouteNetPiecesUE{true, std::min(p.x, q.x), p.y} : RerouteNetPiecesUE{false, p.x, std::min(p.y, q.y)});
       }
       if (probe) {
         const long long ns =
             std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - tm0).count();
         std::vector<std::array<int, 3>> me;
-        for (const UE &u : fresh) {
+        for (const RerouteNetPiecesUE &u : fresh) {
           me.push_back({u.h ? 1 : 0, u.x, u.y});
         }
         Point pa{static_cast<int>(endA >> 32), static_cast<int>(static_cast<unsigned>(endA & 0xffffffffLL))};
@@ -14542,7 +14719,7 @@ PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Prices &pr
       ++piecesTotal;
     }
     std::vector<ChargeRecord> newCh;
-    for (const UE &u : fresh) {
+    for (const RerouteNetPiecesUE &u : fresh) {
       newCh.push_back(charge(u));
       apply(newCh.back(), +1);
     }
@@ -14558,7 +14735,7 @@ PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Prices &pr
       ++st.reverted;
       continue;
     }
-    std::vector<UE> next;
+    std::vector<RerouteNetPiecesUE> next;
     for (int i = 0; i < static_cast<int>(ue.size()); ++i) {
       if (!inPiece[i]) {
         next.push_back(ue[i]);
@@ -14567,12 +14744,56 @@ PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Prices &pr
     next.insert(next.end(), fresh.begin(), fresh.end());
     ue = std::move(next);
   }
+}
+
+// rerouteNetPieces, part 8: the next statements of the test
+template <class T0, class T1, class T2> void rerouteNetPiecesPart8(T0 &rn, T1 &ue, T2 &charge) {
   rn.segs.clear();
   rn.charges.clear();
-  for (const UE &u : ue) {
+  for (const RerouteNetPiecesUE &u : ue) {
     rn.charges.push_back(charge(u));
     rn.segs.push_back(u.h ? Seg{u.x, u.y, 0, u.x + 1, u.y, 0} : Seg{u.x, u.y, 0, u.x, u.y + 1, 0});
   }
+}
+
+PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Prices &prices, const LayerPlan &lp,
+                            SearchRegion &region, RoutedNet &rn, int margin, AcceptMode accept,
+                            const TileBox *box) {
+  rerouteNetPiecesPart1(rn);
+  PieceStats st;
+  std::vector<Point> pinTiles;
+  rerouteNetPiecesPart2(rn, pinTiles);
+  NetTree legs, tree;
+  if (!buildNetTree(rn.segs, legs, true, &pinTiles) || legs.edges.empty()) {
+    st.ok = false;
+    return st;
+  }
+  rerouteNetPiecesPart3(legs, tree);
+  std::vector<RerouteNetPiecesUE> ue;
+  rerouteNetPiecesPart4(tree, ue);
+  const int amount = rn.net->minWidth + g.minSpacing[0];
+  auto charge = [&](const RerouteNetPiecesUE &u) { return ChargeRecord{u.h, u.h ? u.y : u.x, u.h ? u.x : u.y, (u.h ? u.x : u.y) + 1, 0, amount}; };
+  auto apply = [&](const ChargeRecord &c, int sign) {
+    if (c.horizontal) {
+      usage.h[g.hIndex(c.a, c.cross, 0)] += sign * c.amount;
+    } else {
+      usage.v[g.vIndex(c.cross, c.a, 0)] += sign * c.amount;
+    }
+  };
+  rerouteNetPiecesPart5(g, usage, rn, ue, charge, apply);
+  auto key = [](int x, int y) { return (static_cast<long long>(x) << 32) | static_cast<unsigned>(y); };
+  std::set<long long> pins;
+  rerouteNetPiecesPart6(pinTiles, key, pins);
+  auto overflowed = [&](const RerouteNetPiecesUE &u) {
+    size_t i = u.h ? g.hIndex(u.x, u.y, 0) : g.vIndex(u.x, u.y, 0);
+    return u.h ? usage.h[i] > usage.capH[i] : usage.v[i] > usage.capV[i];
+  };
+  auto ends = [](const RerouteNetPiecesUE &u) {
+    return std::make_pair(Point{u.x, u.y}, u.h ? Point{u.x + 1, u.y} : Point{u.x, u.y + 1});
+  };
+  std::set<std::pair<long long, long long>> tried; // piece endpoint pairs attempted this call
+  rerouteNetPiecesPart7(g, usage, prices, lp, region, rn, margin, accept, box, st, ue, amount, charge, apply, key, pins, overflowed, ends, tried);
+  rerouteNetPiecesPart8(rn, ue, charge);
   return st;
 }
 
