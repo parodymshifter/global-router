@@ -21481,7 +21481,7 @@ of 198 titles verified; with web search on, GPT-6.3 Astra 66 of 72, Grok 4.7 37 
 11. Perplexity Sonar Deep Research returned no usable reply; Gemini Helium and the first Fable run were cut off by the output cap;
 reruns at a 48,000-token cap finished: Fable 71 lines, 64 titles verified, 7 not found; Gemini Helium 41 lines, 34 verified,
 2 title-only, 5 not found (several are real papers listed under other titles). Their ideas are mostly the FastRoute / NTHU-Route lineage we already
-have; SALT shallow-light trees are closed by Part 232. Their links are less reliable than their titles: only 17 of GPT-6.3 Astra's 57 links
+have; SALT shallow-light trees are closed by Part 232. Cards N10 (partial-tree rip-up: **already done**, Part 67 and `PD9ROUTE_SLOW_PIECES`, which the first keyword search had missed) and N11 (topology contraction, NSDI 2021: no multilevel solve in our record) are in `STAGE2.md` section 7. Their links are less reliable than their titles: only 17 of GPT-6.3 Astra's 57 links
 were in its search tool's own returned list. Eight ideas from the Astra run that our record has no keyword hit for are
 `STAGE2.md` section 7, cards N1 to N8, each with the cheapest offline test; none is run and none changes the earlier verdicts.
 Grok also named "Dynamic Local Usage" (DAC 2025, Bihler and Blankenburg, title verified), a tile-internal wiring model with no hit in
