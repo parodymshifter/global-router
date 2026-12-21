@@ -21605,3 +21605,13 @@ each), included inside `namespace selftest` at the old place. No function is ove
 `testSettingsRegistry...` function (its made-up names), not one.
 Checks: warning-free build; `--selftest` prints the same 980 lines (every check, in the same order; only seconds differ) and passes; the
 2024 and 2025 solutions identical (`b054d5b1e7c63332`, `d59ca236977cfd80`); `e2e_settings.py` 72 of 72; `settings_check.py` ok.
+
+**Batch c1 (2026-12-21: `pd39route.cpp`, 12 well-covered long functions).** A script (text moved, not retyped; same method as batch b2, with the
+function's parameters as shared names) cuts `exactSteinerTree`, `shiftLegalPieces`, `reclaimDetours`, `runPathAGated`, `reclaimWithFallback`,
+`loadTimingTree` (only its early branch), `buildNetTree`, `buildNetTreeReference`, `wlRecoverNet`, `rebuildNet`, `pattern3DPass` into a driver plus
+`...PartN` parts. A statement with a `return` stays in the driver, or becomes a function returning `std::optional<R>` (a `bool` in a void function)
+that the driver returns from; a long `if (...) { ... return; }` becomes an `...Early` function; a local struct moves to namespace level under a
+name with the function's name in front (`Scratch` was defined in two functions). Proof, every function in the batch: warning-free `-O2` build;
+`--selftest` pass; 2024 mempool_tile_rank solution `b054d5b1e7c63332`; 2025 ariane fallback `d59ca236977cfd80`; adaptec1 through the standard
+2008 flow with the slow tier off (`prove08.sh`) route `c65d6989a8055a7d` (the Part 284 hash). Part 284's coverage of these functions is 93 to 100%.
+Left in the batch: `loadTimingTree` driver 91 source lines, `buildNetTree` 77, and `TreeRowsScope` (a struct's method, not cut).

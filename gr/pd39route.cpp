@@ -1402,6 +1402,7 @@
 #include <cstring>
 #include <atomic>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include <time.h>
 #include <sys/stat.h> // Part 216: inputProblem / outputProblem
@@ -2553,39 +2554,18 @@ SteinerResult steinerizeTree(const std::vector<Point> &pts,
 // Returns the reconstructed tree, not just its cost: new Steiner points
 // that don't coincide with an existing point get appended to result.pts,
 // mirroring steinerizeTree's own append pattern.
-SteinerResult exactSteinerTree(const std::vector<Point> &pts) {
-  int k = static_cast<int>(pts.size());
-
-  // Hanan grid: every (x, y) pairing one terminal's x with one terminal's
-  // y -- k^2 candidate Steiner points. A classical result guarantees an
-  // optimal RSMT is realizable using only these. Under Manhattan distance
-  // this set is a complete graph, so no separate adjacency is needed.
-  std::vector<Point> verts;
+// exactSteinerTree, part 1: the next statements of the test
+template <class T0, class T1, class T2> void exactSteinerTreePart1(T0 &pts, T1 &k, T2 &verts) {
   verts.reserve(static_cast<size_t>(k) * static_cast<size_t>(k));
   for (const Point &px : pts) {
     for (const Point &py : pts) {
       verts.push_back({px.x, py.y});
     }
   }
-  int V = static_cast<int>(verts.size());
+}
 
-  auto dist = [](const Point &a, const Point &b) {
-    return std::abs(a.x - b.x) + std::abs(a.y - b.y);
-  };
-
-  int numMasks = 1 << k;
-  const long long kInf = std::numeric_limits<long long>::max() / 4;
-
-  // dp[mask][v]: min length of a Steiner tree spanning terminal subset
-  // `mask` and touching Hanan vertex v. parentSub[mask][v]: which submask
-  // split produced the merge-step value at (mask, v) (0 for a singleton
-  // mask, since it never merges). relayFrom[mask][v]: the vertex the
-  // relax step routed through to reach v more cheaply than the raw merge
-  // value (-1 if the merge value was never improved).
-  std::vector<std::vector<long long>> dp(numMasks, std::vector<long long>(V, kInf));
-  std::vector<std::vector<int>> parentSub(numMasks, std::vector<int>(V, -1));
-  std::vector<std::vector<int>> relayFrom(numMasks, std::vector<int>(V, -1));
-
+// exactSteinerTree, part 2: No relax pass for singletons: a direct Manhattan edge from a lone
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> void exactSteinerTreePart2(T0 &pts, T1 &k, T2 &verts, T3 &V, T4 &dist, T5 &numMasks, T6 &kInf, T7 &dp, T8 &parentSub, T9 &relayFrom) {
   for (int i = 0; i < k; ++i) {
     int mask = 1 << i;
     for (int v = 0; v < V; ++v) {
@@ -2648,37 +2628,24 @@ SteinerResult exactSteinerTree(const std::vector<Point> &pts) {
       }
     }
   }
+}
 
-  int fullMask = numMasks - 1;
-  int bestV = 0;
+// exactSteinerTree, part 3: the next statements of the test
+template <class T0, class T1, class T2, class T3> void exactSteinerTreePart3(T0 &V, T1 &dp, T2 &fullMask, T3 &bestV) {
   for (int v = 1; v < V; ++v) {
     if (dp[fullMask][v] < dp[fullMask][bestV]) {
       bestV = v;
     }
   }
+}
 
-  SteinerResult result;
+// exactSteinerTree, part 4: the next statements of the test
+template <class T0, class T1> void exactSteinerTreePart4(T0 &pts, T1 &result) {
   result.pts = pts;
-  std::vector<std::pair<int, int>> edges;
+}
 
-  // pointIndexOf(p): index into result.pts for point p, appending a new
-  // Steiner point only if p isn't already present (a Hanan vertex that
-  // happens to coincide with a terminal must reuse that terminal's own
-  // index, not create a duplicate).
-  auto pointIndexOf = [&](const Point &p) -> int {
-    for (size_t i = 0; i < result.pts.size(); ++i) {
-      if (result.pts[i].x == p.x && result.pts[i].y == p.y) {
-        return static_cast<int>(i);
-      }
-    }
-    result.pts.push_back(p);
-    return static_cast<int>(result.pts.size()) - 1;
-  };
-
-  // Traceback over (mask, v): emit the edges of the subtree covering
-  // `mask` that meets at Hanan vertex v, following relayFrom chains first
-  // (each is one relax hop) and otherwise the merge split recorded in
-  // parentSub, down to singleton masks (a direct terminal-to-v edge).
+// exactSteinerTree, part 5: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void exactSteinerTreePart5(T0 &pts, T1 &verts, T2 &parentSub, T3 &relayFrom, T4 &fullMask, T5 &bestV, T6 &result, T7 &edges, T8 &pointIndexOf) {
   std::function<void(int, int)> build = [&](int mask, int v) {
     if (relayFrom[mask][v] >= 0) {
       int u = relayFrom[mask][v];
@@ -2709,6 +2676,38 @@ SteinerResult exactSteinerTree(const std::vector<Point> &pts) {
   build(fullMask, bestV);
 
   result.edges = std::move(edges);
+}
+
+SteinerResult exactSteinerTree(const std::vector<Point> &pts) {
+  int k = static_cast<int>(pts.size());
+  std::vector<Point> verts;
+  exactSteinerTreePart1(pts, k, verts);
+  int V = static_cast<int>(verts.size());
+  auto dist = [](const Point &a, const Point &b) {
+    return std::abs(a.x - b.x) + std::abs(a.y - b.y);
+  };
+  int numMasks = 1 << k;
+  const long long kInf = std::numeric_limits<long long>::max() / 4;
+  std::vector<std::vector<long long>> dp(numMasks, std::vector<long long>(V, kInf));
+  std::vector<std::vector<int>> parentSub(numMasks, std::vector<int>(V, -1));
+  std::vector<std::vector<int>> relayFrom(numMasks, std::vector<int>(V, -1));
+  exactSteinerTreePart2(pts, k, verts, V, dist, numMasks, kInf, dp, parentSub, relayFrom);
+  int fullMask = numMasks - 1;
+  int bestV = 0;
+  exactSteinerTreePart3(V, dp, fullMask, bestV);
+  SteinerResult result;
+  exactSteinerTreePart4(pts, result);
+  std::vector<std::pair<int, int>> edges;
+  auto pointIndexOf = [&](const Point &p) -> int {
+    for (size_t i = 0; i < result.pts.size(); ++i) {
+      if (result.pts[i].x == p.x && result.pts[i].y == p.y) {
+        return static_cast<int>(i);
+      }
+    }
+    result.pts.push_back(p);
+    return static_cast<int>(result.pts.size()) - 1;
+  };
+  exactSteinerTreePart5(pts, verts, parentSub, relayFrom, fullMask, bestV, result, edges, pointIndexOf);
   return result;
 }
 
@@ -5339,10 +5338,13 @@ struct ShiftOutcome {
   long long candidates = 0, shifted = 0, wireAdded = 0;
 };
 
-ShiftOutcome shiftLegalPieces(const RoutingGrid &g, Usage &usage, std::vector<RoutedNet> &nets, int k, int radius) {
-  ShiftOutcome out;
-  const int R = std::max(0, radius);
-  std::vector<char> nearH(usage.h.size(), 0), nearV(usage.v.size(), 0);
+struct ShiftLegalPiecesUE {
+  bool h;
+  int x, y;
+};
+
+// shiftLegalPieces, part 1: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void shiftLegalPiecesPart1(T0 &g, T1 &usage, T2 &R, T3 &nearH, T4 &nearV) {
   for (int y = 0; y < g.ny; ++y) {
     for (int x = 0; x + 1 < g.nx; ++x) {
       if (usage.h[g.hIndex(x, y, 0)] > usage.capH[g.hIndex(x, y, 0)]) {
@@ -5365,33 +5367,32 @@ ShiftOutcome shiftLegalPieces(const RoutingGrid &g, Usage &usage, std::vector<Ro
       }
     }
   }
-  struct UE {
-    bool h;
-    int x, y;
-  };
-  auto key = [](int x, int y) { return (static_cast<long long>(x) << 32) | static_cast<unsigned>(y); };
+}
+
+// shiftLegalPieces, part 2: the tree: tiles, adjacency, key tiles; skip anything that is not a tree
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7> void shiftLegalPiecesPart2(T0 &g, T1 &usage, T2 &nets, T3 &k, T4 &out, T5 &nearH, T6 &nearV, T7 &key) {
   for (RoutedNet &rn : nets) {
     if (rn.giant || rn.pts.size() < 2 || netOverflowed(g, usage, rn)) {
       continue;
     }
     const int amount = rn.net->minWidth + g.minSpacing[0];
-    std::vector<UE> ue;
+    std::vector<ShiftLegalPiecesUE> ue;
     for (const ChargeRecord &c : rn.charges) {
       for (int t = c.a; t < c.b; ++t) {
-        ue.push_back(c.horizontal ? UE{true, t, c.cross} : UE{false, c.cross, t});
+        ue.push_back(c.horizontal ? ShiftLegalPiecesUE{true, t, c.cross} : ShiftLegalPiecesUE{false, c.cross, t});
       }
     }
-    auto edgeOf = [&](const UE &u) { return u.h ? g.hIndex(u.x, u.y, 0) : g.vIndex(u.x, u.y, 0); };
-    auto room = [&](const UE &u) {
+    auto edgeOf = [&](const ShiftLegalPiecesUE &u) { return u.h ? g.hIndex(u.x, u.y, 0) : g.vIndex(u.x, u.y, 0); };
+    auto room = [&](const ShiftLegalPiecesUE &u) {
       const size_t e = edgeOf(u);
       return u.h ? usage.h[e] + amount <= usage.capH[e] : usage.v[e] + amount <= usage.capV[e];
     };
-    auto target = [&](const UE &u) {
+    auto target = [&](const ShiftLegalPiecesUE &u) {
       const size_t e = edgeOf(u);
       return !room(u) && (u.h ? nearH[e] : nearV[e]);
     };
     bool any = false;
-    for (const UE &u : ue) {
+    for (const ShiftLegalPiecesUE &u : ue) {
       any = any || target(u);
     }
     if (!any) {
@@ -5462,24 +5463,24 @@ ShiftOutcome shiftLegalPieces(const RoutingGrid &g, Usage &usage, std::vector<Ro
             if (c2 < 0 || c2 >= (horiz ? g.ny : g.nx)) {
               continue;
             }
-            std::vector<UE> fresh;
+            std::vector<ShiftLegalPiecesUE> fresh;
             auto jog = [&](int along) { // the edges from (along, cross) to (along, c2)
               for (int c = std::min(cross, c2); c < std::max(cross, c2); ++c) {
-                fresh.push_back(horiz ? UE{false, along, c} : UE{true, c, along});
+                fresh.push_back(horiz ? ShiftLegalPiecesUE{false, along, c} : ShiftLegalPiecesUE{true, c, along});
               }
             };
             jog(lo);
             for (int a = lo; a < hi; ++a) {
-              fresh.push_back(horiz ? UE{true, a, c2} : UE{false, c2, a});
+              fresh.push_back(horiz ? ShiftLegalPiecesUE{true, a, c2} : ShiftLegalPiecesUE{false, c2, a});
             }
             jog(hi);
             bool ok = true;
-            for (const UE &u : fresh) {
+            for (const ShiftLegalPiecesUE &u : fresh) {
               ok = ok && room(u);
             }
             // the U's tiles other than its two ends must not be on the net already
             const long long endA = horiz ? key(lo, cross) : key(cross, lo), endB = horiz ? key(hi, cross) : key(cross, hi);
-            for (const UE &u : fresh) {
+            for (const ShiftLegalPiecesUE &u : fresh) {
               if (!ok) {
                 break;
               }
@@ -5496,14 +5497,14 @@ ShiftOutcome shiftLegalPieces(const RoutingGrid &g, Usage &usage, std::vector<Ro
             for (int i : piece) {
               (ue[i].h ? usage.h : usage.v)[edgeOf(ue[i])] -= amount;
             }
-            for (const UE &u : fresh) {
+            for (const ShiftLegalPiecesUE &u : fresh) {
               (u.h ? usage.h : usage.v)[edgeOf(u)] += amount;
             }
             std::vector<char> inPiece(ue.size(), 0);
             for (int i : piece) {
               inPiece[i] = 1;
             }
-            std::vector<UE> next;
+            std::vector<ShiftLegalPiecesUE> next;
             for (size_t i = 0; i < ue.size(); ++i) {
               if (!inPiece[i]) {
                 next.push_back(ue[i]);
@@ -5522,12 +5523,21 @@ ShiftOutcome shiftLegalPieces(const RoutingGrid &g, Usage &usage, std::vector<Ro
     if (shifted) {
       rn.segs.clear();
       rn.charges.clear();
-      for (const UE &u : ue) {
+      for (const ShiftLegalPiecesUE &u : ue) {
         rn.charges.push_back(u.h ? ChargeRecord{true, u.y, u.x, u.x + 1, 0, amount} : ChargeRecord{false, u.x, u.y, u.y + 1, 0, amount});
         rn.segs.push_back(u.h ? Seg{u.x, u.y, 0, u.x + 1, u.y, 0} : Seg{u.x, u.y, 0, u.x, u.y + 1, 0});
       }
     }
   }
+}
+
+ShiftOutcome shiftLegalPieces(const RoutingGrid &g, Usage &usage, std::vector<RoutedNet> &nets, int k, int radius) {
+  ShiftOutcome out;
+  const int R = std::max(0, radius);
+  std::vector<char> nearH(usage.h.size(), 0), nearV(usage.v.size(), 0);
+  shiftLegalPiecesPart1(g, usage, R, nearH, nearV);
+  auto key = [](int x, int y) { return (static_cast<long long>(x) << 32) | static_cast<unsigned>(y); };
+  shiftLegalPiecesPart2(g, usage, nets, k, out, nearH, nearV, key);
   return out;
 }
 
@@ -7643,31 +7653,33 @@ long long netWire(const RoutedNet &rn) {
   return w;
 }
 
-ReclaimReport reclaimDetours(const Design &d, std::vector<RoutedNet> &nets, const ReclaimSettings &rs) {
-  const RoutingGrid &g = d.grid;
-  ReclaimReport rep;
-  auto stageStart = std::chrono::steady_clock::now();
-  Usage usage = usageFromCharges(g, nets);
+// reclaimDetours, part 1: the next statements of the test
+template <class T0, class T1, class T2, class T3> void reclaimDetoursPart1(T0 &nets, T1 &g, T2 &rep, T3 &usage) {
   rep.overflowBefore = totalOverflow(g, usage);
   for (const RoutedNet &rn : nets) {
     if (!rn.giant && rn.pts.size() >= 2) {
       rep.wireBefore += netWire(rn);
     }
   }
-  Prices prices(g);
-  CostSettings cs;
+}
+
+// reclaimDetours, part 2: the next statements of the test
+template <class T0, class T1, class T2> void reclaimDetoursPart2(T0 &usage, T1 &prices, T2 &cs) {
   cs.model = CostModel::kPresentDemand;
   configureCostModel(prices, usage, cs);
-  LayerPlan lp(g);
-  SearchRegion region;
-  std::vector<long long> mst(nets.size(), 0);
+}
+
+// reclaimDetours, part 3: the next statements of the test
+template <class T0, class T1> void reclaimDetoursPart3(T0 &nets, T1 &mst) {
   for (size_t i = 0; i < nets.size(); ++i) {
     if (!nets[i].giant && nets[i].pts.size() >= 2) {
       mst[i] = pinTileMst(nets[i].pts);
     }
   }
-  // pd17route: tiles within `avoid` of an edge overflowed at the start.
-  std::vector<char> nearOverflow;
+}
+
+// reclaimDetours, part 4: the next statements of the test
+template <class T0, class T1, class T2, class T3> void reclaimDetoursPart4(T0 &rs, T1 &g, T2 &usage, T3 &nearOverflow) {
   if (rs.avoid >= 0) {
     nearOverflow.assign(static_cast<size_t>(g.nx) * g.ny, 0);
     auto markAround = [&](int x0, int y0, int x1, int y1) {
@@ -7694,20 +7706,26 @@ ReclaimReport reclaimDetours(const Design &d, std::vector<RoutedNet> &nets, cons
       }
     }
   }
-  auto nearAnyOverflow = [&](const RoutedNet &rn) {
-    if (nearOverflow.empty()) {
-      return false;
-    }
-    for (const ChargeRecord &c : rn.charges) {
-      for (int k = c.a; k <= c.b; ++k) {
-        int x = c.horizontal ? k : c.cross, y = c.horizontal ? c.cross : k;
-        if (nearOverflow[static_cast<size_t>(y) * g.nx + x]) {
-          return true;
-        }
+}
+
+// reclaimDetoursLambdaNearAnyOverflow: the body of the helper nearAnyOverflow of reclaimDetours.
+template <class T0, class T1> auto reclaimDetoursLambdaNearAnyOverflow(T0 &g, T1 &nearOverflow, const RoutedNet &rn) {
+  if (nearOverflow.empty()) {
+    return false;
+  }
+  for (const ChargeRecord &c : rn.charges) {
+    for (int k = c.a; k <= c.b; ++k) {
+      int x = c.horizontal ? k : c.cross, y = c.horizontal ? c.cross : k;
+      if (nearOverflow[static_cast<size_t>(y) * g.nx + x]) {
+        return true;
       }
     }
-    return false;
-  };
+  }
+  return false;
+}
+
+// reclaimDetours, part 5: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> void reclaimDetoursPart5(T0 &nets, T1 &rs, T2 &g, T3 &rep, T4 &usage, T5 &prices, T6 &lp, T7 &region, T8 &mst, T9 &nearAnyOverflow) {
   for (int pass = 0; pass < rs.passes; ++pass) {
     std::vector<std::pair<long long, size_t>> cand; // (excess, net)
     for (size_t i = 0; i < nets.size(); ++i) {
@@ -7763,6 +7781,10 @@ ReclaimReport reclaimDetours(const Design &d, std::vector<RoutedNet> &nets, cons
       }
     }
   }
+}
+
+// reclaimDetours, part 6: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void reclaimDetoursPart6(T0 &nets, T1 &g, T2 &rep, T3 &stageStart, T4 &usage) {
   rep.overflowAfter = totalOverflow(g, usage);
   for (const RoutedNet &rn : nets) {
     if (!rn.giant && rn.pts.size() >= 2) {
@@ -7770,6 +7792,26 @@ ReclaimReport reclaimDetours(const Design &d, std::vector<RoutedNet> &nets, cons
     }
   }
   rep.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - stageStart).count();
+}
+
+ReclaimReport reclaimDetours(const Design &d, std::vector<RoutedNet> &nets, const ReclaimSettings &rs) {
+  const RoutingGrid &g = d.grid;
+  ReclaimReport rep;
+  auto stageStart = std::chrono::steady_clock::now();
+  Usage usage = usageFromCharges(g, nets);
+  reclaimDetoursPart1(nets, g, rep, usage);
+  Prices prices(g);
+  CostSettings cs;
+  reclaimDetoursPart2(usage, prices, cs);
+  LayerPlan lp(g);
+  SearchRegion region;
+  std::vector<long long> mst(nets.size(), 0);
+  reclaimDetoursPart3(nets, mst);
+  std::vector<char> nearOverflow;
+  reclaimDetoursPart4(rs, g, usage, nearOverflow);
+  auto nearAnyOverflow = [&](const RoutedNet &rn) { return reclaimDetoursLambdaNearAnyOverflow(g, nearOverflow, rn); };
+  reclaimDetoursPart5(nets, rs, g, rep, usage, prices, lp, region, mst, nearAnyOverflow);
+  reclaimDetoursPart6(nets, g, rep, stageStart, usage);
   return rep;
 }
 
@@ -8186,118 +8228,165 @@ struct NetSpill {
 // A's start state saved in `start`, each on its own thread. The same variants from the same start as the
 // always-on portfolio, so the same pick and routes; a design that ends at or below the threshold gets
 // exactly the routes it gets without a portfolio, at no extra cost.
+// runPathAGatedEarly, part 1: the next statements of the test
+template <class T0> void runPathAGatedEarlyPart1(T0 &share) {
+  share.running.store(1);
+  share.primary.store(1);
+}
+
+// runPathAGatedEarly, part 2: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void runPathAGatedEarlyPart2(T0 &fr, T1 &t0, T2 &launch, T3 &mu, T4 &cv, T5 &aDone, T6 &launcher) {
+  if (gPortfolioDelay > 0.0) {
+    launcher = std::thread([&]() {
+      std::unique_lock<std::mutex> lk(mu);
+      if (cv.wait_for(lk, std::chrono::duration<double>(gPortfolioDelay), [&]() { return aDone; })) {
+        return;
+      }
+      lk.unlock();
+      fr.portfolioStartedAt = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+      launch();
+    });
+  } else {
+    fr.portfolioStartedAt = 0.0;
+    launch();
+  }
+}
+
+// runPathAGatedEarly, part 3: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11> void runPathAGatedEarlyPart3(T0 &d, T1 &nets, T2 &refine, T3 &trace, T4 &res, T5 &rs, T6 &share, T7 &mu, T8 &cv, T9 &aDone, T10 &launcher, T11 &saved) {
+  tShare = &share;
+  tPrimary = true;
+  runPortfolioVariant(d, nets, rs[0], refine, trace, res[0]);
+  tPrimary = false;
+  tShare = saved;
+  if (launcher.joinable()) {
+    {
+      std::lock_guard<std::mutex> lk(mu);
+      aDone = true;
+    }
+    cv.notify_all();
+    launcher.join();
+  }
+  share.primary.store(0);
+  share.running.fetch_sub(1);
+}
+
+// runPathAGatedEarly, part 4: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void runPathAGatedEarlyPart4(T0 &fr, T1 &onAbove, T2 &res, T3 &cancel, T4 &done, T5 &th, T6 &started, T7 &launch, T8 &above) {
+  fr.portfolioRunning = started ? res.size() - 1 - static_cast<size_t>(done.load()) : res.size() - 1;
+  if (!above) {
+    cancel.store(true);
+  } else if (onAbove) {
+    onAbove();
+  }
+  if (!started) {
+    launch(); // path A ended above the threshold before the delay: the gated portfolio from here
+  }
+  for (std::thread &t : th) {
+    t.join();
+  }
+}
+
+// runPathAGatedEarly, part 5: the next statements of the test
+template <class T0, class T1, class T2, class T3> void runPathAGatedEarlyPart5(T0 &nets, T1 &fr, T2 &res, T3 &copies) {
+  keepBestVariant(nets, copies, res, fr);
+}
+
+// runPathAGatedEarly: the early branch of runPathAGated, which ends its run.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> void runPathAGatedEarly(T0 &d, T1 &nets, T2 &refine, T3 &trace, T4 &fr, T5 &aMax, T6 &start, T7 &onAbove, T8 &res, T9 &rs) {
+  std::vector<std::vector<RoutedNet>> copies(res.size() - 1);
+  ThreadShare share;
+  runPathAGatedEarlyPart1(share);
+  std::atomic<bool> cancel{false};
+  std::atomic<int> done{0};
+  std::vector<std::thread> th;
+  bool started = false;
+  const auto t0 = std::chrono::steady_clock::now();
+  auto launch = [&]() {
+    start.read(copies[0], d.nets.data());
+    for (size_t i = 1; i < copies.size(); ++i) {
+      copies[i] = copies[0];
+    }
+    th = startPortfolioVariants(d, copies, rs, refine, res, share, &cancel, &done);
+    started = true;
+  };
+  std::mutex mu;
+  std::condition_variable cv;
+  bool aDone = false;
+  std::thread launcher;
+  runPathAGatedEarlyPart2(fr, t0, launch, mu, cv, aDone, launcher);
+  ThreadShare *const saved = tShare;
+  runPathAGatedEarlyPart3(d, nets, refine, trace, res, rs, share, mu, cv, aDone, launcher, saved);
+  const bool above = !(res[0].overflow <= aMax || res[0].region.aborted);
+  if (!started && !above) {
+    fr.regionA = res[0].region;
+    fr.refineA = res[0].refine;
+    fr.portfolioSkipped = true;
+    fr.portfolioNotStarted = true;
+    return;
+  }
+  runPathAGatedEarlyPart4(fr, onAbove, res, cancel, done, th, started, launch, above);
+  if (!above) {
+    fr.regionA = res[0].region;
+    fr.refineA = res[0].refine;
+    fr.portfolioSkipped = true;
+    fr.portfolioCancelled = true;
+    return;
+  }
+  runPathAGatedEarlyPart5(nets, fr, res, copies);
+  return;
+}
+
+// runPathAGated, part 1: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5> void runPathAGatedPart1(T0 &d, T1 &nets, T2 &refine, T3 &trace, T4 &res, T5 &rs) {
+  runPortfolioVariant(d, nets, rs[0], refine, trace, res[0]);
+}
+
+// runPathAGated, part 2: the next statements of the test
+template <class T0> void runPathAGatedPart2(T0 &onAbove) {
+  if (onAbove) {
+    onAbove(); // e.g. stop the reclaim path running alongside: its result will not be used
+  }
+}
+
+// runPathAGated, part 3: the next statements of the test
+template <class T0, class T1, class T2> void runPathAGatedPart3(T0 &d, T1 &start, T2 &copies) {
+  start.read(copies[0], d.nets.data());
+  for (size_t i = 1; i < copies.size(); ++i) {
+    copies[i] = copies[0];
+  }
+}
+
+// runPathAGated, part 4: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void runPathAGatedPart4(T0 &nets, T1 &fr, T2 &res, T3 &copies, T4 &th) {
+  for (std::thread &t : th) {
+    t.join();
+  }
+  keepBestVariant(nets, copies, res, fr);
+}
+
 void runPathAGated(const Design &d, std::vector<RoutedNet> &nets, const RegionSettings &region,
                    const RefineSettings &refine, bool trace, FallbackReport &fr, long long aMax, NetSpill &start,
                    const std::function<void()> &onAbove = {}) {
   std::vector<PortfolioResult> res;
   const std::vector<RegionSettings> rs = portfolioSettings(region, res);
   if (gPortfolioSpec) {
-    // Part 168: the variants start beside variant 0 (which keeps its full thread share), from the same start
-    // state; each is deterministic, so they end exactly as they would have after it. Part 170: with
-    // PD39ROUTE_PORTFOLIO_DELAY, a launcher thread starts them (and makes their copies) only once path A has run
-    // that long; if path A ends first and above the threshold, they start here instead.
-    std::vector<std::vector<RoutedNet>> copies(res.size() - 1);
-    ThreadShare share;
-    share.running.store(1);
-    share.primary.store(1);
-    std::atomic<bool> cancel{false};
-    std::atomic<int> done{0};
-    std::vector<std::thread> th;
-    bool started = false;
-    const auto t0 = std::chrono::steady_clock::now();
-    auto launch = [&]() {
-      start.read(copies[0], d.nets.data());
-      for (size_t i = 1; i < copies.size(); ++i) {
-        copies[i] = copies[0];
-      }
-      th = startPortfolioVariants(d, copies, rs, refine, res, share, &cancel, &done);
-      started = true;
-    };
-    std::mutex mu;
-    std::condition_variable cv;
-    bool aDone = false;
-    std::thread launcher;
-    if (gPortfolioDelay > 0.0) {
-      launcher = std::thread([&]() {
-        std::unique_lock<std::mutex> lk(mu);
-        if (cv.wait_for(lk, std::chrono::duration<double>(gPortfolioDelay), [&]() { return aDone; })) {
-          return;
-        }
-        lk.unlock();
-        fr.portfolioStartedAt = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-        launch();
-      });
-    } else {
-      fr.portfolioStartedAt = 0.0;
-      launch();
-    }
-    ThreadShare *const saved = tShare;
-    tShare = &share;
-    tPrimary = true;
-    runPortfolioVariant(d, nets, rs[0], refine, trace, res[0]);
-    tPrimary = false;
-    tShare = saved;
-    if (launcher.joinable()) {
-      {
-        std::lock_guard<std::mutex> lk(mu);
-        aDone = true;
-      }
-      cv.notify_all();
-      launcher.join();
-    }
-    share.primary.store(0);
-    share.running.fetch_sub(1);
-    const bool above = !(res[0].overflow <= aMax || res[0].region.aborted);
-    if (!started && !above) {
-      fr.regionA = res[0].region;
-      fr.refineA = res[0].refine;
-      fr.portfolioSkipped = true;
-      fr.portfolioNotStarted = true;
-      return;
-    }
-    fr.portfolioRunning = started ? res.size() - 1 - static_cast<size_t>(done.load()) : res.size() - 1;
-    if (!above) {
-      cancel.store(true);
-    } else if (onAbove) {
-      onAbove();
-    }
-    if (!started) {
-      launch(); // path A ended above the threshold before the delay: the gated portfolio from here
-    }
-    for (std::thread &t : th) {
-      t.join();
-    }
-    if (!above) {
-      fr.regionA = res[0].region;
-      fr.refineA = res[0].refine;
-      fr.portfolioSkipped = true;
-      fr.portfolioCancelled = true;
-      return;
-    }
-    keepBestVariant(nets, copies, res, fr);
+    runPathAGatedEarly(d, nets, refine, trace, fr, aMax, start, onAbove, res, rs);
     return;
   }
-  runPortfolioVariant(d, nets, rs[0], refine, trace, res[0]);
+  runPathAGatedPart1(d, nets, refine, trace, res, rs);
   if (res[0].overflow <= aMax || res[0].region.aborted) { // Part 146: an aborted stage gave its start back
     fr.regionA = res[0].region;
     fr.refineA = res[0].refine;
     fr.portfolioSkipped = true;
     return;
   }
-  if (onAbove) {
-    onAbove(); // e.g. stop the reclaim path running alongside: its result will not be used
-  }
+  runPathAGatedPart2(onAbove);
   std::vector<std::vector<RoutedNet>> copies(res.size() - 1);
-  start.read(copies[0], d.nets.data());
-  for (size_t i = 1; i < copies.size(); ++i) {
-    copies[i] = copies[0];
-  }
+  runPathAGatedPart3(d, start, copies);
   ThreadShare share; // Part 165
   std::vector<std::thread> th = startPortfolioVariants(d, copies, rs, refine, res, share);
-  for (std::thread &t : th) {
-    t.join();
-  }
-  keepBestVariant(nets, copies, res, fr);
+  runPathAGatedPart4(nets, fr, res, copies, th);
 }
 
 // pd35route (memory): low-memory mode (PD35ROUTE_LOWMEM = auto (default:
@@ -8308,67 +8397,30 @@ void runPathAGated(const Design &d, std::vector<RoutedNet> &nets, const RegionSe
 constexpr size_t kLowMemNets = 2000000;
 bool gLowMem = false;
 
-FallbackReport reclaimWithFallback(const Design &d, std::vector<RoutedNet> &nets, const ReclaimSettings &reclaim,
-                                   const RegionSettings &region, const RefineSettings &refine, bool trace,
-                                   bool bFirst = false, long long aMax = -1, bool parallel = false,
-                                   bool vcapB = true) {
-  FallbackReport fr;
-  const RoutingGrid &g = d.grid;
-  if (gLowMem && aMax >= 0) {
-    // pd35route (memory): A in place; B's start state and, while B runs,
-    // A's result live in temporary files -- one state in memory at a time.
-    const Net *base = d.nets.data();
-    NetSpill start, aFinal;
-    start.write(nets, base);
-    if (!gPortfolio.empty() && gPortfolioAfter) { // Part 135: the portfolio's copies too, if set
-      runPathAGated(d, nets, region, refine, trace, fr, aMax, start);
-    } else {
-      runPathA(d, nets, region, refine, trace, fr);
-    }
-    fr.overflowA = totalOverflow(g, usageFromCharges(g, nets));
-    fr.wireA = totalWire2D(nets);
-    if (fr.overflowA > aMax) {
-      fr.ranB = false;
-      fr.tookB = false;
-      return fr;
-    }
-    aFinal.write(nets, base);
-    std::vector<RoutedNet>().swap(nets);
-    releaseFreedMemory();
-    std::vector<RoutedNet> b;
-    start.read(b, base);
-    RegionSettings regionB = region;
-    regionB.dumpTag = "B"; // Part 140 (trace)
-    if (region.boxCapB >= 0) { // Part 141
-      regionB.boxCap = region.boxCapB;
-    }
-    if (!vcapB) {
-      regionB.vcapTracks = 0;
-    }
-    ReclaimSettings rs = reclaim;
-    rs.enabled = true;
-    fr.reclaim = reclaimDetours(d, b, rs);
-    if (region.enabled) {
-      fr.regionB = regionNegotiate(d, b, regionB, trace);
-    }
-    if (refine.enabled) {
-      fr.refineB = refine2D(d, b, refine, trace);
-    }
-    fr.overflowB = totalOverflow(g, usageFromCharges(g, b));
-    fr.wireB = totalWire2D(b);
-    fr.tookB = fallbackPrefersB(fr.overflowA, fr.wireA, fr.overflowB, fr.wireB);
-    if (fr.tookB) {
-      nets = std::move(b);
-    } else {
-      std::vector<RoutedNet>().swap(b);
-      releaseFreedMemory();
-      aFinal.read(nets, base);
-    }
+// reclaimWithFallbackEarly: the early branch of reclaimWithFallback, which ends its run.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> FallbackReport reclaimWithFallbackEarly(T0 &d, T1 &nets, T2 &reclaim, T3 &region, T4 &refine, T5 &trace, T6 &aMax, T7 &vcapB, T8 &fr, T9 &g) {
+  // pd35route (memory): A in place; B's start state and, while B runs,
+  // A's result live in temporary files -- one state in memory at a time.
+  const Net *base = d.nets.data();
+  NetSpill start, aFinal;
+  start.write(nets, base);
+  if (!gPortfolio.empty() && gPortfolioAfter) { // Part 135: the portfolio's copies too, if set
+    runPathAGated(d, nets, region, refine, trace, fr, aMax, start);
+  } else {
+    runPathA(d, nets, region, refine, trace, fr);
+  }
+  fr.overflowA = totalOverflow(g, usageFromCharges(g, nets));
+  fr.wireA = totalWire2D(nets);
+  if (fr.overflowA > aMax) {
+    fr.ranB = false;
+    fr.tookB = false;
     return fr;
   }
-  std::vector<RoutedNet> b = nets;
-  // pd23route: the reclaim path's region settings (no virtual capacity
-  // unless vcapB).
+  aFinal.write(nets, base);
+  std::vector<RoutedNet>().swap(nets);
+  releaseFreedMemory();
+  std::vector<RoutedNet> b;
+  start.read(b, base);
   RegionSettings regionB = region;
   regionB.dumpTag = "B"; // Part 140 (trace)
   if (region.boxCapB >= 0) { // Part 141
@@ -8377,12 +8429,136 @@ FallbackReport reclaimWithFallback(const Design &d, std::vector<RoutedNet> &nets
   if (!vcapB) {
     regionB.vcapTracks = 0;
   }
-  // Part 135: a portfolio if set; gated on path A's result when there is a threshold.
-  const bool gateA = !gPortfolio.empty() && gPortfolioAfter && aMax >= 0;
-  NetSpill startA;
+  ReclaimSettings rs = reclaim;
+  rs.enabled = true;
+  fr.reclaim = reclaimDetours(d, b, rs);
+  if (region.enabled) {
+    fr.regionB = regionNegotiate(d, b, regionB, trace);
+  }
+  if (refine.enabled) {
+    fr.refineB = refine2D(d, b, refine, trace);
+  }
+  fr.overflowB = totalOverflow(g, usageFromCharges(g, b));
+  fr.wireB = totalWire2D(b);
+  fr.tookB = fallbackPrefersB(fr.overflowA, fr.wireA, fr.overflowB, fr.wireB);
+  if (fr.tookB) {
+    nets = std::move(b);
+  } else {
+    std::vector<RoutedNet>().swap(b);
+    releaseFreedMemory();
+    aFinal.read(nets, base);
+  }
+  return fr;
+}
+
+// reclaimWithFallback, part 1: the next statements of the test
+template <class T0, class T1, class T2> void reclaimWithFallbackPart1(T0 &region, T1 &vcapB, T2 &regionB) {
+  regionB.dumpTag = "B"; // Part 140 (trace)
+  if (region.boxCapB >= 0) { // Part 141
+    regionB.boxCap = region.boxCapB;
+  }
+  if (!vcapB) {
+    regionB.vcapTracks = 0;
+  }
+}
+
+// reclaimWithFallback, part 2: the next statements of the test
+template <class T0, class T1, class T2, class T3> void reclaimWithFallbackPart2(T0 &d, T1 &nets, T2 &gateA, T3 &startA) {
   if (gateA) {
     startA.write(nets, d.nets.data());
   }
+}
+
+// reclaimWithFallbackStep: one statement of reclaimWithFallback that may end its run; true (or a value) when it did.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14> std::optional<FallbackReport> reclaimWithFallbackStep(T0 &d, T1 &nets, T2 &reclaim, T3 &region, T4 &refine, T5 &bFirst, T6 &aMax, T7 &parallel, T8 &fr, T9 &g, T10 &b, T11 &regionB, T12 &cancelB, T13 &runA, T14 &runB) {
+if (aMax >= 0 && parallel) {
+  // pd22route: B on a second thread from the start; cancelled (and
+  // discarded) if A ends above the threshold. `nets` belongs to this
+  // thread, `b` to B's; `d` is read-only; each writes its own fields of fr.
+  std::thread tb([&]() {
+    ReclaimSettings rs = reclaim;
+    rs.enabled = true;
+    fr.reclaim = reclaimDetours(d, b, rs);
+    if (region.enabled) {
+      fr.regionB = regionNegotiate(d, b, regionB, false, &cancelB);
+    }
+    if (refine.enabled && !cancelB.load()) {
+      fr.refineB = refine2D(d, b, refine, false);
+    }
+  });
+  runA();
+  fr.overflowA = totalOverflow(g, usageFromCharges(g, nets));
+  fr.wireA = totalWire2D(nets);
+  if (fr.overflowA > aMax) {
+    cancelB.store(true);
+  }
+  tb.join();
+  fr.parallel = true;
+  if (fr.overflowA > aMax) {
+    fr.ranB = false;
+    fr.tookB = false;
+    fr.reclaim = ReclaimReport{};
+    fr.regionB = RegionReport{};
+    fr.refineB = RefineReport{};
+    return std::optional<FallbackReport>(fr);
+  }
+} else if (aMax >= 0) {
+  // pd21route: A first; B only when A is at or below the threshold.
+  runA();
+  fr.overflowA = totalOverflow(g, usageFromCharges(g, nets));
+  fr.wireA = totalWire2D(nets);
+  if (fr.overflowA > aMax) {
+    fr.ranB = false;
+    fr.tookB = false;
+    return std::optional<FallbackReport>(fr);
+  }
+  runB();
+} else if (bFirst) {
+  // pd20route: B first; at zero overflow A cannot do better on overflow.
+  runB();
+  fr.overflowB = totalOverflow(g, usageFromCharges(g, b));
+  fr.wireB = totalWire2D(b);
+  if (fr.overflowB == 0) {
+    fr.ranA = false;
+    fr.tookB = true;
+    nets = std::move(b);
+    return std::optional<FallbackReport>(fr);
+  }
+  runA();
+} else {
+  runA();
+  runB();
+}
+  return std::nullopt;
+}
+
+// reclaimWithFallback, part 3: the next statements of the test
+template <class T0, class T1, class T2, class T3> void reclaimWithFallbackPart3(T0 &nets, T1 &fr, T2 &g, T3 &b) {
+  fr.overflowA = totalOverflow(g, usageFromCharges(g, nets));
+  fr.overflowB = totalOverflow(g, usageFromCharges(g, b));
+  fr.wireA = totalWire2D(nets);
+  fr.wireB = totalWire2D(b);
+  fr.tookB = fallbackPrefersB(fr.overflowA, fr.wireA, fr.overflowB, fr.wireB);
+  if (fr.tookB) {
+    nets = std::move(b);
+  }
+}
+
+FallbackReport reclaimWithFallback(const Design &d, std::vector<RoutedNet> &nets, const ReclaimSettings &reclaim,
+                                   const RegionSettings &region, const RefineSettings &refine, bool trace,
+                                   bool bFirst = false, long long aMax = -1, bool parallel = false,
+                                   bool vcapB = true) {
+  FallbackReport fr;
+  const RoutingGrid &g = d.grid;
+  if (gLowMem && aMax >= 0) {
+    return reclaimWithFallbackEarly(d, nets, reclaim, region, refine, trace, aMax, vcapB, fr, g);
+  }
+  std::vector<RoutedNet> b = nets;
+  RegionSettings regionB = region;
+  reclaimWithFallbackPart1(region, vcapB, regionB);
+  const bool gateA = !gPortfolio.empty() && gPortfolioAfter && aMax >= 0;
+  NetSpill startA;
+  reclaimWithFallbackPart2(d, nets, gateA, startA);
   std::atomic<bool> cancelB{false};
   auto runA = [&]() {
     if (gateA) {
@@ -8402,72 +8578,10 @@ FallbackReport reclaimWithFallback(const Design &d, std::vector<RoutedNet> &nets
       fr.refineB = refine2D(d, b, refine, trace);
     }
   };
-  if (aMax >= 0 && parallel) {
-    // pd22route: B on a second thread from the start; cancelled (and
-    // discarded) if A ends above the threshold. `nets` belongs to this
-    // thread, `b` to B's; `d` is read-only; each writes its own fields of fr.
-    std::thread tb([&]() {
-      ReclaimSettings rs = reclaim;
-      rs.enabled = true;
-      fr.reclaim = reclaimDetours(d, b, rs);
-      if (region.enabled) {
-        fr.regionB = regionNegotiate(d, b, regionB, false, &cancelB);
-      }
-      if (refine.enabled && !cancelB.load()) {
-        fr.refineB = refine2D(d, b, refine, false);
-      }
-    });
-    runA();
-    fr.overflowA = totalOverflow(g, usageFromCharges(g, nets));
-    fr.wireA = totalWire2D(nets);
-    if (fr.overflowA > aMax) {
-      cancelB.store(true);
-    }
-    tb.join();
-    fr.parallel = true;
-    if (fr.overflowA > aMax) {
-      fr.ranB = false;
-      fr.tookB = false;
-      fr.reclaim = ReclaimReport{};
-      fr.regionB = RegionReport{};
-      fr.refineB = RefineReport{};
-      return fr;
-    }
-  } else if (aMax >= 0) {
-    // pd21route: A first; B only when A is at or below the threshold.
-    runA();
-    fr.overflowA = totalOverflow(g, usageFromCharges(g, nets));
-    fr.wireA = totalWire2D(nets);
-    if (fr.overflowA > aMax) {
-      fr.ranB = false;
-      fr.tookB = false;
-      return fr;
-    }
-    runB();
-  } else if (bFirst) {
-    // pd20route: B first; at zero overflow A cannot do better on overflow.
-    runB();
-    fr.overflowB = totalOverflow(g, usageFromCharges(g, b));
-    fr.wireB = totalWire2D(b);
-    if (fr.overflowB == 0) {
-      fr.ranA = false;
-      fr.tookB = true;
-      nets = std::move(b);
-      return fr;
-    }
-    runA();
-  } else {
-    runA();
-    runB();
+  if (auto r = reclaimWithFallbackStep(d, nets, reclaim, region, refine, bFirst, aMax, parallel, fr, g, b, regionB, cancelB, runA, runB)) {
+    return std::move(*r);
   }
-  fr.overflowA = totalOverflow(g, usageFromCharges(g, nets));
-  fr.overflowB = totalOverflow(g, usageFromCharges(g, b));
-  fr.wireA = totalWire2D(nets);
-  fr.wireB = totalWire2D(b);
-  fr.tookB = fallbackPrefersB(fr.overflowA, fr.wireA, fr.overflowB, fr.wireB);
-  if (fr.tookB) {
-    nets = std::move(b);
-  }
+  reclaimWithFallbackPart3(nets, fr, g, b);
   return fr;
 }
 
@@ -12050,6 +12164,13 @@ struct TimingTree {
 TimingTree gTimingTree;
 
 // pinCount (optional): each net's pin count, to refuse a sink index past its pins at load time
+// loadTimingTree, part 1: the next statements of the test
+template <class T0, class T1> void loadTimingTreePart1(T0 &nNets, T1 &tt) {
+  tt.of.assign(nNets, -1);
+  tt.entries.clear();
+  tt.sinks.clear();
+}
+
 bool loadTimingTree(const std::string &path, size_t nNets, TimingTree &tt, std::string &err,
                     const std::vector<size_t> *pinCount = nullptr) {
   std::ifstream in(path);
@@ -12057,9 +12178,7 @@ bool loadTimingTree(const std::string &path, size_t nNets, TimingTree &tt, std::
     err = "cannot open " + path;
     return false;
   }
-  tt.of.assign(nNets, -1);
-  tt.entries.clear();
-  tt.sinks.clear();
+  loadTimingTreePart1(nNets, tt);
   std::string line;
   size_t lineNo = 0;
   bool header = false;
@@ -12547,73 +12666,52 @@ struct TreeRowsScope {
 // so the first-seen order comes from one sort; pins are tested against legs
 // sorted by line with a running maximum of their far ends; a leg's interior
 // nodes are one range of nodes sorted by (line, position).
-bool buildNetTree(const std::vector<Seg> &segs, NetTree &t, bool dropCycles = false,
-                  const std::vector<Point> *pinTiles = nullptr) {
+struct BuildNetTreeCand {
+  long long key;
+  int seq, x, y;
+};
+
+struct BuildNetTreeScratch {
+  std::vector<BuildNetTreeCand> cand;
+  std::vector<std::pair<long long, int>> index; // (key, node), sorted by key
+  std::vector<std::pair<long long, int>> fresh; // nodes made after the index (defensive)
+  std::vector<std::pair<int, int>> first;       // (sequence, cand position) of each key's first sighting
+  std::vector<const Seg *> legs;
+  std::vector<std::array<int, 3>> hLegs, vLegs; // (line, lo, running max of hi within the line)
+  std::vector<std::array<int, 3>> byRow, byCol; // (y, x, node), (x, y, node)
+  std::vector<int> uf;
+  std::vector<std::pair<int, int>> onLine;
+};
+
+// buildNetTree, part 1: the next statements of the test
+template <class T0> void buildNetTreePart1(T0 &t) {
   t.nodes.clear();
   t.edges.clear();
-  struct Cand {
-    long long key;
-    int seq, x, y;
-  };
-  struct Scratch {
-    std::vector<Cand> cand;
-    std::vector<std::pair<long long, int>> index; // (key, node), sorted by key
-    std::vector<std::pair<long long, int>> fresh; // nodes made after the index (defensive)
-    std::vector<std::pair<int, int>> first;       // (sequence, cand position) of each key's first sighting
-    std::vector<const Seg *> legs;
-    std::vector<std::array<int, 3>> hLegs, vLegs; // (line, lo, running max of hi within the line)
-    std::vector<std::array<int, 3>> byRow, byCol; // (y, x, node), (x, y, node)
-    std::vector<int> uf;
-    std::vector<std::pair<int, int>> onLine;
-  };
-  static thread_local Scratch sc;
+}
+
+// buildNetTree, part 2: the next statements of the test
+template <class T0> void buildNetTreePart2(T0 &sc) {
   sc.index.clear();
   sc.fresh.clear();
-  auto keyOf = [](int x, int y) { return (static_cast<long long>(x) << 32) ^ static_cast<unsigned>(y); };
-  auto lookup = [&](long long k) -> int {
-    auto it = std::lower_bound(sc.index.begin(), sc.index.end(), std::make_pair(k, INT_MIN));
-    if (it != sc.index.end() && it->first == k) {
-      return it->second;
-    }
-    for (const auto &f : sc.fresh) {
-      if (f.first == k) {
-        return f.second;
-      }
-    }
-    return -1;
-  };
-  auto nodeFor = [&](int x, int y) -> int {
-    long long k = keyOf(x, y);
-    int found = lookup(k);
-    if (found >= 0) {
-      return found;
-    }
-    int idx = static_cast<int>(t.nodes.size());
-    t.nodes.push_back({x, y});
-    sc.fresh.push_back({k, idx});
-    sc.uf.push_back(idx); // only a malformed (diagonal) leg gets here; the reference wrote past its end
-    return idx;
-  };
+}
 
-  std::vector<const Seg *> &legs = sc.legs;
+// buildNetTree, part 3: the next statements of the test
+template <class T0, class T1> void buildNetTreePart3(T0 &segs, T1 &legs) {
   legs.clear();
   for (const Seg &s : segs) {
     if (s.l1 == s.l2 && (s.x1 != s.x2 || s.y1 != s.y2)) {
       legs.push_back(&s);
     }
   }
-  if (legs.empty()) {
-    if (!segs.empty()) {
-      nodeFor(segs.front().x1, segs.front().y1);
-    }
-    t.adj.clear(); // as before: a single-tile tree has no adjacency
-    return true; // a single-tile net -- nothing to split or assign
-  }
+}
 
-  // every node, in the order the reference creates them
-  std::vector<Cand> &cand = sc.cand;
+// buildNetTree, part 4: the next statements of the test
+template <class T0> void buildNetTreePart4(T0 &cand) {
   cand.clear();
-  int seq = 0;
+}
+
+// buildNetTree, part 5: a leg on `line` with lo <= c <= hi exists
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void buildNetTreePart5(T0 &t, T1 &pinTiles, T2 &sc, T3 &keyOf, T4 &legs, T5 &cand, T6 &seq) {
   for (const Seg *s : legs) {
     cand.push_back({keyOf(s->x1, s->y1), seq++, s->x1, s->y1});
     cand.push_back({keyOf(s->x2, s->y2), seq++, s->x2, s->y2});
@@ -12651,7 +12749,7 @@ bool buildNetTree(const std::vector<Seg> &segs, NetTree &t, bool dropCycles = fa
       }
     }
   }
-  std::sort(cand.begin(), cand.end(), [](const Cand &a, const Cand &b) {
+  std::sort(cand.begin(), cand.end(), [](const BuildNetTreeCand &a, const BuildNetTreeCand &b) {
     return a.key != b.key ? a.key < b.key : a.seq < b.seq;
   });
   sc.first.clear();
@@ -12663,10 +12761,14 @@ bool buildNetTree(const std::vector<Seg> &segs, NetTree &t, bool dropCycles = fa
   std::sort(sc.first.begin(), sc.first.end());
   sc.index.resize(sc.first.size());
   for (size_t nidx = 0; nidx < sc.first.size(); ++nidx) {
-    const Cand &c = cand[static_cast<size_t>(sc.first[nidx].second)];
+    const BuildNetTreeCand &c = cand[static_cast<size_t>(sc.first[nidx].second)];
     t.nodes.push_back({c.x, c.y});
     sc.index[nidx] = {c.key, static_cast<int>(nidx)};
   }
+}
+
+// buildNetTree, part 6: the next statements of the test
+template <class T0, class T1> void buildNetTreePart6(T0 &t, T1 &sc) {
   std::sort(sc.index.begin(), sc.index.end());
 
   sc.byRow.clear();
@@ -12677,59 +12779,52 @@ bool buildNetTree(const std::vector<Seg> &segs, NetTree &t, bool dropCycles = fa
   }
   std::sort(sc.byRow.begin(), sc.byRow.end());
   std::sort(sc.byCol.begin(), sc.byCol.end());
+}
 
-  std::vector<int> &uf = sc.uf;
+// buildNetTree, part 7: the next statements of the test
+template <class T0, class T1> void buildNetTreePart7(T0 &t, T1 &uf) {
   uf.resize(t.nodes.size());
   for (size_t i = 0; i < uf.size(); ++i) {
     uf[i] = static_cast<int>(i);
   }
-  auto find = [&](int a) {
-    while (uf[a] != a) {
-      uf[a] = uf[uf[a]];
-      a = uf[a];
-    }
-    return a;
-  };
-  auto addEdge = [&](int a, int b, bool horizontal, int cross, int lo, int hi) {
-    int ra = find(a), rb = find(b);
-    if (ra == rb) {
-      return false; // a cycle -- two legs already connect these nodes
-    }
-    uf[ra] = rb;
-    t.edges.push_back({a, b, horizontal, cross, lo, hi});
-    return true;
-  };
+}
 
-  for (const Seg *s : legs) {
-    bool horizontal = s->y1 == s->y2;
-    int lo = horizontal ? std::min(s->x1, s->x2) : std::min(s->y1, s->y2);
-    int hi = horizontal ? std::max(s->x1, s->x2) : std::max(s->y1, s->y2);
-    int cross = horizontal ? s->y1 : s->x1;
+// buildNetTreeStep: one statement of buildNetTree that may end its run; true (or a value) when it did.
+template <class T0, class T1, class T2, class T3, class T4> std::optional<bool> buildNetTreeStep(T0 &dropCycles, T1 &sc, T2 &nodeFor, T3 &legs, T4 &addEdge) {
+for (const Seg *s : legs) {
+  bool horizontal = s->y1 == s->y2;
+  int lo = horizontal ? std::min(s->x1, s->x2) : std::min(s->y1, s->y2);
+  int hi = horizontal ? std::max(s->x1, s->x2) : std::max(s->y1, s->y2);
+  int cross = horizontal ? s->y1 : s->x1;
 
-    // the nodes strictly inside the leg, by position (one node per tile)
-    std::vector<std::pair<int, int>> &onLine = sc.onLine; // (coord along axis, node index)
-    onLine.clear();
-    const std::vector<std::array<int, 3>> &line = horizontal ? sc.byRow : sc.byCol;
-    for (auto it = std::upper_bound(line.begin(), line.end(), std::array<int, 3>{cross, lo, INT_MAX});
-         it != line.end() && (*it)[0] == cross && (*it)[1] < hi; ++it) {
-      onLine.push_back({(*it)[1], (*it)[2]});
-    }
-
-    int prevNode = nodeFor(horizontal ? lo : cross, horizontal ? cross : lo);
-    int prevCoord = lo;
-    for (auto &pr : onLine) {
-      if (!addEdge(prevNode, pr.second, horizontal, cross, prevCoord, pr.first) && !dropCycles) {
-        return false;
-      }
-      prevNode = pr.second;
-      prevCoord = pr.first;
-    }
-    int lastNode = nodeFor(horizontal ? hi : cross, horizontal ? cross : hi);
-    if (!addEdge(prevNode, lastNode, horizontal, cross, prevCoord, hi) && !dropCycles) {
-      return false;
-    }
+  // the nodes strictly inside the leg, by position (one node per tile)
+  std::vector<std::pair<int, int>> &onLine = sc.onLine; // (coord along axis, node index)
+  onLine.clear();
+  const std::vector<std::array<int, 3>> &line = horizontal ? sc.byRow : sc.byCol;
+  for (auto it = std::upper_bound(line.begin(), line.end(), std::array<int, 3>{cross, lo, INT_MAX});
+       it != line.end() && (*it)[0] == cross && (*it)[1] < hi; ++it) {
+    onLine.push_back({(*it)[1], (*it)[2]});
   }
 
+  int prevNode = nodeFor(horizontal ? lo : cross, horizontal ? cross : lo);
+  int prevCoord = lo;
+  for (auto &pr : onLine) {
+    if (!addEdge(prevNode, pr.second, horizontal, cross, prevCoord, pr.first) && !dropCycles) {
+      return std::optional<bool>(false);
+    }
+    prevNode = pr.second;
+    prevCoord = pr.first;
+  }
+  int lastNode = nodeFor(horizontal ? hi : cross, horizontal ? cross : hi);
+  if (!addEdge(prevNode, lastNode, horizontal, cross, prevCoord, hi) && !dropCycles) {
+    return std::optional<bool>(false);
+  }
+}
+  return std::nullopt;
+}
+
+// buildNetTree, part 8: the next statements of the test
+template <class T0> void buildNetTreePart8(T0 &t) {
   if (t.adj.size() > t.nodes.size()) {
     t.adj.resize(t.nodes.size());
   }
@@ -12741,43 +12836,13 @@ bool buildNetTree(const std::vector<Seg> &segs, NetTree &t, bool dropCycles = fa
     t.adj[t.edges[i].a].push_back(i);
     t.adj[t.edges[i].b].push_back(i);
   }
-
-  // A genuine tree has exactly nodes-1 edges; addEdge already rejects
-  // any cycle, so an explicit connectivity check (rather than trusting
-  // the count alone) is what actually rules out a stray, disconnected
-  // node.
-  if (t.edges.size() != t.nodes.size() - 1) {
-    return false;
-  }
-  int root = find(0);
-  for (size_t i = 1; i < t.nodes.size(); ++i) {
-    if (find(static_cast<int>(i)) != root) {
-      return false;
-    }
-  }
-  return true;
 }
 
-// pd39route (Part 133): the pre-Part-133 tree builder, unchanged, kept only
-// as the self-test's reference for buildNetTree above.
-bool buildNetTreeReference(const std::vector<Seg> &segs, NetTree &t, bool dropCycles = false,
-                           const std::vector<Point> *pinTiles = nullptr) {
-  // pd37route: t is cleared, not reassigned (a reused tree keeps its
-  // capacity); node lookups use a sorted index, not a std::map. Nodes keep
-  // their first-seen indices, so the tree is the same.
-  t.nodes.clear();
-  t.edges.clear();
-  struct Scratch {
-    std::vector<std::pair<long long, int>> index; // (key, node), sorted by key
-    std::vector<std::pair<long long, int>> fresh; // added since the last sort
-    std::vector<const Seg *> legs;
-    std::vector<std::pair<int, int>> byY, byX; // (coord, node), sorted
-    std::vector<int> uf;
-    std::vector<std::pair<int, int>> onLine;
-  };
-  static thread_local Scratch sc;
-  sc.index.clear();
-  sc.fresh.clear();
+bool buildNetTree(const std::vector<Seg> &segs, NetTree &t, bool dropCycles = false,
+                  const std::vector<Point> *pinTiles = nullptr) {
+  buildNetTreePart1(t);
+  static thread_local BuildNetTreeScratch sc;
+  buildNetTreePart2(sc);
   auto keyOf = [](int x, int y) { return (static_cast<long long>(x) << 32) ^ static_cast<unsigned>(y); };
   auto lookup = [&](long long k) -> int {
     auto it = std::lower_bound(sc.index.begin(), sc.index.end(), std::make_pair(k, INT_MIN));
@@ -12800,21 +12865,11 @@ bool buildNetTreeReference(const std::vector<Seg> &segs, NetTree &t, bool dropCy
     int idx = static_cast<int>(t.nodes.size());
     t.nodes.push_back({x, y});
     sc.fresh.push_back({k, idx});
-    if (sc.fresh.size() >= 16) { // merge the recent ones into the sorted index
-      sc.index.insert(sc.index.end(), sc.fresh.begin(), sc.fresh.end());
-      std::sort(sc.index.begin(), sc.index.end());
-      sc.fresh.clear();
-    }
+    sc.uf.push_back(idx); // only a malformed (diagonal) leg gets here; the reference wrote past its end
     return idx;
   };
-
   std::vector<const Seg *> &legs = sc.legs;
-  legs.clear();
-  for (const Seg &s : segs) {
-    if (s.l1 == s.l2 && (s.x1 != s.x2 || s.y1 != s.y2)) {
-      legs.push_back(&s);
-    }
-  }
+  buildNetTreePart3(segs, legs);
   if (legs.empty()) {
     if (!segs.empty()) {
       nodeFor(segs.front().x1, segs.front().y1);
@@ -12822,7 +12877,98 @@ bool buildNetTreeReference(const std::vector<Seg> &segs, NetTree &t, bool dropCy
     t.adj.clear(); // as before: a single-tile tree has no adjacency
     return true; // a single-tile net -- nothing to split or assign
   }
+  std::vector<BuildNetTreeCand> &cand = sc.cand;
+  buildNetTreePart4(cand);
+  int seq = 0;
+  buildNetTreePart5(t, pinTiles, sc, keyOf, legs, cand, seq);
+  buildNetTreePart6(t, sc);
+  std::vector<int> &uf = sc.uf;
+  buildNetTreePart7(t, uf);
+  auto find = [&](int a) {
+    while (uf[a] != a) {
+      uf[a] = uf[uf[a]];
+      a = uf[a];
+    }
+    return a;
+  };
+  auto addEdge = [&](int a, int b, bool horizontal, int cross, int lo, int hi) {
+    int ra = find(a), rb = find(b);
+    if (ra == rb) {
+      return false; // a cycle -- two legs already connect these nodes
+    }
+    uf[ra] = rb;
+    t.edges.push_back({a, b, horizontal, cross, lo, hi});
+    return true;
+  };
+  if (auto r = buildNetTreeStep(dropCycles, sc, nodeFor, legs, addEdge)) {
+    return std::move(*r);
+  }
+  buildNetTreePart8(t);
+  if (t.edges.size() != t.nodes.size() - 1) {
+    return false;
+  }
+  int root = find(0);
+  for (size_t i = 1; i < t.nodes.size(); ++i) {
+    if (find(static_cast<int>(i)) != root) {
+      return false;
+    }
+  }
+  return true;
+}
 
+// pd39route (Part 133): the pre-Part-133 tree builder, unchanged, kept only
+// as the self-test's reference for buildNetTree above.
+struct BuildNetTreeReferenceScratch {
+  std::vector<std::pair<long long, int>> index; // (key, node), sorted by key
+  std::vector<std::pair<long long, int>> fresh; // added since the last sort
+  std::vector<const Seg *> legs;
+  std::vector<std::pair<int, int>> byY, byX; // (coord, node), sorted
+  std::vector<int> uf;
+  std::vector<std::pair<int, int>> onLine;
+};
+
+// buildNetTreeReference, part 1: the next statements of the test
+template <class T0> void buildNetTreeReferencePart1(T0 &t) {
+  t.nodes.clear();
+  t.edges.clear();
+}
+
+// buildNetTreeReference, part 2: the next statements of the test
+template <class T0> void buildNetTreeReferencePart2(T0 &sc) {
+  sc.index.clear();
+  sc.fresh.clear();
+}
+
+// buildNetTreeReferenceLambdaNodeFor: the body of the helper nodeFor of buildNetTreeReference.
+template <class T0, class T1, class T2, class T3> auto buildNetTreeReferenceLambdaNodeFor(T0 &t, T1 &sc, T2 &keyOf, T3 &lookup, int x, int y) -> int {
+  long long k = keyOf(x, y);
+  int found = lookup(k);
+  if (found >= 0) {
+    return found;
+  }
+  int idx = static_cast<int>(t.nodes.size());
+  t.nodes.push_back({x, y});
+  sc.fresh.push_back({k, idx});
+  if (sc.fresh.size() >= 16) { // merge the recent ones into the sorted index
+    sc.index.insert(sc.index.end(), sc.fresh.begin(), sc.fresh.end());
+    std::sort(sc.index.begin(), sc.index.end());
+    sc.fresh.clear();
+  }
+  return idx;
+}
+
+// buildNetTreeReference, part 3: the next statements of the test
+template <class T0, class T1> void buildNetTreeReferencePart3(T0 &segs, T1 &legs) {
+  legs.clear();
+  for (const Seg &s : segs) {
+    if (s.l1 == s.l2 && (s.x1 != s.x2 || s.y1 != s.y2)) {
+      legs.push_back(&s);
+    }
+  }
+}
+
+// buildNetTreeReference, part 4: nodes by row and by column, in index order within each (as the
+template <class T0, class T1, class T2, class T3, class T4> void buildNetTreeReferencePart4(T0 &t, T1 &pinTiles, T2 &sc, T3 &nodeFor, T4 &legs) {
   for (const Seg *s : legs) {
     nodeFor(s->x1, s->y1);
     nodeFor(s->x2, s->y2);
@@ -12849,12 +12995,100 @@ bool buildNetTreeReference(const std::vector<Seg> &segs, NetTree &t, bool dropCy
   }
   std::sort(sc.byY.begin(), sc.byY.end());
   std::sort(sc.byX.begin(), sc.byX.end());
+}
 
-  std::vector<int> &uf = sc.uf;
+// buildNetTreeReference, part 5: the next statements of the test
+template <class T0, class T1> void buildNetTreeReferencePart5(T0 &t, T1 &uf) {
   uf.resize(t.nodes.size());
   for (size_t i = 0; i < uf.size(); ++i) {
     uf[i] = static_cast<int>(i);
   }
+}
+
+// buildNetTreeReferenceStep: one statement of buildNetTreeReference that may end its run; true (or a value) when it did.
+template <class T0, class T1, class T2, class T3, class T4, class T5> std::optional<bool> buildNetTreeReferenceStep(T0 &t, T1 &dropCycles, T2 &sc, T3 &nodeFor, T4 &legs, T5 &addEdge) {
+for (const Seg *s : legs) {
+  bool horizontal = s->y1 == s->y2;
+  int lo = horizontal ? std::min(s->x1, s->x2) : std::min(s->y1, s->y2);
+  int hi = horizontal ? std::max(s->x1, s->x2) : std::max(s->y1, s->y2);
+  int cross = horizontal ? s->y1 : s->x1;
+
+  std::vector<std::pair<int, int>> &onLine = sc.onLine; // (coord along axis, node index)
+  onLine.clear();
+  const std::vector<std::pair<int, int>> &line = horizontal ? sc.byY : sc.byX;
+  for (auto it = std::lower_bound(line.begin(), line.end(), std::make_pair(cross, INT_MIN));
+       it != line.end() && it->first == cross; ++it) {
+    int ni = it->second;
+    int coord = horizontal ? t.nodes[ni].x : t.nodes[ni].y;
+    if (coord > lo && coord < hi) {
+      onLine.push_back({coord, ni});
+    }
+  }
+  std::sort(onLine.begin(), onLine.end());
+
+  int prevNode = nodeFor(horizontal ? lo : cross, horizontal ? cross : lo);
+  int prevCoord = lo;
+  for (auto &pr : onLine) {
+    if (!addEdge(prevNode, pr.second, horizontal, cross, prevCoord, pr.first) && !dropCycles) {
+      return std::optional<bool>(false);
+    }
+    prevNode = pr.second;
+    prevCoord = pr.first;
+  }
+  int lastNode = nodeFor(horizontal ? hi : cross, horizontal ? cross : hi);
+  if (!addEdge(prevNode, lastNode, horizontal, cross, prevCoord, hi) && !dropCycles) {
+    return std::optional<bool>(false);
+  }
+}
+  return std::nullopt;
+}
+
+// buildNetTreeReference, part 6: the next statements of the test
+template <class T0> void buildNetTreeReferencePart6(T0 &t) {
+  if (t.adj.size() > t.nodes.size()) {
+    t.adj.resize(t.nodes.size());
+  }
+  for (std::vector<int> &a : t.adj) {
+    a.clear();
+  }
+  t.adj.resize(t.nodes.size());
+  for (int i = 0; i < static_cast<int>(t.edges.size()); ++i) {
+    t.adj[t.edges[i].a].push_back(i);
+    t.adj[t.edges[i].b].push_back(i);
+  }
+}
+
+bool buildNetTreeReference(const std::vector<Seg> &segs, NetTree &t, bool dropCycles = false,
+                           const std::vector<Point> *pinTiles = nullptr) {
+  buildNetTreeReferencePart1(t);
+  static thread_local BuildNetTreeReferenceScratch sc;
+  buildNetTreeReferencePart2(sc);
+  auto keyOf = [](int x, int y) { return (static_cast<long long>(x) << 32) ^ static_cast<unsigned>(y); };
+  auto lookup = [&](long long k) -> int {
+    auto it = std::lower_bound(sc.index.begin(), sc.index.end(), std::make_pair(k, INT_MIN));
+    if (it != sc.index.end() && it->first == k) {
+      return it->second;
+    }
+    for (const auto &f : sc.fresh) {
+      if (f.first == k) {
+        return f.second;
+      }
+    }
+    return -1;
+  };
+  auto nodeFor = [&](int x, int y) -> int { return buildNetTreeReferenceLambdaNodeFor(t, sc, keyOf, lookup, x, y); };
+  std::vector<const Seg *> &legs = sc.legs;
+  buildNetTreeReferencePart3(segs, legs);
+  if (legs.empty()) {
+    if (!segs.empty()) {
+      nodeFor(segs.front().x1, segs.front().y1);
+    }
+    t.adj.clear(); // as before: a single-tile tree has no adjacency
+    return true; // a single-tile net -- nothing to split or assign
+  }
+  buildNetTreeReferencePart4(t, pinTiles, sc, nodeFor, legs);
+  std::vector<int> &uf = sc.uf;
+  buildNetTreeReferencePart5(t, uf);
   auto find = [&](int a) {
     while (uf[a] != a) {
       uf[a] = uf[uf[a]];
@@ -12871,57 +13105,10 @@ bool buildNetTreeReference(const std::vector<Seg> &segs, NetTree &t, bool dropCy
     t.edges.push_back({a, b, horizontal, cross, lo, hi});
     return true;
   };
-
-  for (const Seg *s : legs) {
-    bool horizontal = s->y1 == s->y2;
-    int lo = horizontal ? std::min(s->x1, s->x2) : std::min(s->y1, s->y2);
-    int hi = horizontal ? std::max(s->x1, s->x2) : std::max(s->y1, s->y2);
-    int cross = horizontal ? s->y1 : s->x1;
-
-    std::vector<std::pair<int, int>> &onLine = sc.onLine; // (coord along axis, node index)
-    onLine.clear();
-    const std::vector<std::pair<int, int>> &line = horizontal ? sc.byY : sc.byX;
-    for (auto it = std::lower_bound(line.begin(), line.end(), std::make_pair(cross, INT_MIN));
-         it != line.end() && it->first == cross; ++it) {
-      int ni = it->second;
-      int coord = horizontal ? t.nodes[ni].x : t.nodes[ni].y;
-      if (coord > lo && coord < hi) {
-        onLine.push_back({coord, ni});
-      }
-    }
-    std::sort(onLine.begin(), onLine.end());
-
-    int prevNode = nodeFor(horizontal ? lo : cross, horizontal ? cross : lo);
-    int prevCoord = lo;
-    for (auto &pr : onLine) {
-      if (!addEdge(prevNode, pr.second, horizontal, cross, prevCoord, pr.first) && !dropCycles) {
-        return false;
-      }
-      prevNode = pr.second;
-      prevCoord = pr.first;
-    }
-    int lastNode = nodeFor(horizontal ? hi : cross, horizontal ? cross : hi);
-    if (!addEdge(prevNode, lastNode, horizontal, cross, prevCoord, hi) && !dropCycles) {
-      return false;
-    }
+  if (auto r = buildNetTreeReferenceStep(t, dropCycles, sc, nodeFor, legs, addEdge)) {
+    return std::move(*r);
   }
-
-  if (t.adj.size() > t.nodes.size()) {
-    t.adj.resize(t.nodes.size());
-  }
-  for (std::vector<int> &a : t.adj) {
-    a.clear();
-  }
-  t.adj.resize(t.nodes.size());
-  for (int i = 0; i < static_cast<int>(t.edges.size()); ++i) {
-    t.adj[t.edges[i].a].push_back(i);
-    t.adj[t.edges[i].b].push_back(i);
-  }
-
-  // A genuine tree has exactly nodes-1 edges; addEdge already rejects
-  // any cycle, so an explicit connectivity check (rather than trusting
-  // the count alone) is what actually rules out a stray, disconnected
-  // node.
+  buildNetTreeReferencePart6(t);
   if (t.edges.size() != t.nodes.size() - 1) {
     return false;
   }
@@ -14562,49 +14749,49 @@ long long total2DWire(const std::vector<RoutedNet> &nets) {
 }
 
 // One net: every piece once, in the net's current state.
-int wlRecoverNet(const RoutingGrid &g, Usage &usage, RoutedNet &rn, const WlSettings &ws) {
-  std::vector<Point> pinTiles;
+struct WlRecoverNetUE {
+  bool h;
+  int x, y;
+};
+
+// wlRecoverNet, part 1: the next statements of the test
+template <class T0, class T1> void wlRecoverNetPart1(T0 &rn, T1 &pinTiles) {
   for (const Pin &p : rn.net->pins) {
     pinTiles.push_back({p.x, p.y});
   }
-  NetTree legs, tree;
-  if (!buildNetTree(rn.segs, legs, true, &pinTiles) || legs.edges.empty()) {
-    return 0;
-  }
+}
+
+// wlRecoverNet, part 2: the next statements of the test
+template <class T0, class T1> void wlRecoverNetPart2(T0 &legs, T1 &tree) {
   splitToUnitEdges(legs, tree);
-  struct UE {
-    bool h;
-    int x, y;
-  };
-  std::vector<UE> ue;
+}
+
+// wlRecoverNet, part 3: the next statements of the test
+template <class T0, class T1> void wlRecoverNetPart3(T0 &tree, T1 &ue) {
   for (const NetTree::Edge &e : tree.edges) {
-    ue.push_back(e.horizontal ? UE{true, e.lo, e.cross} : UE{false, e.cross, e.lo});
+    ue.push_back(e.horizontal ? WlRecoverNetUE{true, e.lo, e.cross} : WlRecoverNetUE{false, e.cross, e.lo});
   }
-  const int amount = rn.net->minWidth + g.minSpacing[0];
-  auto idx = [&](const UE &u) { return u.h ? g.hIndex(u.x, u.y, 0) : g.vIndex(u.x, u.y, 0); };
-  auto add = [&](const UE &u, int sign) {
-    if (u.h) {
-      usage.h[idx(u)] += sign * amount;
-    } else {
-      usage.v[idx(u)] += sign * amount;
-    }
-  };
+}
+
+// wlRecoverNet, part 4: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void wlRecoverNetPart4(T0 &g, T1 &usage, T2 &rn, T3 &ue, T4 &add) {
   for (const ChargeRecord &c : rn.charges) {
     undoCharge(g, usage, c);
   }
-  for (const UE &u : ue) {
+  for (const WlRecoverNetUE &u : ue) {
     add(u, +1);
   }
-  auto key = [](int x, int y) { return (static_cast<long long>(x) << 32) | static_cast<unsigned>(y); };
-  auto ends = [](const UE &u) {
-    return std::make_pair(Point{u.x, u.y}, u.h ? Point{u.x + 1, u.y} : Point{u.x, u.y + 1});
-  };
-  std::set<long long> pins;
+}
+
+// wlRecoverNet, part 5: the next statements of the test
+template <class T0, class T1, class T2> void wlRecoverNetPart5(T0 &pinTiles, T1 &key, T2 &pins) {
   for (const Point &p : pinTiles) {
     pins.insert(key(p.x, p.y));
   }
-  std::set<std::pair<long long, long long>> tried;
-  int improved = 0;
+}
+
+// wlRecoverNet, part 6: Old cost: length + bend per interior corner.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10> void wlRecoverNetPart6(T0 &g, T1 &usage, T2 &ws, T3 &ue, T4 &amount, T5 &add, T6 &key, T7 &ends, T8 &pins, T9 &tried, T10 &improved) {
   for (int guard = 0; guard < 100000; ++guard) {
     std::map<long long, std::vector<int>> adj;
     for (int i = 0; i < static_cast<int>(ue.size()); ++i) {
@@ -14735,27 +14922,63 @@ int wlRecoverNet(const RoutingGrid &g, Usage &usage, RoutedNet &rn, const WlSett
       }
       continue;
     }
-    std::vector<UE> next;
+    std::vector<WlRecoverNetUE> next;
     for (int i = 0; i < static_cast<int>(ue.size()); ++i) {
       if (!inPiece[i]) {
         next.push_back(ue[i]);
       }
     }
     for (size_t k = 1; k < p.size(); ++k) {
-      UE u = p[k].y == p[k - 1].y ? UE{true, std::min(p[k].x, p[k - 1].x), p[k].y}
-                                  : UE{false, p[k].x, std::min(p[k].y, p[k - 1].y)};
+      WlRecoverNetUE u = p[k].y == p[k - 1].y ? WlRecoverNetUE{true, std::min(p[k].x, p[k - 1].x), p[k].y}
+                                  : WlRecoverNetUE{false, p[k].x, std::min(p[k].y, p[k - 1].y)};
       add(u, +1);
       next.push_back(u);
     }
     ue = std::move(next);
     ++improved;
   }
+}
+
+// wlRecoverNet, part 7: the next statements of the test
+template <class T0, class T1, class T2> void wlRecoverNetPart7(T0 &rn, T1 &ue, T2 &amount) {
   rn.segs.clear();
   rn.charges.clear();
-  for (const UE &u : ue) {
+  for (const WlRecoverNetUE &u : ue) {
     rn.charges.push_back({u.h, u.h ? u.y : u.x, u.h ? u.x : u.y, (u.h ? u.x : u.y) + 1, 0, amount});
     rn.segs.push_back(u.h ? Seg{u.x, u.y, 0, u.x + 1, u.y, 0} : Seg{u.x, u.y, 0, u.x, u.y + 1, 0});
   }
+}
+
+int wlRecoverNet(const RoutingGrid &g, Usage &usage, RoutedNet &rn, const WlSettings &ws) {
+  std::vector<Point> pinTiles;
+  wlRecoverNetPart1(rn, pinTiles);
+  NetTree legs, tree;
+  if (!buildNetTree(rn.segs, legs, true, &pinTiles) || legs.edges.empty()) {
+    return 0;
+  }
+  wlRecoverNetPart2(legs, tree);
+  std::vector<WlRecoverNetUE> ue;
+  wlRecoverNetPart3(tree, ue);
+  const int amount = rn.net->minWidth + g.minSpacing[0];
+  auto idx = [&](const WlRecoverNetUE &u) { return u.h ? g.hIndex(u.x, u.y, 0) : g.vIndex(u.x, u.y, 0); };
+  auto add = [&](const WlRecoverNetUE &u, int sign) {
+    if (u.h) {
+      usage.h[idx(u)] += sign * amount;
+    } else {
+      usage.v[idx(u)] += sign * amount;
+    }
+  };
+  wlRecoverNetPart4(g, usage, rn, ue, add);
+  auto key = [](int x, int y) { return (static_cast<long long>(x) << 32) | static_cast<unsigned>(y); };
+  auto ends = [](const WlRecoverNetUE &u) {
+    return std::make_pair(Point{u.x, u.y}, u.h ? Point{u.x + 1, u.y} : Point{u.x, u.y + 1});
+  };
+  std::set<long long> pins;
+  wlRecoverNetPart5(pinTiles, key, pins);
+  std::set<std::pair<long long, long long>> tried;
+  int improved = 0;
+  wlRecoverNetPart6(g, usage, ws, ue, amount, add, key, ends, pins, tried, improved);
+  wlRecoverNetPart7(rn, ue, amount);
   return improved;
 }
 
@@ -14850,33 +15073,24 @@ double shapeCost(const std::set<UnitEdge> &ue, double bend) {
 }
 
 // Returns true if the net was replaced by a cheaper tree.
-bool rebuildNet(const RoutingGrid &g, Usage &usage, RoutedNet &rn, double bend, const RebuildSettings &rs) {
-  std::vector<Point> pins;
-  std::set<std::pair<int, int>> seenPin;
+// rebuildNet, part 1: the next statements of the test
+template <class T0, class T1, class T2> void rebuildNetPart1(T0 &rn, T1 &pins, T2 &seenPin) {
   for (const Pin &p : rn.net->pins) {
     if (seenPin.insert({p.x, p.y}).second) {
       pins.push_back({p.x, p.y});
     }
   }
-  if (pins.size() < 2 || static_cast<int>(pins.size()) > rs.maxPins) {
-    return false;
-  }
-  std::set<UnitEdge> old = unitEdgesOf(rn.segs);
-  if (old.empty()) {
-    return false;
-  }
-  const int amount = rn.net->minWidth + g.minSpacing[0];
-  auto add = [&](const UnitEdge &u, int sign) {
-    if (u.h) {
-      usage.h[g.hIndex(u.x, u.y, 0)] += sign * amount;
-    } else {
-      usage.v[g.vIndex(u.x, u.y, 0)] += sign * amount;
-    }
-  };
+}
+
+// rebuildNet, part 2: the next statements of the test
+template <class T0, class T1, class T2> void rebuildNetPart2(T0 &g, T1 &usage, T2 &rn) {
   for (const ChargeRecord &c : rn.charges) {
     undoCharge(g, usage, c);
   }
-  int x0 = pins[0].x, x1 = x0, y0 = pins[0].y, y1 = y0;
+}
+
+// rebuildNet, part 3: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void rebuildNetPart3(T0 &g, T1 &rs, T2 &pins, T3 &x0, T4 &x1, T5 &y0, T6 &y1) {
   for (const Point &p : pins) {
     x0 = std::min(x0, p.x);
     x1 = std::max(x1, p.x);
@@ -14887,14 +15101,10 @@ bool rebuildNet(const RoutingGrid &g, Usage &usage, RoutedNet &rn, double bend, 
   y0 = std::max(0, y0 - rs.margin);
   x1 = std::min(g.nx - 1, x1 + rs.margin);
   y1 = std::min(g.ny - 1, y1 + rs.margin);
-  auto usable = [&](bool hz, int x, int y) {
-    size_t i = hz ? g.hIndex(x, y, 0) : g.vIndex(x, y, 0);
-    return hz ? usage.h[i] + amount <= usage.capH[i] : usage.v[i] + amount <= usage.capV[i];
-  };
-  std::set<UnitEdge> fresh;
-  std::set<std::pair<int, int>> treeTiles = {{pins[0].x, pins[0].y}};
-  std::vector<Point> remaining(pins.begin() + 1, pins.end());
-  bool ok = true;
+}
+
+// rebuildNet, part 4: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10> void rebuildNetPart4(T0 &bend, T1 &add, T2 &x0, T3 &x1, T4 &y0, T5 &y1, T6 &usable, T7 &fresh, T8 &treeTiles, T9 &remaining, T10 &ok) {
   while (!remaining.empty()) {
     std::vector<Point> src;
     for (auto &t : treeTiles) {
@@ -14924,15 +15134,10 @@ bool rebuildNet(const RoutingGrid &g, Usage &usage, RoutedNet &rn, double bend, 
     }
     remaining = std::move(still);
   }
-  if (ok && shapeCost(fresh, bend) < shapeCost(old, bend) - 1e-9) {
-    rn.segs.clear();
-    rn.charges.clear();
-    for (const UnitEdge &u : fresh) {
-      rn.charges.push_back({u.h, u.h ? u.y : u.x, u.h ? u.x : u.y, (u.h ? u.x : u.y) + 1, 0, amount});
-      rn.segs.push_back(u.h ? Seg{u.x, u.y, 0, u.x + 1, u.y, 0} : Seg{u.x, u.y, 0, u.x, u.y + 1, 0});
-    }
-    return true;
-  }
+}
+
+// rebuildNet, part 5: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void rebuildNetPart5(T0 &g, T1 &usage, T2 &rn, T3 &add, T4 &fresh) {
   for (const UnitEdge &u : fresh) {
     add(u, -1);
   }
@@ -14947,6 +15152,49 @@ bool rebuildNet(const RoutingGrid &g, Usage &usage, RoutedNet &rn, double bend, 
       }
     }
   }
+}
+
+bool rebuildNet(const RoutingGrid &g, Usage &usage, RoutedNet &rn, double bend, const RebuildSettings &rs) {
+  std::vector<Point> pins;
+  std::set<std::pair<int, int>> seenPin;
+  rebuildNetPart1(rn, pins, seenPin);
+  if (pins.size() < 2 || static_cast<int>(pins.size()) > rs.maxPins) {
+    return false;
+  }
+  std::set<UnitEdge> old = unitEdgesOf(rn.segs);
+  if (old.empty()) {
+    return false;
+  }
+  const int amount = rn.net->minWidth + g.minSpacing[0];
+  auto add = [&](const UnitEdge &u, int sign) {
+    if (u.h) {
+      usage.h[g.hIndex(u.x, u.y, 0)] += sign * amount;
+    } else {
+      usage.v[g.vIndex(u.x, u.y, 0)] += sign * amount;
+    }
+  };
+  rebuildNetPart2(g, usage, rn);
+  int x0 = pins[0].x, x1 = x0, y0 = pins[0].y, y1 = y0;
+  rebuildNetPart3(g, rs, pins, x0, x1, y0, y1);
+  auto usable = [&](bool hz, int x, int y) {
+    size_t i = hz ? g.hIndex(x, y, 0) : g.vIndex(x, y, 0);
+    return hz ? usage.h[i] + amount <= usage.capH[i] : usage.v[i] + amount <= usage.capV[i];
+  };
+  std::set<UnitEdge> fresh;
+  std::set<std::pair<int, int>> treeTiles = {{pins[0].x, pins[0].y}};
+  std::vector<Point> remaining(pins.begin() + 1, pins.end());
+  bool ok = true;
+  rebuildNetPart4(bend, add, x0, x1, y0, y1, usable, fresh, treeTiles, remaining, ok);
+  if (ok && shapeCost(fresh, bend) < shapeCost(old, bend) - 1e-9) {
+    rn.segs.clear();
+    rn.charges.clear();
+    for (const UnitEdge &u : fresh) {
+      rn.charges.push_back({u.h, u.h ? u.y : u.x, u.h ? u.x : u.y, (u.h ? u.x : u.y) + 1, 0, amount});
+      rn.segs.push_back(u.h ? Seg{u.x, u.y, 0, u.x + 1, u.y, 0} : Seg{u.x, u.y, 0, u.x, u.y + 1, 0});
+    }
+    return true;
+  }
+  rebuildNetPart5(g, usage, rn, add, fresh);
   return false;
 }
 
@@ -16087,143 +16335,135 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
 // One pass over the nets in `order` (each net's charge applied on entry
 // and on exit; pattern3DNet rips it up for its DP and puts back whichever
 // version wins).
-Pattern3DStats pattern3DPass(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, std::vector<RoutedNet> &nets,
-                             std::vector<NetCharge> &charges, const std::vector<char> &eligible,
-                             const std::vector<size_t> &order, Pattern3DMemo *memo = nullptr) {
-  Pattern3DStats st;
-  RealLayerPlan lp(g);
-  // pd38route: PD38ROUTE_P3D_SKIP bookkeeping (see Pattern3DMemo)
-  const int cell = gCommuteCell;
-  const int cw = (g.nx + cell - 1) / cell, ch = (g.ny + cell - 1) / cell;
-  Pattern3DMemo *sk = gP3dSkip ? memo : nullptr;
+// pattern3DPass, part 1: the next statements of the test
+template <class T0, class T1, class T2, class T3> void pattern3DPassPart1(T0 &nets, T1 &cw, T2 &ch, T3 &sk) {
   if (sk && sk->cellStamp.empty()) {
     sk->cellStamp.assign(static_cast<size_t>(cw) * ch, -1);
     sk->lastExam.assign(nets.size(), -1);
   }
-  const int64_t base = memo ? static_cast<int64_t>(memo->pass) * static_cast<int64_t>(nets.size() + 1) : 0;
-  auto forCells = [&](const NetBox &bx, auto fn) {
-    int cx0 = std::max(0, bx.x0) / cell, cx1 = std::min(g.nx - 1, bx.x1) / cell;
-    int cy0 = std::max(0, bx.y0) / cell, cy1 = std::min(g.ny - 1, bx.y1) / cell;
-    for (int cy = cy0; cy <= cy1; ++cy) {
-      for (int cx = cx0; cx <= cx1; ++cx) {
-        fn(static_cast<size_t>(cy) * cw + cx);
-      }
-    }
-  };
-  // whether net i (position k, box bx) must be examined; records the examination
-  auto examine = [&](size_t i, size_t k, const NetBox &bx) {
-    if (!sk) {
-      return true;
-    }
-    const int64_t seq = base + static_cast<int64_t>(k);
-    if (sk->pass > 0 && gP3dSkipTestAll) {
+}
+
+// pattern3DPassLambdaExamine: the body of the helper examine of pattern3DPass.
+template <class T0, class T1, class T2> auto pattern3DPassLambdaExamine(T0 &sk, T1 &base, T2 &forCells, size_t i, size_t k, const NetBox &bx) {
+  if (!sk) {
+    return true;
+  }
+  const int64_t seq = base + static_cast<int64_t>(k);
+  if (sk->pass > 0 && gP3dSkipTestAll) {
+    return false;
+  }
+  if (sk->pass > 0) {
+    int64_t mx = -1;
+    forCells(bx, [&](size_t c) { mx = std::max(mx, sk->cellStamp[c]); });
+    if (mx <= sk->lastExam[i]) {
       return false;
     }
-    if (sk->pass > 0) {
-      int64_t mx = -1;
-      forCells(bx, [&](size_t c) { mx = std::max(mx, sk->cellStamp[c]); });
-      if (mx <= sk->lastExam[i]) {
-        return false;
-      }
-    }
-    sk->lastExam[i] = 2 * seq;
-    return true;
-  };
-  // An accepted net changed usage only along its old and new routes (via
-  // demand reaches one GCell further), so only the coarse cells those GCells
-  // fall in are stamped -- all inside its box, so no concurrent net writes
-  // them. (Stamping the whole box marked nearly every cell on a large design.)
-  auto accepted = [&](size_t k, const std::vector<Seg> &oldSegs, const std::vector<Seg> &newSegs) {
-    if (!sk) {
-      return;
-    }
-    const int64_t stamp = 2 * (base + static_cast<int64_t>(k)) + 1;
-    auto tile = [&](int x, int y) {
-      int cx0 = std::max(0, x - 1) / cell, cx1 = std::min(g.nx - 1, x + 1) / cell;
-      int cy0 = std::max(0, y - 1) / cell, cy1 = std::min(g.ny - 1, y + 1) / cell;
-      for (int cy = cy0; cy <= cy1; ++cy) {
-        for (int cx = cx0; cx <= cx1; ++cx) {
-          sk->cellStamp[static_cast<size_t>(cy) * cw + cx] = stamp;
-        }
-      }
-    };
-    for (const std::vector<Seg> *ss : {&oldSegs, &newSegs}) {
-      for (const Seg &sg : *ss) {
-        if (sg.x1 == sg.x2 && sg.y1 == sg.y2) {
-          tile(sg.x1, sg.y1);
-        } else if (sg.y1 == sg.y2) {
-          for (int x = std::min(sg.x1, sg.x2); x <= std::max(sg.x1, sg.x2); ++x) {
-            tile(x, sg.y1);
-          }
-        } else {
-          for (int y = std::min(sg.y1, sg.y2); y <= std::max(sg.y1, sg.y2); ++y) {
-            tile(sg.x1, y);
-          }
-        }
-      }
-    }
-  };
-  if (gThreads <= 1) {
-    size_t k = 0;
-    for (size_t i : order) {
-      if (!eligible[i] || nets[i].net->pins.size() < 2) {
-        continue;
-      }
-      ++st.nets;
-      const NetBox bx = sk ? netBoxOf(g, nets[i]) : NetBox{};
-      if (!examine(i, k, bx)) {
-        ++st.skipped;
-      } else {
-        std::vector<Seg> oldSegs;
-        if (sk) {
-          oldSegs = nets[i].segs;
-        }
-        if (pattern3DNet(g, ru, rvu, lp, nets[i], charges[i], st.gain)) {
-          ++st.accepted;
-          accepted(k, oldSegs, nets[i].segs);
-        }
-      }
-      ++k;
-    }
-    if (memo) {
-      ++memo->pass;
-    }
-    gP3dSkippedTotal += st.skipped;
-    return st;
   }
-  // pd37route: threaded. A net's new route stays inside its current route's
-  // box (its alternatives turn at its pieces' own corners), so netBoxOf
-  // before the pass covers all it touches; the commuting order makes each
-  // net's choice the sequential one. Gains are summed afterwards in order,
-  // so even the reported total is the same.
-  std::vector<size_t> run;
+  sk->lastExam[i] = 2 * seq;
+  return true;
+}
+
+// pattern3DPassLambdaAccepted: the body of the helper accepted of pattern3DPass.
+template <class T0, class T1, class T2, class T3, class T4> auto pattern3DPassLambdaAccepted(T0 &g, T1 &cell, T2 &cw, T3 &sk, T4 &base, size_t k, const std::vector<Seg> &oldSegs, const std::vector<Seg> &newSegs) {
+  if (!sk) {
+    return;
+  }
+  const int64_t stamp = 2 * (base + static_cast<int64_t>(k)) + 1;
+  auto tile = [&](int x, int y) {
+    int cx0 = std::max(0, x - 1) / cell, cx1 = std::min(g.nx - 1, x + 1) / cell;
+    int cy0 = std::max(0, y - 1) / cell, cy1 = std::min(g.ny - 1, y + 1) / cell;
+    for (int cy = cy0; cy <= cy1; ++cy) {
+      for (int cx = cx0; cx <= cx1; ++cx) {
+        sk->cellStamp[static_cast<size_t>(cy) * cw + cx] = stamp;
+      }
+    }
+  };
+  for (const std::vector<Seg> *ss : {&oldSegs, &newSegs}) {
+    for (const Seg &sg : *ss) {
+      if (sg.x1 == sg.x2 && sg.y1 == sg.y2) {
+        tile(sg.x1, sg.y1);
+      } else if (sg.y1 == sg.y2) {
+        for (int x = std::min(sg.x1, sg.x2); x <= std::max(sg.x1, sg.x2); ++x) {
+          tile(x, sg.y1);
+        }
+      } else {
+        for (int y = std::min(sg.y1, sg.y2); y <= std::max(sg.y1, sg.y2); ++y) {
+          tile(sg.x1, y);
+        }
+      }
+    }
+  }
+}
+
+// pattern3DPassStep: one statement of pattern3DPass that may end its run; true (or a value) when it did.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12> std::optional<Pattern3DStats> pattern3DPassStep(T0 &g, T1 &ru, T2 &rvu, T3 &nets, T4 &charges, T5 &eligible, T6 &order, T7 &memo, T8 &st, T9 &lp, T10 &sk, T11 &examine, T12 &accepted) {
+if (gThreads <= 1) {
+  size_t k = 0;
+  for (size_t i : order) {
+    if (!eligible[i] || nets[i].net->pins.size() < 2) {
+      continue;
+    }
+    ++st.nets;
+    const NetBox bx = sk ? netBoxOf(g, nets[i]) : NetBox{};
+    if (!examine(i, k, bx)) {
+      ++st.skipped;
+    } else {
+      std::vector<Seg> oldSegs;
+      if (sk) {
+        oldSegs = nets[i].segs;
+      }
+      if (pattern3DNet(g, ru, rvu, lp, nets[i], charges[i], st.gain)) {
+        ++st.accepted;
+        accepted(k, oldSegs, nets[i].segs);
+      }
+    }
+    ++k;
+  }
+  if (memo) {
+    ++memo->pass;
+  }
+  gP3dSkippedTotal += st.skipped;
+  return std::optional<Pattern3DStats>(st);
+}
+  return std::nullopt;
+}
+
+// pattern3DPass, part 2: the next statements of the test
+template <class T0, class T1, class T2, class T3> void pattern3DPassPart2(T0 &nets, T1 &eligible, T2 &order, T3 &run) {
   for (size_t i : order) {
     if (eligible[i] && nets[i].net->pins.size() >= 2) {
       run.push_back(i);
     }
   }
-  std::vector<NetBox> boxes(run.size());
+}
+
+// pattern3DPass, part 3: the next statements of the test
+template <class T0, class T1, class T2, class T3> void pattern3DPassPart3(T0 &g, T1 &nets, T2 &run, T3 &boxes) {
   for (size_t k = 0; k < run.size(); ++k) {
     boxes[k] = netBoxOf(g, nets[run[k]]);
   }
-  std::vector<double> gain(run.size(), 0.0);
-  std::vector<char> kept(run.size(), 0);
-  auto task = [&](size_t k) {
-    if (!examine(run[k], k, boxes[k])) {
-      kept[k] = 2; // skipped
-      return;
-    }
-    double gk = 0;
-    std::vector<Seg> oldSegs;
-    if (sk) {
-      oldSegs = nets[run[k]].segs;
-    }
-    kept[k] = pattern3DNet(g, ru, rvu, lp, nets[run[k]], charges[run[k]], gk) ? 1 : 0;
-    gain[k] = gk;
-    if (kept[k]) {
-      accepted(k, oldSegs, nets[run[k]].segs);
-    }
-  };
+}
+
+// pattern3DPassLambdaTask: the body of the helper task of pattern3DPass.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12> auto pattern3DPassLambdaTask(T0 &g, T1 &ru, T2 &rvu, T3 &nets, T4 &charges, T5 &lp, T6 &sk, T7 &examine, T8 &accepted, T9 &run, T10 &boxes, T11 &gain, T12 &kept, size_t k) {
+  if (!examine(run[k], k, boxes[k])) {
+    kept[k] = 2; // skipped
+    return;
+  }
+  double gk = 0;
+  std::vector<Seg> oldSegs;
+  if (sk) {
+    oldSegs = nets[run[k]].segs;
+  }
+  kept[k] = pattern3DNet(g, ru, rvu, lp, nets[run[k]], charges[run[k]], gk) ? 1 : 0;
+  gain[k] = gk;
+  if (kept[k]) {
+    accepted(k, oldSegs, nets[run[k]].segs);
+  }
+}
+
+// pattern3DPass, part 4: pd38route: PD38ROUTE_P3D_REUSE -- the first pass's graph for every pass
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10> void pattern3DPassPart4(T0 &g, T1 &memo, T2 &st, T3 &cw, T4 &ch, T5 &forCells, T6 &run, T7 &boxes, T8 &gain, T9 &kept, T10 &task) {
   if (memo && gP3dReuse) {
     // pd38route: PD38ROUTE_P3D_REUSE -- the first pass's graph for every pass
     if (memo->plan.n != run.size() || memo->pass == 0) {
@@ -16248,6 +16488,40 @@ Pattern3DStats pattern3DPass(const RoutingGrid &g, RealUsage &ru, RealViaUsage &
     ++memo->pass;
   }
   gP3dSkippedTotal += st.skipped;
+}
+
+Pattern3DStats pattern3DPass(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, std::vector<RoutedNet> &nets,
+                             std::vector<NetCharge> &charges, const std::vector<char> &eligible,
+                             const std::vector<size_t> &order, Pattern3DMemo *memo = nullptr) {
+  Pattern3DStats st;
+  RealLayerPlan lp(g);
+  const int cell = gCommuteCell;
+  const int cw = (g.nx + cell - 1) / cell, ch = (g.ny + cell - 1) / cell;
+  Pattern3DMemo *sk = gP3dSkip ? memo : nullptr;
+  pattern3DPassPart1(nets, cw, ch, sk);
+  const int64_t base = memo ? static_cast<int64_t>(memo->pass) * static_cast<int64_t>(nets.size() + 1) : 0;
+  auto forCells = [&](const NetBox &bx, auto fn) {
+    int cx0 = std::max(0, bx.x0) / cell, cx1 = std::min(g.nx - 1, bx.x1) / cell;
+    int cy0 = std::max(0, bx.y0) / cell, cy1 = std::min(g.ny - 1, bx.y1) / cell;
+    for (int cy = cy0; cy <= cy1; ++cy) {
+      for (int cx = cx0; cx <= cx1; ++cx) {
+        fn(static_cast<size_t>(cy) * cw + cx);
+      }
+    }
+  };
+  auto examine = [&](size_t i, size_t k, const NetBox &bx) { return pattern3DPassLambdaExamine(sk, base, forCells, i, k, bx); };
+  auto accepted = [&](size_t k, const std::vector<Seg> &oldSegs, const std::vector<Seg> &newSegs) { return pattern3DPassLambdaAccepted(g, cell, cw, sk, base, k, oldSegs, newSegs); };
+  if (auto r = pattern3DPassStep(g, ru, rvu, nets, charges, eligible, order, memo, st, lp, sk, examine, accepted)) {
+    return std::move(*r);
+  }
+  std::vector<size_t> run;
+  pattern3DPassPart2(nets, eligible, order, run);
+  std::vector<NetBox> boxes(run.size());
+  pattern3DPassPart3(g, nets, run, boxes);
+  std::vector<double> gain(run.size(), 0.0);
+  std::vector<char> kept(run.size(), 0);
+  auto task = [&](size_t k) { return pattern3DPassLambdaTask(g, ru, rvu, nets, charges, lp, sk, examine, accepted, run, boxes, gain, kept, k); };
+  pattern3DPassPart4(g, memo, st, cw, ch, forCells, run, boxes, gain, kept, task);
   return st;
 }
 
