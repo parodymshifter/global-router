@@ -21621,3 +21621,10 @@ Left in the batch: `loadTimingTree` driver 91 source lines, `buildNetTree` 77, a
 warning-free `-O2` build, `--selftest` pass, 2024 `b054d5b1e7c63332`, 2025 `d59ca236977cfd80`, adaptec1 slow tier off `c65d6989a8055a7d`. Part 284's
 coverage of these three: 89 to 91%. Not split, and why: `patternStage2D` (preprocessor lines inside its body), the templated `runCommutingDagPlan` helper
 (its template parameters would have to be repeated on every part).
+
+**Batch c4 (2026-12-21: `pd39route.cpp`, `route`, `layerAssignDP`, `patternStage2D`, `readRouteAs2D`).** The script also cuts a loop with `break` (its body returns a stop flag), keeps a
+conditional-compilation group whole in the driver, extracts kept lambdas of 7 or more lines when a driver is still over 72, and `gr/` build warnings about
+parameters a part does not use are repaired (a shadowing declaration made them unused). Proof on the final build: warning-free `-O2` build, `--selftest` pass,
+2024 `b054d5b1e7c63332`, 2025 `d59ca236977cfd80`, adaptec1 standard 2008 flow with the slow tier off and with 3 slow rounds (about 4 minutes at `-O2`; Part 284's
+33 minutes was the instrumented build) both `c65d6989a8055a7d`. Still over 75 source lines: the loop body of `route` (one if / else-if / else chain, 377 lines), the
+templated `runCommutingDagPlan` helper, `loadTimingTree` (91), `buildNetTree` (77), and the functions Part 284 covers at 55 to 77% (left unsplit).
