@@ -12,7 +12,7 @@ every result in `HISTORY_COST_SWEEP.md` can be rebuilt. The current programs:
 | Program | What it does |
 |---|---|
 | `gr/pd39route` | **The router**, for all three contests: ISPD 2008 (`.gr`) and ISPD 2024 / 2025 (`.cap` + `.net`). Source: `pd39route.cpp` (with `pd39_core01.h` to `22`, the routing), `pd39_run.h` (with `pd39_run_settings1.h` to `3`, `pd39_run_inputs.h`, `pd39_run_work.h`), `pd39_selftest.h` (with `pd39_selftest1.h` to `13`), `pd39_settings.h` (with `pd39_settings_checks.h`). |
-| `gr/timing_loop.py` | The ISPD 2025 flow: routes several timing strengths, scores each with the contest's OpenROAD and evaluator, refines, keeps the best |
+| `gr/timing_loop.py` | The ISPD 2025 flow: routes several timing strengths, scores each with the contest's OpenROAD and evaluator, refines, keeps the best (with its parts `timing_loop_checks.py`, `_manifest.py`, `_selftest.py` and `_stages.py`, which it imports; keep them beside it) |
 | `gr/elmore_rows.py` | Per-net Elmore delay rows for the 2025 flow's last stage (called by `timing_loop.py`) |
 | `gr/reorder_portfolio.py` | The ISPD 2008 flow for a design that does not reach zero overflow: several reorderings, the best kept |
 | `gr/gr_verify` | ISPD 2008 verifier: legality, overflow, wirelength (cross-checked against `eval2008.pl`) |

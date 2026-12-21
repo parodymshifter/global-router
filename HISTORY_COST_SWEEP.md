@@ -21691,3 +21691,21 @@ each whole in one part). The first 1,425 lines stay (the header essay, the syste
 `pd39_core*.h` too (its `SETTINGS.md` is unchanged), `settings_env.py`'s digest of the router's source covers the parts by its name pattern. Proof on the final build: warning-free
 `-O2` build, `--selftest` text identical (980 lines), 2024 `b054d5b1e7c63332`, 2025 `d59ca236977cfd80`, adaptec1 with the slow tier off and with 3 slow rounds both
 `c65d6989a8055a7d`, `e2e_settings.py` 72 of 72.
+
+**Batch c9 (2026-12-21: `timing_loop.py` cut into five files).** `timing_loop.py` had 1,647 source lines (limit 750). Four parts move out by a scope-aware
+rewriter (`tlsplit.py`, kept in the session's scratchpad): `timing_loop_selftest.py` (522 source lines: the 16 `selftest_*` functions and `selftest`),
+`timing_loop_manifest.py` (211: `run.json`, the comparison of a resumed run with it, `done_tags_of`, `resume_compare`, `carry_history`, `check_manifest`),
+`timing_loop_checks.py` (151: `OPTIONS` and the `check_*` functions with `check_run`) and `timing_loop_stages.py` (264: `refine`, the Elmore stage, `reuse`,
+the gradient file and the three stage functions with `run_reuse`); the main file keeps 529 (Teamscale counts no docstring lines). The tests replace
+module names at run time (`route`, `sta`, `sta_slack`, `refine`, `elmore`, `reuse`, `check_run`, `net_index`, `router_settings`, `confirm_fresh`,
+`grad_file`, `elmore_cmd`, `delta`, and every name a `global` statement assigns), so a part reads any name the main module keeps, and
+any such replaceable name, as `tl.NAME`, with `tl` set to the main module when it imports the part (no `sys.modules` tricks, no cycle: the parts never
+import the main file); other moved names are read bare inside their part and as `part.NAME` from another. The `global` statements of moved functions are gone: their
+assignments write `tl.NAME`. Two moved functions read the module docstring (`__doc__`): they read `tl.__doc__` now (a first run of the self-test found it: `StopIteration`).
+Checks, old against new on the same inputs: `--selftest` output identical (138 lines; the manifest, reuse, Elmore, patience, grad, merge and settle tests all
+pass); `main` driven with the router, OpenROAD, evaluator and session replaced by deterministic stand-ins in the same 12 scenarios as batch a4 (fresh, options,
+input classes, power multipliers, gradient off, `--resume` same, changed and allowed, `--accept-unrecorded`, `--reuse` with and without refinement, two runs in one folder):
+every line printed, every call made and every file written identical (2,619 lines); `check_run`'s problem reports identical on 18 command lines, good and bad;
+`activity_reseed.py` and `session_smoke.py` (which import `timing_loop`) pass their self-tests; ruff finds the same 52 style findings as before (all in moved code) and no
+undefined name. The run manifest's script list is unchanged (the loop's own source was never in it), so a resumed run's `scripts` field is the same.
+**Not run:** a real OpenROAD loop (the stand-ins replace it, as in batch a4).
