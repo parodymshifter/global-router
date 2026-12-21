@@ -3562,6 +3562,43 @@ struct DijkstraResult {
   std::vector<PathNode> path;
 };
 
+/// Relaxes the in-region neighbours of the popped node (x, y, l) of a search collapsed to one synthetic layer: the two
+/// horizontal ones on a horizontal layer, the two vertical ones on a vertical layer (boundedDijkstra and multiSourceDijkstra).
+template <class H>
+static void relaxNeighbours(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp, SearchRegion &region,
+                            SearchHeap &pq, const H &heuristic, int x, int y, int l, int i, double d, int amount) {
+  if (lp.isH(l)) {
+    for (int nx : {x - 1, x + 1}) {
+      if (!region.inRegion(nx, y)) {
+        continue;
+      }
+      int ex = std::min(x, nx);
+      size_t e = g.hIndex(ex, y, l);
+      double w = wireCostH(prices, e, amount);
+      int ni = region.idx(nx, y, l);
+      if (d + w < region.distAt(ni)) {
+        region.setDist(ni, d + w, i);
+        pq.push(d + w + heuristic(nx, y), ni);
+      }
+    }
+  }
+  if (lp.isV(l)) {
+    for (int ny : {y - 1, y + 1}) {
+      if (!region.inRegion(x, ny)) {
+        continue;
+      }
+      int ey = std::min(y, ny);
+      size_t e = g.vIndex(x, ey, l);
+      double w = wireCostV(prices, e, amount);
+      int ni = region.idx(x, ny, l);
+      if (d + w < region.distAt(ni)) {
+        region.setDist(ni, d + w, i);
+        pq.push(d + w + heuristic(x, ny), ni);
+      }
+    }
+  }
+}
+
 DijkstraResult boundedDijkstra(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp,
                                 SearchRegion &region, Point p1, int p1Layer, Point p2, int width,
                                 int margin) {
@@ -3610,36 +3647,7 @@ DijkstraResult boundedDijkstra(const RoutingGrid &g, const Prices &prices, const
     }
     int amount = width + g.minSpacing[l];
 
-    if (lp.isH(l)) {
-      for (int nx : {x - 1, x + 1}) {
-        if (!region.inRegion(nx, y)) {
-          continue;
-        }
-        int ex = std::min(x, nx);
-        size_t e = g.hIndex(ex, y, l);
-        double w = wireCostH(prices, e, amount);
-        int ni = region.idx(nx, y, l);
-        if (d + w < region.distAt(ni)) {
-          region.setDist(ni, d + w, i);
-          pq.push(d + w + heuristic(nx, y), ni);
-        }
-      }
-    }
-    if (lp.isV(l)) {
-      for (int ny : {y - 1, y + 1}) {
-        if (!region.inRegion(x, ny)) {
-          continue;
-        }
-        int ey = std::min(y, ny);
-        size_t e = g.vIndex(x, ey, l);
-        double w = wireCostV(prices, e, amount);
-        int ni = region.idx(x, ny, l);
-        if (d + w < region.distAt(ni)) {
-          region.setDist(ni, d + w, i);
-          pq.push(d + w + heuristic(x, ny), ni);
-        }
-      }
-    }
+    relaxNeighbours(g, prices, lp, region, pq, heuristic, x, y, l, i, d, amount);
     // No via block here -- this file's own 2D collapse has exactly one
     // synthetic layer, so there is no layer to change to. See this file's
     // header for why via cost/placement is deferred to a later
@@ -4402,36 +4410,7 @@ if (gSearchBidir) { // Part 197
     }
     int amount = width + g.minSpacing[l];
 
-    if (lp.isH(l)) {
-      for (int nx : {x - 1, x + 1}) {
-        if (!region.inRegion(nx, y)) {
-          continue;
-        }
-        int ex = std::min(x, nx);
-        size_t e = g.hIndex(ex, y, l);
-        double w = wireCostH(prices, e, amount);
-        int ni = region.idx(nx, y, l);
-        if (d + w < region.distAt(ni)) {
-          region.setDist(ni, d + w, i);
-          pq.push(d + w + heuristic(nx, y), ni);
-        }
-      }
-    }
-    if (lp.isV(l)) {
-      for (int ny : {y - 1, y + 1}) {
-        if (!region.inRegion(x, ny)) {
-          continue;
-        }
-        int ey = std::min(y, ny);
-        size_t e = g.vIndex(x, ey, l);
-        double w = wireCostV(prices, e, amount);
-        int ni = region.idx(x, ny, l);
-        if (d + w < region.distAt(ni)) {
-          region.setDist(ni, d + w, i);
-          pq.push(d + w + heuristic(x, ny), ni);
-        }
-      }
-    }
+    relaxNeighbours(g, prices, lp, region, pq, heuristic, x, y, l, i, d, amount);
     // No via block here -- see boundedDijkstra's own identical comment.
   }
 
@@ -9184,6 +9163,355 @@ void runOnThreads(int T, const std::function<void(size_t)> &f); // pd39route (Pa
 
 // Part 160: `readBox` (per position in `order`, optional): the box conflict rule -- a net is carried when an
 // earlier commit in its batch touched any tile of its box (tiles of the old and new routes of every changed net).
+struct RunSlowBatchedDelta {
+  std::vector<ChargeRecord> oldC, newC;
+};
+
+// runSlowBatched, part 1: the next statements of the test
+template <class Out, class Task, class Save, class T0, class T1> void runSlowBatchedPart1(T0 &order, T1 &outs) {
+  outs.assign(order.size(), Out{});
+}
+
+// runSlowBatched, part 2: the next statements of the test
+template <class T0> void runSlowBatchedPart2(T0 &B) {
+  B = std::max<size_t>(1, B);
+}
+
+// runSlowBatched, part 3: the next statements of the test
+template <class T0, class T1, class T2> void runSlowBatchedPart3(T0 &live, T1 &T, T2 &rep) {
+  for (int t = 0; t < T; ++t) {
+    rep.push_back(std::make_unique<Usage>(live));
+  }
+}
+
+// runSlowBatchedPart4Case, part 1: the next statements of the test
+template <class T0> void runSlowBatchedPart4CasePart1(T0 &carried) {
+  carried.clear();
+}
+
+// runSlowBatchedPart4Case, part 2: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void runSlowBatchedPart4CasePart2(T0 &order, T1 &B, T2 &needs, T3 &needK, T4 &br, T5 &stamp, T6 &nextFresh, T7 &pending, T8 &searches) {
+  if (needK > 0) {
+    for (size_t pos : pending) {
+      searches += (*needs)(order[pos]) ? 1 : 0;
+    }
+  }
+  while (nextFresh < order.size() && (pending.size() < B || (needK > 0 && searches < needK))) {
+    if (needK > 0) {
+      searches += (*needs)(order[nextFresh]) ? 1 : 0;
+    }
+    pending.push_back(nextFresh++);
+  }
+  ++br.batches;
+  ++stamp;
+}
+
+// runSlowBatchedPart4Case, part 3: the next statements of the test
+template <class T0, class T1, class T2, class T3> void runSlowBatchedPart4CasePart3(T0 &weight, T1 &pending, T2 &n, T3 &take) {
+  for (size_t k = 0; k < n; ++k) {
+    take[k] = k;
+  }
+  if (weight) {
+    std::stable_sort(take.begin(), take.end(),
+                     [&](size_t a, size_t b) { return (*weight)[pending[a]] > (*weight)[pending[b]]; });
+  }
+}
+
+// runSlowBatchedPart4CaseLambdaWork: the body of the helper work of runSlowBatchedPart4Case.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15> auto runSlowBatchedPart4CaseLambdaWork(T0 &g, T1 &nets, T2 &order, T3 &task, T4 &rep, T5 &regs, T6 &pendingSync, T7 &applySync, T8 &pending, T9 &n, T10 &res, T11 &o, T12 &pops, T13 &dur, T14 &take, T15 &next, int t) {
+  Usage &u = *rep[t];
+  applySync(t, pendingSync); // Part 164
+  for (;;) {
+    size_t kk = next.fetch_add(1);
+    if (kk >= n) {
+      break;
+    }
+    size_t k = take[kk];
+    size_t i = order[pending[k]];
+    const auto tT0 = std::chrono::steady_clock::now();
+    RoutedNet tmp = nets[i];
+    long long p0 = gSearchPops;
+    gLiveOverride = &u;
+    task(u, regs[t], tmp, o[k]);
+    gLiveOverride = nullptr;
+    pops[k] = gSearchPops - p0;
+    gSearchPops = p0;
+    for (const ChargeRecord &c : tmp.charges) {
+      undoCharge(g, u, c);
+    }
+    for (const ChargeRecord &c : nets[i].charges) {
+      addCharge2D(g, u, c);
+    }
+    res[k] = std::move(tmp);
+    dur[k] = std::chrono::duration<double>(std::chrono::steady_clock::now() - tT0).count();
+  }
+}
+
+// runSlowBatchedPart4Case, part 4: the next statements of the test
+template <class T0, class T1, class T2> void runSlowBatchedPart4CasePart4(T0 &T, T1 &pendingSync, T2 &work) {
+  runOnThreads(T, [&](size_t t) { work(static_cast<int>(t)); }); // pd39route: the pool, not new threads
+  pendingSync.clear();
+}
+
+// runSlowBatchedPart4Case, part 5: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void runSlowBatchedPart4CasePart5(T0 &br, T1 &pops, T2 &dur, T3 &tS0, T4 &tC0) {
+  br.searchS += std::chrono::duration<double>(tC0 - tS0).count();
+  {
+    double mx = 0;
+    for (long long pp : pops) {
+      br.popsAll += pp;
+    }
+    for (double d : dur) {
+      br.taskS += d;
+      mx = std::max(mx, d);
+    }
+    br.longestS += mx;
+    br.topS = std::max(br.topS, mx);
+  }
+}
+
+// runSlowBatchedPart4CasePart6CaseStep: one statement of runSlowBatchedPart4CasePart6Case that may end its run; true (or a value) when it did.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> bool runSlowBatchedPart4CasePart6CaseStep(T0 &g, T1 &readBox, T2 &br, T3 &dirtyTile, T4 &stamp, T5 &carried, T6 &outcome, T7 &k, T8 &pos, T9 &i) {
+if (readBox) { // Part 160: the box rule, before anything is kept (an unchanged result is stale too)
+  const NetBox &b = (*readBox)[pos];
+  bool touched = false;
+  for (int y = b.y0; y <= b.y1 && !touched; ++y) {
+    for (int x = b.x0; x <= b.x1 && !touched; ++x) {
+      touched = dirtyTile[static_cast<size_t>(y) * g.nx + x] == stamp;
+    }
+  }
+  if (touched) {
+    outcome[k] = 'x';
+    carried.push_back(pos);
+    ++br.carried;
+    if (gRecordCarried) {
+      br.carriedNets.push_back(i);
+    }
+    return true;
+  }
+}
+  return false;
+}
+
+// runSlowBatchedPart4CasePart6Case, part 1: the next statements of the test
+template <class T0, class T1, class T2> void runSlowBatchedPart4CasePart6CasePart1(T0 &g, T1 &live, T2 &rn) {
+  for (const ChargeRecord &c : rn.charges) {
+    undoCharge(g, live, c);
+  }
+}
+
+// runSlowBatchedPart4CasePart6Case, part 2: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void runSlowBatchedPart4CasePart6CasePart2(T0 &g, T1 &live, T2 &dirtyH, T3 &dirtyV, T4 &stamp, T5 &res, T6 &passD, T7 &k, T8 &conflict) {
+  for (const ChargeRecord &c : res[k].charges) {
+    if (!gSlowConflict) {
+      break;
+    }
+    if (c.horizontal) {
+      for (int x = c.a; x < c.b && !conflict; ++x) {
+        size_t e = g.hIndex(x, c.cross, c.layer);
+        conflict = dirtyH[e] == stamp && live.h[e] + c.amount > live.capH[e] &&
+                   live.h[e] - passD(true, e) + c.amount <= live.capH[e];
+      }
+    } else {
+      for (int y = c.a; y < c.b && !conflict; ++y) {
+        size_t e = g.vIndex(c.cross, y, c.layer);
+        conflict = dirtyV[e] == stamp && live.v[e] + c.amount > live.capV[e] &&
+                   live.v[e] - passD(false, e) + c.amount <= live.capV[e];
+      }
+    }
+    if (conflict) {
+      break;
+    }
+  }
+}
+
+// runSlowBatchedPart4CasePart6Case, part 3: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12> void runSlowBatchedPart4CasePart6CasePart3(T0 &g, T1 &live, T2 &outs, T3 &save, T4 &br, T5 &res, T6 &o, T7 &pops, T8 &k, T9 &pos, T10 &i, T11 &rn, T12 &dl) {
+  dl.oldC = rn.charges;
+  for (const ChargeRecord &c : res[k].charges) {
+    addCharge2D(g, live, c);
+  }
+  save(i);
+  rn = std::move(res[k]);
+  outs[pos] = o[k];
+  gSearchPops += pops[k];
+  ++br.committed;
+  dl.newC = rn.charges;
+}
+
+// runSlowBatchedPart4CasePart6CaseLambdaBump: the body of the helper bump of runSlowBatchedPart4CasePart6Case.
+template <class T0, class T1, class T2, class T3, class T4, class T5> auto runSlowBatchedPart4CasePart6CaseLambdaBump(T0 &g, T1 &dStampH, T2 &dStampV, T3 &passDH, T4 &passDV, T5 &stamp, const ChargeRecord &c, int sign) {
+  if (c.horizontal) {
+    for (int x = c.a; x < c.b; ++x) {
+      size_t e = g.hIndex(x, c.cross, c.layer);
+      if (dStampH[e] != stamp) {
+        dStampH[e] = stamp;
+        passDH[e] = 0;
+      }
+      passDH[e] += sign * c.amount;
+    }
+  } else {
+    for (int y = c.a; y < c.b; ++y) {
+      size_t e = g.vIndex(c.cross, y, c.layer);
+      if (dStampV[e] != stamp) {
+        dStampV[e] = stamp;
+        passDV[e] = 0;
+      }
+      passDV[e] += sign * c.amount;
+    }
+  }
+}
+
+// runSlowBatchedPart4CasePart6Case, part 4: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void runSlowBatchedPart4CasePart6CasePart4(T0 &g, T1 &readBox, T2 &dirtyTile, T3 &dirtyH, T4 &dirtyV, T5 &stamp, T6 &deltas, T7 &dl, T8 &bump) {
+  if (readBox) { // Part 160: every tile of the old and the new route
+    for (const std::vector<ChargeRecord> *cs : {&dl.oldC, &dl.newC}) {
+      for (const ChargeRecord &c : *cs) {
+        for (int t = c.a; t <= c.b; ++t) {
+          dirtyTile[static_cast<size_t>(c.horizontal ? c.cross : t) * g.nx + (c.horizontal ? t : c.cross)] = stamp;
+        }
+      }
+    }
+  }
+  for (const ChargeRecord &c : dl.oldC) {
+    bump(c, -1);
+  }
+  for (const ChargeRecord &c : dl.newC) {
+    bump(c, +1);
+    if (c.horizontal) {
+      for (int x = c.a; x < c.b; ++x) {
+        dirtyH[g.hIndex(x, c.cross, c.layer)] = stamp;
+      }
+    } else {
+      for (int y = c.a; y < c.b; ++y) {
+        dirtyV[g.vIndex(c.cross, y, c.layer)] = stamp;
+      }
+    }
+  }
+  deltas.push_back(std::move(dl));
+}
+
+// runSlowBatchedPart4CasePart6Case: the body of a loop of runSlowBatchedPart4CasePart6.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21, class T22, class T23, class T24> void runSlowBatchedPart4CasePart6Case(T0 &g, T1 &nets, T2 &order, T3 &live, T4 &outs, T5 &save, T6 &readBox, T7 &br, T8 &dirtyTile, T9 &dirtyH, T10 &dirtyV, T11 &dStampH, T12 &dStampV, T13 &passDH, T14 &passDV, T15 &stamp, T16 &carried, T17 &pending, T18 &res, T19 &o, T20 &pops, T21 &deltas, T22 &outcome, T23 &passD, T24 &k) {
+  size_t pos = pending[k], i = order[pos];
+  RoutedNet &rn = nets[i];
+  if (runSlowBatchedPart4CasePart6CaseStep(g, readBox, br, dirtyTile, stamp, carried, outcome, k, pos, i)) {
+    return;
+  }
+  if (sameCharges2D(rn.charges, res[k].charges)) {
+    save(i);
+    rn = std::move(res[k]);
+    outs[pos] = o[k];
+    gSearchPops += pops[k];
+    ++br.unchanged;
+    outcome[k] = 'u';
+    return;
+  }
+  runSlowBatchedPart4CasePart6CasePart1(g, live, rn);
+  bool conflict = false;
+  runSlowBatchedPart4CasePart6CasePart2(g, live, dirtyH, dirtyV, stamp, res, passD, k, conflict);
+  if (conflict) {
+    for (const ChargeRecord &c : rn.charges) {
+      addCharge2D(g, live, c);
+    }
+    outcome[k] = 'x';
+    carried.push_back(pos);
+    ++br.carried;
+    if (gRecordCarried) {
+      br.carriedNets.push_back(i);
+    }
+    return;
+  }
+  RunSlowBatchedDelta dl;
+  runSlowBatchedPart4CasePart6CasePart3(g, live, outs, save, br, res, o, pops, k, pos, i, rn, dl);
+  auto bump = [&](const ChargeRecord &c, int sign) { return runSlowBatchedPart4CasePart6CaseLambdaBump(g, dStampH, dStampV, passDH, passDV, stamp, c, sign); };
+  runSlowBatchedPart4CasePart6CasePart4(g, readBox, dirtyTile, dirtyH, dirtyV, stamp, deltas, dl, bump);
+}
+
+// runSlowBatchedPart4Case, part 6: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21, class T22, class T23, class T24> void runSlowBatchedPart4CasePart6(T0 &g, T1 &nets, T2 &order, T3 &live, T4 &outs, T5 &save, T6 &readBox, T7 &br, T8 &dirtyTile, T9 &dirtyH, T10 &dirtyV, T11 &dStampH, T12 &dStampV, T13 &passDH, T14 &passDV, T15 &stamp, T16 &carried, T17 &pending, T18 &n, T19 &res, T20 &o, T21 &pops, T22 &deltas, T23 &outcome, T24 &passD) {
+  for (size_t k = 0; k < n; ++k) {
+    runSlowBatchedPart4CasePart6Case(g, nets, order, live, outs, save, readBox, br, dirtyTile, dirtyH, dirtyV, dStampH, dStampV, passDH, passDV, stamp, carried, pending, res, o, pops, deltas, outcome, passD, k);
+  }
+}
+
+// runSlowBatchedPart4Case, part 7: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void runSlowBatchedPart4CasePart7(T0 &br, T1 &carried, T2 &n, T3 &pops, T4 &dur, T5 &take, T6 &tS0, T7 &tC0, T8 &outcome) {
+  if (!carried.empty() && carried.size() == n) {
+    fail("pd38route: a slow batch committed nothing (its first changed net cannot conflict)");
+  }
+  if (gSlowTaskDump && gSlowTaskRound >= 0 && gSlowTaskRound % gSlowTaskEvery == 0) { // Part 192 trace
+    std::fprintf(gSlowTaskDump, "B %d %lld %zu %.6f", gSlowTaskRound, br.batches - 1, n,
+                 std::chrono::duration<double>(tC0 - tS0).count());
+    for (size_t kk = 0; kk < n; ++kk) {
+      const size_t k = take[kk];
+      std::fprintf(gSlowTaskDump, " %.0f:%lld:%c", dur[k] * 1e6, pops[k], outcome[k]);
+    }
+    std::fputc('\n', gSlowTaskDump);
+  }
+}
+
+// runSlowBatchedPart4Case, part 8: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void runSlowBatchedPart4CasePart8(T0 &live, T1 &br, T2 &T, T3 &rep, T4 &pendingSync, T5 &applySync, T6 &tC0, T7 &deltas, T8 &tY0) {
+  br.commitS += std::chrono::duration<double>(tY0 - tC0).count();
+  if (gSlowBatchCheck) { // self-test: sync now and check every replica against the live state
+    for (int t = 0; t < T; ++t) {
+      applySync(t, deltas);
+    }
+    for (int t = 0; t < T; ++t) {
+      if (rep[t]->h != live.h || rep[t]->v != live.v) {
+        fail("pd38route: a slow-tier usage replica diverged from the live state after a batch");
+      }
+    }
+  } else {
+    pendingSync = std::move(deltas); // Part 164: applied at the start of the next batch's searches
+  }
+  br.syncS += std::chrono::duration<double>(std::chrono::steady_clock::now() - tY0).count();
+}
+
+// runSlowBatchedPart4Case: the body of a loop of runSlowBatchedPart4.
+template <class Out, class Task, class Save, class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21, class T22, class T23, class T24, class T25, class T26, class T27> void runSlowBatchedPart4Case(T0 &g, T1 &nets, T2 &order, T3 &live, T4 &B, T5 &outs, T6 &task, T7 &save, T8 &weight, T9 &readBox, T10 &needs, T11 &needK, T12 &br, T13 &dirtyTile, T14 &T, T15 &rep, T16 &regs, T17 &dirtyH, T18 &dirtyV, T19 &dStampH, T20 &dStampV, T21 &passDH, T22 &passDV, T23 &stamp, T24 &nextFresh, T25 &carried, T26 &pendingSync, T27 &applySync) {
+  std::vector<size_t> pending = std::move(carried);
+  runSlowBatchedPart4CasePart1(carried);
+  size_t searches = 0; // Part 193
+  runSlowBatchedPart4CasePart2(order, B, needs, needK, br, stamp, nextFresh, pending, searches);
+  const size_t n = pending.size();
+  std::vector<RoutedNet> res(n);
+  std::vector<Out> o(n);
+  std::vector<long long> pops(n, 0);
+  std::vector<double> dur(n, 0.0);
+  std::vector<size_t> take(n);
+  runSlowBatchedPart4CasePart3(weight, pending, n, take);
+  std::atomic<size_t> next{0};
+  const auto tS0 = std::chrono::steady_clock::now();
+  auto work = [&](int t) { return runSlowBatchedPart4CaseLambdaWork(g, nets, order, task, rep, regs, pendingSync, applySync, pending, n, res, o, pops, dur, take, next, t); };
+  runSlowBatchedPart4CasePart4(T, pendingSync, work);
+  const auto tC0 = std::chrono::steady_clock::now();
+  runSlowBatchedPart4CasePart5(br, pops, dur, tS0, tC0);
+  std::vector<RunSlowBatchedDelta> deltas;
+  std::vector<char> outcome(n, 'c'); // Part 192 trace
+  auto passD = [&](bool hz, size_t e) {
+    return hz ? (dStampH[e] == stamp ? passDH[e] : 0) : (dStampV[e] == stamp ? passDV[e] : 0);
+  };
+  runSlowBatchedPart4CasePart6(g, nets, order, live, outs, save, readBox, br, dirtyTile, dirtyH, dirtyV, dStampH, dStampV, passDH, passDV, stamp, carried, pending, n, res, o, pops, deltas, outcome, passD);
+  runSlowBatchedPart4CasePart7(br, carried, n, pops, dur, take, tS0, tC0, outcome);
+  const auto tY0 = std::chrono::steady_clock::now();
+  runSlowBatchedPart4CasePart8(live, br, T, rep, pendingSync, applySync, tC0, deltas, tY0);
+}
+
+// runSlowBatched, part 4: commit in net order
+template <class Out, class Task, class Save, class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21, class T22, class T23, class T24, class T25, class T26, class T27> void runSlowBatchedPart4(T0 &g, T1 &nets, T2 &order, T3 &live, T4 &B, T5 &outs, T6 &task, T7 &save, T8 &weight, T9 &readBox, T10 &needs, T11 &needK, T12 &br, T13 &dirtyTile, T14 &T, T15 &rep, T16 &regs, T17 &dirtyH, T18 &dirtyV, T19 &dStampH, T20 &dStampV, T21 &passDH, T22 &passDV, T23 &stamp, T24 &nextFresh, T25 &carried, T26 &pendingSync, T27 &applySync) {
+  while (nextFresh < order.size() || !carried.empty()) {
+    runSlowBatchedPart4Case<Out, Task, Save>(g, nets, order, live, B, outs, task, save, weight, readBox, needs, needK, br, dirtyTile, T, rep, regs, dirtyH, dirtyV, dStampH, dStampV, passDH, passDV, stamp, nextFresh, carried, pendingSync, applySync);
+  }
+}
+
+// runSlowBatched, part 5: the next statements of the test
+template <class T0> void runSlowBatchedPart5(T0 &br) {
+  gSlowBatchCarried += br.carried;
+  gSlowBatchesRun += br.batches;
+}
+
 template <class Out, class Task, class Save>
 SlowBatchReport runSlowBatched(const RoutingGrid &g, std::vector<RoutedNet> &nets, const std::vector<size_t> &order,
                                Usage &live, int threads, size_t B, std::vector<Out> &outs, Task task, Save save,
@@ -9193,32 +9521,24 @@ SlowBatchReport runSlowBatched(const RoutingGrid &g, std::vector<RoutedNet> &net
   const size_t needK = needs ? static_cast<size_t>(std::max(0, gSlowBatchSearches)) : 0;
   SlowBatchReport br;
   std::vector<int> dirtyTile(readBox ? static_cast<size_t>(g.nx) * g.ny : 0, -1); // Part 160
-  outs.assign(order.size(), Out{});
+  runSlowBatchedPart1<Out, Task, Save>(order, outs);
   if (order.empty()) {
     return br;
   }
   const int T = std::max(1, threads);
-  B = std::max<size_t>(1, B);
+  runSlowBatchedPart2(B);
   std::vector<std::unique_ptr<Usage>> rep;
-  for (int t = 0; t < T; ++t) {
-    rep.push_back(std::make_unique<Usage>(live));
-  }
+  runSlowBatchedPart3(live, T, rep);
   std::vector<SearchRegion> regs(T);
   std::vector<int> dirtyH(live.h.size(), -1), dirtyV(live.v.size(), -1);
   std::vector<int> dStampH(live.h.size(), -1), dStampV(live.v.size(), -1);
   std::vector<int> passDH(live.h.size(), 0), passDV(live.v.size(), 0);
-  struct Delta {
-    std::vector<ChargeRecord> oldC, newC;
-  };
   int stamp = 0;
   size_t nextFresh = 0;
   std::vector<size_t> carried; // positions in `order`
-  // Part 164: the previous batch's commits, applied by each worker to its own replica at the start of its next
-  // search phase (one barrier fewer per batch than a separate sync pass; the replica each search sees is the
-  // same). The self-test check of the replicas syncs explicitly, as before.
-  std::vector<Delta> pendingSync;
-  auto applySync = [&](int t, const std::vector<Delta> &ds) {
-    for (const Delta &dl : ds) {
+  std::vector<RunSlowBatchedDelta> pendingSync;
+  auto applySync = [&](int t, const std::vector<RunSlowBatchedDelta> &ds) {
+    for (const RunSlowBatchedDelta &dl : ds) {
       for (const ChargeRecord &c : dl.oldC) {
         undoCharge(g, *rep[t], c);
       }
@@ -9227,243 +9547,8 @@ SlowBatchReport runSlowBatched(const RoutingGrid &g, std::vector<RoutedNet> &net
       }
     }
   };
-  while (nextFresh < order.size() || !carried.empty()) {
-    std::vector<size_t> pending = std::move(carried);
-    carried.clear();
-    size_t searches = 0; // Part 193
-    if (needK > 0) {
-      for (size_t pos : pending) {
-        searches += (*needs)(order[pos]) ? 1 : 0;
-      }
-    }
-    while (nextFresh < order.size() && (pending.size() < B || (needK > 0 && searches < needK))) {
-      if (needK > 0) {
-        searches += (*needs)(order[nextFresh]) ? 1 : 0;
-      }
-      pending.push_back(nextFresh++);
-    }
-    ++br.batches;
-    ++stamp;
-    const size_t n = pending.size();
-    std::vector<RoutedNet> res(n);
-    std::vector<Out> o(n);
-    std::vector<long long> pops(n, 0);
-    std::vector<double> dur(n, 0.0);
-    std::vector<size_t> take(n);
-    for (size_t k = 0; k < n; ++k) {
-      take[k] = k;
-    }
-    if (weight) {
-      std::stable_sort(take.begin(), take.end(),
-                       [&](size_t a, size_t b) { return (*weight)[pending[a]] > (*weight)[pending[b]]; });
-    }
-    std::atomic<size_t> next{0};
-    const auto tS0 = std::chrono::steady_clock::now();
-    auto work = [&](int t) {
-      Usage &u = *rep[t];
-      applySync(t, pendingSync); // Part 164
-      for (;;) {
-        size_t kk = next.fetch_add(1);
-        if (kk >= n) {
-          break;
-        }
-        size_t k = take[kk];
-        size_t i = order[pending[k]];
-        const auto tT0 = std::chrono::steady_clock::now();
-        RoutedNet tmp = nets[i];
-        long long p0 = gSearchPops;
-        gLiveOverride = &u;
-        task(u, regs[t], tmp, o[k]);
-        gLiveOverride = nullptr;
-        pops[k] = gSearchPops - p0;
-        gSearchPops = p0;
-        for (const ChargeRecord &c : tmp.charges) {
-          undoCharge(g, u, c);
-        }
-        for (const ChargeRecord &c : nets[i].charges) {
-          addCharge2D(g, u, c);
-        }
-        res[k] = std::move(tmp);
-        dur[k] = std::chrono::duration<double>(std::chrono::steady_clock::now() - tT0).count();
-      }
-    };
-    runOnThreads(T, [&](size_t t) { work(static_cast<int>(t)); }); // pd39route: the pool, not new threads
-    pendingSync.clear();
-    const auto tC0 = std::chrono::steady_clock::now();
-    br.searchS += std::chrono::duration<double>(tC0 - tS0).count();
-    {
-      double mx = 0;
-      for (long long pp : pops) {
-        br.popsAll += pp;
-      }
-      for (double d : dur) {
-        br.taskS += d;
-        mx = std::max(mx, d);
-      }
-      br.longestS += mx;
-      br.topS = std::max(br.topS, mx);
-    }
-    // commit in net order
-    std::vector<Delta> deltas;
-    std::vector<char> outcome(n, 'c'); // Part 192 trace
-    auto passD = [&](bool hz, size_t e) {
-      return hz ? (dStampH[e] == stamp ? passDH[e] : 0) : (dStampV[e] == stamp ? passDV[e] : 0);
-    };
-    for (size_t k = 0; k < n; ++k) {
-      size_t pos = pending[k], i = order[pos];
-      RoutedNet &rn = nets[i];
-      if (readBox) { // Part 160: the box rule, before anything is kept (an unchanged result is stale too)
-        const NetBox &b = (*readBox)[pos];
-        bool touched = false;
-        for (int y = b.y0; y <= b.y1 && !touched; ++y) {
-          for (int x = b.x0; x <= b.x1 && !touched; ++x) {
-            touched = dirtyTile[static_cast<size_t>(y) * g.nx + x] == stamp;
-          }
-        }
-        if (touched) {
-          outcome[k] = 'x';
-          carried.push_back(pos);
-          ++br.carried;
-          if (gRecordCarried) {
-            br.carriedNets.push_back(i);
-          }
-          continue;
-        }
-      }
-      if (sameCharges2D(rn.charges, res[k].charges)) {
-        save(i);
-        rn = std::move(res[k]);
-        outs[pos] = o[k];
-        gSearchPops += pops[k];
-        ++br.unchanged;
-        outcome[k] = 'u';
-        continue;
-      }
-      for (const ChargeRecord &c : rn.charges) {
-        undoCharge(g, live, c);
-      }
-      bool conflict = false;
-      for (const ChargeRecord &c : res[k].charges) {
-        if (!gSlowConflict) {
-          break;
-        }
-        if (c.horizontal) {
-          for (int x = c.a; x < c.b && !conflict; ++x) {
-            size_t e = g.hIndex(x, c.cross, c.layer);
-            conflict = dirtyH[e] == stamp && live.h[e] + c.amount > live.capH[e] &&
-                       live.h[e] - passD(true, e) + c.amount <= live.capH[e];
-          }
-        } else {
-          for (int y = c.a; y < c.b && !conflict; ++y) {
-            size_t e = g.vIndex(c.cross, y, c.layer);
-            conflict = dirtyV[e] == stamp && live.v[e] + c.amount > live.capV[e] &&
-                       live.v[e] - passD(false, e) + c.amount <= live.capV[e];
-          }
-        }
-        if (conflict) {
-          break;
-        }
-      }
-      if (conflict) {
-        for (const ChargeRecord &c : rn.charges) {
-          addCharge2D(g, live, c);
-        }
-        outcome[k] = 'x';
-        carried.push_back(pos);
-        ++br.carried;
-        if (gRecordCarried) {
-          br.carriedNets.push_back(i);
-        }
-        continue;
-      }
-      Delta dl;
-      dl.oldC = rn.charges;
-      for (const ChargeRecord &c : res[k].charges) {
-        addCharge2D(g, live, c);
-      }
-      save(i);
-      rn = std::move(res[k]);
-      outs[pos] = o[k];
-      gSearchPops += pops[k];
-      ++br.committed;
-      dl.newC = rn.charges;
-      auto bump = [&](const ChargeRecord &c, int sign) {
-        if (c.horizontal) {
-          for (int x = c.a; x < c.b; ++x) {
-            size_t e = g.hIndex(x, c.cross, c.layer);
-            if (dStampH[e] != stamp) {
-              dStampH[e] = stamp;
-              passDH[e] = 0;
-            }
-            passDH[e] += sign * c.amount;
-          }
-        } else {
-          for (int y = c.a; y < c.b; ++y) {
-            size_t e = g.vIndex(c.cross, y, c.layer);
-            if (dStampV[e] != stamp) {
-              dStampV[e] = stamp;
-              passDV[e] = 0;
-            }
-            passDV[e] += sign * c.amount;
-          }
-        }
-      };
-      if (readBox) { // Part 160: every tile of the old and the new route
-        for (const std::vector<ChargeRecord> *cs : {&dl.oldC, &dl.newC}) {
-          for (const ChargeRecord &c : *cs) {
-            for (int t = c.a; t <= c.b; ++t) {
-              dirtyTile[static_cast<size_t>(c.horizontal ? c.cross : t) * g.nx + (c.horizontal ? t : c.cross)] = stamp;
-            }
-          }
-        }
-      }
-      for (const ChargeRecord &c : dl.oldC) {
-        bump(c, -1);
-      }
-      for (const ChargeRecord &c : dl.newC) {
-        bump(c, +1);
-        if (c.horizontal) {
-          for (int x = c.a; x < c.b; ++x) {
-            dirtyH[g.hIndex(x, c.cross, c.layer)] = stamp;
-          }
-        } else {
-          for (int y = c.a; y < c.b; ++y) {
-            dirtyV[g.vIndex(c.cross, y, c.layer)] = stamp;
-          }
-        }
-      }
-      deltas.push_back(std::move(dl));
-    }
-    if (!carried.empty() && carried.size() == n) {
-      fail("pd38route: a slow batch committed nothing (its first changed net cannot conflict)");
-    }
-    if (gSlowTaskDump && gSlowTaskRound >= 0 && gSlowTaskRound % gSlowTaskEvery == 0) { // Part 192 trace
-      std::fprintf(gSlowTaskDump, "B %d %lld %zu %.6f", gSlowTaskRound, br.batches - 1, n,
-                   std::chrono::duration<double>(tC0 - tS0).count());
-      for (size_t kk = 0; kk < n; ++kk) {
-        const size_t k = take[kk];
-        std::fprintf(gSlowTaskDump, " %.0f:%lld:%c", dur[k] * 1e6, pops[k], outcome[k]);
-      }
-      std::fputc('\n', gSlowTaskDump);
-    }
-    const auto tY0 = std::chrono::steady_clock::now();
-    br.commitS += std::chrono::duration<double>(tY0 - tC0).count();
-    if (gSlowBatchCheck) { // self-test: sync now and check every replica against the live state
-      for (int t = 0; t < T; ++t) {
-        applySync(t, deltas);
-      }
-      for (int t = 0; t < T; ++t) {
-        if (rep[t]->h != live.h || rep[t]->v != live.v) {
-          fail("pd38route: a slow-tier usage replica diverged from the live state after a batch");
-        }
-      }
-    } else {
-      pendingSync = std::move(deltas); // Part 164: applied at the start of the next batch's searches
-    }
-    br.syncS += std::chrono::duration<double>(std::chrono::steady_clock::now() - tY0).count();
-  }
-  gSlowBatchCarried += br.carried;
-  gSlowBatchesRun += br.batches;
+  runSlowBatchedPart4<Out, Task, Save>(g, nets, order, live, B, outs, task, save, weight, readBox, needs, needK, br, dirtyTile, T, rep, regs, dirtyH, dirtyV, dStampH, dStampV, passDH, passDV, stamp, nextFresh, carried, pendingSync, applySync);
+  runSlowBatchedPart5(br);
   return br;
 }
 
@@ -10060,6 +10145,89 @@ template <class T0, class T1, class T2> void runCommutingDagPlanPart2(T0 &n, T1 
   }
 }
 
+/// A worker with no task in hand waits for one: spins briefly, then sleeps on the condition variable until a position is ready
+/// or the plan is done. Takes the most urgent ready position into k; false when the plan is done and nothing is ready.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10,
+          class T11, class T12, class T13, class T14, class T15>
+static bool runCommutingDagPlanAwait(T0 &dagTrace, T1 &statNow, T2 &readyN, T3 &finished, T4 &m, T5 &ready, T6 &done, T7 &n,
+                                     T8 &sleepers, T9 &cv, T10 &nSleeps, T11 &tWait, T12 &k, T13 &topPrio, T14 &topOf,
+                                     T15 &nQueued) {
+  const auto w0 = statNow();
+  for (int spin = 0;
+       spin < 4000 && readyN.load(std::memory_order_acquire) == 0 && !finished.load(std::memory_order_acquire); ++spin) {
+    std::this_thread::yield();
+  }
+  std::unique_lock<std::mutex> lk(m);
+  while (ready.empty() && done.load(std::memory_order_acquire) < n) {
+    ++sleepers;
+    if (dagTrace) {
+      ++nSleeps;
+    }
+    cv.wait(lk);
+    --sleepers;
+  }
+  if (dagTrace) {
+    tWait += std::chrono::duration<double>(std::chrono::steady_clock::now() - w0).count();
+  }
+  if (ready.empty()) {
+    return false;
+  }
+  k = ready.top();
+  ready.pop();
+  topPrio.store(topOf(), std::memory_order_relaxed);
+  readyN.fetch_sub(1, std::memory_order_release);
+  if (dagTrace) {
+    ++nQueued;
+  }
+  return true;
+}
+
+/// Removes and returns the best of the positions this task freed (the lowest, or with priorities the most urgent); the rest stay.
+template <class T0, class T1>
+static uint32_t runCommutingDagPlanTakeBest(T0 &freed, T1 &better) {
+  size_t lo = 0;
+  for (size_t j = 1; j < freed.size(); ++j) {
+    if (better(freed[lo], freed[j])) {
+      lo = j;
+    }
+  }
+  const uint32_t best = freed[lo];
+  freed[lo] = freed.back();
+  freed.pop_back();
+  return best;
+}
+
+/// Under the lock: queues the positions this task freed (the kept one first swaps with a more urgent queued one when swapTop),
+/// refreshes the top priority and the ready count, marks the plan finished after the last task, and says how many sleepers
+/// to wake (asleep = the sleepers, read under the lock; wake = how many of them there is work for).
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10,
+          class T11, class T12, class T13, class T14>
+static void runCommutingDagPlanPublish(T0 &m, T1 &freed, T2 &swapTop, T3 &last, T4 &ready, T5 &better, T6 &k, T7 &prio,
+                                       T8 &topPrio, T9 &topOf, T10 &readyN, T11 &finished, T12 &sleepers, T13 &asleep,
+                                       T14 &wake) {
+  std::lock_guard<std::mutex> lk(m);
+  for (uint32_t s2 : freed) {
+    ready.push(s2);
+  }
+  if (swapTop && !ready.empty() && better(k, ready.top())) {
+    ready.push(k);
+    k = ready.top();
+    ready.pop();
+  }
+  if (prio) {
+    topPrio.store(topOf(), std::memory_order_relaxed);
+  }
+  readyN.fetch_add(freed.size(), std::memory_order_release);
+  if (last) {
+    finished.store(true, std::memory_order_release);
+  }
+  asleep = sleepers; // pd39route (Part 127): read under the lock (ThreadSanitizer: it was read after)
+  wake = std::min<int>(asleep, static_cast<int>(freed.size()));
+  if (last) {
+    wake = asleep;
+  }
+}
+
 // runCommutingDagPlanLambdaWorker: the body of the helper worker of runCommutingDagPlan.
 template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21, class T22, class T23> auto runCommutingDagPlanLambdaWorker(T0 &f, T1 &n, T2 &succStart, T3 &succ, T4 &waiting, T5 &prio, T6 &better, T7 &ready, T8 &topOf, T9 &topPrio, T10 &m, T11 &cv, T12 &done, T13 &sleepers, T14 &readyN, T15 &finished, T16 &dagTrace, T17 &statM, T18 &taskTime, T19 &sWork, T20 &sWait, T21 &sQueued, T22 &sDirect, T23 &sSleeps) {
   bool have = false;
@@ -10085,35 +10253,11 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
       ++nDirect;
     }
     if (!have) {
-      const auto w0 = statNow();
-      for (int spin = 0;
-           spin < 4000 && readyN.load(std::memory_order_acquire) == 0 && !finished.load(std::memory_order_acquire);
-           ++spin) {
-        std::this_thread::yield();
-      }
-      std::unique_lock<std::mutex> lk(m);
-      while (ready.empty() && done.load(std::memory_order_acquire) < n) {
-        ++sleepers;
-        if (dagTrace) {
-          ++nSleeps;
-        }
-        cv.wait(lk);
-        --sleepers;
-      }
-      if (dagTrace) {
-        tWait += std::chrono::duration<double>(std::chrono::steady_clock::now() - w0).count();
-      }
-      if (ready.empty()) {
+      if (!runCommutingDagPlanAwait(dagTrace, statNow, readyN, finished, m, ready, done, n, sleepers, cv, nSleeps, tWait,
+                                    k, topPrio, topOf, nQueued)) {
         return; // done == n
       }
-      k = ready.top();
-      ready.pop();
-      topPrio.store(topOf(), std::memory_order_relaxed);
-      readyN.fetch_sub(1, std::memory_order_release);
       have = true;
-      if (dagTrace) {
-        ++nQueued;
-      }
     }
     const auto f0 = statNow();
     f(k);
@@ -10132,15 +10276,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
     // keep the best freed position for this thread (the lowest, or with
     // priorities the most urgent); queue the rest
     if (!freed.empty()) {
-      size_t lo = 0;
-      for (size_t j = 1; j < freed.size(); ++j) {
-        if (better(freed[lo], freed[j])) {
-          lo = j;
-        }
-      }
-      k = freed[lo];
-      freed[lo] = freed.back();
-      freed.pop_back();
+      k = runCommutingDagPlanTakeBest(freed, better);
       have = true;
     }
     // Part 132: a queued position more urgent than the kept one runs
@@ -10152,27 +10288,8 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
     // lock, and the last task takes it to wake them.
     const bool last = done.fetch_add(1, std::memory_order_acq_rel) + 1 == n;
     if (!freed.empty() || last || swapTop) {
-      std::lock_guard<std::mutex> lk(m);
-      for (uint32_t s2 : freed) {
-        ready.push(s2);
-      }
-      if (swapTop && !ready.empty() && better(k, ready.top())) {
-        ready.push(k);
-        k = ready.top();
-        ready.pop();
-      }
-      if (prio) {
-        topPrio.store(topOf(), std::memory_order_relaxed);
-      }
-      readyN.fetch_add(freed.size(), std::memory_order_release);
-      if (last) {
-        finished.store(true, std::memory_order_release);
-      }
-      asleep = sleepers; // pd39route (Part 127): read under the lock (ThreadSanitizer: it was read after)
-      wake = std::min<int>(asleep, static_cast<int>(freed.size()));
-      if (last) {
-        wake = asleep;
-      }
+      runCommutingDagPlanPublish(m, freed, swapTop, last, ready, better, k, prio, topPrio, topOf, readyN, finished,
+                                 sleepers, asleep, wake);
     }
     if (wake >= asleep && wake > 0) {
       cv.notify_all();
@@ -11490,405 +11607,501 @@ template <class T0, class T1, class T2, class T3> void routePart10(T0 &g, T1 &us
 }
 
 // routePart11Case, part 1: the per-net body of pd37route's loop from its overflow check on,
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21, class T22, class T23, class T24> void routePart11CasePart1(T0 &epsilon, T1 &useMSMV, T2 &box, T3 &accept, T4 &slowPieces, T5 &g, T6 &prices, T7 &usage, T8 &lp, T9 &region, T10 &nets, T11 &deltaBest, T12 &slowBest, T13 &quotaOn, T14 &round, T15 &accepted, T16 &rejected, T17 &keptWorse, T18 &marginSum, T19 &marginCount, T20 &atCap, T21 &deferredCount, T22 &tDag, T23 &tDeferred, T24 &sbr) {
-  if (gSlowBatch > 0) {
-    if (prices.model == CostModel::kLambda) {
-      fail("PD38ROUTE_SLOW_BATCH needs a present-demand cost (lambda prices are not read through the live usage)");
+struct RoutePart11CasePart1Part1CaseBatchOut {
+  int accepted = 0, rejected = 0, keptWorse = 0, margin = -1;
+  bool ran = false;
+};
+
+// routePart11CasePart1Part1Case, part 1: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5> void routePart11CasePart1Part1CasePart1(T0 &g, T1 &prices, T2 &usage, T3 &nets, T4 &deltaBest, T5 &slowBest) {
+  if (prices.model == CostModel::kLambda) {
+    fail("PD38ROUTE_SLOW_BATCH needs a present-demand cost (lambda prices are not read through the live usage)");
+  }
+  for (RoutedNet &rn : nets) {
+    if (rn.giant) {
+      continue;
     }
-    for (RoutedNet &rn : nets) {
-      if (rn.giant) {
-        continue;
-      }
-      if (!rn.escalated && netOverflowed(g, usage, rn)) {
-        if (deltaBest) {
-          slowBest.save(nets, static_cast<size_t>(&rn - nets.data()));
-        }
-        rn.escalated = true;
-      }
-    }
-    std::vector<size_t> cand;
-    for (size_t i = 0; i < nets.size(); ++i) {
-      if (!nets[i].giant && nets[i].escalated) {
-        cand.push_back(i);
-      }
-    }
-    if (gSlowSpread > 0) {
-      cand = spreadByTile(g, nets, cand, gSlowSpread);
-    }
-    struct BatchOut {
-      int accepted = 0, rejected = 0, keptWorse = 0, margin = -1;
-      bool ran = false;
-    };
-    std::vector<BatchOut> bouts;
-    std::vector<double> wt(cand.size()); // work estimate: the search box's area
-    for (size_t k = 0; k < cand.size(); ++k) {
-      const RoutedNet &rn = nets[cand[k]];
-      int m = box.mode == BoxMode::Round    ? boxMarginForRound(box, round)
-              : box.mode == BoxMode::PerNet ? (rn.boxMargin < 1 ? box.init : rn.boxMargin)
-                                            : 6;
-      NetBox b = netBoxOf(g, rn);
-      wt[k] = static_cast<double>(b.x1 - b.x0 + 1 + 2 * m) * (b.y1 - b.y0 + 1 + 2 * m);
-    }
-    const auto tDag0 = std::chrono::steady_clock::now();
-    // the per-net body of pd37route's loop from its overflow check on,
-    // against the worker's usage copy `u`
-    // Part 193: the task's own early return, against the live usage (= every replica at the batch's start)
-    const std::function<bool(size_t)> needsSearch = [&](size_t i) {
-      return round == 0 || netOverflowed(g, usage, nets[i]);
-    };
-    gSlowTaskRound = round; // Part 192 trace
-    sbr = runSlowBatched(
-        g, nets, cand, usage, gThreads, static_cast<size_t>(gSlowBatch), bouts,
-        [&](Usage &u, SearchRegion &reg, RoutedNet &rn, BatchOut &o) {
-          if (round > 0 && !netOverflowed(g, u, rn)) {
-            return;
-          }
-          struct Mark { // Part 197 (trace): this thread is in a slow-tier task until the task returns
-            Mark(int r) { gSlowTaskRoundHere = r; }
-            ~Mark() { gSlowTaskRoundHere = -1; }
-          } mark(round);
-          assignBoxMarginForSearch(box, round, rn);
-          o.ran = true;
-          o.margin = rn.boxMargin;
-          if (slowPieces && useMSMV) {
-            PieceStats ps = rerouteNetPieces(g, u, prices, lp, reg, rn, rn.boxMargin >= 1 ? rn.boxMargin : 6,
-                                             accept, nullptr);
-            if (ps.ok) {
-              o.accepted += ps.pieces - ps.reverted;
-              o.rejected += ps.reverted;
-              if (box.mode == BoxMode::PerNet) {
-                growBoxMarginIfStillOverflowed(box, netOverflowed(g, u, rn), rn);
-              }
-              return;
-            }
-          }
-          std::vector<ChargeRecord> oldCharges = rn.charges;
-          std::vector<Seg> oldSegs = rn.segs;
-          long long localBefore = overflowOverUnion(g, u, oldCharges, oldCharges);
-          if (useMSMV) {
-            routeNetSlowMSMV(g, prices, u, lp, reg, epsilon, rn);
-          } else {
-            routeNetSlow(g, prices, u, lp, reg, epsilon, rn);
-          }
-          long long localAfter = overflowOverUnion(g, u, oldCharges, rn.charges);
-          if (revertReroute(accept, localBefore, localAfter)) {
-            for (const ChargeRecord &c : rn.charges) {
-              undoCharge(g, u, c);
-            }
-            rn.charges = oldCharges;
-            rn.segs = oldSegs;
-            for (const ChargeRecord &c : rn.charges) {
-              addCharge2D(g, u, c);
-            }
-            ++o.rejected;
-          } else {
-            ++o.accepted;
-            if (localAfter > localBefore) {
-              ++o.keptWorse;
-            }
-          }
-          if (box.mode == BoxMode::PerNet) {
-            growBoxMarginIfStillOverflowed(box, netOverflowed(g, u, rn), rn);
-          }
-        },
-        [&](size_t i) {
-          if (deltaBest) {
-            slowBest.save(nets, i);
-          }
-        },
-        gSlowBatchLpt ? &wt : nullptr, nullptr, quotaOn ? &needsSearch : nullptr);
-    gSlowTaskRound = -1; // Part 192 trace
-    if (gSlowTaskDump) {
-      std::fflush(gSlowTaskDump);
-    }
-    tDag = std::chrono::duration<double>(std::chrono::steady_clock::now() - tDag0).count();
-    if (gFrames.on) { // pd38route: video trace -- search boxes and conflicts this round
-      for (size_t k = 0; k < cand.size(); ++k) {
-        if (bouts[k].ran) {
-          NetBox b = netBoxOf(g, nets[cand[k]]);
-          int m = std::max(0, bouts[k].margin);
-          gFrames.paint(gFrames.chSearch, g, b.x0 - m, b.y0 - m, b.x1 + m, b.y1 + m);
-        }
-      }
-      for (size_t i : sbr.carriedNets) {
-        NetBox b = netBoxOf(g, nets[i]);
-        gFrames.paint(gFrames.chConflict, g, b.x0, b.y0, b.x1, b.y1);
-      }
-    }
-    for (const BatchOut &o : bouts) {
-      accepted += o.accepted;
-      rejected += o.rejected;
-      keptWorse += o.keptWorse;
-      if (o.ran && o.margin >= 1) {
-        marginSum += o.margin;
-        ++marginCount;
-        if (o.margin >= box.cap) {
-          ++atCap;
-        }
-      }
-    }
-  } else if (gSlowDag) {
-    for (RoutedNet &rn : nets) {
-      if (rn.giant) {
-        continue;
-      }
-      if (!rn.escalated && netOverflowed(g, usage, rn)) {
-        if (deltaBest) {
-          slowBest.save(nets, static_cast<size_t>(&rn - nets.data()));
-        }
-        rn.escalated = true;
-      }
-    }
-    std::vector<size_t> cand;
-    for (size_t i = 0; i < nets.size(); ++i) {
-      if (!nets[i].giant && nets[i].escalated) {
-        cand.push_back(i);
-      }
-    }
-    struct SlowOut {
-      int accepted = 0, rejected = 0, keptWorse = 0, margin = -1;
-      bool ran = false, deferred = false;
-    };
-    std::vector<SlowOut> outs(cand.size());
-    std::mutex saveM;
-    // the per-net body of pd37route's loop from its overflow check on
-    auto slowOne = [&](size_t i, SearchRegion &reg, SlowOut &o) {
-      RoutedNet &rn = nets[i];
-      if (round > 0 && !netOverflowed(g, usage, rn)) {
-        return;
-      }
+    if (!rn.escalated && netOverflowed(g, usage, rn)) {
       if (deltaBest) {
-        std::lock_guard<std::mutex> lk(saveM);
-        slowBest.save(nets, i);
-      }
-      assignBoxMarginForSearch(box, round, rn);
-      o.ran = true;
-      o.margin = rn.boxMargin;
-      if (slowPieces && useMSMV) {
-        PieceStats ps = rerouteNetPieces(g, usage, prices, lp, reg, rn, rn.boxMargin >= 1 ? rn.boxMargin : 6,
-                                         accept, nullptr);
-        if (ps.ok) {
-          o.accepted += ps.pieces - ps.reverted;
-          o.rejected += ps.reverted;
-          if (box.mode == BoxMode::PerNet) {
-            growBoxMarginIfStillOverflowed(box, netOverflowed(g, usage, rn), rn);
-          }
-          return;
-        }
-      }
-      std::vector<ChargeRecord> oldCharges = rn.charges;
-      std::vector<Seg> oldSegs = rn.segs;
-      long long localBefore = overflowOverUnion(g, usage, oldCharges, oldCharges);
-      if (useMSMV) {
-        routeNetSlowMSMV(g, prices, usage, lp, reg, epsilon, rn);
-      } else {
-        routeNetSlow(g, prices, usage, lp, reg, epsilon, rn);
-      }
-      if (gSearchWantedOut) {
-        return; // put back by the caller
-      }
-      long long localAfter = overflowOverUnion(g, usage, oldCharges, rn.charges);
-      if (revertReroute(accept, localBefore, localAfter)) {
-        for (const ChargeRecord &c : rn.charges) {
-          undoCharge(g, usage, c);
-        }
-        rn.charges = oldCharges;
-        rn.segs = oldSegs;
-        for (const ChargeRecord &c : rn.charges) {
-          if (c.horizontal) {
-            for (int x = c.a; x < c.b; ++x) {
-              usage.h[g.hIndex(x, c.cross, c.layer)] += c.amount;
-            }
-          } else {
-            for (int y = c.a; y < c.b; ++y) {
-              usage.v[g.vIndex(c.cross, y, c.layer)] += c.amount;
-            }
-          }
-        }
-        ++o.rejected;
-      } else {
-        ++o.accepted;
-        if (localAfter > localBefore) {
-          ++o.keptWorse;
-        }
-      }
-      if (box.mode == BoxMode::PerNet) {
-        growBoxMarginIfStillOverflowed(box, netOverflowed(g, usage, rn), rn);
-      }
-    };
-    // each candidate's region: its route's box (pins included, +1) widened
-    // by the margin its searches start from
-    static const int envMaxMargin = [] {
-      const char *m = settings::get("VROUTE_MAX_MARGIN");
-      return m ? settings::intValue("VROUTE_MAX_MARGIN", m) : 6;
-    }();
-    std::vector<NetBox> regionOf(cand.size());
-    for (size_t k = 0; k < cand.size(); ++k) {
-      const RoutedNet &rn = nets[cand[k]];
-      int m = box.mode == BoxMode::Round    ? boxMarginForRound(box, round)
-              : box.mode == BoxMode::PerNet ? (rn.boxMargin < 1 ? box.init : rn.boxMargin)
-                                            : -1;
-      int me = m >= 1 ? m : std::max(6, envMaxMargin);
-      NetBox b = netBoxOf(g, rn);
-      regionOf[k] = {std::max(0, b.x0 - me), std::max(0, b.y0 - me), std::min(g.nx - 1, b.x1 + me),
-                     std::min(g.ny - 1, b.y1 + me)};
-    }
-    const auto tDag0 = std::chrono::steady_clock::now();
-    runCommutingDag(regionOf, g.nx, g.ny, gCommuteCell, gThreads, [&](size_t k) {
-      RoutedNet &rn = nets[cand[k]];
-      static thread_local SearchRegion reg;
-      RoutedNet snap = rn;
-      const NetBox &rb = regionOf[k];
-      gSearchLimitX0 = rb.x0;
-      gSearchLimitY0 = rb.y0;
-      gSearchLimitX1 = rb.x1;
-      gSearchLimitY1 = rb.y1;
-      gSearchLimitOn = true;
-      gSearchWantedOut = false;
-      SlowOut o;
-      slowOne(cand[k], reg, o);
-      gSearchLimitOn = false;
-      if (gSearchWantedOut) {
-        // put the net back exactly as it was; it runs after the graph
-        for (const ChargeRecord &c : rn.charges) {
-          undoCharge(g, usage, c);
-        }
-        rn = std::move(snap);
-        for (const ChargeRecord &c : rn.charges) {
-          if (c.horizontal) {
-            for (int x = c.a; x < c.b; ++x) {
-              usage.h[g.hIndex(x, c.cross, c.layer)] += c.amount;
-            }
-          } else {
-            for (int y = c.a; y < c.b; ++y) {
-              usage.v[g.vIndex(c.cross, y, c.layer)] += c.amount;
-            }
-          }
-        }
-        gSearchWantedOut = false;
-        o = SlowOut{};
-        o.deferred = true;
-      }
-      outs[k] = o;
-    });
-    const auto tDef0 = std::chrono::steady_clock::now();
-    tDag = std::chrono::duration<double>(tDef0 - tDag0).count();
-    for (size_t k = 0; k < cand.size(); ++k) {
-      if (outs[k].deferred) {
-        ++deferredCount;
-        SlowOut o;
-        slowOne(cand[k], region, o); // no limit: the search may retry as before
-        o.deferred = true;
-        outs[k] = o;
-      }
-    }
-    tDeferred = std::chrono::duration<double>(std::chrono::steady_clock::now() - tDef0).count();
-    for (const SlowOut &o : outs) {
-      accepted += o.accepted;
-      rejected += o.rejected;
-      keptWorse += o.keptWorse;
-      if (o.ran && o.margin >= 1) {
-        marginSum += o.margin;
-        ++marginCount;
-        if (o.margin >= box.cap) {
-          ++atCap;
-        }
-      }
-    }
-  } else {
-    for (RoutedNet &rn : nets) {
-      if (rn.giant) {
-        continue;
-      }
-      if (!rn.escalated && netOverflowed(g, usage, rn)) {
-        if (deltaBest) {
-          slowBest.save(nets, static_cast<size_t>(&rn - nets.data()));
-        }
-        rn.escalated = true;
-      }
-      if (!rn.escalated) {
-        continue; // fast tier already has this net legal; leave it alone
-      }
-      if (round > 0 && !netOverflowed(g, usage, rn)) {
-        continue; // already resolved by an earlier round's accepted move
-      }
-      if (deltaBest) { // before the margin, the route, anything
         slowBest.save(nets, static_cast<size_t>(&rn - nets.data()));
       }
+      rn.escalated = true;
+    }
+  }
+}
 
-      // This file's own mechanism: pick this search's box margin.
-      assignBoxMarginForSearch(box, round, rn);
-      if (rn.boxMargin >= 1) {
-        marginSum += rn.boxMargin;
-        ++marginCount;
-        if (rn.boxMargin >= box.cap) {
-          ++atCap;
+// routePart11CasePart1Part1Case, part 2: the next statements of the test
+template <class T0, class T1, class T2> void routePart11CasePart1Part1CasePart2(T0 &g, T1 &nets, T2 &cand) {
+  for (size_t i = 0; i < nets.size(); ++i) {
+    if (!nets[i].giant && nets[i].escalated) {
+      cand.push_back(i);
+    }
+  }
+  if (gSlowSpread > 0) {
+    cand = spreadByTile(g, nets, cand, gSlowSpread);
+  }
+}
+
+// routePart11CasePart1Part1Case, part 3: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5> void routePart11CasePart1Part1CasePart3(T0 &box, T1 &g, T2 &nets, T3 &round, T4 &cand, T5 &wt) {
+  for (size_t k = 0; k < cand.size(); ++k) {
+    const RoutedNet &rn = nets[cand[k]];
+    int m = box.mode == BoxMode::Round    ? boxMarginForRound(box, round)
+            : box.mode == BoxMode::PerNet ? (rn.boxMargin < 1 ? box.init : rn.boxMargin)
+                                          : 6;
+    NetBox b = netBoxOf(g, rn);
+    wt[k] = static_cast<double>(b.x1 - b.x0 + 1 + 2 * m) * (b.y1 - b.y0 + 1 + 2 * m);
+  }
+}
+
+// routePart11CasePart1Part1Case, part 4: the next statements of the test
+template <class T0> void routePart11CasePart1Part1CasePart4(T0 &round) {
+  gSlowTaskRound = round; // Part 192 trace
+}
+
+// routePart11CasePart1Part1Case, part 5: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18> void routePart11CasePart1Part1CasePart5(T0 &epsilon, T1 &useMSMV, T2 &box, T3 &accept, T4 &slowPieces, T5 &g, T6 &prices, T7 &usage, T8 &lp, T9 &nets, T10 &deltaBest, T11 &slowBest, T12 &quotaOn, T13 &round, T14 &sbr, T15 &cand, T16 &bouts, T17 &wt, T18 &needsSearch) {
+  sbr = runSlowBatched(
+      g, nets, cand, usage, gThreads, static_cast<size_t>(gSlowBatch), bouts,
+      [&](Usage &u, SearchRegion &reg, RoutedNet &rn, RoutePart11CasePart1Part1CaseBatchOut &o) {
+        if (round > 0 && !netOverflowed(g, u, rn)) {
+          return;
         }
-      }
-
-      // pd9route: reroute only the net's pieces that cross overflow (NTHU's
-      // granularity) instead of regrowing the whole net; the rest of the
-      // net keeps its shape. Falls through to the whole-net reroute when the
-      // wiring is not a tree.
-      if (slowPieces && useMSMV) {
-        PieceStats ps =
-            rerouteNetPieces(g, usage, prices, lp, region, rn, rn.boxMargin >= 1 ? rn.boxMargin : 6, accept, nullptr);
-        if (ps.ok) {
-          accepted += ps.pieces - ps.reverted;
-          rejected += ps.reverted;
-          if (box.mode == BoxMode::PerNet) {
-            growBoxMarginIfStillOverflowed(box, netOverflowed(g, usage, rn), rn);
-          }
-          continue;
-        }
-      }
-
-      std::vector<ChargeRecord> oldCharges = rn.charges;
-      std::vector<Seg> oldSegs = rn.segs;
-      long long localBefore = overflowOverUnion(g, usage, oldCharges, oldCharges);
-
-      if (useMSMV) {
-        routeNetSlowMSMV(g, prices, usage, lp, region, epsilon, rn);
-      } else {
-        routeNetSlow(g, prices, usage, lp, region, epsilon, rn);
-      }
-
-      long long localAfter = overflowOverUnion(g, usage, oldCharges, rn.charges);
-      if (revertReroute(accept, localBefore, localAfter)) {
-        for (const ChargeRecord &c : rn.charges) {
-          undoCharge(g, usage, c);
-        }
-        rn.charges = oldCharges;
-        rn.segs = oldSegs;
-        for (const ChargeRecord &c : rn.charges) {
-          if (c.horizontal) {
-            for (int x = c.a; x < c.b; ++x) {
-              usage.h[g.hIndex(x, c.cross, c.layer)] += c.amount;
+        struct Mark { // Part 197 (trace): this thread is in a slow-tier task until the task returns
+          Mark(int r) { gSlowTaskRoundHere = r; }
+          ~Mark() { gSlowTaskRoundHere = -1; }
+        } mark(round);
+        assignBoxMarginForSearch(box, round, rn);
+        o.ran = true;
+        o.margin = rn.boxMargin;
+        if (slowPieces && useMSMV) {
+          PieceStats ps = rerouteNetPieces(g, u, prices, lp, reg, rn, rn.boxMargin >= 1 ? rn.boxMargin : 6,
+                                           accept, nullptr);
+          if (ps.ok) {
+            o.accepted += ps.pieces - ps.reverted;
+            o.rejected += ps.reverted;
+            if (box.mode == BoxMode::PerNet) {
+              growBoxMarginIfStillOverflowed(box, netOverflowed(g, u, rn), rn);
             }
-          } else {
-            for (int y = c.a; y < c.b; ++y) {
-              usage.v[g.vIndex(c.cross, y, c.layer)] += c.amount;
-            }
+            return;
           }
         }
-        ++rejected;
-      } else {
-        ++accepted;
-        if (localAfter > localBefore) {
-          ++keptWorse; // only possible under kKeep
+        std::vector<ChargeRecord> oldCharges = rn.charges;
+        std::vector<Seg> oldSegs = rn.segs;
+        long long localBefore = overflowOverUnion(g, u, oldCharges, oldCharges);
+        if (useMSMV) {
+          routeNetSlowMSMV(g, prices, u, lp, reg, epsilon, rn);
+        } else {
+          routeNetSlow(g, prices, u, lp, reg, epsilon, rn);
         }
-      }
+        long long localAfter = overflowOverUnion(g, u, oldCharges, rn.charges);
+        if (revertReroute(accept, localBefore, localAfter)) {
+          for (const ChargeRecord &c : rn.charges) {
+            undoCharge(g, u, c);
+          }
+          rn.charges = oldCharges;
+          rn.segs = oldSegs;
+          for (const ChargeRecord &c : rn.charges) {
+            addCharge2D(g, u, c);
+          }
+          ++o.rejected;
+        } else {
+          ++o.accepted;
+          if (localAfter > localBefore) {
+            ++o.keptWorse;
+          }
+        }
+        if (box.mode == BoxMode::PerNet) {
+          growBoxMarginIfStillOverflowed(box, netOverflowed(g, u, rn), rn);
+        }
+      },
+      [&](size_t i) {
+        if (deltaBest) {
+          slowBest.save(nets, i);
+        }
+      },
+      gSlowBatchLpt ? &wt : nullptr, nullptr, quotaOn ? &needsSearch : nullptr);
+}
 
-      // This file's own mechanism: a net still overflowed after this
-      // round's supervised reroute (whether its new route was kept or
-      // reverted) gets a wider box next round, up to the cap. Judged
-      // against the live usage at this point in the round, the same state
-      // the accept/reject decision above just used.
-      if (box.mode == BoxMode::PerNet) {
-        growBoxMarginIfStillOverflowed(box, netOverflowed(g, usage, rn), rn);
+// routePart11CasePart1Part1Case, part 6: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13> void routePart11CasePart1Part1CasePart6(T0 &box, T1 &g, T2 &nets, T3 &accepted, T4 &rejected, T5 &keptWorse, T6 &marginSum, T7 &marginCount, T8 &atCap, T9 &tDag, T10 &sbr, T11 &cand, T12 &bouts, T13 &tDag0) {
+  gSlowTaskRound = -1; // Part 192 trace
+  if (gSlowTaskDump) {
+    std::fflush(gSlowTaskDump);
+  }
+  tDag = std::chrono::duration<double>(std::chrono::steady_clock::now() - tDag0).count();
+  if (gFrames.on) { // pd38route: video trace -- search boxes and conflicts this round
+    for (size_t k = 0; k < cand.size(); ++k) {
+      if (bouts[k].ran) {
+        NetBox b = netBoxOf(g, nets[cand[k]]);
+        int m = std::max(0, bouts[k].margin);
+        gFrames.paint(gFrames.chSearch, g, b.x0 - m, b.y0 - m, b.x1 + m, b.y1 + m);
+      }
+    }
+    for (size_t i : sbr.carriedNets) {
+      NetBox b = netBoxOf(g, nets[i]);
+      gFrames.paint(gFrames.chConflict, g, b.x0, b.y0, b.x1, b.y1);
+    }
+  }
+  for (const RoutePart11CasePart1Part1CaseBatchOut &o : bouts) {
+    accepted += o.accepted;
+    rejected += o.rejected;
+    keptWorse += o.keptWorse;
+    if (o.ran && o.margin >= 1) {
+      marginSum += o.margin;
+      ++marginCount;
+      if (o.margin >= box.cap) {
+        ++atCap;
       }
     }
   }
+}
+
+// routePart11CasePart1Part1Case: the body of a branch of routePart11CasePart1Part1.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21> void routePart11CasePart1Part1Case(T0 &epsilon, T1 &useMSMV, T2 &box, T3 &accept, T4 &slowPieces, T5 &g, T6 &prices, T7 &usage, T8 &lp, T9 &nets, T10 &deltaBest, T11 &slowBest, T12 &quotaOn, T13 &round, T14 &accepted, T15 &rejected, T16 &keptWorse, T17 &marginSum, T18 &marginCount, T19 &atCap, T20 &tDag, T21 &sbr) {
+  routePart11CasePart1Part1CasePart1(g, prices, usage, nets, deltaBest, slowBest);
+  std::vector<size_t> cand;
+  routePart11CasePart1Part1CasePart2(g, nets, cand);
+  std::vector<RoutePart11CasePart1Part1CaseBatchOut> bouts;
+  std::vector<double> wt(cand.size()); // work estimate: the search box's area
+  routePart11CasePart1Part1CasePart3(box, g, nets, round, cand, wt);
+  const auto tDag0 = std::chrono::steady_clock::now();
+  const std::function<bool(size_t)> needsSearch = [&](size_t i) {
+    return round == 0 || netOverflowed(g, usage, nets[i]);
+  };
+  routePart11CasePart1Part1CasePart4(round);
+  routePart11CasePart1Part1CasePart5(epsilon, useMSMV, box, accept, slowPieces, g, prices, usage, lp, nets, deltaBest, slowBest, quotaOn, round, sbr, cand, bouts, wt, needsSearch);
+  routePart11CasePart1Part1CasePart6(box, g, nets, accepted, rejected, keptWorse, marginSum, marginCount, atCap, tDag, sbr, cand, bouts, tDag0);
+}
+
+struct RoutePart11CasePart1Part1Case2SlowOut {
+  int accepted = 0, rejected = 0, keptWorse = 0, margin = -1;
+  bool ran = false, deferred = false;
+};
+
+// routePart11CasePart1Part1Case2, part 1: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void routePart11CasePart1Part1Case2Part1(T0 &g, T1 &usage, T2 &nets, T3 &deltaBest, T4 &slowBest) {
+  for (RoutedNet &rn : nets) {
+    if (rn.giant) {
+      continue;
+    }
+    if (!rn.escalated && netOverflowed(g, usage, rn)) {
+      if (deltaBest) {
+        slowBest.save(nets, static_cast<size_t>(&rn - nets.data()));
+      }
+      rn.escalated = true;
+    }
+  }
+}
+
+// routePart11CasePart1Part1Case2, part 2: the next statements of the test
+template <class T0, class T1> void routePart11CasePart1Part1Case2Part2(T0 &nets, T1 &cand) {
+  for (size_t i = 0; i < nets.size(); ++i) {
+    if (!nets[i].giant && nets[i].escalated) {
+      cand.push_back(i);
+    }
+  }
+}
+
+// routePart11CasePart1Part1Case2LambdaSlowOne: the body of the helper slowOne of routePart11CasePart1Part1Case2.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13> auto routePart11CasePart1Part1Case2LambdaSlowOne(T0 &epsilon, T1 &useMSMV, T2 &box, T3 &accept, T4 &slowPieces, T5 &g, T6 &prices, T7 &usage, T8 &lp, T9 &nets, T10 &deltaBest, T11 &slowBest, T12 &round, T13 &saveM, size_t i, SearchRegion &reg, RoutePart11CasePart1Part1Case2SlowOut &o) {
+  RoutedNet &rn = nets[i];
+  if (round > 0 && !netOverflowed(g, usage, rn)) {
+    return;
+  }
+  if (deltaBest) {
+    std::lock_guard<std::mutex> lk(saveM);
+    slowBest.save(nets, i);
+  }
+  assignBoxMarginForSearch(box, round, rn);
+  o.ran = true;
+  o.margin = rn.boxMargin;
+  if (slowPieces && useMSMV) {
+    PieceStats ps = rerouteNetPieces(g, usage, prices, lp, reg, rn, rn.boxMargin >= 1 ? rn.boxMargin : 6,
+                                     accept, nullptr);
+    if (ps.ok) {
+      o.accepted += ps.pieces - ps.reverted;
+      o.rejected += ps.reverted;
+      if (box.mode == BoxMode::PerNet) {
+        growBoxMarginIfStillOverflowed(box, netOverflowed(g, usage, rn), rn);
+      }
+      return;
+    }
+  }
+  std::vector<ChargeRecord> oldCharges = rn.charges;
+  std::vector<Seg> oldSegs = rn.segs;
+  long long localBefore = overflowOverUnion(g, usage, oldCharges, oldCharges);
+  if (useMSMV) {
+    routeNetSlowMSMV(g, prices, usage, lp, reg, epsilon, rn);
+  } else {
+    routeNetSlow(g, prices, usage, lp, reg, epsilon, rn);
+  }
+  if (gSearchWantedOut) {
+    return; // put back by the caller
+  }
+  long long localAfter = overflowOverUnion(g, usage, oldCharges, rn.charges);
+  if (revertReroute(accept, localBefore, localAfter)) {
+    for (const ChargeRecord &c : rn.charges) {
+      undoCharge(g, usage, c);
+    }
+    rn.charges = oldCharges;
+    rn.segs = oldSegs;
+    for (const ChargeRecord &c : rn.charges) {
+      if (c.horizontal) {
+        for (int x = c.a; x < c.b; ++x) {
+          usage.h[g.hIndex(x, c.cross, c.layer)] += c.amount;
+        }
+      } else {
+        for (int y = c.a; y < c.b; ++y) {
+          usage.v[g.vIndex(c.cross, y, c.layer)] += c.amount;
+        }
+      }
+    }
+    ++o.rejected;
+  } else {
+    ++o.accepted;
+    if (localAfter > localBefore) {
+      ++o.keptWorse;
+    }
+  }
+  if (box.mode == BoxMode::PerNet) {
+    growBoxMarginIfStillOverflowed(box, netOverflowed(g, usage, rn), rn);
+  }
+}
+
+// routePart11CasePart1Part1Case2, part 3: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void routePart11CasePart1Part1Case2Part3(T0 &box, T1 &g, T2 &nets, T3 &round, T4 &cand, T5 &envMaxMargin, T6 &regionOf) {
+  for (size_t k = 0; k < cand.size(); ++k) {
+    const RoutedNet &rn = nets[cand[k]];
+    int m = box.mode == BoxMode::Round    ? boxMarginForRound(box, round)
+            : box.mode == BoxMode::PerNet ? (rn.boxMargin < 1 ? box.init : rn.boxMargin)
+                                          : -1;
+    int me = m >= 1 ? m : std::max(6, envMaxMargin);
+    NetBox b = netBoxOf(g, rn);
+    regionOf[k] = {std::max(0, b.x0 - me), std::max(0, b.y0 - me), std::min(g.nx - 1, b.x1 + me),
+                   std::min(g.ny - 1, b.y1 + me)};
+  }
+}
+
+// routePart11CasePart1Part1Case2, part 4: put the net back exactly as it was; it runs after the graph
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void routePart11CasePart1Part1Case2Part4(T0 &g, T1 &usage, T2 &nets, T3 &cand, T4 &outs, T5 &slowOne, T6 &regionOf) {
+  runCommutingDag(regionOf, g.nx, g.ny, gCommuteCell, gThreads, [&](size_t k) {
+    RoutedNet &rn = nets[cand[k]];
+    static thread_local SearchRegion reg;
+    RoutedNet snap = rn;
+    const NetBox &rb = regionOf[k];
+    gSearchLimitX0 = rb.x0;
+    gSearchLimitY0 = rb.y0;
+    gSearchLimitX1 = rb.x1;
+    gSearchLimitY1 = rb.y1;
+    gSearchLimitOn = true;
+    gSearchWantedOut = false;
+    RoutePart11CasePart1Part1Case2SlowOut o;
+    slowOne(cand[k], reg, o);
+    gSearchLimitOn = false;
+    if (gSearchWantedOut) {
+      // put the net back exactly as it was; it runs after the graph
+      for (const ChargeRecord &c : rn.charges) {
+        undoCharge(g, usage, c);
+      }
+      rn = std::move(snap);
+      for (const ChargeRecord &c : rn.charges) {
+        if (c.horizontal) {
+          for (int x = c.a; x < c.b; ++x) {
+            usage.h[g.hIndex(x, c.cross, c.layer)] += c.amount;
+          }
+        } else {
+          for (int y = c.a; y < c.b; ++y) {
+            usage.v[g.vIndex(c.cross, y, c.layer)] += c.amount;
+          }
+        }
+      }
+      gSearchWantedOut = false;
+      o = RoutePart11CasePart1Part1Case2SlowOut{};
+      o.deferred = true;
+    }
+    outs[k] = o;
+  });
+}
+
+// routePart11CasePart1Part1Case2, part 5: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15> void routePart11CasePart1Part1Case2Part5(T0 &box, T1 &region, T2 &accepted, T3 &rejected, T4 &keptWorse, T5 &marginSum, T6 &marginCount, T7 &atCap, T8 &deferredCount, T9 &tDag, T10 &tDeferred, T11 &cand, T12 &outs, T13 &slowOne, T14 &tDag0, T15 &tDef0) {
+  tDag = std::chrono::duration<double>(tDef0 - tDag0).count();
+  for (size_t k = 0; k < cand.size(); ++k) {
+    if (outs[k].deferred) {
+      ++deferredCount;
+      RoutePart11CasePart1Part1Case2SlowOut o;
+      slowOne(cand[k], region, o); // no limit: the search may retry as before
+      o.deferred = true;
+      outs[k] = o;
+    }
+  }
+  tDeferred = std::chrono::duration<double>(std::chrono::steady_clock::now() - tDef0).count();
+  for (const RoutePart11CasePart1Part1Case2SlowOut &o : outs) {
+    accepted += o.accepted;
+    rejected += o.rejected;
+    keptWorse += o.keptWorse;
+    if (o.ran && o.margin >= 1) {
+      marginSum += o.margin;
+      ++marginCount;
+      if (o.margin >= box.cap) {
+        ++atCap;
+      }
+    }
+  }
+}
+
+// routePart11CasePart1Part1Case2: the body of a branch of routePart11CasePart1Part1.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21, class T22> void routePart11CasePart1Part1Case2(T0 &epsilon, T1 &useMSMV, T2 &box, T3 &accept, T4 &slowPieces, T5 &g, T6 &prices, T7 &usage, T8 &lp, T9 &region, T10 &nets, T11 &deltaBest, T12 &slowBest, T13 &round, T14 &accepted, T15 &rejected, T16 &keptWorse, T17 &marginSum, T18 &marginCount, T19 &atCap, T20 &deferredCount, T21 &tDag, T22 &tDeferred) {
+  routePart11CasePart1Part1Case2Part1(g, usage, nets, deltaBest, slowBest);
+  std::vector<size_t> cand;
+  routePart11CasePart1Part1Case2Part2(nets, cand);
+  std::vector<RoutePart11CasePart1Part1Case2SlowOut> outs(cand.size());
+  std::mutex saveM;
+  auto slowOne = [&](size_t i, SearchRegion &reg, RoutePart11CasePart1Part1Case2SlowOut &o) { return routePart11CasePart1Part1Case2LambdaSlowOne(epsilon, useMSMV, box, accept, slowPieces, g, prices, usage, lp, nets, deltaBest, slowBest, round, saveM, i, reg, o); };
+  static const int envMaxMargin = [] {
+    const char *m = settings::get("VROUTE_MAX_MARGIN");
+    return m ? settings::intValue("VROUTE_MAX_MARGIN", m) : 6;
+  }();
+  std::vector<NetBox> regionOf(cand.size());
+  routePart11CasePart1Part1Case2Part3(box, g, nets, round, cand, envMaxMargin, regionOf);
+  const auto tDag0 = std::chrono::steady_clock::now();
+  routePart11CasePart1Part1Case2Part4(g, usage, nets, cand, outs, slowOne, regionOf);
+  const auto tDef0 = std::chrono::steady_clock::now();
+  routePart11CasePart1Part1Case2Part5(box, region, accepted, rejected, keptWorse, marginSum, marginCount, atCap, deferredCount, tDag, tDeferred, cand, outs, slowOne, tDag0, tDef0);
+}
+
+// routePart11CasePart1Part1Case3Part1Case, part 1: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5> void routePart11CasePart1Part1Case3Part1CasePart1(T0 &g, T1 &usage, T2 &nets, T3 &deltaBest, T4 &slowBest, T5 &rn) {
+  if (!rn.escalated && netOverflowed(g, usage, rn)) {
+    if (deltaBest) {
+      slowBest.save(nets, static_cast<size_t>(&rn - nets.data()));
+    }
+    rn.escalated = true;
+  }
+}
+
+// routePart11CasePart1Part1Case3Part1Case, part 2: This file's own mechanism: pick this search's box margin.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void routePart11CasePart1Part1Case3Part1CasePart2(T0 &box, T1 &nets, T2 &deltaBest, T3 &slowBest, T4 &round, T5 &marginSum, T6 &marginCount, T7 &atCap, T8 &rn) {
+  if (deltaBest) { // before the margin, the route, anything
+    slowBest.save(nets, static_cast<size_t>(&rn - nets.data()));
+  }
+
+  // This file's own mechanism: pick this search's box margin.
+  assignBoxMarginForSearch(box, round, rn);
+  if (rn.boxMargin >= 1) {
+    marginSum += rn.boxMargin;
+    ++marginCount;
+    if (rn.boxMargin >= box.cap) {
+      ++atCap;
+    }
+  }
+}
+
+// routePart11CasePart1Part1Case3Part1Case, part 3: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7> void routePart11CasePart1Part1Case3Part1CasePart3(T0 &epsilon, T1 &useMSMV, T2 &g, T3 &prices, T4 &usage, T5 &lp, T6 &region, T7 &rn) {
+  if (useMSMV) {
+    routeNetSlowMSMV(g, prices, usage, lp, region, epsilon, rn);
+  } else {
+    routeNetSlow(g, prices, usage, lp, region, epsilon, rn);
+  }
+}
+
+// routePart11CasePart1Part1Case3Part1Case, part 4: This file's own mechanism: a net still overflowed after this
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11> void routePart11CasePart1Part1Case3Part1CasePart4(T0 &box, T1 &accept, T2 &g, T3 &usage, T4 &accepted, T5 &rejected, T6 &keptWorse, T7 &rn, T8 &oldCharges, T9 &oldSegs, T10 &localBefore, T11 &localAfter) {
+  if (revertReroute(accept, localBefore, localAfter)) {
+    for (const ChargeRecord &c : rn.charges) {
+      undoCharge(g, usage, c);
+    }
+    rn.charges = oldCharges;
+    rn.segs = oldSegs;
+    for (const ChargeRecord &c : rn.charges) {
+      if (c.horizontal) {
+        for (int x = c.a; x < c.b; ++x) {
+          usage.h[g.hIndex(x, c.cross, c.layer)] += c.amount;
+        }
+      } else {
+        for (int y = c.a; y < c.b; ++y) {
+          usage.v[g.vIndex(c.cross, y, c.layer)] += c.amount;
+        }
+      }
+    }
+    ++rejected;
+  } else {
+    ++accepted;
+    if (localAfter > localBefore) {
+      ++keptWorse; // only possible under kKeep
+    }
+  }
+
+  // This file's own mechanism: a net still overflowed after this
+  // round's supervised reroute (whether its new route was kept or
+  // reverted) gets a wider box next round, up to the cap. Judged
+  // against the live usage at this point in the round, the same state
+  // the accept/reject decision above just used.
+  if (box.mode == BoxMode::PerNet) {
+    growBoxMarginIfStillOverflowed(box, netOverflowed(g, usage, rn), rn);
+  }
+}
+
+// routePart11CasePart1Part1Case3Part1Case: the body of a loop of routePart11CasePart1Part1Case3Part1.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20> void routePart11CasePart1Part1Case3Part1Case(T0 &epsilon, T1 &useMSMV, T2 &box, T3 &accept, T4 &slowPieces, T5 &g, T6 &prices, T7 &usage, T8 &lp, T9 &region, T10 &nets, T11 &deltaBest, T12 &slowBest, T13 &round, T14 &accepted, T15 &rejected, T16 &keptWorse, T17 &marginSum, T18 &marginCount, T19 &atCap, T20 &rn) {
+  if (rn.giant) {
+    return;
+  }
+  routePart11CasePart1Part1Case3Part1CasePart1(g, usage, nets, deltaBest, slowBest, rn);
+  if (!rn.escalated) {
+    return; // fast tier already has this net legal; leave it alone
+  }
+  if (round > 0 && !netOverflowed(g, usage, rn)) {
+    return; // already resolved by an earlier round's accepted move
+  }
+  routePart11CasePart1Part1Case3Part1CasePart2(box, nets, deltaBest, slowBest, round, marginSum, marginCount, atCap, rn);
+  if (slowPieces && useMSMV) {
+    PieceStats ps =
+        rerouteNetPieces(g, usage, prices, lp, region, rn, rn.boxMargin >= 1 ? rn.boxMargin : 6, accept, nullptr);
+    if (ps.ok) {
+      accepted += ps.pieces - ps.reverted;
+      rejected += ps.reverted;
+      if (box.mode == BoxMode::PerNet) {
+        growBoxMarginIfStillOverflowed(box, netOverflowed(g, usage, rn), rn);
+      }
+      return;
+    }
+  }
+  std::vector<ChargeRecord> oldCharges = rn.charges;
+  std::vector<Seg> oldSegs = rn.segs;
+  long long localBefore = overflowOverUnion(g, usage, oldCharges, oldCharges);
+  routePart11CasePart1Part1Case3Part1CasePart3(epsilon, useMSMV, g, prices, usage, lp, region, rn);
+  long long localAfter = overflowOverUnion(g, usage, oldCharges, rn.charges);
+  routePart11CasePart1Part1Case3Part1CasePart4(box, accept, g, usage, accepted, rejected, keptWorse, rn, oldCharges, oldSegs, localBefore, localAfter);
+}
+
+// routePart11CasePart1Part1Case3, part 1: This file's own mechanism: pick this search's box margin.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19> void routePart11CasePart1Part1Case3Part1(T0 &epsilon, T1 &useMSMV, T2 &box, T3 &accept, T4 &slowPieces, T5 &g, T6 &prices, T7 &usage, T8 &lp, T9 &region, T10 &nets, T11 &deltaBest, T12 &slowBest, T13 &round, T14 &accepted, T15 &rejected, T16 &keptWorse, T17 &marginSum, T18 &marginCount, T19 &atCap) {
+  for (RoutedNet &rn : nets) {
+    routePart11CasePart1Part1Case3Part1Case(epsilon, useMSMV, box, accept, slowPieces, g, prices, usage, lp, region, nets, deltaBest, slowBest, round, accepted, rejected, keptWorse, marginSum, marginCount, atCap, rn);
+  }
+}
+
+// routePart11CasePart1Part1Case3: the body of a branch of routePart11CasePart1Part1.
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19> void routePart11CasePart1Part1Case3(T0 &epsilon, T1 &useMSMV, T2 &box, T3 &accept, T4 &slowPieces, T5 &g, T6 &prices, T7 &usage, T8 &lp, T9 &region, T10 &nets, T11 &deltaBest, T12 &slowBest, T13 &round, T14 &accepted, T15 &rejected, T16 &keptWorse, T17 &marginSum, T18 &marginCount, T19 &atCap) {
+  routePart11CasePart1Part1Case3Part1(epsilon, useMSMV, box, accept, slowPieces, g, prices, usage, lp, region, nets, deltaBest, slowBest, round, accepted, rejected, keptWorse, marginSum, marginCount, atCap);
+}
+
+// routePart11CasePart1, part 1: the per-net body of pd37route's loop from its overflow check on,
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21, class T22, class T23, class T24> void routePart11CasePart1Part1(T0 &epsilon, T1 &useMSMV, T2 &box, T3 &accept, T4 &slowPieces, T5 &g, T6 &prices, T7 &usage, T8 &lp, T9 &region, T10 &nets, T11 &deltaBest, T12 &slowBest, T13 &quotaOn, T14 &round, T15 &accepted, T16 &rejected, T17 &keptWorse, T18 &marginSum, T19 &marginCount, T20 &atCap, T21 &deferredCount, T22 &tDag, T23 &tDeferred, T24 &sbr) {
+  if (gSlowBatch > 0) {
+    routePart11CasePart1Part1Case(epsilon, useMSMV, box, accept, slowPieces, g, prices, usage, lp, nets, deltaBest, slowBest, quotaOn, round, accepted, rejected, keptWorse, marginSum, marginCount, atCap, tDag, sbr);
+  } else if (gSlowDag) {
+    routePart11CasePart1Part1Case2(epsilon, useMSMV, box, accept, slowPieces, g, prices, usage, lp, region, nets, deltaBest, slowBest, round, accepted, rejected, keptWorse, marginSum, marginCount, atCap, deferredCount, tDag, tDeferred);
+  } else {
+    routePart11CasePart1Part1Case3(epsilon, useMSMV, box, accept, slowPieces, g, prices, usage, lp, region, nets, deltaBest, slowBest, round, accepted, rejected, keptWorse, marginSum, marginCount, atCap);
+  }
+}
+
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21, class T22, class T23, class T24> void routePart11CasePart1(T0 &epsilon, T1 &useMSMV, T2 &box, T3 &accept, T4 &slowPieces, T5 &g, T6 &prices, T7 &usage, T8 &lp, T9 &region, T10 &nets, T11 &deltaBest, T12 &slowBest, T13 &quotaOn, T14 &round, T15 &accepted, T16 &rejected, T17 &keptWorse, T18 &marginSum, T19 &marginCount, T20 &atCap, T21 &deferredCount, T22 &tDag, T23 &tDeferred, T24 &sbr) {
+  routePart11CasePart1Part1(epsilon, useMSMV, box, accept, slowPieces, g, prices, usage, lp, region, nets, deltaBest, slowBest, quotaOn, round, accepted, rejected, keptWorse, marginSum, marginCount, atCap, deferredCount, tDag, tDeferred, sbr);
 }
 
 // routePart11Case, part 2: the next statements of the test
@@ -12910,6 +13123,32 @@ template <class T0, class T1> void loadTimingTreePart1(T0 &nNets, T1 &tt) {
   tt.sinks.clear();
 }
 
+/// Reads one finite number from a timing-tree line into x; false if the token is missing or not a number.
+static bool timingTreeNumber(std::istringstream &ls, double &x) {
+  std::string tok;
+  if (!(ls >> tok)) {
+    return false;
+  }
+  char *end = nullptr;
+  x = std::strtod(tok.c_str(), &end);
+  return end && !*end && std::isfinite(x);
+}
+
+/// Reads one plain non-negative decimal (at most 9 digits) from a timing-tree line into v; false if it is not one.
+static bool timingTreeIndex(std::istringstream &ls, int &v) {
+  std::string tok;
+  if (!(ls >> tok) || tok.empty() || tok.size() > 9 || tok.find_first_not_of("0123456789") != std::string::npos) {
+    return false;
+  }
+  v = std::stoi(tok);
+  return true;
+}
+
+// loadTimingTree, part 1: the next statements of the test
+template <class T0, class T1> void loadTimingTreeXPart1(T0 &nNets, T1 &tt) {
+  loadTimingTreePart1(nNets, tt);
+}
+
 bool loadTimingTree(const std::string &path, size_t nNets, TimingTree &tt, std::string &err,
                     const std::vector<size_t> *pinCount = nullptr) {
   std::ifstream in(path);
@@ -12917,7 +13156,7 @@ bool loadTimingTree(const std::string &path, size_t nNets, TimingTree &tt, std::
     err = "cannot open " + path;
     return false;
   }
-  loadTimingTreePart1(nNets, tt);
+  loadTimingTreeXPart1(nNets, tt);
   std::string line;
   size_t lineNo = 0;
   bool header = false;
@@ -12925,23 +13164,8 @@ bool loadTimingTree(const std::string &path, size_t nNets, TimingTree &tt, std::
     err = path + ":" + std::to_string(lineNo) + ": " + what + ", got '" + line + "'";
     return false;
   };
-  auto num = [](std::istringstream &ls, double &x) {
-    std::string tok;
-    if (!(ls >> tok)) {
-      return false;
-    }
-    char *end = nullptr;
-    x = std::strtod(tok.c_str(), &end);
-    return end && !*end && std::isfinite(x);
-  };
-  auto index = [](std::istringstream &ls, int &v) { // a plain non-negative decimal
-    std::string tok;
-    if (!(ls >> tok) || tok.empty() || tok.size() > 9 || tok.find_first_not_of("0123456789") != std::string::npos) {
-      return false;
-    }
-    v = std::stoi(tok);
-    return true;
-  };
+  auto num = [](std::istringstream &ls, double &x) { return timingTreeNumber(ls, x); };
+  auto index = [](std::istringstream &ls, int &v) { return timingTreeIndex(ls, v); };
   while (std::getline(in, line)) {
     ++lineNo;
     if (line.empty() || line[0] == '#') {
@@ -15513,6 +15737,17 @@ bool parseWlSettings(const char *enabled, const char *passes, const char *bend, 
   return true;
 }
 
+/// The tiles of the state chain that ends at `found`, source first (`par` links a state to its predecessor, -1 at a source).
+/// Consecutive states on the same tile cannot occur (every move changes tile), so the path is a tile sequence.
+static std::vector<Point> bendAwareTrace(int found, const std::vector<int> &par, int x0, int y0, int w) {
+  std::vector<Point> path;
+  for (int st = found; st != -1; st = par[st]) {
+    path.push_back({x0 + (st / 2) % w, y0 + (st / 2) / w});
+  }
+  std::reverse(path.begin(), path.end());
+  return path;
+}
+
 // Bend-aware multi-source multi-sink search over (tile, arrival direction)
 // states. Sources start in both directions at cost 0 (the attachment is
 // free to leave either way); reaching any sink tile ends the search.
@@ -15587,18 +15822,11 @@ std::vector<Point> bendAwareSearch(int x0, int y0, int x1, int y1, const std::ve
       }
     }
   }
-  std::vector<Point> path;
   if (found < 0) {
-    return path;
+    return std::vector<Point>();
   }
   cost = dist[found];
-  for (int st = found; st != -1; st = par[st]) {
-    path.push_back({x0 + (st / 2) % w, y0 + (st / 2) / w});
-  }
-  std::reverse(path.begin(), path.end());
-  // Consecutive states on the same tile cannot occur (every move changes
-  // tile), so the path is a tile sequence.
-  return path;
+  return bendAwareTrace(found, par, x0, y0, w);
 }
 
 struct WlReport {
@@ -16400,7 +16628,7 @@ struct Pattern3DNetP3dDumpWriter {
       guardedFlush(f, "a 3D pattern dump file");
     }
   }
-} p3dDumpWriter;
+};
 
 // pattern3DNet, part 1: the next statements of the test
 template <class T0, class T1> void pattern3DNetPart1(T0 &rn, T1 &sc) {
@@ -16839,7 +17067,7 @@ struct Pattern3DNetPart16CasePieceBias {
     tLayerBias = b;
     tLayerBiasMax = m;
   }
-} pieceBias;
+};
 
 // pattern3DNetPart16Case, part 1: the next statements of the test
 template <class T0, class T1, class T2, class T3> void pattern3DNetPart16CasePart1(T0 &L, T1 &prepareNode, T2 &resolveNode, T3 &k) {
@@ -16973,6 +17201,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
 // pattern3DNetPart16Case: the body of a loop of pattern3DNetPart16.
 template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16> bool pattern3DNetPart16Case(T0 &g, T1 &ru, T2 &L, T3 &kInf, T4 &sc, T5 &keyRows, T6 &keyMax, T7 &p3dDumpThis, T8 &dumpOff, T9 &dumpRc, T10 &dumpVd, T11 &width, T12 &candidates, T13 &viaDemandRow, T14 &prepareNode, T15 &resolveNode, T16 &k) {
   using namespace p3d;
+  Pattern3DNetPart16CasePieceBias pieceBias; // Part 227: its runs priced with the piece's own row (restored after the piece)
   pattern3DNetPart16CasePart1(L, prepareNode, resolveNode, k);
   if (k == 0) {
     return true;
@@ -16994,7 +17223,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
 }
 
 // pattern3DNet, part 17: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14> void pattern3DNetPart17(T0 &dumpT0, T1 &L, T2 &kInf, T3 &sc, T4 &isPin, T5 &xOf, T6 &yOf, T7 &keyNode, T8 &P, T9 &K, T10 &p3dDumpThis, T11 &dumpT1, T12 &dumpRc, T13 &dumpVd, T14 &dumpT2) {
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15> void pattern3DNetPart17(T0 &dumpT0, T1 &L, T2 &kInf, T3 &sc, T4 &isPin, T5 &xOf, T6 &yOf, T7 &keyNode, T8 &P, T9 &K, T10 &p3dDumpThis, T11 &dumpT1, T12 &dumpRc, T13 &dumpVd, T14 &dumpT2, T15 &p3dDumpWriter) {
   using namespace p3d;
   if (p3dDumpThis) {
     p3dDumpWriter.f = [&]() {
@@ -17126,36 +17355,26 @@ template <class T0, class T1, class T2, class T3> auto pattern3DNetLambdaChargeS
 }
 
 // pattern3DNetLambdaBuildStepAB: the body of the helper buildStepAB of pattern3DNet.
-template <class T0, class T1, class T2, class T3> auto pattern3DNetLambdaBuildStepAB(T0 &rn, T1 &tte, T2 &stepAB, T3 &stepKey, const std::vector<Seg> &ss) -> bool {
+// pattern3DNetLambdaBuildStepAB, part 1: the next statements of the test
+template <class T0> void pattern3DNetLambdaBuildStepABPart1(T0 &stepAB) {
   using namespace p3d;
   stepAB.clear();
-  if (!tte) {
-    return false;
-  }
-  static thread_local std::unordered_map<long long, int> id;
-  static thread_local std::vector<Point> at;
-  static thread_local std::vector<std::vector<int>> nb;
+}
+
+// pattern3DNetLambdaBuildStepAB, part 2: the next statements of the test
+template <class T0, class T1, class T2> void pattern3DNetLambdaBuildStepABPart2(T0 &id, T1 &at, T2 &nb) {
   id.clear();
   at.clear();
   nb.clear();
-  auto node = [&](int x, int y) {
-    auto ins = id.emplace(key2(x, y), static_cast<int>(at.size()));
-    if (ins.second) {
-      at.push_back({x, y});
-      nb.emplace_back();
-    }
-    return ins.first->second;
-  };
-  static thread_local std::unordered_set<long long> seen;
+}
+
+// pattern3DNetLambdaBuildStepAB, part 3: the next statements of the test
+template <class T0> void pattern3DNetLambdaBuildStepABPart3(T0 &seen) {
   seen.clear();
-  auto link = [&](int x1, int y1, int x2, int y2, bool h) {
-    if (!seen.insert(stepKey(std::min(x1, x2), std::min(y1, y2), h)).second) {
-      return; // the same step on another layer
-    }
-    const int a = node(x1, y1), b = node(x2, y2);
-    nb[static_cast<size_t>(a)].push_back(b);
-    nb[static_cast<size_t>(b)].push_back(a);
-  };
+}
+
+// pattern3DNetLambdaBuildStepAB, part 4: the next statements of the test
+template <class T0, class T1> void pattern3DNetLambdaBuildStepABPart4(T0 &ss, T1 &link) {
   for (const Seg &sg : ss) {
     if (sg.l1 != sg.l2) {
       continue;
@@ -17170,28 +17389,16 @@ template <class T0, class T1, class T2, class T3> auto pattern3DNetLambdaBuildSt
       }
     }
   }
-  const std::vector<Pin> &pns = rn.net->pins;
-  auto it = id.find(key2(pns[0].x, pns[0].y));
-  if (it == id.end()) {
-    return false;
-  }
-  const size_t N = at.size();
-  static thread_local std::vector<int> order, parent, len;
-  static thread_local std::vector<double> cap, crit;
+}
+
+// pattern3DNetLambdaBuildStepAB, part 5: the next statements of the test
+template <class T0, class T1, class T2> void pattern3DNetLambdaBuildStepABPart5(T0 &N, T1 &cap, T2 &crit) {
   cap.assign(N, 0.0);
   crit.assign(N, 0.0);
-  for (uint32_t q = tte->s0; q < tte->s1; ++q) {
-    const TimingTree::Sink &sk = gTimingTree.sinks[q];
-    if (static_cast<size_t>(sk.pin) >= pns.size()) {
-      return false;
-    }
-    auto jt = id.find(key2(pns[static_cast<size_t>(sk.pin)].x, pns[static_cast<size_t>(sk.pin)].y));
-    if (jt == id.end()) {
-      return false;
-    }
-    cap[static_cast<size_t>(jt->second)] += sk.cap;
-    crit[static_cast<size_t>(jt->second)] += sk.crit;
-  }
+}
+
+// pattern3DNetLambdaBuildStepAB, part 6: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5> void pattern3DNetLambdaBuildStepABPart6(T0 &nb, T1 &it, T2 &N, T3 &order, T4 &parent, T5 &len) {
   parent.assign(N, -2);
   len.assign(N, 1);
   order.assign(1, it->second);
@@ -17204,12 +17411,10 @@ template <class T0, class T1, class T2, class T3> auto pattern3DNetLambdaBuildSt
       }
     }
   }
-  for (size_t v = 0; v < N; ++v) {
-    if (parent[v] == -2) { // wire not connected to the driver: judge with the net's row
-      return false;
-    }
-  }
-  static thread_local std::vector<double> A, B;
+}
+
+// pattern3DNetLambdaBuildStepAB, part 7: a cycle's closing step is not a tree edge: it is weighed like the tree step into its far end
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12> void pattern3DNetLambdaBuildStepABPart7(T0 &tte, T1 &stepAB, T2 &stepKey, T3 &at, T4 &nb, T5 &N, T6 &order, T7 &parent, T8 &len, T9 &cap, T10 &crit, T11 &A, T12 &B) {
   gTimingTree.nodeAB(*tte, order, parent, len, cap, crit, A, B);
   for (size_t q = 1; q < order.size(); ++q) {
     const size_t v = static_cast<size_t>(order[q]), u = static_cast<size_t>(parent[v]);
@@ -17227,6 +17432,65 @@ template <class T0, class T1, class T2, class T3> auto pattern3DNetLambdaBuildSt
       }
     }
   }
+}
+
+template <class T0, class T1, class T2, class T3> auto pattern3DNetLambdaBuildStepAB(T0 &rn, T1 &tte, T2 &stepAB, T3 &stepKey, const std::vector<Seg> &ss) -> bool {
+  pattern3DNetLambdaBuildStepABPart1(stepAB);
+  if (!tte) {
+    return false;
+  }
+  static thread_local std::unordered_map<long long, int> id;
+  static thread_local std::vector<Point> at;
+  static thread_local std::vector<std::vector<int>> nb;
+  pattern3DNetLambdaBuildStepABPart2(id, at, nb);
+  auto node = [&](int x, int y) {
+    auto ins = id.emplace(key2(x, y), static_cast<int>(at.size()));
+    if (ins.second) {
+      at.push_back({x, y});
+      nb.emplace_back();
+    }
+    return ins.first->second;
+  };
+  static thread_local std::unordered_set<long long> seen;
+  pattern3DNetLambdaBuildStepABPart3(seen);
+  auto link = [&](int x1, int y1, int x2, int y2, bool h) {
+    if (!seen.insert(stepKey(std::min(x1, x2), std::min(y1, y2), h)).second) {
+      return; // the same step on another layer
+    }
+    const int a = node(x1, y1), b = node(x2, y2);
+    nb[static_cast<size_t>(a)].push_back(b);
+    nb[static_cast<size_t>(b)].push_back(a);
+  };
+  pattern3DNetLambdaBuildStepABPart4(ss, link);
+  const std::vector<Pin> &pns = rn.net->pins;
+  auto it = id.find(key2(pns[0].x, pns[0].y));
+  if (it == id.end()) {
+    return false;
+  }
+  const size_t N = at.size();
+  static thread_local std::vector<int> order, parent, len;
+  static thread_local std::vector<double> cap, crit;
+  pattern3DNetLambdaBuildStepABPart5(N, cap, crit);
+  for (uint32_t q = tte->s0; q < tte->s1; ++q) {
+    const TimingTree::Sink &sk = gTimingTree.sinks[q];
+    if (static_cast<size_t>(sk.pin) >= pns.size()) {
+      return false;
+    }
+    auto jt = id.find(key2(pns[static_cast<size_t>(sk.pin)].x, pns[static_cast<size_t>(sk.pin)].y));
+    if (jt == id.end()) {
+      return false;
+    }
+    cap[static_cast<size_t>(jt->second)] += sk.cap;
+    crit[static_cast<size_t>(jt->second)] += sk.crit;
+  }
+  pattern3DNetLambdaBuildStepABPart6(nb, it, N, order, parent, len);
+  for (size_t v = 0; v < N; ++v) {
+    if (parent[v] == -2) { // wire not connected to the driver: judge with the net's row
+      return false;
+    }
+  }
+  static thread_local std::vector<double> A, B;
+  pattern3DNetLambdaBuildStepABPart7(tte, stepAB, stepKey, at, nb, N, order, parent, len, cap, crit, A, B);
   return true;
 }
 
@@ -17304,6 +17568,112 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   gainOut += sOld - sNew;
 }
 
+// pattern3DNet, part 1: the next statements of the test
+template <class T0, class T1> void pattern3DNetXPart1(T0 &rn, T1 &sc) {
+  pattern3DNetPart1(rn, sc);
+}
+
+// pattern3DNet, part 2: the next statements of the test
+template <class T0> void pattern3DNetXPart2(T0 &sc) {
+  pattern3DNetPart2(sc);
+}
+
+// pattern3DNet, part 3: the next statements of the test
+template <class T0, class T1, class T2> void pattern3DNetXPart3(T0 &sc, T1 &N, T2 &nodeOf) {
+  pattern3DNetPart3(sc, N, nodeOf);
+}
+
+// pattern3DNet, part 4: the next statements of the test
+template <class T0, class T1, class T2> void pattern3DNetXPart4(T0 &sc, T1 &N, T2 &root) {
+  pattern3DNetPart4(sc, N, root);
+}
+
+// pattern3DNet, part 5: the next statements of the test
+template <class T0, class T1, class T2, class T3> void pattern3DNetXPart5(T0 &sc, T1 &N, T2 &isPin, T3 &root) {
+  pattern3DNetPart5(sc, N, isPin, root);
+}
+
+// pattern3DNet, part 6: the next statements of the test
+template <class T0, class T1> void pattern3DNetXPart6(T0 &sc, T1 &root) {
+  pattern3DNetPart6(sc, root);
+}
+
+// pattern3DNet, part 7: the next statements of the test
+template <class T0, class T1, class T2, class T3> void pattern3DNetXPart7(T0 &sc, T1 &N, T2 &root, T3 &keyNode) {
+  pattern3DNetPart7(sc, N, root, keyNode);
+}
+
+// pattern3DNet, part 8: the next statements of the test
+template <class T0, class T1> void pattern3DNetXPart8(T0 &sc, T1 &pieceLen) {
+  pattern3DNetPart8(sc, pieceLen);
+}
+
+// pattern3DNet, part 9: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void pattern3DNetXPart9(T0 &sc, T1 &xOf, T2 &yOf, T3 &isKey, T4 &keyNode, T5 &pieceLen, T6 &pushAlt) {
+  pattern3DNetPart9(sc, xOf, yOf, isKey, keyNode, pieceLen, pushAlt);
+}
+
+// pattern3DNet, part 10: the next statements of the test
+template <class T0, class T1, class T2> void pattern3DNetXPart10(T0 &sc, T1 &P, T2 &K) {
+  pattern3DNetPart10(sc, P, K);
+}
+
+// pattern3DNet, part 11: the next statements of the test
+template <class T0> void pattern3DNetXPart11(T0 &keyRows) {
+  pattern3DNetPart11(keyRows);
+}
+
+// pattern3DNet, part 12: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void pattern3DNetXPart12(T0 &rn, T1 &L, T2 &sc, T3 &nodeOf, T4 &pieceLen, T5 &K, T6 &keyRows, T7 &keyMax, T8 &tte) {
+  pattern3DNetPart12(rn, L, sc, nodeOf, pieceLen, K, keyRows, keyMax, tte);
+}
+
+// pattern3DNet, part 13: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void pattern3DNetXPart13(T0 &ru, T1 &rvu, T2 &charge, T3 &L, T4 &sc, T5 &p3dDumpThis, T6 &dumpOff, T7 &dumpRc, T8 &dumpVd) {
+  pattern3DNetPart13(ru, rvu, charge, L, sc, p3dDumpThis, dumpOff, dumpRc, dumpVd);
+}
+
+// pattern3DNet, part 14: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5> void pattern3DNetXPart14(T0 &L, T1 &kInf, T2 &sc, T3 &P, T4 &K, T5 &nAlts) {
+  pattern3DNetPart14(L, kInf, sc, P, K, nAlts);
+}
+
+// pattern3DNet, part 15: the next statements of the test
+template <class T0, class T1, class T2> void pattern3DNetXPart15(T0 &L, T1 &sc, T2 &K) {
+  pattern3DNetPart15(L, sc, K);
+}
+
+// pattern3DNet, part 16: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16> void pattern3DNetXPart16(T0 &g, T1 &ru, T2 &L, T3 &kInf, T4 &sc, T5 &K, T6 &keyRows, T7 &keyMax, T8 &p3dDumpThis, T9 &dumpOff, T10 &dumpRc, T11 &dumpVd, T12 &width, T13 &candidates, T14 &viaDemandRow, T15 &prepareNode, T16 &resolveNode) {
+  pattern3DNetPart16(g, ru, L, kInf, sc, K, keyRows, keyMax, p3dDumpThis, dumpOff, dumpRc, dumpVd, width, candidates, viaDemandRow, prepareNode, resolveNode);
+}
+
+// pattern3DNet, part 17: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14> void pattern3DNetXPart17(T0 &dumpT0, T1 &L, T2 &kInf, T3 &sc, T4 &isPin, T5 &xOf, T6 &yOf, T7 &keyNode, T8 &P, T9 &K, T10 &p3dDumpThis, T11 &dumpT1, T12 &dumpRc, T13 &dumpVd, T14 &dumpT2) {
+  Pattern3DNetP3dDumpWriter p3dDumpWriter; // writes the instance when the call returns (Part 264)
+  pattern3DNetPart17(dumpT0, L, kInf, sc, isPin, xOf, yOf, keyNode, P, K, p3dDumpThis, dumpT1, dumpRc, dumpVd, dumpT2, p3dDumpWriter);
+}
+
+// pattern3DNet, part 18: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5> void pattern3DNetXPart18(T0 &L, T1 &sc, T2 &xOf, T3 &yOf, T4 &segs, T5 &emitStack) {
+  pattern3DNetPart18(L, sc, xOf, yOf, segs, emitStack);
+}
+
+// pattern3DNet, part 19: the next statements of the test
+template <class T0, class T1, class T2> void pattern3DNetXPart19(T0 &segs, T1 &chargeSegs, T2 &fresh) {
+  pattern3DNetPart19(segs, chargeSegs, fresh);
+}
+
+// pattern3DNet, part 20: the next statements of the test
+template <class T0, class T1, class T2, class T3> void pattern3DNetXPart20(T0 &ru, T1 &rvu, T2 &charge, T3 &fresh) {
+  pattern3DNetPart20(ru, rvu, charge, fresh);
+}
+
+// pattern3DNet, part 21: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void pattern3DNetXPart21(T0 &ru, T1 &rvu, T2 &rn, T3 &charge, T4 &gainOut, T5 &segs, T6 &fresh, T7 &sNew, T8 &sOld) {
+  pattern3DNetPart21(ru, rvu, rn, charge, gainOut, segs, fresh, sNew, sOld);
+}
+
 bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const RealLayerPlan &lp, RoutedNet &rn,
                   NetCharge &charge, double &gainOut) {
   NetClock netClock(rn.net, kNt3D); // Part 131
@@ -17312,17 +17682,17 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
   const int L = g.nLayers;
   const double kInf = std::numeric_limits<double>::max() / 4;
   static thread_local Pattern3DNetScratch sc;
-  pattern3DNetPart1(rn, sc);
+  pattern3DNetXPart1(rn, sc);
   if (sc.unit.empty()) {
     return false;
   }
-  pattern3DNetPart2(sc);
+  pattern3DNetXPart2(sc);
   const int N = static_cast<int>(sc.nodeKey.size());
   auto nodeOf = [&](long long k) {
     auto it = std::lower_bound(sc.nodeKey.begin(), sc.nodeKey.end(), k);
     return it != sc.nodeKey.end() && *it == k ? static_cast<int>(it - sc.nodeKey.begin()) : -1;
   };
-  pattern3DNetPart3(sc, N, nodeOf);
+  pattern3DNetXPart3(sc, N, nodeOf);
   for (const Pin &p : rn.net->pins) {
     int v = nodeOf(key2(p.x, p.y));
     if (v < 0) {
@@ -17338,46 +17708,46 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
   }
   auto isPin = [&](int v) { return sc.pinLo[v] >= 0; };
   const int root = nodeOf(key2(rn.net->pins[0].x, rn.net->pins[0].y));
-  pattern3DNetPart4(sc, N, root);
+  pattern3DNetXPart4(sc, N, root);
   for (int v = 0; v < N; ++v) {
     if (isPin(v) && sc.parent[v] < 0) {
       return false; // disconnected: leave it
     }
   }
-  pattern3DNetPart5(sc, N, isPin, root);
+  pattern3DNetXPart5(sc, N, isPin, root);
   auto xOf = [](long long k) { return static_cast<int>(static_cast<unsigned>(k & 0xffffffffLL)); };
   auto yOf = [](long long k) { return static_cast<int>(k >> 32); };
   auto isKey = [&](int v) { return v == root || isPin(v) || sc.nkids[v] != 1; };
-  pattern3DNetPart6(sc, root);
+  pattern3DNetXPart6(sc, root);
   std::vector<int> &keyNode = sc.keyNode; // key index -> node
-  pattern3DNetPart7(sc, N, root, keyNode);
+  pattern3DNetXPart7(sc, N, root, keyNode);
   static thread_local std::vector<int> pieceLen; // Part 227: each piece's steps (its current shape)
-  pattern3DNetPart8(sc, pieceLen);
+  pattern3DNetXPart8(sc, pieceLen);
   auto pushAlt = [&](const Point *c, size_t n) {
     sc.corners.insert(sc.corners.end(), c, c + n);
     sc.cornerBegin.push_back(static_cast<int>(sc.corners.size()));
   };
-  pattern3DNetPart9(sc, xOf, yOf, isKey, keyNode, pieceLen, pushAlt);
+  pattern3DNetXPart9(sc, xOf, yOf, isKey, keyNode, pieceLen, pushAlt);
   const size_t P = sc.pieceParent.size();
   if (P > 2000) {
     return false;
   }
   const int K = static_cast<int>(sc.keys.size());
-  pattern3DNetPart10(sc, P, K);
+  pattern3DNetXPart10(sc, P, K);
   static thread_local std::vector<double> keyRows, keyMax;
-  pattern3DNetPart11(keyRows);
+  pattern3DNetXPart11(keyRows);
   const TimingTree::Entry *tte =
       gTimingTree.on() && tLayerBias && !mode2008() ? gTimingTree.entryFor(rn.net) : nullptr;
-  pattern3DNetPart12(rn, L, sc, nodeOf, pieceLen, K, keyRows, keyMax, tte);
+  pattern3DNetXPart12(rn, L, sc, nodeOf, pieceLen, K, keyRows, keyMax, tte);
   const bool p3dDumpThis =
       gP3dDump.every > 0 && gP3dDump.seen.fetch_add(1, std::memory_order_relaxed) % gP3dDump.every == 0;
   const DumpClock::time_point dumpT1 = p3dDumpThis ? DumpClock::now() : DumpClock::time_point();
   static thread_local std::vector<int> dumpOff; // per alt: offset of its R x L rows
   static thread_local std::vector<double> dumpRc, dumpVd;
-  pattern3DNetPart13(ru, rvu, charge, L, sc, p3dDumpThis, dumpOff, dumpRc, dumpVd);
+  pattern3DNetXPart13(ru, rvu, charge, L, sc, p3dDumpThis, dumpOff, dumpRc, dumpVd);
   const int width = rn.net->minWidth;
   const int nAlts = static_cast<int>(sc.cornerBegin.size()) - 1;
-  pattern3DNetPart14(L, kInf, sc, P, K, nAlts);
+  pattern3DNetXPart14(L, kInf, sc, P, K, nAlts);
   auto candidates = [&](bool h) -> const std::vector<int> & { return h ? lp.hLayers : lp.vLayers; };
   auto viaDemandRow = [&](int x, int y, double *row) {
     row[0] = 0.0;
@@ -17385,7 +17755,7 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
       row[z] = viaDemandCost(g, ru, x, y, z);
     }
   };
-  pattern3DNetPart15(L, sc, K);
+  pattern3DNetXPart15(L, sc, K);
   static thread_local std::vector<double> rBase, runBest;
   static thread_local std::vector<uint64_t> rCov;
   static thread_local std::vector<char> rOk;
@@ -17393,9 +17763,9 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
   bool keyNonneg = true;
   auto prepareNode = [&](int k) { return pattern3DNetLambdaPrepareNode(L, kInf, sc, xOf, yOf, viaDemandRow, rBase, runBest, rCov, rOk, rOrder, rChoice, runLayer, keyNonneg, k); };
   auto resolveNode = [&](int k, int ref) { return pattern3DNetLambdaResolveNode(L, kInf, sc, isPin, keyNode, rBase, rCov, rOrder, rChoice, keyNonneg, k, ref); };
-  pattern3DNetPart16(g, ru, L, kInf, sc, K, keyRows, keyMax, p3dDumpThis, dumpOff, dumpRc, dumpVd, width, candidates, viaDemandRow, prepareNode, resolveNode);
+  pattern3DNetXPart16(g, ru, L, kInf, sc, K, keyRows, keyMax, p3dDumpThis, dumpOff, dumpRc, dumpVd, width, candidates, viaDemandRow, prepareNode, resolveNode);
   const DumpClock::time_point dumpT2 = p3dDumpThis ? DumpClock::now() : DumpClock::time_point();
-  pattern3DNetPart17(dumpT0, L, kInf, sc, isPin, xOf, yOf, keyNode, P, K, p3dDumpThis, dumpT1, dumpRc, dumpVd, dumpT2);
+  pattern3DNetXPart17(dumpT0, L, kInf, sc, isPin, xOf, yOf, keyNode, P, K, p3dDumpThis, dumpT1, dumpRc, dumpVd, dumpT2);
   if (sc.nodeCost[static_cast<size_t>(0) * (L + 1) + L] >= kInf) {
     applyCharge(ru, rvu, charge);
     return false;
@@ -17406,7 +17776,7 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
       segs.push_back({x, y, l, x, y, l + 1});
     }
   };
-  pattern3DNetPart18(L, sc, xOf, yOf, segs, emitStack);
+  pattern3DNetXPart18(L, sc, xOf, yOf, segs, emitStack);
   auto chargeSegs = [&](const std::vector<Seg> &ss, NetCharge &c) { return pattern3DNetLambdaChargeSegs(g, ru, rvu, rn, ss, c); };
   static thread_local std::unordered_map<long long, std::pair<double, double>> stepAB;
   auto stepKey = [](int x, int y, bool h) { return (key2(x, y) << 1) | (h ? 1 : 0); };
@@ -17414,17 +17784,17 @@ bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const 
   auto stepBias = [&](bool useAB, int x, int y, bool h, int l, long long demand, double capT) -> double { return pattern3DNetLambdaStepBias(tte, stepAB, stepKey, useAB, x, y, h, l, demand, capT); };
   auto wlAndVias = [&](const std::vector<Seg> &ss) { return pattern3DNetLambdaWlAndVias(g, ru, tte, buildStepAB, stepBias, ss); };
   NetCharge fresh;
-  pattern3DNetPart19(segs, chargeSegs, fresh);
+  pattern3DNetXPart19(segs, chargeSegs, fresh);
   auto local = [&]() {
     return mode2008() ? localOverflow2008(g, ru, charge, fresh) : localScore(g, ru, charge, fresh);
   };
   double sNew = local() + wlAndVias(segs);
-  pattern3DNetPart20(ru, rvu, charge, fresh);
+  pattern3DNetXPart20(ru, rvu, charge, fresh);
   double sOld = local() + wlAndVias(rn.segs);
   if (!(sNew < sOld - 1e-9)) {
     return false;
   }
-  pattern3DNetPart21(ru, rvu, rn, charge, gainOut, segs, fresh, sNew, sOld);
+  pattern3DNetXPart21(ru, rvu, rn, charge, gainOut, segs, fresh, sNew, sOld);
   return true;
 }
 
@@ -17843,11 +18213,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   // route is read only by its own tree build just above; free it now
   // (its own entry, so safe on any thread).
   if (nthu && maxRounds <= 0) {
-    if (pack16) {
-      std::vector<NegotiateViaAssignmentSeg16>().swap(segs2D16[i]);
-    } else {
-      std::vector<Seg>().swap(segs2D[i]);
-    }
+    negotiateViaAssignmentFreeSegs2D(pack16, segs2D16, segs2D, i);
   }
   NetTree &tree = nthu ? laTree : trees[i];
   const std::vector<std::pair<int, int>> &pr0 = nthu ? laPr : pinRange[i];
@@ -17862,11 +18228,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
     ph2 = PhClock::now();
   }
   if (!dpOk) { // Part 213: which half failed (the tree, or the DP on a built tree), and a few names
-    (built ? laFailDp : laFailTree).fetch_add(1, std::memory_order_relaxed);
-    std::lock_guard<std::mutex> lk(laFailMu);
-    if (laFailNames.size() < 8) {
-      laFailNames.push_back(rn.net->name + (built ? " (dp)" : " (tree)"));
-    }
+    negotiateViaAssignmentNoteFailure(built, rn, laFailDp, laFailTree, laFailMu, laFailNames);
   }
   if (dpOk) {
     commitNetTree(g, ru, rvu, rn.net->minWidth, tree, edgeLayer, nodeStackRange, rn,
@@ -18310,6 +18672,49 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   runPattern3D();
 }
 
+/// Frees net i's packed or plain 2D route (its own entry, so safe on any thread).
+static void negotiateViaAssignmentFreeSegs2D(bool pack16, std::vector<std::vector<NegotiateViaAssignmentSeg16>> &segs2D16,
+                                             std::vector<std::vector<Seg>> &segs2D, size_t i) {
+  if (pack16) {
+    std::vector<NegotiateViaAssignmentSeg16>().swap(segs2D16[i]);
+  } else {
+    std::vector<Seg>().swap(segs2D[i]);
+  }
+}
+
+/// Part 213: counts a failed layer assignment (the tree build, or the DP on a built tree) and keeps the first few net names.
+static void negotiateViaAssignmentNoteFailure(bool built, const RoutedNet &rn, std::atomic<long long> &laFailDp,
+                                              std::atomic<long long> &laFailTree, std::mutex &laFailMu,
+                                              std::vector<std::string> &laFailNames) {
+  (built ? laFailDp : laFailTree).fetch_add(1, std::memory_order_relaxed);
+  std::lock_guard<std::mutex> lk(laFailMu);
+  if (laFailNames.size() < 8) {
+    laFailNames.push_back(rn.net->name + (built ? " (dp)" : " (tree)"));
+  }
+}
+
+/// The 2D segments of net i: as stored, or unpacked from the 16-bit form into a per-thread buffer (valid until the thread's next call).
+static const std::vector<Seg> &negotiateViaAssignmentSegs2DOf(bool pack16, const std::vector<std::vector<Seg>> &segs2D,
+                                                              const std::vector<std::vector<NegotiateViaAssignmentSeg16>> &segs2D16,
+                                                              size_t i) {
+  if (!pack16) {
+    return segs2D[i];
+  }
+  static thread_local std::vector<Seg> unpacked; // pd37route: one per thread
+  unpacked.clear();
+  for (const NegotiateViaAssignmentSeg16 &q : segs2D16[i]) {
+    unpacked.push_back({q.x1, q.y1, q.l1, q.x2, q.y2, q.l2});
+  }
+  return unpacked;
+}
+
+/// The objective the via negotiation judges a state by: the contest score when it is on, else the real wire overflow.
+static double negotiateViaAssignmentObjective(const RoutingGrid &g, const RealUsage &ru, const RealViaUsage &rvu,
+                                              const std::vector<int> &viaCap, const std::vector<RoutedNet> &nets) {
+  return gScore.on ? routerScore(g, ru, nets)
+                   : static_cast<double>(totalRealOverflow(g, ru, rvu, viaCap, /*includeVia=*/false));
+}
+
 ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<RoutedNet> &nets,
                                              int maxRounds = 60, int patience = 20,
                                              double viaWeight = 1.0,
@@ -18344,15 +18749,7 @@ ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<Ro
   std::vector<std::vector<Seg>> segs2D(nthu && !pack16 ? nets.size() : 0);
   auto keepSegs2D = [&](size_t i) { return negotiateViaAssignmentLambdaKeepSegs2D(nets, pack16, segs2D16, segs2D, i); };
   auto segs2DOf = [&](size_t i) -> const std::vector<Seg> & {
-    if (!pack16) {
-      return segs2D[i];
-    }
-    static thread_local std::vector<Seg> unpacked; // pd37route: one per thread
-    unpacked.clear();
-    for (const NegotiateViaAssignmentSeg16 &q : segs2D16[i]) {
-      unpacked.push_back({q.x1, q.y1, q.l1, q.x2, q.y2, q.l2});
-    }
-    return unpacked;
+    return negotiateViaAssignmentSegs2DOf(pack16, segs2D, segs2D16, i);
   };
   std::vector<char> usesTreeDP(nets.size(), 0);
   std::atomic<long long> laFailTree{0}, laFailDp{0}; // Part 213
@@ -18371,10 +18768,7 @@ ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<Ro
     return rep;
   }
   negotiateViaAssignmentPart7(g, nets, rep, ru, rvu, viaCap, trace);
-  auto stageObjective = [&]() {
-    return gScore.on ? routerScore(g, ru, nets)
-                     : static_cast<double>(totalRealOverflow(g, ru, rvu, viaCap, /*includeVia=*/false));
-  };
+  auto stageObjective = [&]() { return negotiateViaAssignmentObjective(g, ru, rvu, viaCap, nets); };
   negotiateViaAssignmentPart8(nets, laTrace, laLap, round0Work, stageObjective);
   auto frame3D = [&](const std::string &stage, const std::string &label) { return negotiateViaAssignmentLambdaFrame3D(g, ru, rvu, stage, label); };
   negotiateViaAssignmentPart9(frame3D);

@@ -21650,3 +21650,21 @@ Uncovered lines of moved code are compile-checked only. Still over 75 source lin
 `pattern3DNet` (123) and its lambda `BuildStepAB` (102), `runCommutingDagPlanLambdaWorker` (115), a `multiSourceDijkstra` part (95), `loadTimingTree` (91),
 `negotiateViaAssignment` (85), a `layerAssignDP` part (80), `bendAwareSearch` (78), `boundedDijkstra` (78). The disk filled during this batch (92 GB of coverage
 profiles and 16 GB of proof outputs under `GlobalRouterTemp`); both folders were deleted with the user's approval.
+
+**Batch c6 (2026-12-21: `pd39route.cpp`, hand splits, the `route` loop body, `runSlowBatched`, and a repair of batch c5).** **The c5 push (cce7117) broke
+`PD39ROUTE_P3D_DUMP`:** the splitter hoisted `struct P3dDumpWriter {...} p3dDumpWriter;` and `struct PieceBias {...} pieceBias;` (a local struct that also declares
+a variable) to namespace scope, so both variables became process-wide globals shared by every thread (the dump writer wrote from several threads and the router
+exited with a signal 10 or 11 in `gr/e2e_settings.py`'s `rows25 p3ddump` check; the piece-bias scope never restored the thread's layer bias after a piece).
+CI's "Settings take effect (end to end)" job failed on cce7117 with exactly that. The self-test, the 2024 and 2025 hashes and adaptec1 could not see it
+(none of them runs with the dump on). The variables are local again (`p3dDumpWriter` in the `pattern3DNet` driver, handed to its part 17; `pieceBias` first in
+the per-piece function) and a search of every generated file (`grep -E '^} \w+(\{|;)'` over `pd39route.cpp`, `pd39_selftest*.h`, `pd39_run*.h`) finds no other
+hoisted struct that declares a variable. **Lesson: every router split batch runs `python3 gr/e2e_settings.py <router>` (72 checks, about 3 minutes) beside the
+self-test, 2024, 2025 and adaptec1 proofs.** The e2e run on the batch c5 parent (c8afb7f) passed 72 of 72, on cce7117 failed at `p3ddump`, and on this build passes
+72 of 72. New in the splitter: an `if / else if / else` statement becomes one function per branch (`if` branches with a bare `return` stay whole), and a second pass
+over an already split function names its parts apart. Hand splits: `boundedDijkstra` and the one-ended multi-source search share one `relaxNeighbours`
+(a copied block removed); `bendAwareSearch` (path trace), `loadTimingTree` (two parsers), `negotiateViaAssignment` (`segs2DOf`, the objective, freeing a packed
+route, counting a failure) and the commuting-DAG worker (`runCommutingDagPlanAwait`, `...TakeBest`, `...Publish`, with the same code under the same locks) lost
+their long blocks to helpers; the loop body of `route` (377 lines), `runSlowBatched` (278, its three template parameters handed to its parts by `gr` splitter
+post-fix `fix_tmpl.py`) and the `pattern3DNet` lambda `BuildStepAB` were split by the generator. Proof on the final build: warning-free `-O2` build, `--selftest`
+text identical to the committed build's (980 lines), 2024 `b054d5b1e7c63332`, 2025 `d59ca236977cfd80`, adaptec1 with the slow tier off and with 3 slow rounds both
+`c65d6989a8055a7d`, `e2e_settings.py` 72 of 72. Still over 75 source lines by my counter: the `pattern3DNet` driver (123) and `loadTimingTree` (76).
