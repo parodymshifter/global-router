@@ -68,7 +68,7 @@ td:first-child code { white-space: nowrap; }
 <div class="table-wrap"><table>
 <thead><tr><th>Program</th><th>What it does</th></tr></thead>
 <tbody>
-<tr><td><code>gr/pd39route</code></td><td><strong>The router</strong>, for all three contests: ISPD 2008 (<code>.gr</code>) and ISPD 2024 / 2025 (<code>.cap</code> + <code>.net</code>). Source: <code>pd39route.cpp</code>, <code>pd39_run.h</code>, <code>pd39_selftest.h</code>, <code>pd39_settings.h</code>.</td></tr>
+<tr><td><code>gr/pd39route</code></td><td><strong>The router</strong>, for all three contests: ISPD 2008 (<code>.gr</code>) and ISPD 2024 / 2025 (<code>.cap</code> + <code>.net</code>). Source: <code>pd39route.cpp</code>, <code>pd39_run.h</code> (with <code>pd39_run_settings1.h</code> to <code>3</code>, <code>pd39_run_inputs.h</code>, <code>pd39_run_work.h</code>), <code>pd39_selftest.h</code>, <code>pd39_settings.h</code> (with <code>pd39_settings_checks.h</code>).</td></tr>
 <tr><td><code>gr/timing_loop.py</code></td><td>The ISPD 2025 flow: routes several timing strengths, scores each with the contest's OpenROAD and evaluator, refines, keeps the best</td></tr>
 <tr><td><code>gr/elmore_rows.py</code></td><td>Per-net Elmore delay rows for the 2025 flow's last stage (called by <code>timing_loop.py</code>)</td></tr>
 <tr><td><code>gr/reorder_portfolio.py</code></td><td>The ISPD 2008 flow for a design that does not reach zero overflow: several reorderings, the best kept</td></tr>

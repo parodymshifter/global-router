@@ -545,9 +545,12 @@ how), and the result is looked at in Teamscale after the push.
   goes in `readInputs()`. Both report through `fail()`, which throws while validating, so every problem is listed in
   one report and no work starts. The flow scripts do the same through `gr/flowcheck.py`: an unknown option, a bad value
   or a missing input is reported with all the others before anything runs.
-- **pd39route's source is three files plus the settings table** (R3, Part 216): `gr/pd39route.cpp` (the routing,
-  ~14,900 lines), `gr/pd39_run.h` (the run) and `gr/pd39_selftest.h` (the self-test), included once into the same
-  translation unit, so the one-line g++ build is unchanged. Change them in place, checked byte-identical (or measured
+- **pd39route's source is a main file, the parts split out of it and the settings table** (R3, Part 216; the parts
+  split further in Part 286 so no file passes 750 source lines): `gr/pd39route.cpp` (the routing, ~14,900 lines),
+  `gr/pd39_run.h` (the run: `RouterRun`, the command line, `run()`) with `pd39_run_settings1.h` to `3` (the settings
+  groups), `pd39_run_inputs.h` and `pd39_run_work.h`, and `gr/pd39_selftest.h` (the self-test), each included once
+  into the same translation unit, so the one-line g++ build is unchanged. `gr/settings_env.py`, `settings_check.py` and
+  `settings_doc.py` read every `pd39_*.h` by name pattern, so a new part is covered without editing them. Change them in place, checked byte-identical (or measured
   as a flow change), rather than copying a whole generation to a new file.
 - **Ignored settings are logged, and every resume is checked against the run it resumes** (the user, 2026-12-12;
   Part 257). pd39route prints `setting ignored: NAME=value: <why>` for a set setting that cannot act (a child without

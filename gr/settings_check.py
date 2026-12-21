@@ -23,8 +23,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 def main():
     stem = sys.argv[1] if len(sys.argv) > 1 else 'pd39route'
     # the router's source: its .cpp and the parts split out of it (Part 216, R3: <stem without 'route'>_run.h, _selftest.h)
-    parts = [stem + '.cpp'] + [f for f in (stem.replace('route', '') + '_run.h', stem.replace('route', '') + '_selftest.h')
-                               if os.path.exists(os.path.join(HERE, f))]
+    # (Part 286: the parts are several files each, <stem without 'route'>_run*.h and _selftest*.h; the settings table's own
+    # headers, <stem without 'route'>_settings*.h, are read apart below)
+    prefix = stem.replace('route', '') + '_'
+    parts = [stem + '.cpp'] + sorted(f for f in os.listdir(HERE) if f.startswith(prefix) and f.endswith('.h')
+                                     and not f.startswith(prefix + 'settings'))
     src = '\n'.join(open(os.path.join(HERE, f)).read() for f in parts)
     head = open(os.path.join(HERE, 'pd39_settings.h')).read()
     # the registry's own self-test feeds made-up names (misspellings, other prefixes) on purpose

@@ -485,15 +485,15 @@ Every setting below acts together with another one. Each entry says, in plain wo
 
 - **ISPD 2024 / 2025 designs only.** On an ISPD 2008 design it is ignored, and the log says so (`setting ignored:`) -- the power term's capacitances.
 - **Acts only when `PD39ROUTE_POWER_LAYERS` is set.** Without it, it is ignored, and the log says so (`setting ignored:`) -- the power term's capacitances.
-- **Refused combination** -- the run stops before any work with: "PD39ROUTE_POWER_LAYERS needs PD39ROUTE_LAYER_C=c1,...,cL (one capacitance per layer)"
 - **Refused combination** -- the run stops before any work with: "PD39ROUTE_TIMING_TREE needs PD39ROUTE_LAYER_R and PD39ROUTE_LAYER_C with one value per layer, and PD39ROUTE_TIMING_LAYERS and PD39ROUTE_POWER_LAYERS, which read them"
+- **Refused combination** -- the run stops before any work with: "PD39ROUTE_POWER_LAYERS needs PD39ROUTE_LAYER_C=c1,...,cL (one capacitance per layer)"
 
 ### `PD39ROUTE_LAYER_R`
 
 - **ISPD 2024 / 2025 designs only.** On an ISPD 2008 design it is ignored, and the log says so (`setting ignored:`) -- the timing term's resistances.
 - **Acts only when `PD39ROUTE_TIMING_LAYERS` is set.** Without it, it is ignored, and the log says so (`setting ignored:`) -- the timing term's resistances.
-- **Refused combination** -- the run stops before any work with: "PD39ROUTE_TIMING_LAYERS needs PD39ROUTE_LAYER_R=r1,...,rL (one resistance per layer)"
 - **Refused combination** -- the run stops before any work with: "PD39ROUTE_TIMING_TREE needs PD39ROUTE_LAYER_R and PD39ROUTE_LAYER_C with one value per layer, and PD39ROUTE_TIMING_LAYERS and PD39ROUTE_POWER_LAYERS, which read them"
+- **Refused combination** -- the run stops before any work with: "PD39ROUTE_TIMING_LAYERS needs PD39ROUTE_LAYER_R=r1,...,rL (one resistance per layer)"
 
 ### `PD39ROUTE_LA_FIRST`
 
@@ -519,9 +519,9 @@ Every setting below acts together with another one. Each entry says, in plain wo
 ### `PD39ROUTE_POWER_LAYERS`
 
 - **ISPD 2024 / 2025 designs only.** On an ISPD 2008 design it is ignored, and the log says so (`setting ignored:`) -- the ISPD 2025 power term.
-- **Refused combination** -- the run stops before any work with: "PD39ROUTE_POWER_LAYERS needs PD39ROUTE_LAYER_C=c1,...,cL (one capacitance per layer)"
 - **Refused combination** -- the run stops before any work with: "PD39ROUTE_TIMING_TREE needs PD39ROUTE_LAYER_R and PD39ROUTE_LAYER_C with one value per layer, and PD39ROUTE_TIMING_LAYERS and PD39ROUTE_POWER_LAYERS, which read them"
 - **Refused combination** -- the run stops before any work with: "PD39ROUTE_POWER_MULT needs a power term to scale: PD39ROUTE_POWER_LAYERS > 0 (or a PD39ROUTE_TIMING_TREE file whose kp is > 0)"
+- **Refused combination** -- the run stops before any work with: "PD39ROUTE_POWER_LAYERS needs PD39ROUTE_LAYER_C=c1,...,cL (one capacitance per layer)"
 - **Unlocks** `PD39ROUTE_LAYER_C` (the power term's capacitances): they act only when this setting is set, and are logged as ignored otherwise.
 - **Unlocks** `PD39ROUTE_LA_FIRST` (a setting of the timing flow): they act only when this setting is set, and are logged as ignored otherwise.
 - **Unlocks** `PD39ROUTE_POWER_MULT` (scales the power term): they act only when this setting is set, and are logged as ignored otherwise.
@@ -628,8 +628,8 @@ Every setting below acts together with another one. Each entry says, in plain wo
 ### `PD39ROUTE_TIMING_LAYERS`
 
 - **ISPD 2024 / 2025 designs only.** On an ISPD 2008 design it is ignored, and the log says so (`setting ignored:`) -- the ISPD 2025 timing term.
-- **Refused combination** -- the run stops before any work with: "PD39ROUTE_TIMING_LAYERS needs PD39ROUTE_LAYER_R=r1,...,rL (one resistance per layer)"
 - **Refused combination** -- the run stops before any work with: "PD39ROUTE_TIMING_TREE needs PD39ROUTE_LAYER_R and PD39ROUTE_LAYER_C with one value per layer, and PD39ROUTE_TIMING_LAYERS and PD39ROUTE_POWER_LAYERS, which read them"
+- **Refused combination** -- the run stops before any work with: "PD39ROUTE_TIMING_LAYERS needs PD39ROUTE_LAYER_R=r1,...,rL (one resistance per layer)"
 - **Unlocks** `PD39ROUTE_LAYER_R` (the timing term's resistances): they act only when this setting is set, and are logged as ignored otherwise.
 - **Unlocks** `PD39ROUTE_LA_FIRST` (a setting of the timing flow): they act only when this setting is set, and are logged as ignored otherwise.
 - **Unlocks** `PD39ROUTE_POWER_MULT` (scales the power term): they act only when this setting is set, and are logged as ignored otherwise.

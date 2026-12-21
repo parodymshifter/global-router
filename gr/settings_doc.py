@@ -90,7 +90,8 @@ def env_values():
 
 def fail_messages():
     """The text of every fail(...) call in the router's source: its string literals joined (variables dropped)."""
-    src = ''.join(open(os.path.join(HERE, f)).read() for f in ('pd39_run.h', 'pd39route.cpp'))
+    run_parts = sorted(f for f in os.listdir(HERE) if f.startswith('pd39_run') and f.endswith('.h'))  # Part 286: several files
+    src = ''.join(open(os.path.join(HERE, f)).read() for f in run_parts + ['pd39route.cpp'])
     out = []
     for m in re.finditer(r'\bfail\(', src):
         j, depth = m.end(), 1

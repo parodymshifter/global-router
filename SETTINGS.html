@@ -543,15 +543,15 @@ td:first-child code { white-space: nowrap; }
 <ul>
 <li><strong>ISPD 2024 / 2025 designs only.</strong> On an ISPD 2008 design it is ignored, and the log says so (<code>setting ignored:</code>) -- the power term's capacitances.</li>
 <li><strong>Acts only when <a href="#PD39ROUTE_POWER_LAYERS"><code>PD39ROUTE_POWER_LAYERS</code></a> is set.</strong> Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- the power term's capacitances.</li>
-<li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_POWER_LAYERS needs PD39ROUTE_LAYER_C=c1,...,cL (one capacitance per layer)"</li>
 <li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_TIMING_TREE needs PD39ROUTE_LAYER_R and PD39ROUTE_LAYER_C with one value per layer, and PD39ROUTE_TIMING_LAYERS and PD39ROUTE_POWER_LAYERS, which read them"</li>
+<li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_POWER_LAYERS needs PD39ROUTE_LAYER_C=c1,...,cL (one capacitance per layer)"</li>
 </ul>
 <h3 id="pd39route-layer-r"><a href="#PD39ROUTE_LAYER_R"><code>PD39ROUTE_LAYER_R</code></a></h3>
 <ul>
 <li><strong>ISPD 2024 / 2025 designs only.</strong> On an ISPD 2008 design it is ignored, and the log says so (<code>setting ignored:</code>) -- the timing term's resistances.</li>
 <li><strong>Acts only when <a href="#PD39ROUTE_TIMING_LAYERS"><code>PD39ROUTE_TIMING_LAYERS</code></a> is set.</strong> Without it, it is ignored, and the log says so (<code>setting ignored:</code>) -- the timing term's resistances.</li>
-<li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_TIMING_LAYERS needs PD39ROUTE_LAYER_R=r1,...,rL (one resistance per layer)"</li>
 <li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_TIMING_TREE needs PD39ROUTE_LAYER_R and PD39ROUTE_LAYER_C with one value per layer, and PD39ROUTE_TIMING_LAYERS and PD39ROUTE_POWER_LAYERS, which read them"</li>
+<li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_TIMING_LAYERS needs PD39ROUTE_LAYER_R=r1,...,rL (one resistance per layer)"</li>
 </ul>
 <h3 id="pd39route-la-first"><a href="#PD39ROUTE_LA_FIRST"><code>PD39ROUTE_LA_FIRST</code></a></h3>
 <ul>
@@ -577,9 +577,9 @@ td:first-child code { white-space: nowrap; }
 <h3 id="pd39route-power-layers"><a href="#PD39ROUTE_POWER_LAYERS"><code>PD39ROUTE_POWER_LAYERS</code></a></h3>
 <ul>
 <li><strong>ISPD 2024 / 2025 designs only.</strong> On an ISPD 2008 design it is ignored, and the log says so (<code>setting ignored:</code>) -- the ISPD 2025 power term.</li>
-<li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_POWER_LAYERS needs PD39ROUTE_LAYER_C=c1,...,cL (one capacitance per layer)"</li>
 <li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_TIMING_TREE needs PD39ROUTE_LAYER_R and PD39ROUTE_LAYER_C with one value per layer, and PD39ROUTE_TIMING_LAYERS and PD39ROUTE_POWER_LAYERS, which read them"</li>
 <li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_POWER_MULT needs a power term to scale: PD39ROUTE_POWER_LAYERS &gt; 0 (or a PD39ROUTE_TIMING_TREE file whose kp is &gt; 0)"</li>
+<li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_POWER_LAYERS needs PD39ROUTE_LAYER_C=c1,...,cL (one capacitance per layer)"</li>
 <li><strong>Unlocks</strong> <a href="#PD39ROUTE_LAYER_C"><code>PD39ROUTE_LAYER_C</code></a> (the power term's capacitances): they act only when this setting is set, and are logged as ignored otherwise.</li>
 <li><strong>Unlocks</strong> <a href="#PD39ROUTE_LA_FIRST"><code>PD39ROUTE_LA_FIRST</code></a> (a setting of the timing flow): they act only when this setting is set, and are logged as ignored otherwise.</li>
 <li><strong>Unlocks</strong> <a href="#PD39ROUTE_POWER_MULT"><code>PD39ROUTE_POWER_MULT</code></a> (scales the power term): they act only when this setting is set, and are logged as ignored otherwise.</li>
@@ -686,8 +686,8 @@ td:first-child code { white-space: nowrap; }
 <h3 id="pd39route-timing-layers"><a href="#PD39ROUTE_TIMING_LAYERS"><code>PD39ROUTE_TIMING_LAYERS</code></a></h3>
 <ul>
 <li><strong>ISPD 2024 / 2025 designs only.</strong> On an ISPD 2008 design it is ignored, and the log says so (<code>setting ignored:</code>) -- the ISPD 2025 timing term.</li>
-<li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_TIMING_LAYERS needs PD39ROUTE_LAYER_R=r1,...,rL (one resistance per layer)"</li>
 <li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_TIMING_TREE needs PD39ROUTE_LAYER_R and PD39ROUTE_LAYER_C with one value per layer, and PD39ROUTE_TIMING_LAYERS and PD39ROUTE_POWER_LAYERS, which read them"</li>
+<li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_TIMING_LAYERS needs PD39ROUTE_LAYER_R=r1,...,rL (one resistance per layer)"</li>
 <li><strong>Unlocks</strong> <a href="#PD39ROUTE_LAYER_R"><code>PD39ROUTE_LAYER_R</code></a> (the timing term's resistances): they act only when this setting is set, and are logged as ignored otherwise.</li>
 <li><strong>Unlocks</strong> <a href="#PD39ROUTE_LA_FIRST"><code>PD39ROUTE_LA_FIRST</code></a> (a setting of the timing flow): they act only when this setting is set, and are logged as ignored otherwise.</li>
 <li><strong>Unlocks</strong> <a href="#PD39ROUTE_POWER_MULT"><code>PD39ROUTE_POWER_MULT</code></a> (scales the power term): they act only when this setting is set, and are logged as ignored otherwise.</li>

@@ -21575,3 +21575,22 @@ decides a result): A `--margin 6 --rounds 3 --kpe --starts 2 --spare 2,0.05 --di
 files, A's alternative route and the prices files byte-identical. Not run: the wall-clock-limited integer program (`--no-int` off;
 its LP writer is exercised by `--lns`), `--no-dive`, `--dive-frac`. The old code's two copied nested union-find blocks remain as
 separate small functions (`find`, `union` in `split_sides` and `still_joined`).
+
+**Batch b1 (2026-12-21: `pd39_run.h`).** The nine settings groups (each one long run of `step()`s) are cut at step boundaries into parts of
+at most 45 source lines (`readSettingsGroup1a` ... `8e`; the group function now calls its parts in order, so the order of the checks,
+and of the problems reported, is unchanged); `PD39ROUTE_REGION_BATCH`'s one 74-line step gives `readRegionBatchChildren` and
+`printRegionBatch`. `readInputs` (406 lines, nesting 7) becomes `readInputs` plus `readGrInput`, `readG24Input`, `buildG24ScoreModel`,
+`readTimingFiles` (calling `readTimingSlackFile`, `classifyTiming`, `scaleTimingStrength`, `readTimingBenefit`, `readTimingMult`,
+`readTimingRows`, `readTimingTree`, `readLaFirst`, `readPowerMult`) and `readExtraInputs`; `work` (292 lines) becomes `work` plus
+`openSlowTaskDump`, `routeTwoD`, `runReclaimFallback` (with `printFallbackReport`), `reclaimAndRegion`, `refineRebuildWl`,
+`assignLayers`, `writeSolutionFile`, `writeNetTimes`, `reportTraces`, `reportRounds`, `reportVia`. The text was moved by script
+(dedented, not retyped). The file (2,701 source lines) is now `pd39_run.h` (342) with `pd39_run_settings1.h` (611), `_settings2.h`
+(629), `_settings3.h` (347), `pd39_run_inputs.h` (452) and `pd39_run_work.h` (331), each included once where its code stood; the longest
+function is 72 source lines, the deepest nesting 5. `gr/settings_check.py`, `settings_doc.py` and `settings_env.py` now read every
+`pd39_*.h` by name pattern (`settings_env.ROUTER_SOURCES` had not listed `pd39_settings_checks.h` since batch a4; no result was
+recorded in between, only this session's proof runs). `SETTINGS.md` is regenerated: two "Refused combination" lines changed order
+because that list follows the source order.
+Checks: warning-free build; self-test text identical; the 2024 (`b054d5b1e7c63332`) and 2025 (`d59ca236977cfd80`) solutions identical and
+their run logs identical apart from elapsed times; `--settings` identical; the report of six bad settings and a missing input (listing
+six problems in the settings' order) identical; `e2e_settings.py` 72 of 72; `settings_check.py` ok (197 settings). Not run: an ISPD 2008
+route (the 2008 branch of `readGrInput` is checked by the build, the missing-input report and `skipGiant` text only).
