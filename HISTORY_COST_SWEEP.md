@@ -21594,3 +21594,14 @@ Checks: warning-free build; self-test text identical; the 2024 (`b054d5b1e7c6333
 their run logs identical apart from elapsed times; `--settings` identical; the report of six bad settings and a missing input (listing
 six problems in the settings' order) identical; `e2e_settings.py` 72 of 72; `settings_check.py` ok (197 settings). Not run: an ISPD 2008
 route (the 2008 branch of `readGrInput` is checked by the build, the missing-input report and `skipGiant` text only).
+
+**Batch b2 (2026-12-21: `pd39_selftest.h`).** The 19 test functions over 75 source lines (the longest 254) are cut at statement boundaries by a
+script (text moved, not retyped): each becomes a short driver plus `...PartN` functions (a part takes the earlier-declared variables the
+statements need as template reference parameters); a local struct a later part needs is moved to namespace level; a long lambda kept in a
+driver becomes a function the lambda calls; a long counted loop's body becomes a `...Case` function of the loop variable; the two tests
+that end early on a `return;` guard split after the guard into `...Tail`; `selftest::run()` calls its 200 tests through `runTests1` to `4`.
+The file (8,435 source lines) is now `pd39_selftest.h` (the head and 13 includes) and `pd39_selftest1.h` to `13` (663 to 700 source lines
+each), included inside `namespace selftest` at the old place. No function is over 75 source lines. `gr/settings_check.py` now drops every
+`testSettingsRegistry...` function (its made-up names), not one.
+Checks: warning-free build; `--selftest` prints the same 980 lines (every check, in the same order; only seconds differ) and passes; the
+2024 and 2025 solutions identical (`b054d5b1e7c63332`, `d59ca236977cfd80`); `e2e_settings.py` 72 of 72; `settings_check.py` ok.

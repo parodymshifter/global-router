@@ -31,9 +31,8 @@ def main():
     src = '\n'.join(open(os.path.join(HERE, f)).read() for f in parts)
     head = open(os.path.join(HERE, 'pd39_settings.h')).read()
     # the registry's own self-test feeds made-up names (misspellings, other prefixes) on purpose
-    i = src.find('void testSettingsRegistry() {')
-    if i >= 0:
-        src = src[:i] + src[src.index('\n}\n', i) + 3:]
+    # (Part 286: the test is a driver and its parts, every function named testSettingsRegistry...)
+    src = re.sub(r'^(?:template <[^>\n]*> )?void testSettingsRegistry\w*\([^\n]*\{\n.*?^\}\n', '', src, flags=re.S | re.M)
     table = re.findall(r'^\s*\{"([A-Z][A-Z0-9_]*)", Kind::(\w+), "', head, re.MULTILINE)
     names = [n for n, _ in table]
     used = set(re.findall(r'"([A-Z][A-Z0-9]*ROUTE_[A-Z0-9_]+)"', src))

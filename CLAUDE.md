@@ -548,7 +548,7 @@ how), and the result is looked at in Teamscale after the push.
 - **pd39route's source is a main file, the parts split out of it and the settings table** (R3, Part 216; the parts
   split further in Part 286 so no file passes 750 source lines): `gr/pd39route.cpp` (the routing, ~14,900 lines),
   `gr/pd39_run.h` (the run: `RouterRun`, the command line, `run()`) with `pd39_run_settings1.h` to `3` (the settings
-  groups), `pd39_run_inputs.h` and `pd39_run_work.h`, and `gr/pd39_selftest.h` (the self-test), each included once
+  groups), `pd39_run_inputs.h` and `pd39_run_work.h`, and `gr/pd39_selftest.h` (the self-test, its tests in `pd39_selftest1.h` to `13`), each included once
   into the same translation unit, so the one-line g++ build is unchanged. `gr/settings_env.py`, `settings_check.py` and
   `settings_doc.py` read every `pd39_*.h` by name pattern, so a new part is covered without editing them. Change them in place, checked byte-identical (or measured
   as a flow change), rather than copying a whole generation to a new file.
