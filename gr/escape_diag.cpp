@@ -202,10 +202,22 @@ std::vector<int> tileDistance(const Grid2 &m, const std::vector<char> &src) {
   return d;
 }
 
-Result analyse(const Design &d, const Grid2 &m, int maxRay, double wallFrac = 0.5, bool keepRays = false) {
-  Result r;
-  const RoutingGrid &g = d.grid;
-  const size_t nt = static_cast<size_t>(m.nx) * m.ny;
+/** Index of the edge leaving tile (x, y) in direction dir (0 W, 1 E, 2 S, 3 N), or -1 off the grid. */
+long long edgeOf(const Grid2 &m, int x, int y, int dir) {
+  if (dir == 0) {
+    return x > 0 ? static_cast<long long>(m.h(x - 1, y)) : -1;
+  }
+  if (dir == 1) {
+    return x + 1 < m.nx ? static_cast<long long>(m.h(x, y)) : -1;
+  }
+  if (dir == 2) {
+    return y > 0 ? static_cast<long long>(m.v(x, y - 1)) : -1;
+  }
+  return y + 1 < m.ny ? static_cast<long long>(m.v(x, y)) : -1;
+}
+
+/** Marks the walls (edges with capacity below wallFrac of their direction's base capacity) and counts them. */
+std::vector<char> findWalls(const Grid2 &m, double wallFrac, Result &r) {
   const long long baseH = modeCap(m.cap, 0, m.nH), baseV = modeCap(m.cap, m.nH, m.edges());
   std::vector<char> wall(m.edges(), 0);
   for (size_t e = 0; e < m.edges(); ++e) {
@@ -213,14 +225,25 @@ Result analyse(const Design &d, const Grid2 &m, int maxRay, double wallFrac = 0.
     wall[e] = static_cast<double>(m.cap[e]) < wallFrac * static_cast<double>(base);
     r.walls += wall[e];
   }
-  // escape demand per tile: nets with a pin in it and a pin elsewhere
-  std::vector<long long> demand(nt, 0), need(nt, 0);
+  return wall;
+}
+
+/** Escape demand per tile (nets with a pin in it and a pin elsewhere) and which tiles hold a pin. */
+struct TileDemand {
+  std::vector<long long> demand, need;
+  std::vector<char> pinTile;
+};
+
+/** Collects the escape demand of every net the contest routes, per tile. */
+TileDemand collectDemand(const Design &d, const Grid2 &m) {
+  const RoutingGrid &g = d.grid;
+  const size_t nt = static_cast<size_t>(m.nx) * m.ny;
+  TileDemand td{std::vector<long long>(nt, 0), std::vector<long long>(nt, 0), std::vector<char>(nt, 0)};
   // the least one crossing of a tile boundary can charge: the net's width plus the smallest spacing of any layer
   long long minSp = 0;
   for (size_t l = 0; l < g.minSpacing.size(); ++l) {
     minSp = l == 0 ? g.minSpacing[l] : std::min<long long>(minSp, g.minSpacing[l]);
   }
-  std::vector<char> pinTile(nt, 0);
   std::vector<size_t> tiles;
   for (const gr_io::Net &n : d.nets) {
     if (n.pins.size() > 1000) { // the contest exempts them; our routes leave them out (Part 212)
@@ -233,105 +256,116 @@ Result analyse(const Design &d, const Grid2 &m, int maxRay, double wallFrac = 0.
     std::sort(tiles.begin(), tiles.end());
     tiles.erase(std::unique(tiles.begin(), tiles.end()), tiles.end());
     for (size_t t : tiles) {
-      pinTile[t] = 1;
+      td.pinTile[t] = 1;
     }
     if (tiles.size() > 1) {
       for (size_t t : tiles) {
-        ++demand[t];
-        need[t] += n.minWidth + minSp;
+        ++td.demand[t];
+        td.need[t] += n.minWidth + minSp;
       }
     }
   }
-  const long long track = 1 + (g.minSpacing.empty() ? 0 : g.minSpacing[0]);
-  auto edgeOf = [&](int x, int y, int dir) -> long long { // dir 0 W, 1 E, 2 S, 3 N; -1 off the grid
-    if (dir == 0) {
-      return x > 0 ? static_cast<long long>(m.h(x - 1, y)) : -1;
+  return td;
+}
+
+/** What casting the four rays of one pin tile finds. */
+struct RayScan {
+  long long bcap = 0;            // capacity of the tile's boundary edges
+  int shortRays = 0;             // rays that hit a wall within two tiles
+  std::vector<long long> lens = std::vector<long long>(4); // ray length per direction
+  std::vector<size_t> rayEdges;  // edges of the short rays
+};
+
+/** Casts the four rays from tile (x0, y0) until a wall or maxRay tiles; marks the tile's boundary edges. */
+RayScan castRays(const Grid2 &m, const std::vector<char> &wall, int x0, int y0, int maxRay,
+                 std::vector<char> &zPinAdj) {
+  static const int dx[4] = {-1, 1, 0, 0}, dy[4] = {0, 0, -1, 1};
+  RayScan rs;
+  for (int dir = 0; dir < 4; ++dir) {
+    const long long e0 = edgeOf(m, x0, y0, dir);
+    if (e0 >= 0) {
+      rs.bcap += m.cap[e0];
+      zPinAdj[e0] = 1;
     }
-    if (dir == 1) {
-      return x + 1 < m.nx ? static_cast<long long>(m.h(x, y)) : -1;
+    int x = x0, y = y0, len = 0;
+    bool hit = false;
+    std::vector<size_t> path;
+    while (len < maxRay) {
+      const long long e = edgeOf(m, x, y, dir);
+      if (e < 0) { // the grid's edge counts as a wall
+        hit = true;
+        break;
+      }
+      path.push_back(static_cast<size_t>(e));
+      if (wall[e]) {
+        hit = true;
+        break;
+      }
+      ++len;
+      x += dx[dir];
+      y += dy[dir];
     }
-    if (dir == 2) {
-      return y > 0 ? static_cast<long long>(m.v(x, y - 1)) : -1;
+    rs.lens[dir] = hit ? len : maxRay;
+    if (hit && len <= 2) {
+      ++rs.shortRays;
+      rs.rayEdges.insert(rs.rayEdges.end(), path.begin(), path.end());
     }
-    return y + 1 < m.ny ? static_cast<long long>(m.v(x, y)) : -1;
-  };
-  const int dx[4] = {-1, 1, 0, 0}, dy[4] = {0, 0, -1, 1};
-  std::vector<char> zRay(m.edges(), 0), zCrowd(m.edges(), 0), zPinAdj(m.edges(), 0);
-  std::vector<std::pair<double, size_t>> press;
+  }
+  return rs;
+}
+
+/** The edge sets some zones are made of, filled while the pin tiles are scanned. */
+struct ZoneSets {
+  std::vector<char> ray, crowd, pinAdj;
+};
+
+/** Scans every pin tile: casts its rays, notes walled-in tiles, forced excess and the escape pressure. */
+void scanPinTiles(const Grid2 &m, const std::vector<char> &wall, const TileDemand &td, int maxRay, bool keepRays,
+                  Result &r, ZoneSets &z, std::vector<std::pair<double, size_t>> &press, long long track) {
+  const size_t nt = static_cast<size_t>(m.nx) * m.ny;
   for (size_t t = 0; t < nt; ++t) {
-    if (!pinTile[t]) {
+    if (!td.pinTile[t]) {
       continue;
     }
     ++r.pinTiles;
     const int x0 = static_cast<int>(t % m.nx), y0 = static_cast<int>(t / m.nx);
-    long long bcap = 0;
-    int shortRays = 0;
-    std::vector<long long> lens(4);
-    std::vector<size_t> rayEdges;
-    for (int dir = 0; dir < 4; ++dir) {
-      const long long e0 = edgeOf(x0, y0, dir);
-      if (e0 >= 0) {
-        bcap += m.cap[e0];
-        zPinAdj[e0] = 1;
-      }
-      int x = x0, y = y0, len = 0;
-      bool hit = false;
-      std::vector<size_t> path;
-      while (len < maxRay) {
-        const long long e = edgeOf(x, y, dir);
-        if (e < 0) { // the grid's edge counts as a wall
-          hit = true;
-          break;
-        }
-        path.push_back(static_cast<size_t>(e));
-        if (wall[e]) {
-          hit = true;
-          break;
-        }
-        ++len;
-        x += dx[dir];
-        y += dy[dir];
-      }
-      lens[dir] = hit ? len : maxRay;
-      if (hit && len <= 2) {
-        ++shortRays;
-        rayEdges.insert(rayEdges.end(), path.begin(), path.end());
-      }
-    }
+    RayScan rs = castRays(m, wall, x0, y0, maxRay, z.pinAdj);
     if (keepRays) {
-      r.rayLen.push_back(lens);
+      r.rayLen.push_back(rs.lens);
     }
-    if (shortRays >= 3) {
+    if (rs.shortRays >= 3) {
       ++r.walledIn;
-      for (size_t e : rayEdges) {
-        zRay[e] = 1;
+      for (size_t e : rs.rayEdges) {
+        z.ray[e] = 1;
       }
     }
-    {
-      const long long ex = std::max(0LL, need[t] - bcap);
-      if (ex > 0) {
-        ++r.forcedTiles;
-        r.excessAll += ex;
-        ((x0 + y0) % 2 ? r.excessOdd : r.excessEven) += ex;
-      }
+    const long long ex = std::max(0LL, td.need[t] - rs.bcap);
+    if (ex > 0) {
+      ++r.forcedTiles;
+      r.excessAll += ex;
+      ((x0 + y0) % 2 ? r.excessOdd : r.excessEven) += ex;
     }
-    press.push_back({bcap > 0 ? static_cast<double>(demand[t] * track) / static_cast<double>(bcap) : 1e30, t});
+    press.push_back({rs.bcap > 0 ? static_cast<double>(td.demand[t] * track) / static_cast<double>(rs.bcap) : 1e30, t});
   }
-  // crowded: top 1% of pin tiles by escape pressure (at least one)
+}
+
+/** Marks the top 1% of pin tiles by escape pressure (at least one) as crowded; returns the crowded tiles. */
+std::vector<char> markCrowded(const Grid2 &m, std::vector<std::pair<double, size_t>> &press, Result &r,
+                              std::vector<char> &zCrowd) {
   std::sort(press.begin(), press.end(), [](auto &a, auto &b) { return a.first > b.first || (a.first == b.first && a.second < b.second); });
   const size_t nCrowd = press.empty() ? 0 : std::max<size_t>(1, press.size() / 100);
   if (nCrowd > 0) {
     r.pressTop = press[0].first;
     r.pressCut = press[nCrowd - 1].first;
   }
-  std::vector<char> crowdTile(nt, 0);
+  std::vector<char> crowdTile(static_cast<size_t>(m.nx) * m.ny, 0);
   for (size_t i = 0; i < nCrowd; ++i) {
     const size_t t = press[i].second;
     crowdTile[t] = 1;
     ++r.crowded;
     const int x = static_cast<int>(t % m.nx), y = static_cast<int>(t / m.nx);
     for (int dir = 0; dir < 4; ++dir) {
-      const long long e = edgeOf(x, y, dir);
+      const long long e = edgeOf(m, x, y, dir);
       if (e >= 0) {
         zCrowd[e] = 1;
       }
@@ -342,8 +376,12 @@ Result analyse(const Design &d, const Grid2 &m, int maxRay, double wallFrac = 0.
       r.crowdEdges.push_back(e);
     }
   }
-  // distances (tiles) to the nearest wall and the nearest crowded tile
-  std::vector<char> wallTile(nt, 0);
+  return crowdTile;
+}
+
+/** The tiles next to a wall edge. */
+std::vector<char> wallTiles(const Grid2 &m, const std::vector<char> &wall) {
+  std::vector<char> wallTile(static_cast<size_t>(m.nx) * m.ny, 0);
   for (size_t e = 0; e < m.edges(); ++e) {
     if (wall[e]) {
       if (e < m.nH) {
@@ -355,61 +393,74 @@ Result analyse(const Design &d, const Grid2 &m, int maxRay, double wallFrac = 0.
       }
     }
   }
-  const std::vector<int> dWall = tileDistance(m, wallTile), dCrowd = tileDistance(m, crowdTile);
-  auto edgeDist = [&](const std::vector<int> &dt, size_t e) {
-    size_t a, b;
-    if (e < m.nH) {
-      const size_t y = e / (m.nx - 1), x = e % (m.nx - 1);
-      a = y * m.nx + x;
-      b = a + 1;
-    } else {
-      const size_t i = e - m.nH, y = i / m.nx, x = i % m.nx;
-      a = y * m.nx + x;
-      b = a + m.nx;
+  return wallTile;
+}
+
+/** Distance (tiles) from edge e to the nearest marked tile, taking the nearer of its two tiles. */
+int edgeDist(const Grid2 &m, const std::vector<int> &dt, size_t e) {
+  size_t a, b;
+  if (e < m.nH) {
+    const size_t y = e / (m.nx - 1), x = e % (m.nx - 1);
+    a = y * m.nx + x;
+    b = a + 1;
+  } else {
+    const size_t i = e - m.nH, y = i / m.nx, x = i % m.nx;
+    a = y * m.nx + x;
+    b = a + m.nx;
+  }
+  const int da = dt[a], db = dt[b];
+  if (da < 0) {
+    return db;
+  }
+  if (db < 0) {
+    return da;
+  }
+  return std::min(da, db);
+}
+
+/** The distance band (0..5, or 6 for none) a tile distance falls into. */
+int binOf(int dist) {
+  static const int bins[] = {0, 1, 2, 5, 10};
+  if (dist < 0) {
+    return 6;
+  }
+  for (int k = 0; k < 5; ++k) {
+    if (dist <= bins[k]) {
+      return k;
     }
-    const int da = dt[a], db = dt[b];
-    if (da < 0) {
-      return db;
-    }
-    if (db < 0) {
-      return da;
-    }
-    return std::min(da, db);
-  };
-  const int bins[] = {0, 1, 2, 5, 10};
-  const char *binName[] = {"0", "1", "2", "3-5", "6-10", ">10", "none"};
-  auto binOf = [&](int dist) {
-    if (dist < 0) {
-      return 6;
-    }
-    for (int k = 0; k < 5; ++k) {
-      if (dist <= bins[k]) {
-        return k;
-      }
-    }
-    return 5;
-  };
-  // zones
+  }
+  return 5;
+}
+
+/** Names the zones and returns their edge sets: the four fixed ones, then wall and crowd distance bands. */
+std::vector<std::vector<char>> buildZones(const Grid2 &m, Result &r, const ZoneSets &z, const std::vector<char> &wall,
+                                          const std::vector<int> &dWall, const std::vector<int> &dCrowd) {
+  static const char *binName[] = {"0", "1", "2", "3-5", "6-10", ">10", "none"};
   std::vector<std::vector<char>> zs;
   r.zone.push_back("rays of walled-in pin tiles");
-  zs.push_back(zRay);
+  zs.push_back(z.ray);
   r.zone.push_back("boundary edges of crowded pin tiles (top 1%)");
-  zs.push_back(zCrowd);
+  zs.push_back(z.crowd);
   r.zone.push_back("boundary edges of any pin tile");
-  zs.push_back(zPinAdj);
+  zs.push_back(z.pinAdj);
   r.zone.push_back("wall edges themselves");
   zs.push_back(wall);
   for (int k = 0; k < 7; ++k) {
-    std::vector<char> z(m.edges(), 0), z2(m.edges(), 0);
+    std::vector<char> zw(m.edges(), 0), zc(m.edges(), 0);
     for (size_t e = 0; e < m.edges(); ++e) {
-      z[e] = binOf(edgeDist(dWall, e)) == k;
-      z2[e] = binOf(edgeDist(dCrowd, e)) == k;
+      zw[e] = binOf(edgeDist(m, dWall, e)) == k;
+      zc[e] = binOf(edgeDist(m, dCrowd, e)) == k;
     }
     r.zone.push_back(std::string("distance to a wall ") + binName[k]);
-    zs.push_back(z);
+    zs.push_back(zw);
     r.zone.push_back(std::string("distance to a crowded tile ") + binName[k]);
-    zs.push_back(z2);
+    zs.push_back(zc);
   }
+  return zs;
+}
+
+/** Counts the overflowed edges overall and inside each zone. */
+void tallyZones(const Grid2 &m, const std::vector<std::vector<char>> &zs, Result &r) {
   for (size_t e = 0; e < m.edges(); ++e) {
     if (m.use[e] > m.cap[e]) {
       ++r.overEdges;
@@ -432,6 +483,21 @@ Result analyse(const Design &d, const Grid2 &m, int maxRay, double wallFrac = 0.
     r.zOver.push_back(zo);
     r.zUnits.push_back(zu);
   }
+}
+
+Result analyse(const Design &d, const Grid2 &m, int maxRay, double wallFrac = 0.5, bool keepRays = false) {
+  Result r;
+  const RoutingGrid &g = d.grid;
+  const std::vector<char> wall = findWalls(m, wallFrac, r);
+  const TileDemand td = collectDemand(d, m);
+  const long long track = 1 + (g.minSpacing.empty() ? 0 : g.minSpacing[0]);
+  ZoneSets z{std::vector<char>(m.edges(), 0), std::vector<char>(m.edges(), 0), std::vector<char>(m.edges(), 0)};
+  std::vector<std::pair<double, size_t>> press;
+  scanPinTiles(m, wall, td, maxRay, keepRays, r, z, press, track);
+  const std::vector<char> crowdTile = markCrowded(m, press, r, z.crowd);
+  // distances (tiles) to the nearest wall and the nearest crowded tile
+  const std::vector<int> dWall = tileDistance(m, wallTiles(m, wall)), dCrowd = tileDistance(m, crowdTile);
+  tallyZones(m, buildZones(m, r, z, wall, dWall, dCrowd), r);
   return r;
 }
 
