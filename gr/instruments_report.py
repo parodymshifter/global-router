@@ -137,19 +137,23 @@ def line_profile(samples, binary, substr, top):
     return lines.most_common(top)
 
 
-def main():
+def parse_args():
+    """The command line."""
     ap = argparse.ArgumentParser()
     ap.add_argument('trace')
     ap.add_argument('--top', type=int, default=8)
     ap.add_argument('--process', default='', help='process name prefix (default: the busiest process)')
     ap.add_argument('--lines', default='', help='also break down self time by source line inside functions '
                     'whose name contains this text (build with -g and run dsymutil)')
-    a = ap.parse_args()
+    return ap.parse_args()
 
-    # Samples: (time ns, thread, P core?, weight ns, frames leaf first, process)
+
+def read_samples(trace):
+    """The Time Profiler's running samples: (time ns, thread, P core?, weight ns, frames leaf first, process), and the
+    CPU time per process."""
     samples = []
     procs = collections.Counter()
-    for r in rows(export(a.trace, 'time-profile')):
+    for r in rows(export(trace, 'time-profile')):
         t = text_int(r[0])
         thread = r[1].get('fmt', '')
         proc = r[2].get('fmt', '')
@@ -164,19 +168,15 @@ def main():
             fr = [('(no backtrace)', '', '')]
         samples.append((t, thread, 'P Core' in core, w, fr, proc))
         procs[proc] += w
-    if not samples:
-        sys.exit('no running samples in ' + a.trace)
-    proc = next((p for p in procs if p.startswith(a.process)), None) if a.process else procs.most_common(1)[0][0]
-    samples = [s for s in samples if s[5] == proc]
-    samples.sort()
-    binary = proc.split(' (')[0]
-    t0, t1 = samples[0][0], samples[-1][0]
+    return samples, procs
 
-    # Stage intervals from the markers: Begin/End pairs by identifier; the End carries the name.
+
+def read_stages(trace, t0, t1):
+    """Stage intervals [begin, end, name] from the markers (Begin/End pairs by identifier; the End carries the name),
+    and the round events (time, text). Without markers the whole run is one stage."""
     begins, stages, events, seen_marks = {}, [], [], set()
     try:
-        sp = export(a.trace, 'os-signpost')
-        for r in rows(sp):
+        for r in rows(export(trace, 'os-signpost')):
             cols = {c.tag: c for c in r}
             name = cols.get('signpost-name')
             if name is None:
@@ -208,7 +208,11 @@ def main():
         stages = [[t0, t1, '(whole run; no stage markers -- set GR_SIGNPOSTS=1)']]
     elif t1 > stages[-1][1]:
         stages.append([stages[-1][1], t1, '(after the last marker)'])
+    return stages, events
 
+
+def assign_samples(samples, stages, binary):
+    """Per stage and for the whole run ('__all__'): CPU time, P-core time, threads, self time and inclusive time."""
     ends = [s[1] for s in stages]
     per = collections.defaultdict(lambda: {'cpu': 0, 'p': 0, 'self': collections.Counter(),
                                           'incl': collections.Counter(), 'threads': set()})
@@ -227,12 +231,15 @@ def main():
                 if b == binary and n not in seen:
                     seen.add(n)
                     d['incl'][n] += w
-    # CPU Counters template: Apple's top-down split of cycles per 1 ms slice -- useful (retiring),
-    # processing (back-end stalls, where memory waits show), delivery (front-end), discarded (bad
-    # speculation). Absent from Time Profiler traces.
+    return per
+
+
+def read_topdown(trace, proc, ends, nstages):
+    """CPU Counters template: Apple's top-down split of cycles per 1 ms slice -- useful (retiring), processing (back-end
+    stalls, where memory waits show), delivery (front-end), discarded (bad speculation). Absent from Time Profiler traces."""
     topdown = collections.defaultdict(collections.Counter)
     try:
-        for r in rows(export(a.trace, 'MetricAggregationForProcess')):
+        for r in rows(export(trace, 'MetricAggregationForProcess')):
             # columns by position: start time, duration, process, int value, decimal value, metric name
             if len(r) < 6 or r[2].get('fmt') != proc:
                 continue
@@ -244,18 +251,22 @@ def main():
             except (TypeError, ValueError):
                 continue
             t = text_int(r[0])
-            topdown[min(bisect.bisect_left(ends, t), len(stages) - 1)][name] += v
+            topdown[min(bisect.bisect_left(ends, t), nstages - 1)][name] += v
             topdown['__all__'][name] += v
     except subprocess.CalledProcessError:
         pass
-    rounds = collections.defaultdict(collections.Counter)
-    for t, what in events:
-        rounds[min(bisect.bisect_left(ends, t), len(stages) - 1)][what] += 1
+    return topdown
 
-    def ms(ns):
-        return ns / 1e9
 
-    print(f'# Instruments report: {a.trace}\n')
+def ms(ns):
+    """Nanoseconds as seconds (the report's unit)."""
+    return ns / 1e9
+
+
+def print_stage_table(trace_name, proc, samples, stages, per, rounds, t0, t1):
+    """The report's heading and the per-stage table with its total row."""
+    total = per['__all__']
+    print(f'# Instruments report: {trace_name}\n')
     print(f'Process `{proc}`, {len(samples)} running samples, {ms(t1 - t0):.1f} s sampled.\n')
     print('| stage | wall s | CPU s | busy threads | P-core share | threads seen | rounds |')
     print('|---|---|---|---|---|---|---|')
@@ -270,51 +281,85 @@ def main():
     print(f'| **total** | {ms(allwall):.2f} | {ms(total["cpu"]):.2f} | {total["cpu"] / allwall:.2f} | '
           f'{100 * total["p"] / max(total["cpu"], 1):.0f}% | {len(total["threads"])} | |\n')
 
-    def table(title, counter, cpu):
-        print(f'**{title}**\n')
-        print('| function | s | share |')
-        print('|---|---|---|')
-        for name, w in counter.most_common(a.top):
-            print(f'| `{name}` | {ms(w):.2f} | {100 * w / max(cpu, 1):.1f}% |')
-        print()
 
-    if topdown:
-        print('**Where the cycles went** (CPU Counters, top-down; "processing" is back-end stalls,')
-        print('where waiting on memory shows up)\n')
-        print('| stage | useful | processing (back end) | delivery (front end) | discarded |')
-        print('|---|---|---|---|---|')
-        keys = [(k, stages[k][2]) for k in range(len(stages))] + [('__all__', '**total**')]
-        for k, name in keys:
-            c = topdown.get(k)
-            tot = sum(c.values()) if c else 0
-            if not tot:
-                continue
-            print(f'| {name} | ' + ' | '.join(f'{100 * c[m] / tot:.0f}%' for m in
-                                             ('useful', 'processing', 'delivery', 'discarded')) + ' |')
-        print()
+def print_table(title, counter, cpu, top):
+    """One table of the functions with the most time."""
+    print(f'**{title}**\n')
+    print('| function | s | share |')
+    print('|---|---|---|')
+    for name, w in counter.most_common(top):
+        print(f'| `{name}` | {ms(w):.2f} | {100 * w / max(cpu, 1):.1f}% |')
+    print()
+
+
+def print_topdown(topdown, stages):
+    """Where the cycles went, per stage and in total."""
+    if not topdown:
+        return
+    print('**Where the cycles went** (CPU Counters, top-down; "processing" is back-end stalls,')
+    print('where waiting on memory shows up)\n')
+    print('| stage | useful | processing (back end) | delivery (front end) | discarded |')
+    print('|---|---|---|---|---|')
+    keys = [(k, stages[k][2]) for k in range(len(stages))] + [('__all__', '**total**')]
+    for k, name in keys:
+        c = topdown.get(k)
+        tot = sum(c.values()) if c else 0
+        if not tot:
+            continue
+        print(f'| {name} | ' + ' | '.join(f'{100 * c[m] / tot:.0f}%' for m in
+                                         ('useful', 'processing', 'delivery', 'discarded')) + ' |')
+    print()
+
+
+def print_line_profile(a, samples, binary):
+    """Self time by source line inside the functions matching --lines."""
+    lp = line_profile(samples, binary, a.lines, max(a.top, 25))
+    print(f'## Self time by source line in functions matching `{a.lines}`\n')
+    if lp is None:
+        print('(binary not found in the trace)\n')
+        return
+    tot = sum(w for _, w in lp) or 1
+    print('| line | s | share of these |')
+    print('|---|---|---|')
+    for ln, w in lp:
+        print(f'| {ln} | {ms(w):.2f} | {100 * w / tot:.1f}% |')
+    print()
+
+
+def main():
+    """Reads the trace and prints the per-stage report, the whole-run tables and each stage's tables."""
+    a = parse_args()
+    samples, procs = read_samples(a.trace)  # (time ns, thread, P core?, weight ns, frames leaf first, process)
+    if not samples:
+        sys.exit('no running samples in ' + a.trace)
+    proc = next((p for p in procs if p.startswith(a.process)), None) if a.process else procs.most_common(1)[0][0]
+    samples = [s for s in samples if s[5] == proc]
+    samples.sort()
+    binary = proc.split(' (')[0]
+    t0, t1 = samples[0][0], samples[-1][0]
+    stages, events = read_stages(a.trace, t0, t1)
+    ends = [s[1] for s in stages]
+    per = assign_samples(samples, stages, binary)
+    total = per['__all__']
+    topdown = read_topdown(a.trace, proc, ends, len(stages))
+    rounds = collections.defaultdict(collections.Counter)
+    for t, what in events:
+        rounds[min(bisect.bisect_left(ends, t), len(stages) - 1)][what] += 1
+    print_stage_table(a.trace, proc, samples, stages, per, rounds, t0, t1)
+    print_topdown(topdown, stages)
     print('## Whole run\n')
-    table('Self time (where the CPU was)', total['self'], total['cpu'])
-    table('Inclusive time, router functions', total['incl'], total['cpu'])
+    print_table('Self time (where the CPU was)', total['self'], total['cpu'], a.top)
+    print_table('Inclusive time, router functions', total['incl'], total['cpu'], a.top)
     if a.lines:
-        lp = line_profile(samples, binary, a.lines, max(a.top, 25))
-        print(f'## Self time by source line in functions matching `{a.lines}`\n')
-        if lp is None:
-            print('(binary not found in the trace)\n')
-        else:
-            tot = sum(w for _, w in lp) or 1
-            print('| line | s | share of these |')
-            print('|---|---|---|')
-            for ln, w in lp:
-                print(f'| {ln} | {ms(w):.2f} | {100 * w / tot:.1f}% |')
-            print()
+        print_line_profile(a, samples, binary)
     print('## By stage\n')
     for k, (b, e, name) in enumerate(stages):
         d = per[k]
         if d['cpu'] < 0.02 * total['cpu']:
             continue
         print(f'### {name} ({ms(e - b):.2f} s wall, {ms(d["cpu"]):.2f} s CPU)\n')
-        table('Self time', d['self'], d['cpu'])
-        table('Inclusive, router functions', d['incl'], d['cpu'])
+        print_table('Self time', d['self'], d['cpu'], a.top)
+        print_table('Inclusive, router functions', d['incl'], d['cpu'], a.top)
 
 
 if __name__ == '__main__':

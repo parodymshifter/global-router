@@ -221,8 +221,8 @@ public:
 class CpuLocalPatternBackend : public IPatternBackend {
 public:
   std::string name() const override { return "cpu"; }
+  /** Solves every piece of the batch: a straight piece by its one run, any other by the best of its candidates. */
   void solve(const PatternGrid &g, const PatternBatch &b, PatternResult &r) override {
-    const int nx = g.nx;
     size_t n = b.size();
     r.best.assign(n, -1);
     r.cost.assign(n, 0);
@@ -232,78 +232,105 @@ public:
         continue;
       }
       if (x1 == x2 || y1 == y2) {
-        int64_t s = 0;
-        if (y1 == y2) {
-          for (int x = x1 < x2 ? x1 : x2; x < (x1 < x2 ? x2 : x1); ++x) {
-            s += g.h[static_cast<size_t>(y1) * (nx - 1) + x];
-          }
-        } else {
-          for (int y = y1 < y2 ? y1 : y2; y < (y1 < y2 ? y2 : y1); ++y) {
-            s += g.v[static_cast<size_t>(y) * nx + x1];
-          }
-        }
         r.best[i] = 0;
-        r.cost[i] = s;
+        r.cost[i] = straightCost(g, x1, y1, x2, y2);
         continue;
       }
-      const int xlo = x1 < x2 ? x1 : x2, xhi = x1 < x2 ? x2 : x1;
-      const int ylo = y1 < y2 ? y1 : y2, yhi = y1 < y2 ? y2 : y1;
-      const int W = xhi - xlo + 1, H = yhi - ylo + 1;
-      // rp[(y - ylo) * W + (x - xlo)] = h edges (xlo..x-1, y); cp likewise by column.
-      rp_.assign(static_cast<size_t>(W) * H, 0);
-      cp_.assign(static_cast<size_t>(W) * H, 0);
-      for (int y = ylo; y <= yhi; ++y) {
-        int64_t *row = &rp_[static_cast<size_t>(y - ylo) * W];
-        const int64_t *src = &g.h[static_cast<size_t>(y) * (nx - 1)];
-        for (int x = xlo + 1; x <= xhi; ++x) {
-          row[x - xlo] = row[x - xlo - 1] + src[x - 1];
-        }
-      }
-      for (int x = xlo; x <= xhi; ++x) {
-        int64_t *col = &cp_[static_cast<size_t>(x - xlo) * H];
-        for (int y = ylo + 1; y <= yhi; ++y) {
-          col[y - ylo] = col[y - ylo - 1] + g.v[static_cast<size_t>(y - 1) * nx + x];
-        }
-      }
-      auto row = [&](int y, int a, int c) {
-        int lo = a < c ? a : c, hi = a < c ? c : a;
-        const int64_t *p = &rp_[static_cast<size_t>(y - ylo) * W];
-        return p[hi - xlo] - p[lo - xlo];
-      };
-      auto col = [&](int x, int a, int c) {
-        int lo = a < c ? a : c, hi = a < c ? c : a;
-        const int64_t *p = &cp_[static_cast<size_t>(x - xlo) * H];
-        return p[hi - ylo] - p[lo - ylo];
-      };
-      int64_t best = row(y1, x1, x2) + col(x2, y1, y2);
-      int32_t bi = 0;
-      int64_t c = col(x1, y1, y2) + row(y2, x1, x2);
-      if (c < best) {
-        best = c;
-        bi = 1;
-      }
-      int32_t k = 2;
-      int sx = x2 > x1 ? 1 : -1, sy = y2 > y1 ? 1 : -1;
-      for (int m = x1 + sx; m != x2; m += sx, ++k) {
-        c = row(y1, x1, m) + col(m, y1, y2) + row(y2, m, x2);
-        if (c < best) {
-          best = c;
-          bi = k;
-        }
-      }
-      for (int m = y1 + sy; m != y2; m += sy, ++k) {
-        c = col(x1, y1, m) + row(m, x1, x2) + col(x2, m, y2);
-        if (c < best) {
-          best = c;
-          bi = k;
-        }
-      }
-      r.best[i] = bi;
-      r.cost[i] = best;
+      solveBent(g, x1, y1, x2, y2, r.best[i], r.cost[i]);
     }
   }
 
 private:
+  /** Prefix sums over a piece's bounding box: rp[(y - ylo) * W + (x - xlo)] = h edges (xlo..x-1, y); cp likewise by column. */
+  struct Prefix {
+    int xlo, ylo, W, H;
+    const int64_t *rp, *cp;
+    /** Cost of the horizontal run on row y between columns a and c. */
+    int64_t row(int y, int a, int c) const {
+      int lo = a < c ? a : c, hi = a < c ? c : a;
+      const int64_t *p = &rp[static_cast<size_t>(y - ylo) * W];
+      return p[hi - xlo] - p[lo - xlo];
+    }
+    /** Cost of the vertical run on column x between rows a and c. */
+    int64_t col(int x, int a, int c) const {
+      int lo = a < c ? a : c, hi = a < c ? c : a;
+      const int64_t *p = &cp[static_cast<size_t>(x - xlo) * H];
+      return p[hi - ylo] - p[lo - ylo];
+    }
+  };
+
+  /** Cost of a piece whose two ends share a row or a column: the sum of the edges between them. */
+  static int64_t straightCost(const PatternGrid &g, int x1, int y1, int x2, int y2) {
+    const int nx = g.nx;
+    int64_t s = 0;
+    if (y1 == y2) {
+      for (int x = x1 < x2 ? x1 : x2; x < (x1 < x2 ? x2 : x1); ++x) {
+        s += g.h[static_cast<size_t>(y1) * (nx - 1) + x];
+      }
+    } else {
+      for (int y = y1 < y2 ? y1 : y2; y < (y1 < y2 ? y2 : y1); ++y) {
+        s += g.v[static_cast<size_t>(y) * nx + x1];
+      }
+    }
+    return s;
+  }
+
+  /** Fills rp_ and cp_ with the prefix sums of the grid over the box. */
+  void fillPrefix(const PatternGrid &g, int xlo, int xhi, int ylo, int yhi) {
+    const int nx = g.nx, W = xhi - xlo + 1, H = yhi - ylo + 1;
+    rp_.assign(static_cast<size_t>(W) * H, 0);
+    cp_.assign(static_cast<size_t>(W) * H, 0);
+    for (int y = ylo; y <= yhi; ++y) {
+      int64_t *row = &rp_[static_cast<size_t>(y - ylo) * W];
+      const int64_t *src = &g.h[static_cast<size_t>(y) * (nx - 1)];
+      for (int x = xlo + 1; x <= xhi; ++x) {
+        row[x - xlo] = row[x - xlo - 1] + src[x - 1];
+      }
+    }
+    for (int x = xlo; x <= xhi; ++x) {
+      int64_t *col = &cp_[static_cast<size_t>(x - xlo) * H];
+      for (int y = ylo + 1; y <= yhi; ++y) {
+        col[y - ylo] = col[y - ylo - 1] + g.v[static_cast<size_t>(y - 1) * nx + x];
+      }
+    }
+  }
+
+  /** The best of the two L shapes and every Z shape of a piece with distinct rows and columns (strict minimum, first wins). */
+  static void bestPattern(const Prefix &p, int x1, int y1, int x2, int y2, int32_t &bi, int64_t &best) {
+    best = p.row(y1, x1, x2) + p.col(x2, y1, y2);
+    bi = 0;
+    int64_t c = p.col(x1, y1, y2) + p.row(y2, x1, x2);
+    if (c < best) {
+      best = c;
+      bi = 1;
+    }
+    int32_t k = 2;
+    int sx = x2 > x1 ? 1 : -1, sy = y2 > y1 ? 1 : -1;
+    for (int m = x1 + sx; m != x2; m += sx, ++k) {
+      c = p.row(y1, x1, m) + p.col(m, y1, y2) + p.row(y2, m, x2);
+      if (c < best) {
+        best = c;
+        bi = k;
+      }
+    }
+    for (int m = y1 + sy; m != y2; m += sy, ++k) {
+      c = p.col(x1, y1, m) + p.row(m, x1, x2) + p.col(x2, m, y2);
+      if (c < best) {
+        best = c;
+        bi = k;
+      }
+    }
+  }
+
+  /** Solves one piece whose ends differ in both coordinates: builds the box's prefix sums, then picks the best pattern. */
+  void solveBent(const PatternGrid &g, int x1, int y1, int x2, int y2, int32_t &bi, int64_t &best) {
+    const int xlo = x1 < x2 ? x1 : x2, xhi = x1 < x2 ? x2 : x1;
+    const int ylo = y1 < y2 ? y1 : y2, yhi = y1 < y2 ? y2 : y1;
+    fillPrefix(g, xlo, xhi, ylo, yhi);
+    const Prefix p{xlo, ylo, xhi - xlo + 1, yhi - ylo + 1, rp_.data(), cp_.data()};
+    bestPattern(p, x1, y1, x2, y2, bi, best);
+  }
+
   std::vector<int64_t> rp_, cp_;
 };
 

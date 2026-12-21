@@ -118,9 +118,9 @@ def softmax_neg(slacks, gamma):
     return [x / t for x in k]
 
 
-def backprop(nets, cells, inst_cell, w_wns, w_tns, n_end, gamma):
-    """The gradient of S against every pin's arrival time. nets: read_net's lists; inst_cell: {instance: cell};
-    gamma: absolute, in the slacks' unit. Returns (G per net, [g per sink] per net, stats)."""
+def index_pins(nets):
+    """Numbers the pins of read_net's lists. Returns (name, slack per pin, driver pin per net, sink pins per net,
+    pin id by name)."""
     pid, name, slack = {}, [], []
     drv, sinks = [], []
     for pins in nets:
@@ -134,11 +134,21 @@ def backprop(nets, cells, inst_cell, w_wns, w_tns, n_end, gamma):
             ids.append(i)
         drv.append(ids[0] if ids else -1)
         sinks.append(ids[1:])
+    return name, slack, drv, sinks, pid
+
+
+def cell_inputs(pid, inst, thr_b):
+    """The pin ids of the inputs that reach a cell output by a combinational arc, or None."""
+    ins = [pid[f'{inst}/{q}'] for q in sorted(thr_b) if f'{inst}/{q}' in pid]
+    if not ins:  # a bus: its members are named in the .net, not the bus
+        ins = [j for q in sorted(thr_b) for j in [pid.get(f'{inst}/{q}')] if j is not None]
+    return ins or None
+
+
+def classify_pins(name, pid, pred_net, cells, inst_cell):
+    """Per pin: the inputs that reach it through its cell (or None), whether it is an endpoint, and the cell types
+    the Liberty files did not know."""
     P = len(name)
-    pred_net = [-1] * P                  # a sink's driver
-    for d, ss in zip(drv, sinks):
-        for s in ss:
-            pred_net[s] = d
     pred_cell = [None] * P               # a cell output's inputs (combinational arcs)
     end = [False] * P
     unknown = set()
@@ -156,11 +166,13 @@ def backprop(nets, cells, inst_cell, w_wns, w_tns, n_end, gamma):
         if b in chk:
             end[i] = True
         if b in thr:
-            ins = [pid[f'{inst}/{q}'] for q in sorted(thr[b]) if f'{inst}/{q}' in pid]
-            if not ins:  # a bus: its members are named in the .net, not the bus
-                ins = [j for q in sorted(thr[b]) for j in [pid.get(f'{inst}/{q}')] if j is not None]
-            pred_cell[i] = ins or None
-    # topological order of the forward graph (driver -> sink, input -> output); pins on a loop are left out
+            pred_cell[i] = cell_inputs(pid, inst, thr[b])
+    return pred_cell, end, unknown
+
+
+def topological_order(pred_net, pred_cell):
+    """Topological order of the forward graph (driver -> sink, input -> output); pins on a loop are left out."""
+    P = len(pred_net)
     succ = [[] for _ in range(P)]
     indeg = [0] * P
     for i in range(P):
@@ -176,6 +188,32 @@ def backprop(nets, cells, inst_cell, w_wns, w_tns, n_end, gamma):
             if indeg[j] == 0:
                 order.append(j)
         k += 1
+    return order
+
+
+def push_back(g, order, pred_net, pred_cell, slack, gam):
+    """Pushes the endpoint gradients back through the nets and cells, last pin first."""
+    for v in reversed(order):
+        if g[v] == 0.0:
+            continue
+        if pred_net[v] >= 0:
+            g[pred_net[v]] += g[v]
+        if pred_cell[v]:
+            for q, sh in zip(pred_cell[v], softmax_neg([slack[q] for q in pred_cell[v]], gam)):
+                g[q] += g[v] * sh
+
+
+def backprop(nets, cells, inst_cell, w_wns, w_tns, n_end, gamma):
+    """The gradient of S against every pin's arrival time. nets: read_net's lists; inst_cell: {instance: cell};
+    gamma: absolute, in the slacks' unit. Returns (G per net, [g per sink] per net, stats)."""
+    name, slack, drv, sinks, pid = index_pins(nets)
+    P = len(name)
+    pred_net = [-1] * P                  # a sink's driver
+    for d, ss in zip(drv, sinks):
+        for s in ss:
+            pred_net[s] = d
+    pred_cell, end, unknown = classify_pins(name, pid, pred_net, cells, inst_cell)
+    order = topological_order(pred_net, pred_cell)
     # seeds at the failing endpoints
     g = [0.0] * P
     fail = [i for i in range(P) if end[i] and slack[i] < 0]
@@ -185,14 +223,7 @@ def backprop(nets, cells, inst_cell, w_wns, w_tns, n_end, gamma):
         p = softmax_neg([slack[i] for i in fail], gam)
         for i, pe in zip(fail, p):
             g[i] = abs(w_wns) * pe + abs(w_tns) / n_end
-    for v in reversed(order):
-        if g[v] == 0.0:
-            continue
-        if pred_net[v] >= 0:
-            g[pred_net[v]] += g[v]
-        if pred_cell[v]:
-            for q, sh in zip(pred_cell[v], softmax_neg([slack[q] for q in pred_cell[v]], gam)):
-                g[q] += g[v] * sh
+    push_back(g, order, pred_net, pred_cell, slack, gam)
     G = [g[d] if d >= 0 else 0.0 for d in drv]
     gs = [[g[s] for s in ss] for ss in sinks]
     regs = {name[i].rpartition('/')[0] for i in range(P) if end[i] and '/' in name[i]}

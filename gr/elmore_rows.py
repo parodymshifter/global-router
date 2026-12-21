@@ -195,40 +195,41 @@ def read_mult(path):
     return m
 
 
-def build(design_dir, slack_file, mode, out, K, kp, lib=LIBERTY, rc=None, tree=None, pmult=None, grad=None,
-          gq=0.99, gfloor=0.01, gref=0.0):
-    """Write OUT (one '<net index> <row>' line per classed net), and TREE when given; return a one-line summary."""
-    d = design_dir.rstrip('/')
-    name = os.path.basename(d)
-    R, C = rc or layer_rc()
+def read_file_slack(slack_file):
+    """{net index: slack} from the slack file ('none': empty)."""
     file_slack = {}
     if slack_file != 'none':
         for line in open(slack_file):
             if line[0] != '#' and line.strip():
                 a = line.split()
                 file_slack[int(a[0])] = float(a[1])
-    allnets = dict(nets(os.path.join(d, name + '.net')))
+    return file_slack
+
+
+def net_slacks(allnets, file_slack, slack_file, mode):
+    """The slack each net is classed by: the file's (mode replace) or the lower of the .net's and the file's (min)."""
     if slack_file == 'none' or mode == 'min':
         slack = {i: min(p[1] for p in pins) for i, pins in allnets.items() if pins}
         for i, v in file_slack.items():
             if i in slack and v < slack[i]:
                 slack[i] = v
-    elif mode == 'replace':
-        slack = file_slack
-    else:
-        raise ValueError('mode must be replace or min')
-    cls = classes(slack)
-    gw, gcrit = None, {}
-    if grad is not None:  # Part 253: the weights and sink shares from the arc gradient (grad_arcs.py --out)
-        gw, gcrit = read_grad(grad, gq, gfloor, gref)
-    sel = sorted(set(cls) | set(gw or {}))
-    drive, caps = liberty(lib)
-    comp = components(os.path.join(d, name + '.def'))
-    with open(os.path.join(d, name + '.cap')) as f:
+        return slack
+    if mode == 'replace':
+        return file_slack
+    raise ValueError('mode must be replace or min')
+
+
+def gcell_microns(cap_path):
+    """The GCell width in microns, from the third line of the .cap (DEF units 2000 per micron)."""
+    with open(cap_path) as f:
         f.readline()
         f.readline()
-        um = float(f.readline().split()[0]) / 2000.0  # GCell width in microns (DEF units 2000 per micron)
-    cmean = statistics.mean(C[1:])
+        return float(f.readline().split()[0]) / 2000.0
+
+
+def net_electrics(sel, allnets, drive, caps, comp, um, cmean):
+    """Per selected net: the driver's resistance (None if the library lacks it), the capacitance below the wire and the
+    sink capacitances."""
     rdrv, cdown, sinkcap = {}, {}, {}
     for i in sel:
         pins = allnets.get(i)
@@ -247,8 +248,11 @@ def build(design_dir, slack_file, mode, out, K, kp, lib=LIBERTY, rc=None, tree=N
         ys = [q[2][1] for q in pins]
         hp = (max(xs) - min(xs) + max(ys) - min(ys)) * um
         cdown[i] = cs * (1.0 if len(pins) == 2 else 0.5) + hp * cmean / 2.0
-    known = [v for v in rdrv.values() if v is not None]
-    rmed = statistics.median(known) if known else 2.0
+    return rdrv, cdown, sinkcap
+
+
+def write_rows(out, K, kp, slack_file, mode, grad, gq, gfloor, gref, gw, pmult, cls, rdrv, cdown, rmed, R, C):
+    """Writes OUT: a header line, then one '<net index> <row>' line per classed net."""
     cmax = max(C)
     with open(out, 'w') as f:
         f.write(f'# elmore_rows.py: K {K}, kp {kp}, slack {slack_file} ({mode}); {len(cdown)} classed nets'
@@ -261,22 +265,55 @@ def build(design_dir, slack_file, mode, out, K, kp, lib=LIBERTY, rc=None, tree=N
             wt = WEIGHT[cls[i]] if gw is None else gw.get(i, 0.0)
             row = [K * wt * (rd * C[l] + R[l] * cdown[i]) + pm * kp * C[l] / cmax for l in range(len(R))]
             f.write(f'{i} ' + ' '.join(f'{v:.6g}' for v in row) + '\n')
+
+
+def sink_criticality(pins, gcrit_i):
+    """Each sink's share of the net's criticality: the gradient's when it has one for every sink, else by slack."""
+    neg = [max(0.0, -p[1]) for p in pins[1:]]
+    tot = sum(neg)
+    crit = [v / tot for v in neg] if tot > 0 else [1.0 / len(neg)] * len(neg)
+    if gcrit_i is not None and len(gcrit_i) == len(neg):
+        crit = gcrit_i
+    return crit
+
+
+def write_tree(tree, K, kp, slack_file, mode, um, gw, gcrit, cls, allnets, rdrv, cdown, sinkcap, rmed):
+    """Writes the --tree file: the header, then one line per weighted net with its sinks' capacitance and criticality."""
+    with open(tree, 'w') as f:
+        f.write(f'# elmore_rows.py --tree: K {K}, kp {kp}, slack {slack_file} ({mode}); {len(cdown)} classed nets\n')
+        f.write(f'tree {um:.9g} {kp:.9g}\n')
+        for i in sorted(cdown):
+            wt = WEIGHT[cls[i]] if gw is None else gw.get(i, 0.0)
+            if wt <= 0:  # Part 253: no gradient -- the row (the power term) alone
+                continue
+            rd = rdrv[i] if rdrv[i] is not None else rmed
+            crit = sink_criticality(allnets[i], gcrit.get(i))
+            f.write(f'{i} {K * wt:.9g} {rd:.9g} {len(crit)} ' +
+                    ' '.join(f'{k + 1} {sinkcap[i][k]:.9g} {crit[k]:.9g}' for k in range(len(crit))) + '\n')
+
+
+def build(design_dir, slack_file, mode, out, K, kp, lib=LIBERTY, rc=None, tree=None, pmult=None, grad=None,
+          gq=0.99, gfloor=0.01, gref=0.0):
+    """Write OUT (one '<net index> <row>' line per classed net), and TREE when given; return a one-line summary."""
+    d = design_dir.rstrip('/')
+    name = os.path.basename(d)
+    R, C = rc or layer_rc()
+    allnets = dict(nets(os.path.join(d, name + '.net')))
+    slack = net_slacks(allnets, read_file_slack(slack_file), slack_file, mode)
+    cls = classes(slack)
+    gw, gcrit = None, {}
+    if grad is not None:  # Part 253: the weights and sink shares from the arc gradient (grad_arcs.py --out)
+        gw, gcrit = read_grad(grad, gq, gfloor, gref)
+    sel = sorted(set(cls) | set(gw or {}))
+    drive, caps = liberty(lib)
+    comp = components(os.path.join(d, name + '.def'))
+    um = gcell_microns(os.path.join(d, name + '.cap'))
+    rdrv, cdown, sinkcap = net_electrics(sel, allnets, drive, caps, comp, um, statistics.mean(C[1:]))
+    known = [v for v in rdrv.values() if v is not None]
+    rmed = statistics.median(known) if known else 2.0
+    write_rows(out, K, kp, slack_file, mode, grad, gq, gfloor, gref, gw, pmult, cls, rdrv, cdown, rmed, R, C)
     if tree:
-        with open(tree, 'w') as f:
-            f.write(f'# elmore_rows.py --tree: K {K}, kp {kp}, slack {slack_file} ({mode}); {len(cdown)} classed nets\n')
-            f.write(f'tree {um:.9g} {kp:.9g}\n')
-            for i in sorted(cdown):
-                wt = WEIGHT[cls[i]] if gw is None else gw.get(i, 0.0)
-                if wt <= 0:  # Part 253: no gradient -- the row (the power term) alone
-                    continue
-                rd = rdrv[i] if rdrv[i] is not None else rmed
-                neg = [max(0.0, -p[1]) for p in allnets[i][1:]]
-                tot = sum(neg)
-                crit = [v / tot for v in neg] if tot > 0 else [1.0 / len(neg)] * len(neg)
-                if i in gcrit and len(gcrit[i]) == len(neg):
-                    crit = gcrit[i]
-                f.write(f'{i} {K * wt:.9g} {rd:.9g} {len(neg)} ' +
-                        ' '.join(f'{k + 1} {sinkcap[i][k]:.9g} {crit[k]:.9g}' for k in range(len(neg))) + '\n')
+        write_tree(tree, K, kp, slack_file, mode, um, gw, gcrit, cls, allnets, rdrv, cdown, sinkcap, rmed)
     return (f'{len(cdown)} classed nets (1/2/3: ' + '/'.join(str(sum(1 for c in cls.values() if c == k)) for k in (1, 2, 3))
             + f'), {sum(1 for v in rdrv.values() if v is None)} without a library driver (median {rmed:.3f} kOhm used)'
             + (f'; {len(gw)} weighted by the arc gradient, {len(cdown) - len(gw)} power term only' if gw is not None else ''))
@@ -368,7 +405,73 @@ def selftest():
     return ok
 
 
-if __name__ == '__main__':
+def check_number(p, v, what, lo):
+    """Reports through p a K or KP that is not a finite number (above lo when lo is given, else not negative)."""
+    try:
+        x = float(v)
+        if not (x == x and abs(x) != float('inf')) or (lo is not None and not x > lo) or x < 0:
+            raise ValueError
+    except ValueError:
+        p.add(f"{what} must be a number {'> 0' if lo is not None else '>= 0'} (got '{v}')")
+
+
+def check_fraction(p, opts, o, lo, hi):
+    """Reports through p a --grad-q / --grad-floor that is not a number in (lo, hi], and a missing --grad."""
+    try:
+        x = float(opts[o])
+        if not (lo < x <= hi) and not (o == '--grad-floor' and x == 0):
+            raise ValueError
+    except ValueError:
+        p.add(f"{o} must be a number in (0, 1] (got '{opts[o]}')")
+    if '--grad' not in opts:
+        p.add(f'{o} needs --grad')
+
+
+def check_grad_options(p, opts):
+    """Checks the --grad family of options."""
+    if '--grad' in opts:
+        p.need_file(opts['--grad'], '--grad FILE')
+    for o, lo, hi in (('--grad-q', 0.0, 1.0), ('--grad-floor', 0.0, 1.0)):
+        if o in opts:
+            check_fraction(p, opts, o, lo, hi)
+    if '--grad-ref-min' in opts:  # Part 254
+        try:
+            x = float(opts['--grad-ref-min'])
+            if not (x >= 0 and x != float('inf')):
+                raise ValueError
+        except ValueError:
+            p.add(f"--grad-ref-min must be a number >= 0 (got '{opts['--grad-ref-min']}')")
+        if '--grad' not in opts:
+            p.add('--grad-ref-min needs --grad')
+
+
+def check_arguments(p, opts, a):
+    """Checks the positional arguments and every option, reporting every problem through p."""
+    if len(a) not in (6, 7):
+        p.add(f'{len(a)} arguments given; 6 or 7 expected')
+        return
+    d = a[0].rstrip('/')
+    if p.need_dir(d, 'DESIGN_DIR'):
+        for ext in ('.def', '.net', '.cap'):
+            p.need_file(os.path.join(d, os.path.basename(d) + ext), f"the design's {ext} file")
+    if a[1] != 'none':
+        p.need_file(a[1], 'SLACK_FILE')
+    if a[2] not in ('replace', 'min'):
+        p.add(f"MODE must be replace or min (got '{a[2]}')")
+    p.need_output(a[3], 'OUT.rows')
+    for v, what, lo in ((a[4], 'K', 0.0), (a[5], 'KP', None)):
+        check_number(p, v, what, lo)
+    p.need_file(a[6] if len(a) > 6 else LIBERTY, 'LIBERTY')
+    p.need_file(os.path.join(HERE, 'standard25.env'), 'standard25.env (the layer R and C)')
+    if '--tree' in opts:
+        p.need_output(opts['--tree'], '--tree OUT.tree')
+    if '--power-mult' in opts:
+        p.need_file(opts['--power-mult'], '--power-mult FILE')
+    check_grad_options(p, opts)
+
+
+def main():
+    """Checks every argument and input first (Part 216), then writes the rows and prints the summary."""
     if '--selftest' in sys.argv:
         sys.exit(0 if selftest() else 1)
     # Part 216 (the user, 2026-11-24): every argument and input checked first, every problem reported
@@ -377,52 +480,7 @@ if __name__ == '__main__':
                                                         '--grad-q': 'value', '--grad-floor': 'value',
                                                         '--grad-ref-min': 'value'}, None,
                                          'elmore_rows.py')
-    if len(a) not in (6, 7):
-        p.add(f'{len(a)} arguments given; 6 or 7 expected')
-    else:
-        d = a[0].rstrip('/')
-        if p.need_dir(d, 'DESIGN_DIR'):
-            for ext in ('.def', '.net', '.cap'):
-                p.need_file(os.path.join(d, os.path.basename(d) + ext), f"the design's {ext} file")
-        if a[1] != 'none':
-            p.need_file(a[1], 'SLACK_FILE')
-        if a[2] not in ('replace', 'min'):
-            p.add(f"MODE must be replace or min (got '{a[2]}')")
-        p.need_output(a[3], 'OUT.rows')
-        for v, what, lo in ((a[4], 'K', 0.0), (a[5], 'KP', None)):
-            try:
-                x = float(v)
-                if not (x == x and abs(x) != float('inf')) or (lo is not None and not x > lo) or x < 0:
-                    raise ValueError
-            except ValueError:
-                p.add(f"{what} must be a number {'> 0' if lo is not None else '>= 0'} (got '{v}')")
-        p.need_file(a[6] if len(a) > 6 else LIBERTY, 'LIBERTY')
-        p.need_file(os.path.join(HERE, 'standard25.env'), 'standard25.env (the layer R and C)')
-        if '--tree' in opts:
-            p.need_output(opts['--tree'], '--tree OUT.tree')
-        if '--power-mult' in opts:
-            p.need_file(opts['--power-mult'], '--power-mult FILE')
-        if '--grad' in opts:
-            p.need_file(opts['--grad'], '--grad FILE')
-        for o, lo, hi in (('--grad-q', 0.0, 1.0), ('--grad-floor', 0.0, 1.0)):
-            if o in opts:
-                try:
-                    x = float(opts[o])
-                    if not (lo < x <= hi) and not (o == '--grad-floor' and x == 0):
-                        raise ValueError
-                except ValueError:
-                    p.add(f"{o} must be a number in (0, 1] (got '{opts[o]}')")
-                if '--grad' not in opts:
-                    p.add(f'{o} needs --grad')
-        if '--grad-ref-min' in opts:  # Part 254
-            try:
-                x = float(opts['--grad-ref-min'])
-                if not (x >= 0 and x != float('inf')):
-                    raise ValueError
-            except ValueError:
-                p.add(f"--grad-ref-min must be a number >= 0 (got '{opts['--grad-ref-min']}')")
-            if '--grad' not in opts:
-                p.add('--grad-ref-min needs --grad')
+    check_arguments(p, opts, a)
     p.stop_if_any('usage:\n  python3 gr/elmore_rows.py DESIGN_DIR SLACK_FILE|none MODE OUT.rows K KP [LIBERTY] '
                   '[--tree OUT.tree] [--power-mult FILE] [--grad FILE [--grad-q Q] [--grad-floor F] [--grad-ref-min R]]'
                   '  |  --selftest')
@@ -430,3 +488,7 @@ if __name__ == '__main__':
                 tree=opts.get('--tree'), pmult=read_mult(opts['--power-mult']) if '--power-mult' in opts else None,
                 grad=opts.get('--grad'), gq=float(opts.get('--grad-q', 0.99)), gfloor=float(opts.get('--grad-floor', 0.01)),
                 gref=float(opts.get('--grad-ref-min', 0.0))))
+
+
+if __name__ == '__main__':
+    main()

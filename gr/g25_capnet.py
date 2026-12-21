@@ -126,7 +126,8 @@ def read_dump(path):
             pin[3].append(tuple(map(int, t[1:6])))
     return die, tracks, shapes, nets
 
-def main():
+def parse_args():
+    """The command line."""
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--def', dest='deff', required=True); ap.add_argument('--sdc', required=True)
     ap.add_argument('--weights-from', required=True); ap.add_argument('--cap', required=True)
@@ -134,7 +135,11 @@ def main():
     ap.add_argument('--eval-dir', default=EVAL_DIR); ap.add_argument('--openroad', default=OPENROAD)
     ap.add_argument('--expect-cap', help='check: the .cap must equal this file byte for byte (the contest\'s, on its own DEF)')
     ap.add_argument('--expect-net', help='check: the .net must equal this file byte for byte')
-    a = ap.parse_args()
+    return ap.parse_args()
+
+
+def run_openroad(a):
+    """Runs OpenROAD on the DEF in the work folder; returns (work, pin dump path, raw .cap path, return code)."""
     problems = [f'{w}: {p} not found' for w, p in (('--def', a.deff), ('--sdc', a.sdc), ('--weights-from', a.weights_from),
                 ('--eval-dir', a.eval_dir), ('--openroad', a.openroad)) if not os.path.exists(p)]
     if problems:
@@ -151,7 +156,12 @@ def main():
     logtext = open(os.path.join(work, 'openroad.log')).read()
     if 'G25 dump done' not in logtext:
         sys.exit(f'g25_capnet: OpenROAD stopped before the pin dump finished (rc {rc}); see {work}/openroad.log')
-    # .cap: the fork's file, complete (4 header lines + nLayers x (1 + ySize)), with the reference's cost line
+    return work, dump, rawcap, rc
+
+
+def write_cap(a, rawcap, work, rc):
+    """.cap: the fork's file, complete (4 header lines + nLayers x (1 + ySize)), with the reference's cost line.
+    Returns the file's lines and (layers, x size, y size)."""
     raw = open(rawcap).read().split('\n')
     L, X, Y = map(int, raw[0].split())
     need = 2 + L * (1 + Y)
@@ -166,26 +176,66 @@ def main():
     raw[1] = ref[1]
     # the contest's files have no trailing spaces (the fork writes one after every number)
     open(a.cap, 'w').write('\n'.join(l.rstrip() for l in raw).rstrip('\n') + '\n')
-    # .net
-    die, tracks, shapes, nets = read_dump(dump)
-    tile = int(raw[2].split()[0]); XG, YG = X, Y
-    def grid(x, y):
-        gx = math.floor(f32((x - die[0]) // tile)); gy = math.floor(f32((y - die[1]) // tile))
-        if gx >= XG: gx -= 1
-        if gy >= YG: gy -= 1
-        return (gx * tile + tile // 2 + die[0], gy * tile + tile // 2 + die[1])
-    def single_track(boxes, lvl, tp):
-        d, gx, gy = tracks[lvl]; h = d == 'HORIZONTAL'
-        grid_ = gy if h else gx            # [origin, count, step]
-        loc, pitch = grid_[0], (grid_[1] - grid_[0]) if len(grid_) > 1 else 1
-        mn = min(b[1] if h else b[0] for b in boxes); mx = max(b[3] if h else b[2] for b in boxes)
-        if f32(f32(mx - mn) / pitch) <= 3:
-            q = f32(f32(mx - loc) / pitch)
-            nt = math.floor(q) * pitch + loc; nt2 = math.floor(f32(q - 1)) * pitch + loc
-            if mn <= nt <= mx and mn <= nt2 <= mx: return None
-            if mn < nt < mx: return (tp[0], nt) if h else (nt, tp[1])
-            if mn < nt2 < mx: return (tp[0], nt2) if h else (nt2, tp[1])
-        return None
+    return raw, (L, X, Y)
+
+
+def gcell_center(die, tile, size, x, y):
+    """The centre of the GCell holding the point (x, y), in float32 arithmetic as the global router does."""
+    XG, YG = size
+    gx = math.floor(f32((x - die[0]) // tile)); gy = math.floor(f32((y - die[1]) // tile))
+    if gx >= XG: gx -= 1
+    if gy >= YG: gy -= 1
+    return (gx * tile + tile // 2 + die[0], gy * tile + tile // 2 + die[1])
+
+
+def single_track(tracks, boxes, lvl, tp):
+    """pinOverlapsWithSingleTrack: the position a pin moves to when its boxes span one track, or None."""
+    d, gx, gy = tracks[lvl]; h = d == 'HORIZONTAL'
+    grid_ = gy if h else gx            # [origin, count, step]
+    loc, pitch = grid_[0], (grid_[1] - grid_[0]) if len(grid_) > 1 else 1
+    mn = min(b[1] if h else b[0] for b in boxes); mx = max(b[3] if h else b[2] for b in boxes)
+    if f32(f32(mx - mn) / pitch) <= 3:
+        q = f32(f32(mx - loc) / pitch)
+        nt = math.floor(q) * pitch + loc; nt2 = math.floor(f32(q - 1)) * pitch + loc
+        if mn <= nt <= mx and mn <= nt2 <= mx: return None
+        if mn < nt < mx: return (tp[0], nt) if h else (nt, tp[1])
+        if mn < nt2 < mx: return (tp[0], nt2) if h else (nt2, tp[1])
+    return None
+
+
+def pin_rects(pin, shapes):
+    """The layer rectangles of one pin, in die coordinates: a cell pin's master shapes placed, or a port's own."""
+    kind, pn, sl, data, _ = pin
+    if kind != 'I':
+        return data
+    lx, ly, o, mname, mt, w, h = data[:7]; lx, ly, w, h = int(lx), int(ly), int(w), int(h)
+    rects = []
+    for (l, x0, y0, x1, y1) in shapes[mname + '/' + mt]:
+        p0 = XF[o](w, h, x0, y0); p1 = XF[o](w, h, x1, y1)
+        rects.append((l, min(p0[0], p1[0]) + lx, min(p0[1], p1[1]) + ly, max(p0[0], p1[0]) + lx, max(p0[1], p1[1]) + ly))
+    return rects
+
+
+def pin_gcell(rects, tracks, cell):
+    """The GCell of a pin: on its lowest layer, the one with the most box centres (first on ties), moved by the
+    single-track rule. cell(x, y) maps a point to a GCell centre. Returns (centre, lowest layer)."""
+    low = min(r[0] for r in rects)
+    boxes = [r[1:] for r in rects if r[0] == low]
+    pos = [cell((b[0] + b[2]) // 2, (b[1] + b[3]) // 2) for b in boxes]
+    best, votes = None, -1
+    for p in pos:
+        c = pos.count(p)
+        if c > votes: best, votes = p, c
+    tp = single_track(tracks, boxes, low, pos[-1])
+    if tp is not None:
+        g = cell(*tp); h = tracks[low][0] == 'HORIZONTAL'
+        if g != best and ((h and g[1] != best[1]) or (not h and g[0] != best[0])): best = g
+    return best, low
+
+
+def net_lines(nets, tracks, shapes, die, tile, size):
+    """The .net's lines: signal nets with two or more pins, by name, the driver first."""
+    cell = lambda x, y: gcell_center(die, tile, size, x, y)
     out = []
     for name, npins, isclock, pins in sorted(nets, key=lambda n: n[0]):
         if npins < 2 or isclock:
@@ -193,31 +243,17 @@ def main():
         drv = [p for p in pins if p[4]]
         order = drv[:1] + [p for p in pins if p is not (drv[0] if drv else None)]
         out.append(name); out.append('( ')
-        for kind, pn, sl, data, _ in order:
-            if kind == 'I':
-                lx, ly, o, mname, mt, w, h = data[:7]; lx, ly, w, h = int(lx), int(ly), int(w), int(h)
-                rects = []
-                for (l, x0, y0, x1, y1) in shapes[mname + '/' + mt]:
-                    p0 = XF[o](w, h, x0, y0); p1 = XF[o](w, h, x1, y1)
-                    rects.append((l, min(p0[0], p1[0]) + lx, min(p0[1], p1[1]) + ly, max(p0[0], p1[0]) + lx, max(p0[1], p1[1]) + ly))
-            else:
-                rects = data
-            low = min(r[0] for r in rects)
-            boxes = [r[1:] for r in rects if r[0] == low]
-            pos = [grid((b[0] + b[2]) // 2, (b[1] + b[3]) // 2) for b in boxes]
-            best, votes = None, -1
-            for p in pos:
-                c = pos.count(p)
-                if c > votes: best, votes = p, c
-            tp = single_track(boxes, low, pos[-1])
-            if tp is not None:
-                g = grid(*tp); h = tracks[low][0] == 'HORIZONTAL'
-                if g != best and ((h and g[1] != best[1]) or (not h and g[0] != best[0])): best = g
+        for pin in order:
+            best, low = pin_gcell(pin_rects(pin, shapes), tracks, cell)
             gx = (best[0] - die[0]) // tile; gy = (best[1] - die[1]) // tile
-            s = float(sl)  # seconds, STA's raw value (unconstrained: 1e+30)
-            out.append(f'{pn}, {s:g}, [({low - 1}, {gx}, {gy})]')
+            s = float(pin[2])  # seconds, STA's raw value (unconstrained: 1e+30)
+            out.append(f'{pin[1]}, {s:g}, [({low - 1}, {gx}, {gy})]')
         out.append(') ')
-    open(a.net, 'w').write('\n'.join(out) + '\n')
+    return out
+
+
+def compare_expected(a):
+    """Compares each file written with its --expect file; returns how many differ."""
     bad = 0
     for mine, want in ((a.cap, a.expect_cap), (a.net, a.expect_net)):
         if not want:
@@ -231,6 +267,20 @@ def main():
                   f'{x[i] if i < len(x) else "<end>"}\n  want: {y[i] if i < len(y) else "<end>"}')
         else:
             print(f'g25_capnet: {mine} equals {want} byte for byte')
+    return bad
+
+
+def main():
+    """Runs OpenROAD, writes the .cap and the .net, and checks them against the expected files when given."""
+    a = parse_args()
+    work, dump, rawcap, rc = run_openroad(a)
+    raw, (L, X, Y) = write_cap(a, rawcap, work, rc)
+    # .net
+    die, tracks, shapes, nets = read_dump(dump)
+    tile = int(raw[2].split()[0])
+    out = net_lines(nets, tracks, shapes, die, tile, (X, Y))
+    open(a.net, 'w').write('\n'.join(out) + '\n')
+    bad = compare_expected(a)
     print(f'g25_capnet: wrote {a.cap} ({L} x {X} x {Y}) and {a.net} ({sum(1 for l in out if l == "( ")} nets); work {work}')
     return 1 if bad else 0
 

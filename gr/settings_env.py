@@ -284,34 +284,51 @@ def main(argv):
     return 0
 
 
-def selftest():
-    import subprocess
-    import tempfile
-    ok = True
+class Checker:
+    """Counts the self test's checks and prints each as ok or FAIL."""
 
-    def check(cond, what):
-        nonlocal ok
-        ok &= bool(cond)
+    def __init__(self):
+        self.ok = True
+
+    def check(self, cond, what):
+        """Prints one check's result and remembers a failure."""
+        self.ok &= bool(cond)
         print(f"  {'ok  ' if cond else 'FAIL'} {what}")
 
-    d = tempfile.mkdtemp(prefix='settings_env_')
 
-    def w(name, text):
-        p = os.path.join(d, name)
+class Fixture:
+    """The self test's scratch folder and the settings files made in it."""
+
+    def __init__(self):
+        import tempfile
+        self.d = tempfile.mkdtemp(prefix='settings_env_')
+
+    def w(self, name, text):
+        """Writes a file in the folder; returns it as an @file item."""
+        p = os.path.join(self.d, name)
         with open(p, 'w') as f:
             f.write(text)
         return '@' + p
 
-    a = w('a.env', '# a\nXROUTE_A=1\nXROUTE_B=2\n\nXROUTE_P=x;y\n')
-    b = w('b.env', 'override XROUTE_A=5\nXROUTE_C=3\nXROUTE_B=2\n')
-    c = w('c.env', 'XROUTE_A=9\n')
-    dup = w('dup.env', 'XROUTE_A=1\nXROUTE_A=1\n')
-    bad = w('bad.env', 'export XROUTE_A=1\n')
+
+def check_resolution(ck, fx):
+    """Layers: a marked override replaces an earlier value and is reported; clashes stop loading; explicit layers apply."""
+    d, w = fx.d, fx.w
+    fx.a = a = w('a.env', '# a\nXROUTE_A=1\nXROUTE_B=2\n\nXROUTE_P=x;y\n')
+    fx.b = b = w('b.env', 'override XROUTE_A=5\nXROUTE_C=3\nXROUTE_B=2\n')
+    fx.c = c = w('c.env', 'XROUTE_A=9\n')
+    fx.dup = dup = w('dup.env', 'XROUTE_A=1\nXROUTE_A=1\n')
+    fx.bad = bad = w('bad.env', 'export XROUTE_A=1\n')
     fin, src, rep = resolve([a, b])
-    check(fin == {'XROUTE_A': '5', 'XROUTE_B': '2', 'XROUTE_P': 'x;y', 'XROUTE_C': '3'} and
+    ck.check(fin == {'XROUTE_A': '5', 'XROUTE_B': '2', 'XROUTE_P': 'x;y', 'XROUTE_C': '3'} and
           rep == [('XROUTE_A', '1', 'a.env:2', '5', 'b.env:1')],
           'a marked override replaces an earlier file\'s value and is reported; the same value again is no clash')
 
+
+
+def check_clashes(ck, fx):
+    """What stops loading: an unmarked redefinition, a name twice, a bad line, a missing file; explicit values replace."""
+    d, a, b, c, dup, bad = fx.d, fx.a, fx.b, fx.c, fx.dup, fx.bad
     def clash(items, part):
         try:
             resolve(items)
@@ -319,63 +336,74 @@ def selftest():
             return part in str(e)
         return False
 
-    check(clash([a, c], 'c.env:1: XROUTE_A=9 would replace XROUTE_A=1 from a.env:2'),
+    ck.check(clash([a, c], 'c.env:1: XROUTE_A=9 would replace XROUTE_A=1 from a.env:2'),
           'an unmarked redefinition with another value stops loading, naming both lines')
-    check(clash([dup], 'dup.env:2: XROUTE_A is set twice'), 'a name twice in one file stops loading')
-    check(clash([bad], 'bad.env:1: not a NAME=value'), 'a line that is not NAME=value stops loading')
-    check(clash(['@' + os.path.join(d, 'none.env')], 'not found'), 'a missing settings file stops loading')
+    ck.check(clash([dup], 'dup.env:2: XROUTE_A is set twice'), 'a name twice in one file stops loading')
+    ck.check(clash([bad], 'bad.env:1: not a NAME=value'), 'a line that is not NAME=value stops loading')
+    ck.check(clash(['@' + os.path.join(d, 'none.env')], 'not found'), 'a missing settings file stops loading')
     fin, _, rep = resolve([a, c.replace('c.env', 'a.env')[:0] or a, 'XROUTE_A=7'])
-    check(fin['XROUTE_A'] == '7' and rep == [('XROUTE_A', '1', 'a.env:2', '7', 'the command line')],
+    ck.check(fin['XROUTE_A'] == '7' and rep == [('XROUTE_A', '1', 'a.env:2', '7', 'the command line')],
           'an explicit VAR=value replaces a file\'s value, reported (the same file twice is no clash)')
     fin, _, rep = resolve([a], explicit=[('--set', [('XROUTE_B', '4')]), ('this run', [('XROUTE_B', '6')])])
-    check(fin['XROUTE_B'] == '6' and rep == [('XROUTE_B', '2', 'a.env:3', '6', 'this run'),
+    ck.check(fin['XROUTE_B'] == '6' and rep == [('XROUTE_B', '2', 'a.env:3', '6', 'this run'),
                                               ('XROUTE_B', '4', '--set', '6', 'this run')],
           'explicit layers apply in order, each replacement reported against the final value')
+
+def check_clean_environment(ck):
+    """The clean, sealed environment a run gets, and the notes about leaked shell variables."""
     shell = {'PATH': '/bin', 'HOME': '/h', 'LC_ALL': 'C', 'DYLD_LIBRARY_PATH': '/l', 'PD39ROUTE_SLOW_PLATEAU': '3',
              'GR_SIGNPOSTS': '1', 'SLACK_BANDS': '16', 'EDITOR': 'vi', 'KEEP_ROUTE': '1', 'GR_NICE': '0'}
     env = clean_env({'XROUTE_A': '1', 'PD37ROUTE_THREADS': '8'}, {'DESIGN': 'ariane'}, environ=shell)
-    check(env == {'PATH': '/bin', 'HOME': '/h', 'LC_ALL': 'C', 'DYLD_LIBRARY_PATH': '/l', 'XROUTE_A': '1',
+    ck.check(env == {'PATH': '/bin', 'HOME': '/h', 'LC_ALL': 'C', 'DYLD_LIBRARY_PATH': '/l', 'XROUTE_A': '1',
                   'PD37ROUTE_THREADS': '8', SEAL: 'PD37ROUTE_THREADS,XROUTE_A', 'DESIGN': 'ariane'},
           'a clean environment: system variables, the settings, their seal and the helpers -- nothing else from the '
           'shell (no stray setting, no SLACK_BANDS, no EDITOR)')
-    check(notes([], environ=shell) == [
+    ck.check(notes([], environ=shell) == [
         'ignored: GR_SIGNPOSTS=1 in the shell environment (settings come only from settings files and explicit options)',
         'ignored: PD39ROUTE_SLOW_PLATEAU=3 in the shell environment (settings come only from settings files and '
         'explicit options)'], 'every setting-shaped shell variable left out is named as ignored')
     try:
         clean_env({'PATH': '/x'}, environ=shell)
-        check(False, 'a setting named like a system variable is refused')
+        ck.check(False, 'a setting named like a system variable is refused')
     except Clash:
-        check(True, 'a setting named like a system variable is refused')
+        ck.check(True, 'a setting named like a system variable is refused')
     try:
         clean_env({'XROUTE_A': '1'}, {'XROUTE_A': '2'}, environ=shell)
-        check(False, 'a helper variable named like a setting is refused')
+        ck.check(False, 'a helper variable named like a setting is refused')
     except Clash:
-        check(True, 'a helper variable named like a setting is refused')
-    check(clean_env({'KEEP_ROUTE': '1', 'VROUTE_EPS': '0.1'}, environ=shell)[SEAL] == 'VROUTE_EPS',
+        ck.check(True, 'a helper variable named like a setting is refused')
+    ck.check(clean_env({'KEEP_ROUTE': '1', 'VROUTE_EPS': '0.1'}, environ=shell)[SEAL] == 'VROUTE_EPS',
           'only setting-shaped names are sealed (a wrapper variable such as KEEP_ROUTE passes, unsealed)')
-    check('PD39ROUTE_X' not in clean_env({}, environ=shell) and clean_env({}, environ=shell)[SEAL] == '',
+    ck.check('PD39ROUTE_X' not in clean_env({}, environ=shell) and clean_env({}, environ=shell)[SEAL] == '',
           'no settings: an empty seal (the router then expects none)')
+
+def check_command_lines(ck, fx):
+    """The command line: env, run and settings, with a clean sealed environment and the leaked variable named."""
+    import subprocess
+    a, c = fx.a, fx.c
     r = subprocess.run([sys.executable, __file__, 'env', a, 'XROUTE_C=4'], capture_output=True, text=True,
                        env={'PATH': os.environ.get('PATH', '/bin'), 'PD39ROUTE_LEAK': '1'})
     lines = r.stdout.splitlines()
-    check(r.returncode == 0 and 'XROUTE_C=4' in lines and f'{SEAL}=XROUTE_A,XROUTE_B,XROUTE_C,XROUTE_P' in lines
+    ck.check(r.returncode == 0 and 'XROUTE_C=4' in lines and f'{SEAL}=XROUTE_A,XROUTE_B,XROUTE_C,XROUTE_P' in lines
           and not any(l.startswith('PD39ROUTE_LEAK') for l in lines) and 'ignored: PD39ROUTE_LEAK=1' in r.stderr,
           'command line: env prints the clean, sealed environment and names the leaked variable')
     r = subprocess.run([sys.executable, __file__, 'run', a, 'XROUTE_C=4', '--', 'env'], capture_output=True, text=True,
                        env={'PATH': os.environ.get('PATH', '/bin'), 'PD39ROUTE_LEAK': '1'})
-    check(r.returncode == 0 and sorted(x for x in r.stdout.splitlines() if not x.startswith('LC_')) == sorted(
+    ck.check(r.returncode == 0 and sorted(x for x in r.stdout.splitlines() if not x.startswith('LC_')) == sorted(
         [f"PATH={os.environ.get('PATH', '/bin')}", 'XROUTE_A=1', 'XROUTE_B=2', 'XROUTE_P=x;y', 'XROUTE_C=4',
          f'{SEAL}=XROUTE_A,XROUTE_B,XROUTE_C,XROUTE_P']) and 'ignored: PD39ROUTE_LEAK=1' in r.stderr,
           'command line: run gives the command exactly the clean, sealed environment (locale aside: Python sets LC_CTYPE)')
     r = subprocess.run([sys.executable, __file__, 'settings', a, c], capture_output=True, text=True)
-    check(r.returncode == 2 and 'would replace' in r.stderr and not r.stdout, 'command line: a clash exits 2, prints nothing')
+    ck.check(r.returncode == 2 and 'would replace' in r.stderr and not r.stdout, 'command line: a clash exits 2, prints nothing')
+
+def check_repository_files(ck):
+    """The repository's own settings files parse, and every documented stack of them resolves."""
     for f in sorted(os.listdir(HERE)):  # the repository's own settings files, in the stacks the flows use
         if f.endswith('.env'):
             try:
                 parse_file(os.path.join(HERE, f))
             except Clash as e:
-                check(False, f'{f} parses: {e}')
+                ck.check(False, f'{f} parses: {e}')
     stacks = [['@standard.env', '@fast08.env'], ['@standard.env', '@fast08.env', '@speed08.env'],
               ['@standard.env', '@standard24.env', '@fast24.env'],
               ['@standard.env', '@standard24.env', '@fast24.env', '@standard25.env'],
@@ -387,8 +415,12 @@ def selftest():
         except Clash as e:
             good = False
             print(f'    {" ".join(s)}: {e}')
-    check(good, 'every documented stack of the repository\'s settings files resolves (each redefinition marked)')
-    # the record line (2026-12-13): the binary's own hash, the source, the configuration as given and resolved
+    ck.check(good, 'every documented stack of the repository\'s settings files resolves (each redefinition marked)')
+
+def check_record_line(ck, fx):
+    """The record line (2026-12-13): the binary's own hash, the source, the configuration as given and resolved."""
+    d, a, w = fx.d, fx.a, fx.w
+    import subprocess
     fake = os.path.join(d, 'pdXroute')
     w('pdXroute', '#!/bin/sh\nexit 0\n')
     os.chmod(fake, 0o755)
@@ -397,18 +429,29 @@ def selftest():
     import hashlib
     hb = hashlib.sha256(open(fake, 'rb').read()).hexdigest()[:16]
     hs = hashlib.sha256(b'XROUTE_A=1\nXROUTE_B=2\nXROUTE_C=4\nXROUTE_P=x;y\n').hexdigest()[:16]
-    check(r.returncode == 0 and r.stdout.startswith(f'record: router pdXroute ({fake}) sha256 {hb} built ') and
+    ck.check(r.returncode == 0 and r.stdout.startswith(f'record: router pdXroute ({fake}) sha256 {hb} built ') and
           f'config {a} XROUTE_C=4 -> 4 settings sha256 {hs}' in r.stdout and ' source ' in r.stdout,
           'record: names the binary by its hash, the source, and the configuration as given and resolved')
     r = subprocess.run([sys.executable, __file__, 'run', a, '--', fake, 'x'], capture_output=True, text=True)
-    check(r.returncode == 0 and f'record: router pdXroute ({fake}) sha256 {hb}' in r.stderr,
+    ck.check(r.returncode == 0 and f'record: router pdXroute ({fake}) sha256 {hb}' in r.stderr,
           'record: run writes the record line for the router it starts')
     lg = os.path.join(d, 'rec.log')
     r = subprocess.run([sys.executable, __file__, 'env', '--log', lg, '--router', fake, a], capture_output=True, text=True)
-    check(r.returncode == 0 and f'sha256 {hb}' in open(lg).read() and 'record:' not in r.stdout,
+    ck.check(r.returncode == 0 and f'sha256 {hb}' in open(lg).read() and 'record:' not in r.stdout,
           'record: env --router writes it to the log, never into the environment')
-    print('SELF TEST ' + ('PASS' if ok else 'FAIL'))
-    return 0 if ok else 1
+
+def selftest():
+    """Runs every check; 0 when all pass."""
+    ck = Checker()
+    fx = Fixture()
+    check_resolution(ck, fx)
+    check_clashes(ck, fx)
+    check_clean_environment(ck)
+    check_command_lines(ck, fx)
+    check_repository_files(ck)
+    check_record_line(ck, fx)
+    print('SELF TEST ' + ('PASS' if ck.ok else 'FAIL'))
+    return 0 if ck.ok else 1
 
 
 if __name__ == '__main__':

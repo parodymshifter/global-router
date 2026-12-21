@@ -335,15 +335,20 @@ def finish(work, tag, recs, t0, jobs, out, log):
     return best, recs, wall
 
 
-def selftest():
-    ok = True
+class Checker:
+    """Counts the self test's checks and prints each as ok or FAIL."""
 
-    def check(cond, what):
-        nonlocal ok
+    def __init__(self):
+        self.ok = True
+
+    def check(self, cond, what):
+        """Prints one check's result and remembers a failure."""
         print(('  ok   ' if cond else '  FAIL ') + what)
-        ok = ok and cond
+        self.ok = self.ok and cond
 
-    # the selection rule, with made-up summaries: overflow first, then max overflow, then wirelength; status=OK only
+
+def made_up_summaries():
+    """The parsed summary lines the selection rule is tried on: overflow first, then max overflow, then wirelength."""
     lines = ['a_sp64 status=OK of=30 max=2 wl=100 eval_of=30 eval_max=2 eval_wl=100 2d=1 real_s=1 cpu_s=1 rss_mb=1',
              'a_sp56 status=OK of=22 max=4 wl=300 eval_of=22 eval_max=4 eval_wl=300 2d=1 real_s=1 cpu_s=1 rss_mb=1',
              'a_sp80 status=OK of=22 max=2 wl=250 eval_of=22 eval_max=2 eval_wl=250 2d=1 real_s=1 cpu_s=1 rss_mb=1',
@@ -351,12 +356,17 @@ def selftest():
              'a_sp60 status=DISAGREE of=10 max=2 wl=50 eval_of=12 eval_max=2 eval_wl=50 2d=1 real_s=1 cpu_s=1 rss_mb=1',
              'a_sp72 status=ILLEGAL of=0 max=0 wl=10 eval_of=0 eval_max=0 eval_wl=10 2d=1 real_s=1 cpu_s=1 rss_mb=1']
     recs = [parse_summary(l) for l in lines]
+    return [parse_summary(l) for l in lines]
+
+
+def check_layers(c):
+    """The job line's layers: a value a later layer replaces is reported, so it can be logged as ignored (Part 257)."""
     # Part 257: the job line's layers -- a value a later layer replaces is reported (so it can be logged as ignored)
     fin, rep_ = setting_layers(['@standard.env', '@fast08.env', '@speed08.env'], [], ['PD38ROUTE_SLOW_SPREAD=56'])
-    check(fin['PD38ROUTE_SLOW_SPREAD'] == '56' and ('PD38ROUTE_SLOW_SPREAD', '64', '@fast08.env', '56', 'this run')
+    c.check(fin['PD38ROUTE_SLOW_SPREAD'] == '56' and ('PD38ROUTE_SLOW_SPREAD', '64', '@fast08.env', '56', 'this run')
           in rep_, "layers: fast08.env's spread is replaced by the run's own, and reported")
     fin, rep_ = setting_layers(['@standard.env'], ['PD39ROUTE_SEARCH_BIDIR=0'], [NOSLOW])
-    check(fin['PD39ROUTE_SEARCH_BIDIR'] == '0' and fin['VROUTE_SLOW_ROUNDS'] == '0' and
+    c.check(fin['PD39ROUTE_SEARCH_BIDIR'] == '0' and fin['VROUTE_SLOW_ROUNDS'] == '0' and
           ('VROUTE_SLOW_ROUNDS', '150', '@standard.env', '0', 'this run') in rep_ and
           ('PD39ROUTE_SEARCH_BIDIR', '2', 'the driver (two-ended search, Part 202)', '0', '--set') in rep_,
           'layers: --set wins over the driver; the run without the slow tier replaces the rounds, reported')
@@ -364,26 +374,37 @@ def selftest():
     try:  # a settings file asking for the one-ended search is overridden by the driver's pair: reported
         open(tmp_env, 'w').write('PD39ROUTE_SEARCH_BIDIR=0\n')
         fin, rep_ = setting_layers(['@standard.env', '@.selftest_bidir0.env'], [], [])
-        check(fin['PD39ROUTE_SEARCH_BIDIR'] == '2' and ('PD39ROUTE_SEARCH_BIDIR', '0', '@.selftest_bidir0.env', '2',
+        c.check(fin['PD39ROUTE_SEARCH_BIDIR'] == '2' and ('PD39ROUTE_SEARCH_BIDIR', '0', '@.selftest_bidir0.env', '2',
               'the driver (two-ended search, Part 202)') in rep_, "layers: a settings file's BIDIR=0 is replaced, "
               'and reported as ignored')
     finally:
         os.remove(tmp_env)
+
+
+def check_ignored_log_and_command_line(c):
+    """The ignored-settings log names both; the command line refuses a repeated spread and a per-run --set."""
     msgs = []
     ignored_settings_log(['@standard.env', '@fast08.env'], [], ['64'], True, msgs.append)
-    check(any('PD38ROUTE_SLOW_SPREAD=64 from @fast08.env' in m and 'its own spread' in m for m in msgs) and
+    c.check(any('PD38ROUTE_SLOW_SPREAD=64 from @fast08.env' in m and 'its own spread' in m for m in msgs) and
           any('there is no slow tier' in m for m in msgs), 'the ignored-settings log names both')
     r = subprocess.run([sys.executable, os.path.abspath(__file__), '/nonexistent/x.gr', tempfile.gettempdir(),
                         '--spreads', '64,56,64', '--set', 'PD38ROUTE_SLOW_SPREAD=64', 'VROUTE_SLOW_ROUNDS=0'],
                        capture_output=True, text=True)
-    check(r.returncode != 0 and '--spreads repeats 64' in r.stderr + r.stdout and
+    c.check(r.returncode != 0 and '--spreads repeats 64' in r.stderr + r.stdout and
           '--set PD38ROUTE_SLOW_SPREAD=64' in r.stderr + r.stdout and '--set VROUTE_SLOW_ROUNDS=0' in r.stderr + r.stdout,
           'the command line: a repeated spread and --set of a per-run setting are refused before any run')
+
+
+def check_selection(c, recs):
+    """The selection rule, with made-up summaries: status=OK only, overflow first."""
     b = best_of(recs)
-    check(b is not None and b['name'] == 'a_sp68', 'selection: overflow, then max overflow, then wirelength, among '
+    c.check(b is not None and b['name'] == 'a_sp68', 'selection: overflow, then max overflow, then wirelength, among '
           'status=OK only (a lower-overflow run that failed its checks is never kept)')
-    check(best_of(recs[4:]) is None, 'selection: nothing kept when no run passed its checks')
-    # the shared queue (Part 255), with a stand-in for the router: each run's outcome and time are given per design
+    c.check(best_of(recs[4:]) is None, 'selection: nothing kept when no run passed its checks')
+
+
+def check_queue(c):
+    """The shared queue (Part 255), with a stand-in for the router: each run's outcome and time are given per design."""
     outcome = {'zeroA': {'noslow': (0, 300)}, 'resB': {'noslow': (40, 100), 'sp64': (30, 150), 'sp56': (20, 160),
                                                          'sp80': (25, 170)},
                'zeroC': {'noslow': (0, 50)}, 'resD': {'noslow': (90, 900), 'sp64': (60, 1500), 'sp56': (50, 1400),
@@ -405,85 +426,113 @@ def selftest():
         want = [('zeroA', 'noslow'), ('resB', 'noslow'), ('zeroC', 'noslow'), ('resD', 'noslow'),  # stage 0, given order
                 ('resD', 'sp64'), ('resB', 'sp64'),                                                # stage 1, longest first
                 ('resD', 'sp56'), ('resD', 'sp80'), ('resB', 'sp56'), ('resB', 'sp80')]            # stage 2, longest first
-        check(order == want, 'queue: every no-slow-tier run first, then first spreads, then reorderings, longest design '
+        c.check(order == want, 'queue: every no-slow-tier run first, then first spreads, then reorderings, longest design '
               'first within a stage: ' + ' '.join(f'{t}/{l}' for t, l in order))
         kept = {d.tag: (desc(d.result[0]), len(d.result[1])) for d in designs}
-        check(kept == {'zeroA': ('no slow tier', 1), 'zeroC': ('no slow tier', 1), 'resB': ('spread 56', 4),
+        c.check(kept == {'zeroA': ('no slow tier', 1), 'zeroC': ('no slow tier', 1), 'resB': ('spread 56', 4),
                        'resD': ('spread 56', 4)}, f'queue: each design keeps its own best, zero designs run once: {kept}')
-        check(all(os.path.exists(os.path.join(d.work, 'portfolio.tsv')) for d in designs),
+        c.check(all(os.path.exists(os.path.join(d.work, 'portfolio.tsv')) for d in designs),
               'queue: every design writes its own portfolio.tsv')
-    # end to end on two small synthetic designs (the router's own short test settings)
+
+
+def newest_router():
+    """The newest pd39route build present, as ./name."""
     router = './pd39route'
     for cand in sorted((f for f in os.listdir(GR) if re.fullmatch(r'pd39route(\.p\d+\w*)?', f)), reverse=True):
         if os.access(os.path.join(GR, cand), os.X_OK):
             router = './' + cand  # the newest build present
             break
+    return router
+
+
+def check_spread_runs(c, tmp, router, short):
+    """End to end on two small synthetic designs (the router's own short test settings): one with residue, one light."""
+    for name, args in (('residue', (60, 60, 4, 2200, 11)), ('light', (60, 60, 4, 1500, 11))):
+        gr = os.path.join(tmp, name + '.gr')
+        with open(gr, 'w') as f:
+            subprocess.run([sys.executable, os.path.join(GR, '..', 'perf', 'gen_synth.py')] + [str(a) for a in args],
+                           stdout=f, check=True)
+        work = os.path.join(tmp, name)
+        out = os.path.join(tmp, name + '.best.route')
+        best, recs, _ = portfolio(gr, work, out=out, spreads='64,56,80', jobs=3, router=router, sets=short,
+                                  log=lambda s: print('    ' + s), noslow_first=False)
+        oks = [r for r in recs if r.get('status') == 'OK']
+        if name == 'residue':
+            check_residue_run(c, work, out, best, recs, oks)
+        else:
+            c.check(len(recs) == 1 and best is not None and int(best['of']) == 0,
+                    f"light design: zero overflow at the first spread, so one run only ({len(recs)} runs, overflow "
+                    f"{best['of'] if best else '?'})")
+
+
+def check_residue_run(c, work, out, best, recs, oks):
+    """The residue design: three runs, the best kept, --out written, portfolio.tsv complete."""
+    c.check(len(recs) == 3 and len(oks) == 3, f'residue design: three runs, all status=OK ({len(oks)} of {len(recs)})')
+    c.check(best is not None and key(best) == min(key(r) for r in oks),
+            'residue design: the kept run is the best by (overflow, max, wirelength): '
+            + ', '.join(f"{r['spread']}: {r['of']}" for r in recs))
+    kept = os.path.join(work, best['name'] + '.route.gz') if best else ''
+    c.check(bool(best) and os.path.exists(out) and gzip.open(kept, 'rb').read() == open(out, 'rb').read(),
+            'residue design: --out is the kept run\'s route')
+    tsv = open(os.path.join(work, 'portfolio.tsv')).read()
+    rows = [l.split('\t') for l in tsv.splitlines()[1:] if not l.startswith('#')]
+    c.check(len(rows) == 3 and sum(r[-1] == 'kept' for r in rows) == 1,
+            'residue design: portfolio.tsv lists every run and marks one')
+
+
+def check_noslow_first(c, tmp, router, short):
+    """Step 0 (Part 249, the default): the no-slow-tier run alone where it reaches zero, else it competes with the spreads."""
+    for name in ('light', 'residue'):
+        gr = os.path.join(tmp, name + '.gr')
+        work = os.path.join(tmp, name + '_ns')
+        best, recs, _ = portfolio(gr, work, spreads='64,56,80', jobs=3, router=router, sets=short,
+                                  log=lambda s: print('    ' + s), noslow_first=True)
+        ns = [r for r in recs if r['spread'] == 'noslow']
+        c.check(len(ns) == 1 and recs[0] is ns[0], f'{name} design, --noslow-first: the no-slow-tier run comes first')
+        if ns and ns[0].get('status') == 'OK' and int(ns[0]['of']) == 0:
+            c.check(len(recs) == 1 and best is ns[0], f'{name} design, --noslow-first: zero without the slow tier, '
+                    f'so one run only ({len(recs)} runs)')
+        else:
+            oks = [r for r in recs if r.get('status') == 'OK']
+            c.check(len(recs) == 4 and best is not None and key(best) == min(key(r) for r in oks),
+                    f'{name} design, --noslow-first: above zero ({ns[0].get("of") if ns else "?"}), so the three '
+                    f'spreads follow and the best of all four is kept: ' + ', '.join(f"{r['spread']}: {r['of']}" for r in recs))
+        if name == 'light':
+            c.check(bool(ns) and ns[0].get('status') == 'OK' and int(ns[0]['of']) == 0,
+                    'light design, --noslow-first: zero without the slow tier')
+        tsv = open(os.path.join(work, 'portfolio.tsv')).read()
+        c.check('noslow\t' in tsv, f'{name} design, --noslow-first: portfolio.tsv lists the no-slow-tier run')
+
+
+def selftest():
+    """Runs every check; True when all pass."""
+    c = Checker()
+    recs = made_up_summaries()
+    check_layers(c)
+    check_ignored_log_and_command_line(c)
+    check_selection(c, recs)
+    check_queue(c)
+    router = newest_router()
     short = ['VROUTE_FAST_ROUNDS=6', 'VROUTE_SLOW_ROUNDS=30', 'PD5ROUTE_REGION_ROUNDS=40', 'PD4ROUTE_REFINE_ITERS=6']
     with tempfile.TemporaryDirectory(prefix='reorder_portfolio_') as tmp:
         if ' ' in tmp:
             print('  skip end-to-end: the temporary folder has a space in its path')
-            return ok
-        for name, args in (('residue', (60, 60, 4, 2200, 11)), ('light', (60, 60, 4, 1500, 11))):
-            gr = os.path.join(tmp, name + '.gr')
-            with open(gr, 'w') as f:
-                subprocess.run([sys.executable, os.path.join(GR, '..', 'perf', 'gen_synth.py')] + [str(a) for a in args],
-                               stdout=f, check=True)
-            work = os.path.join(tmp, name)
-            out = os.path.join(tmp, name + '.best.route')
-            best, recs, _ = portfolio(gr, work, out=out, spreads='64,56,80', jobs=3, router=router, sets=short,
-                                      log=lambda s: print('    ' + s), noslow_first=False)
-            oks = [r for r in recs if r.get('status') == 'OK']
-            if name == 'residue':
-                check(len(recs) == 3 and len(oks) == 3, f'residue design: three runs, all status=OK ({len(oks)} of {len(recs)})')
-                check(best is not None and key(best) == min(key(r) for r in oks),
-                      'residue design: the kept run is the best by (overflow, max, wirelength): '
-                      + ', '.join(f"{r['spread']}: {r['of']}" for r in recs))
-                kept = os.path.join(work, best['name'] + '.route.gz') if best else ''
-                check(bool(best) and os.path.exists(out) and gzip.open(kept, 'rb').read() == open(out, 'rb').read(),
-                      'residue design: --out is the kept run\'s route')
-                tsv = open(os.path.join(work, 'portfolio.tsv')).read()
-                rows = [l.split('\t') for l in tsv.splitlines()[1:] if not l.startswith('#')]
-                check(len(rows) == 3 and sum(r[-1] == 'kept' for r in rows) == 1,
-                      'residue design: portfolio.tsv lists every run and marks one')
-            else:
-                check(len(recs) == 1 and best is not None and int(best['of']) == 0,
-                      f"light design: zero overflow at the first spread, so one run only ({len(recs)} runs, overflow "
-                      f"{best['of'] if best else '?'})")
-        # step 0 (Part 249, the default): the no-slow-tier run alone where it reaches zero, else it competes with the spreads
-        for name in ('light', 'residue'):
-            gr = os.path.join(tmp, name + '.gr')
-            work = os.path.join(tmp, name + '_ns')
-            best, recs, _ = portfolio(gr, work, spreads='64,56,80', jobs=3, router=router, sets=short,
-                                      log=lambda s: print('    ' + s), noslow_first=True)
-            ns = [r for r in recs if r['spread'] == 'noslow']
-            check(len(ns) == 1 and recs[0] is ns[0], f'{name} design, --noslow-first: the no-slow-tier run comes first')
-            if ns and ns[0].get('status') == 'OK' and int(ns[0]['of']) == 0:
-                check(len(recs) == 1 and best is ns[0], f'{name} design, --noslow-first: zero without the slow tier, '
-                      f'so one run only ({len(recs)} runs)')
-            else:
-                oks = [r for r in recs if r.get('status') == 'OK']
-                check(len(recs) == 4 and best is not None and key(best) == min(key(r) for r in oks),
-                      f'{name} design, --noslow-first: above zero ({ns[0].get("of") if ns else "?"}), so the three '
-                      f'spreads follow and the best of all four is kept: ' + ', '.join(f"{r['spread']}: {r['of']}" for r in recs))
-            if name == 'light':
-                check(bool(ns) and ns[0].get('status') == 'OK' and int(ns[0]['of']) == 0,
-                      'light design, --noslow-first: zero without the slow tier')
-            tsv = open(os.path.join(work, 'portfolio.tsv')).read()
-            check('noslow\t' in tsv, f'{name} design, --noslow-first: portfolio.tsv lists the no-slow-tier run')
-    return ok
+            return c.ok
+        check_spread_runs(c, tmp, router, short)
+        check_noslow_first(c, tmp, router, short)
+    return c.ok
 
 
-def main():
-    if '--selftest' in sys.argv:
-        good = selftest()
-        print('SELF TEST PASS' if good else 'SELF TEST FAIL')
-        raise SystemExit(0 if good else 1)
-    import flowcheck  # Part 216 (the user, 2026-11-24): every option and input checked first, every problem reported
+class Parser(argparse.ArgumentParser):
+    """An argument parser that raises instead of exiting, so every problem is collected with the others."""
 
-    class Parser(argparse.ArgumentParser):
-        def error(self, message):  # collected below, with every other problem, instead of ending at the first
-            raise ValueError(message)
-    ap = Parser(description=__doc__.split('\n\n')[0], allow_abbrev=False)  # an abbreviation is not an option
+    def error(self, message):
+        raise ValueError(message)
+
+
+def build_parser():
+    """The command line of the portfolio driver (an abbreviation is not an option)."""
+    ap = Parser(description=__doc__.split('\n\n')[0], allow_abbrev=False)
     ap.add_argument('paths', nargs='+', metavar='PATH',
                     help='one or more ISPD 2008 designs (.gr), then the folder for the runs, their checks and portfolio.tsv '
                          '(no spaces); with several designs, one subfolder each and suite.tsv')
@@ -498,15 +547,11 @@ def main():
     ap.add_argument('--noslow-first', action=argparse.BooleanOptionalAction, default=True,
                     help='route once without the slow tier first; stop there at zero overflow, else it competes with the '
                          'reorderings (Part 249; the default -- --no-noslow-first runs the reorderings alone)')
-    p = flowcheck.Problems('reorder_portfolio.py')
-    try:
-        a, unknown = ap.parse_known_args()
-    except ValueError as e:
-        p.add(str(e))
-        p.stop_if_any(ap.format_usage())
-    for u in unknown:
-        p.add(f'unknown option {u}' if u.startswith('-') else f'unexpected argument {u}')
-    designs, work = a.paths[:-1], a.paths[-1]
+    return ap
+
+
+def check_paths(p, a, designs, work):
+    """Checks the designs, the work folder and --out."""
     if not designs:
         p.add('give at least one design and then WORK_DIR')
     for g in designs:
@@ -522,6 +567,10 @@ def main():
             p.add('--out is for one design; with several, each kept route goes in WORK_DIR/<design>.best.route.gz')
         else:
             p.need_output(a.out, '--out')
+
+
+def check_spreads_and_sets(p, a):
+    """Checks --spreads (tile sides, none repeated) and that --set does not replace a setting the portfolio sets per run."""
     try:
         if not all(int(x) >= 0 for x in a.spreads.split(',')) or not a.spreads.split(','):
             raise ValueError
@@ -538,6 +587,10 @@ def main():
                   + '); --set would make every run the same')
     if not 1 <= a.jobs <= 3:
         p.add(f'--jobs takes 1 to 3 (the machine-wide cap; got {a.jobs})')
+
+
+def check_router_and_settings(p, a):
+    """Checks the settings files and items, the settings as a run gets them, and what the router says about them."""
     router = a.router if os.path.isabs(a.router) else os.path.join(GR, a.router)
     env = {}
     for item in a.settings + a.sets:
@@ -554,7 +607,35 @@ def main():
         for line in r.stdout.splitlines():
             if line.startswith('problem: '):
                 p.add('the router refuses its settings: ' + line[len('problem: '):])
+
+
+def parse_and_check(ap):
+    """Part 216 (the user, 2026-11-24): every option and input checked first, every problem reported together."""
+    import flowcheck
+    p = flowcheck.Problems('reorder_portfolio.py')
+    try:
+        a, unknown = ap.parse_known_args()
+    except ValueError as e:
+        p.add(str(e))
+        p.stop_if_any(ap.format_usage())
+    for u in unknown:
+        p.add(f'unknown option {u}' if u.startswith('-') else f'unexpected argument {u}')
+    designs, work = a.paths[:-1], a.paths[-1]
+    check_paths(p, a, designs, work)
+    check_spreads_and_sets(p, a)
+    check_router_and_settings(p, a)
     p.stop_if_any(ap.format_usage())
+    return a, designs, work
+
+
+def main():
+    """Checks everything, then runs the portfolio on one design or the suite on several."""
+    if '--selftest' in sys.argv:
+        good = selftest()
+        print('SELF TEST PASS' if good else 'SELF TEST FAIL')
+        raise SystemExit(0 if good else 1)
+    ap = build_parser()
+    a, designs, work = parse_and_check(ap)
 
     def log(s):
         print(f'{time.strftime("%Y-%m-%d %H:%M:%S")} {s}', flush=True)

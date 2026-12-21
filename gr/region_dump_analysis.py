@@ -93,87 +93,132 @@ def read_dump(path):
     return head, totals, over, reroutes
 
 
-def main():
-    prefix = sys.argv[1]
+def read_finals(path):
+    """Each variant's spec, region result and final 2D overflow from the run's log ("late-stage portfolio: variant")."""
     finals = {}
-    if len(sys.argv) > 2:
-        for line in open(sys.argv[2], errors='replace'):
-            m = re.match(r'late-stage portfolio: variant (\d+) \((.*?)\): region (\d+) -> (\d+) in (\d+) rounds, '
-                         r'then 2D overflow (\d+)', line)
-            if m:
-                finals['A' + m.group(1)] = (m.group(2), int(m.group(4)), int(m.group(6)))
+    for line in open(path, errors='replace'):
+        m = re.match(r'late-stage portfolio: variant (\d+) \((.*?)\): region (\d+) -> (\d+) in (\d+) rounds, '
+                     r'then 2D overflow (\d+)', line)
+        if m:
+            finals['A' + m.group(1)] = (m.group(2), int(m.group(4)), int(m.group(6)))
+    return finals
+
+
+def best_so_far(totals, rounds):
+    """The lowest total overflow seen up to each round."""
+    best = []
+    b = math.inf
+    for r in range(rounds):
+        b = min(b, totals.get(r, b))
+        best.append(b)
+    return best
+
+
+def window_shares(over, rounds, best, tag, windowRows):
+    """Per window: the excess-weighted shares of stuck, oscillating and transient edges and the next window's gain.
+
+    Appends one (tag, window, oscillating share, stuck share, gain) row per window to windowRows."""
+    shares = []
+    for w0 in range(0, rounds - WIN + 1, WIN):
+        cls = defaultdict(float)
+        nedge = defaultdict(int)
+        for e, rec in over.items():
+            ser = [1 if (w0 + t) in rec else 0 for t in range(WIN)]
+            if not any(ser):
+                continue
+            weight = sum(rec.get(w0 + t, 0) for t in range(WIN))
+            c = classify(ser)
+            cls[c] += weight
+            nedge[c] += 1
+        tot = sum(cls.values()) or 1
+        s = {k: cls[k] / tot for k in ('stuck', 'oscillating', 'transient')}
+        gain = None
+        if w0 + 2 * WIN <= rounds:
+            gain = best[w0 + WIN - 1] - best[w0 + 2 * WIN - 1]
+        shares.append((w0, s, dict(nedge), gain))
+        windowRows.append((tag, w0, s['oscillating'], s['stuck'], gain))
+    return shares
+
+
+def print_shares(shares):
+    """Prints the first three and last two windows."""
+    for w0, s, ne, gain in shares[:3] + shares[-2:]:
+        print(f'   rounds {w0:3d}-{w0 + WIN - 1:3d}: excess-weighted stuck {s["stuck"]:.2f} oscillating '
+              f'{s["oscillating"]:.2f} transient {s["transient"]:.2f}; edges {ne.get("stuck", 0)}/'
+              f'{ne.get("oscillating", 0)}/{ne.get("transient", 0)}; best-overflow gain over the next window '
+              f'{gain}')
+
+
+def print_halo(reroutes):
+    """Halo against margin over the late reroutes that had an over-capacity edge."""
+    rr = [x for x in reroutes if x[4] > 0]
+    late = [x for x in rr if x[0] >= 50]
+    if not late:
+        return
+    over_m = [x for x in late if x[4] > x[1]]
+    lim = lambda xs: sum(x[2] for x in xs) / len(xs) if xs else float('nan')
+    pops = sum(x[3] for x in late) or 1
+    wide = sum(x[3] for x in late if x[1] >= 4 * x[4])
+    halos = sorted(x[4] for x in late)
+    q = lambda p: halos[min(len(halos) - 1, int(p * len(halos)))]
+    print(f'   halo (reroutes with an over-capacity edge, rounds >= 50: {len(late)}): median {q(0.5)}, '
+          f'p90 {q(0.9)}, p99 {q(0.99)}, max {halos[-1]}; halo > margin in {len(over_m)} '
+          f'({100 * len(over_m) / len(late):.1f}%)')
+    print(f'   box-limited share: halo > margin {lim(over_m):.2f}, halo <= margin '
+          f'{lim([x for x in late if x[4] <= x[1]]):.2f}; work in boxes >= 4x the halo: '
+          f'{100 * wide / pops:.1f}% of pops')
+
+
+def analyse_variant(prefix, tag, finals, perVariant, windowRows):
+    """Reads one variant's dump and prints its edge behaviour and halo report."""
+    head, totals, over, reroutes = read_dump(f'{prefix}.{tag}.txt')
+    rounds = max(totals) + 1 if totals else 0
+    spec, region_after, final = finals.get(tag, ('?', None, None))
+    print(f'\n== {tag} ({spec}): {rounds} rounds; {head}')
+    print(f'   region best {region_after}, then 2D overflow after refinement {final}')
+    shares = window_shares(over, rounds, best_so_far(totals, rounds), tag, windowRows)
+    print_shares(shares)
+    print_halo(reroutes)  # halo vs margin
+    perVariant[tag] = (final, shares[0][1] if shares else None)
+
+
+def print_across_variants(perVariant):
+    """1b: window 0's shares against each variant's final overflow."""
+    vs = [(t, f, s) for t, (f, s) in perVariant.items() if f is not None and s]
+    if len(vs) < 3:
+        return
+    print('\n== window 0 (rounds 0-49) against each variant\'s final 2D overflow')
+    for t, f, s in vs:
+        print(f'   {t}: final {f}; oscillating {s["oscillating"]:.3f}, stuck {s["stuck"]:.3f}')
+    r1 = spearman([s['oscillating'] for _, _, s in vs], [f for _, f, _ in vs])
+    r2 = spearman([s['stuck'] for _, _, s in vs], [f for _, f, _ in vs])
+    print(f'   Spearman (n {len(vs)}): oscillating vs final {r1}, stuck vs final {r2}')
+
+
+def print_across_windows(windowRows):
+    """Every window of every variant: do the oscillating and stuck shares predict the next window's gain."""
+    rows = [r for r in windowRows if r[4] is not None]
+    if len(rows) < 6:
+        return
+    r = spearman([x[2] for x in rows], [x[4] for x in rows])
+    r2 = spearman([x[3] for x in rows], [x[4] for x in rows])
+    f2 = lambda v: 'undefined (constant)' if v is None else f'{v:.2f}'
+    print(f'\n== every window of every variant (n {len(rows)}): oscillating share vs next window\'s gain '
+          f'Spearman {f2(r)}; stuck share vs next gain {f2(r2)}')
+
+
+def main():
+    """Analyses every variant's dump under the prefix, then the variants and windows together."""
+    prefix = sys.argv[1]
+    finals = read_finals(sys.argv[2]) if len(sys.argv) > 2 else {}
     tags = [t for t in ['A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A'] if _exists(f'{prefix}.{t}.txt')]
     perVariant = {}
     windowRows = []  # (tag, window, oscShare, stuckShare, gainNext)
     print(f'region dump analysis: {prefix}')
     for tag in tags:
-        head, totals, over, reroutes = read_dump(f'{prefix}.{tag}.txt')
-        rounds = max(totals) + 1 if totals else 0
-        spec, region_after, final = finals.get(tag, ('?', None, None))
-        print(f'\n== {tag} ({spec}): {rounds} rounds; {head}')
-        print(f'   region best {region_after}, then 2D overflow after refinement {final}')
-        best = []
-        b = math.inf
-        for r in range(rounds):
-            b = min(b, totals.get(r, b))
-            best.append(b)
-        shares = []
-        for w0 in range(0, rounds - WIN + 1, WIN):
-            cls = defaultdict(float)
-            nedge = defaultdict(int)
-            for e, rec in over.items():
-                ser = [1 if (w0 + t) in rec else 0 for t in range(WIN)]
-                if not any(ser):
-                    continue
-                weight = sum(rec.get(w0 + t, 0) for t in range(WIN))
-                c = classify(ser)
-                cls[c] += weight
-                nedge[c] += 1
-            tot = sum(cls.values()) or 1
-            s = {k: cls[k] / tot for k in ('stuck', 'oscillating', 'transient')}
-            gain = None
-            if w0 + 2 * WIN <= rounds:
-                gain = best[w0 + WIN - 1] - best[w0 + 2 * WIN - 1]
-            shares.append((w0, s, dict(nedge), gain))
-            windowRows.append((tag, w0, s['oscillating'], s['stuck'], gain))
-        for w0, s, ne, gain in shares[:3] + shares[-2:]:
-            print(f'   rounds {w0:3d}-{w0 + WIN - 1:3d}: excess-weighted stuck {s["stuck"]:.2f} oscillating '
-                  f'{s["oscillating"]:.2f} transient {s["transient"]:.2f}; edges {ne.get("stuck", 0)}/'
-                  f'{ne.get("oscillating", 0)}/{ne.get("transient", 0)}; best-overflow gain over the next window '
-                  f'{gain}')
-        # halo vs margin
-        rr = [x for x in reroutes if x[4] > 0]
-        late = [x for x in rr if x[0] >= 50]
-        if late:
-            over_m = [x for x in late if x[4] > x[1]]
-            lim = lambda xs: sum(x[2] for x in xs) / len(xs) if xs else float('nan')
-            pops = sum(x[3] for x in late) or 1
-            wide = sum(x[3] for x in late if x[1] >= 4 * x[4])
-            halos = sorted(x[4] for x in late)
-            q = lambda p: halos[min(len(halos) - 1, int(p * len(halos)))]
-            print(f'   halo (reroutes with an over-capacity edge, rounds >= 50: {len(late)}): median {q(0.5)}, '
-                  f'p90 {q(0.9)}, p99 {q(0.99)}, max {halos[-1]}; halo > margin in {len(over_m)} '
-                  f'({100 * len(over_m) / len(late):.1f}%)')
-            print(f'   box-limited share: halo > margin {lim(over_m):.2f}, halo <= margin '
-                  f'{lim([x for x in late if x[4] <= x[1]]):.2f}; work in boxes >= 4x the halo: '
-                  f'{100 * wide / pops:.1f}% of pops')
-        perVariant[tag] = (final, shares[0][1] if shares else None)
-    # 1b: window 0's shares against final overflow, over variants
-    vs = [(t, f, s) for t, (f, s) in perVariant.items() if f is not None and s]
-    if len(vs) >= 3:
-        print('\n== window 0 (rounds 0-49) against each variant\'s final 2D overflow')
-        for t, f, s in vs:
-            print(f'   {t}: final {f}; oscillating {s["oscillating"]:.3f}, stuck {s["stuck"]:.3f}')
-        r1 = spearman([s['oscillating'] for _, _, s in vs], [f for _, f, _ in vs])
-        r2 = spearman([s['stuck'] for _, _, s in vs], [f for _, f, _ in vs])
-        print(f'   Spearman (n {len(vs)}): oscillating vs final {r1}, stuck vs final {r2}')
-    rows = [r for r in windowRows if r[4] is not None]
-    if len(rows) >= 6:
-        r = spearman([x[2] for x in rows], [x[4] for x in rows])
-        r2 = spearman([x[3] for x in rows], [x[4] for x in rows])
-        f2 = lambda v: 'undefined (constant)' if v is None else f'{v:.2f}'
-        print(f'\n== every window of every variant (n {len(rows)}): oscillating share vs next window\'s gain '
-              f'Spearman {f2(r)}; stuck share vs next gain {f2(r2)}')
+        analyse_variant(prefix, tag, finals, perVariant, windowRows)
+    print_across_variants(perVariant)
+    print_across_windows(windowRows)
 
 
 def _exists(p):

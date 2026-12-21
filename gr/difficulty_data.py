@@ -144,8 +144,103 @@ def cap_header(cap):
     return unit_len, pitches[len(pitches) // 2]
 
 
-def main():
-    args = sys.argv[1:]
+def set_cpu(o, cpu, r):
+    """CPU time per 1000 nets and per million Steiner steps."""
+    o['cpu_knet'] = cpu / r['nets_all'] * 1000 if cpu else None
+    o['cpu_mstep'] = cpu / r['rsmt_total'] * 1e6 if cpu and r['rsmt_total'] else None
+
+
+def set_runtime(o, t, r):
+    """Wall time per 1000 nets and per million Steiner steps."""
+    o['runtime_knet'] = t / r['nets_all'] * 1000 if t else None
+    o['runtime_mstep'] = t / r['rsmt_total'] * 1e6 if t and r['rsmt_total'] else None
+
+
+def outcome_ispd08(o, r):
+    """ISPD 2008: the recorded verify, summary and time files of the p133nt run."""
+    rsmt_total = r['rsmt_total']
+    base = os.path.join(RUNS, 'p133nt', f'p133nt_{r["design"]}')
+    v, summ = read_text(base + '.verify'), read_text(base + '.summary')
+    set_cpu(o, cpu_of(base + '.time'), r)
+    wl = num(r'^\s*wirelength\s+(\d+)', v)
+    edges = (num(r'^\s*h edges\s+(\d+)', v) or 0) + (num(r'^\s*v edges\s+(\d+)', v) or 0)
+    o['detour'] = wl / rsmt_total if wl and rsmt_total else None
+    o['overflow'] = num(r'^\s*total overflow\s+(\d+)', v)
+    oe = num(r'^\s*overflowed edges\s+(\d+)', v)
+    o['over_share'] = oe / edges if oe is not None and edges else None
+    set_runtime(o, num(r'real_s=([\d.]+)', summ), r)
+    o['source'] = os.path.basename(base)
+
+
+def outcome_ispd24(o, r, floors):
+    """ISPD 2024: the recorded summary, g24 verify and time files of the p123 run."""
+    s, n, rsmt_total = r['set'], r['design'], r['rsmt_total']
+    base = os.path.join(RUNS, 'p123', f'p123_pd39_{n}')
+    summ, ver = read_text(base + '.summary'), read_text(base + '.g24verify')
+    steps = routed_steps(base + '.g24sol.xz')
+    o['detour'] = steps / rsmt_total if steps and rsmt_total else None
+    over = num(r'(\d+) GCells over capacity', ver)
+    o['over_share'] = over / r['tiles'] if over is not None else None
+    cost, of = num(r' cost=([\d.]+)', summ), num(r'of_cost=([\d.]+)', summ)
+    o['of_share'] = of / cost if cost and of is not None else None
+    o['of_knet'] = of / r['nets_all'] * 1000 if of is not None else None
+    o['of_gcell'] = of / r['tiles'] if of is not None else None
+    fl = floors.get((s, n))
+    o['of_floor_share'] = fl / of if fl is not None and of else None
+    o['of_excess_gcell'] = (of - fl) / r['tiles'] if fl is not None and of is not None else None
+    o['score_knet'] = cost / r['nets_all'] * 1000 if cost else None
+    set_cpu(o, cpu_of(base + '.time'), r)
+    set_runtime(o, num(r'real_s=([\d.]+)', summ), r)
+    o['source'] = os.path.basename(base)
+
+
+def outcome_cluster25(o, r, floors):
+    """ISPD 2025 mempool_cluster (Atlas v7): the Part 189 loop's base route."""
+    s, n, rsmt_total = r['set'], r['design'], r['rsmt_total']
+    which = s.replace('ispd25', '')
+    d, st, steps_dbu, err = cluster25(which)
+    unit_len, pitch = cap_header(os.path.join(BENCH, 'ispd25', 'ISPD2025_benchmarks', which, n, n + '.cap'))
+    o['detour'] = steps_dbu / pitch / rsmt_total if steps_dbu and rsmt_total else None
+    if d['cost']:
+        o['of_share'] = d['of_cost'] / d['cost']
+        o['of_knet'] = d['of_cost'] / r['nets_all'] * 1000
+        o['of_gcell'] = d['of_cost'] / r['tiles']
+        o['score_knet'] = d['cost'] / r['nets_all'] * 1000
+        fl = floors.get((s, n))
+        o['of_floor_share'] = fl / d['of_cost'] if fl is not None else None
+        o['of_excess_gcell'] = (d['of_cost'] - fl) / r['tiles'] if fl is not None else None
+    set_cpu(o, cpu_of(err), r)
+    o.update(st)
+    set_runtime(o, num(r'([\d.]+) real', read_text(err)), r)
+    o['opens'] = d['opens']
+    o['source'] = 'p189 loop base'
+
+
+def outcome_route25(o, r, d, floors):
+    """ISPD 2025 (Part 130's route25 run): the contest's own score fields and the recorded route."""
+    s, n, rsmt_total = r['set'], r['design'], r['rsmt_total']
+    which = s.replace('ispd25', '')
+    unit_len, pitch = cap_header(os.path.join(BENCH, 'ispd25', 'ISPD2025_benchmarks', which, n, n + '.cap'))
+    rp = os.path.expanduser(f'~/Code/GlobalRouterRuns/p130/{which}.{n}.route')
+    steps = routed_steps(rp if os.path.exists(rp) else rp + '.xz', pitch)  # archive_compact.py xz's them
+    o['detour'] = steps / rsmt_total if steps and rsmt_total else None
+    o['of_share'] = d['of_cost'] / d['cost'] if d.get('cost') else None
+    o['of_knet'] = d['of_cost'] / r['nets_all'] * 1000 if d.get('of_cost') is not None else None
+    o['of_gcell'] = d['of_cost'] / r['tiles'] if d.get('of_cost') is not None else None
+    fl = floors.get((s, n))
+    o['of_floor_share'] = fl / d['of_cost'] if fl is not None and d.get('of_cost') else None
+    o['of_excess_gcell'] = (d['of_cost'] - fl) / r['tiles'] if fl is not None and d.get('of_cost') is not None else None
+    err = os.path.expanduser(f'~/Code/GlobalRouterRuns/p130/{which}.{n}.err')
+    set_cpu(o, cpu_of(err), r)
+    o.update(sta_of(s, n))
+    o['score_knet'] = d['cost'] / r['nets_all'] * 1000 if d.get('cost') else None
+    set_runtime(o, num(r'^real ([\d.]+)$', read_text(err)), r)
+    o['opens'] = d.get('opens')
+    o['source'] = 'p130 route25'
+
+
+def read_floors(args):
+    """Removes --floors FILE from args; returns {(set, design): floor} from it (empty without the option)."""
     floors = {}
     if '--floors' in args:
         i = args.index('--floors')
@@ -154,6 +249,46 @@ def main():
                 d = kv(line)
                 floors[(d['set'], d['design'])] = d['floor']
         del args[i:i + 2]
+    return floors
+
+
+def read_records(path, join_lines=False):
+    """The set= records of a file keyed by (set, design); a record may span lines (join_lines)."""
+    recs = {}
+    if join_lines:
+        for rec in re.split(r'(?=set=)', open(path).read()):
+            if rec.startswith('set='):
+                d = kv(rec.replace('\n', ' '))
+                recs[(d['set'], d['design'])] = d
+    else:
+        for line in open(path):
+            if line.startswith('set='):
+                d = kv(line)
+                recs[(d['set'], d['design'])] = d
+    return recs
+
+
+def outcome_of(r, r25, floors):
+    """The outcome record of one design, by its contest."""
+    s, n = r['set'], r['design']
+    o = dict(detour=None, runtime_knet=None, runtime_mstep=None, over_share=None, overflow=None, of_share=None, of_knet=None,
+             score_knet=None, cpu_knet=None, cpu_mstep=None, of_gcell=None, wns=None, tns_ep=None, power=None, loop_gain=None,
+             of_floor_share=None, of_excess_gcell=None)
+    if s == 'ispd08':
+        outcome_ispd08(o, r)
+    elif s == 'ispd24':
+        outcome_ispd24(o, r, floors)
+    elif n == 'mempool_cluster':  # ISPD 2025, Atlas v7
+        outcome_cluster25(o, r, floors)
+    elif r25.get((s, n)):
+        outcome_route25(o, r, r25[(s, n)], floors)
+    return o
+
+
+def main():
+    """Joins the features with each design's recorded outcomes and writes the JSON for the explorer page."""
+    args = sys.argv[1:]
+    floors = read_floors(args)
     sys.argv = sys.argv[:1] + args
     feats, route25 = sys.argv[1], sys.argv[2]
     rows = []
@@ -161,110 +296,12 @@ def main():
         if not line.startswith('set=') or 'skipped=' in line:
             continue
         rows.append(kv(line))
-    r25 = {}
-    for rec in re.split(r'(?=set=)', open(route25).read()):  # a record may span lines
-        if rec.startswith('set='):
-            d = kv(rec.replace('\n', ' '))
-            r25[(d['set'], d['design'])] = d
-    nt = {}
-    if len(sys.argv) > 4 and os.path.exists(sys.argv[4]):
-        for line in open(sys.argv[4]):
-            if line.startswith('set='):
-                d = kv(line)
-                nt[(d['set'], d['design'])] = d
+    r25 = read_records(route25, join_lines=True)
+    nt = read_records(sys.argv[4]) if len(sys.argv) > 4 and os.path.exists(sys.argv[4]) else {}
     for r in rows:
-        s, n = r['set'], r['design']
-        o = dict(detour=None, runtime_knet=None, runtime_mstep=None, over_share=None, overflow=None, of_share=None, of_knet=None,
-                 score_knet=None, cpu_knet=None, cpu_mstep=None, of_gcell=None, wns=None, tns_ep=None, power=None, loop_gain=None,
-                 of_floor_share=None, of_excess_gcell=None)
-        rsmt_total = r['rsmt_total']
-        if s == 'ispd08':
-            base = os.path.join(RUNS, 'p133nt', f'p133nt_{n}')
-            v, summ = read_text(base + '.verify'), read_text(base + '.summary')
-            cpu = cpu_of(base + '.time')
-            o['cpu_knet'] = cpu / r['nets_all'] * 1000 if cpu else None
-            o['cpu_mstep'] = cpu / rsmt_total * 1e6 if cpu and rsmt_total else None
-            wl = num(r'^\s*wirelength\s+(\d+)', v)
-            edges = (num(r'^\s*h edges\s+(\d+)', v) or 0) + (num(r'^\s*v edges\s+(\d+)', v) or 0)
-            o['detour'] = wl / rsmt_total if wl and rsmt_total else None
-            o['overflow'] = num(r'^\s*total overflow\s+(\d+)', v)
-            oe = num(r'^\s*overflowed edges\s+(\d+)', v)
-            o['over_share'] = oe / edges if oe is not None and edges else None
-            t = num(r'real_s=([\d.]+)', summ)
-            o['runtime_knet'] = t / r['nets_all'] * 1000 if t else None
-            o['runtime_mstep'] = t / rsmt_total * 1e6 if t and rsmt_total else None
-            o['source'] = os.path.basename(base)
-        elif s == 'ispd24':
-            base = os.path.join(RUNS, 'p123', f'p123_pd39_{n}')
-            summ, ver = read_text(base + '.summary'), read_text(base + '.g24verify')
-            steps = routed_steps(base + '.g24sol.xz')
-            o['detour'] = steps / rsmt_total if steps and rsmt_total else None
-            over = num(r'(\d+) GCells over capacity', ver)
-            o['over_share'] = over / r['tiles'] if over is not None else None
-            cost, of = num(r' cost=([\d.]+)', summ), num(r'of_cost=([\d.]+)', summ)
-            o['of_share'] = of / cost if cost and of is not None else None
-            o['of_knet'] = of / r['nets_all'] * 1000 if of is not None else None
-            o['of_gcell'] = of / r['tiles'] if of is not None else None
-            fl = floors.get((s, n))
-            o['of_floor_share'] = fl / of if fl is not None and of else None
-            o['of_excess_gcell'] = (of - fl) / r['tiles'] if fl is not None and of is not None else None
-            o['score_knet'] = cost / r['nets_all'] * 1000 if cost else None
-            cpu = cpu_of(base + '.time')
-            o['cpu_knet'] = cpu / r['nets_all'] * 1000 if cpu else None
-            o['cpu_mstep'] = cpu / rsmt_total * 1e6 if cpu and rsmt_total else None
-            t = num(r'real_s=([\d.]+)', summ)
-            o['runtime_knet'] = t / r['nets_all'] * 1000 if t else None
-            o['runtime_mstep'] = t / rsmt_total * 1e6 if t and rsmt_total else None
-            o['source'] = os.path.basename(base)
-        elif n == 'mempool_cluster':  # ISPD 2025, Atlas v7
-            which = s.replace('ispd25', '')
-            d, st, steps_dbu, err = cluster25(which)
-            unit_len, pitch = cap_header(os.path.join(BENCH, 'ispd25', 'ISPD2025_benchmarks', which, n, n + '.cap'))
-            o['detour'] = steps_dbu / pitch / rsmt_total if steps_dbu and rsmt_total else None
-            if d['cost']:
-                o['of_share'] = d['of_cost'] / d['cost']
-                o['of_knet'] = d['of_cost'] / r['nets_all'] * 1000
-                o['of_gcell'] = d['of_cost'] / r['tiles']
-                o['score_knet'] = d['cost'] / r['nets_all'] * 1000
-                fl = floors.get((s, n))
-                o['of_floor_share'] = fl / d['of_cost'] if fl is not None else None
-                o['of_excess_gcell'] = (d['of_cost'] - fl) / r['tiles'] if fl is not None else None
-            cpu = cpu_of(err)
-            o['cpu_knet'] = cpu / r['nets_all'] * 1000 if cpu else None
-            o['cpu_mstep'] = cpu / rsmt_total * 1e6 if cpu and rsmt_total else None
-            o.update(st)
-            t = num(r'([\d.]+) real', read_text(err))
-            o['runtime_knet'] = t / r['nets_all'] * 1000 if t else None
-            o['runtime_mstep'] = t / rsmt_total * 1e6 if t and rsmt_total else None
-            o['opens'] = d['opens']
-            o['source'] = 'p189 loop base'
-        else:
-            d = r25.get((s, n))
-            if d:
-                which = s.replace('ispd25', '')
-                unit_len, pitch = cap_header(os.path.join(BENCH, 'ispd25', 'ISPD2025_benchmarks', which, n, n + '.cap'))
-                rp = os.path.expanduser(f'~/Code/GlobalRouterRuns/p130/{which}.{n}.route')
-                steps = routed_steps(rp if os.path.exists(rp) else rp + '.xz', pitch)  # archive_compact.py xz's them
-                o['detour'] = steps / rsmt_total if steps and rsmt_total else None
-                o['of_share'] = d['of_cost'] / d['cost'] if d.get('cost') else None
-                o['of_knet'] = d['of_cost'] / r['nets_all'] * 1000 if d.get('of_cost') is not None else None
-                o['of_gcell'] = d['of_cost'] / r['tiles'] if d.get('of_cost') is not None else None
-                fl = floors.get((s, n))
-                o['of_floor_share'] = fl / d['of_cost'] if fl is not None and d.get('of_cost') else None
-                o['of_excess_gcell'] = (d['of_cost'] - fl) / r['tiles'] if fl is not None and d.get('of_cost') is not None else None
-                err = os.path.expanduser(f'~/Code/GlobalRouterRuns/p130/{which}.{n}.err')
-                cpu = cpu_of(err)
-                o['cpu_knet'] = cpu / r['nets_all'] * 1000 if cpu else None
-                o['cpu_mstep'] = cpu / rsmt_total * 1e6 if cpu and rsmt_total else None
-                o.update(sta_of(s, n))
-                o['score_knet'] = d['cost'] / r['nets_all'] * 1000 if d.get('cost') else None
-                t = num(r'^real ([\d.]+)$', read_text(os.path.expanduser(f'~/Code/GlobalRouterRuns/p130/{which}.{n}.err')))
-                o['runtime_knet'] = t / r['nets_all'] * 1000 if t else None
-                o['runtime_mstep'] = t / rsmt_total * 1e6 if t and rsmt_total else None
-                o['opens'] = d.get('opens')
-                o['source'] = 'p130 route25'
-        if (s, n) in nt:
-            o.update({k: v for k, v in nt[(s, n)].items() if k.startswith('nt_')})
+        o = outcome_of(r, r25, floors)
+        if (r['set'], r['design']) in nt:
+            o.update({k: v for k, v in nt[(r['set'], r['design'])].items() if k.startswith('nt_')})
         r['outcome'] = o
     json.dump(rows, open(sys.argv[3], 'w'), indent=1)
     print(f'{len(rows)} designs -> {sys.argv[3]}')

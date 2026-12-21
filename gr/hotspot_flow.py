@@ -92,13 +92,8 @@ def score(bench, route, name):
     return rec
 
 
-def flow(design, base, work, out=None, router='./pd39route', settings=None, sets=None, cg_args=CG_ARGS, log=print):
-    if ' ' in work:
-        raise SystemExit('hotspot_flow.py: WORK_DIR must not contain a space: ' + work)
-    os.makedirs(work, exist_ok=True)
-    settings = settings or DEFAULT_SETTINGS
-    sets = sets or []
-    tag = re.sub(r'[^A-Za-z0-9]+', '_', os.path.basename(design).split('.')[0])
+def linked_bench(design, work):
+    """The design's absolute path; a path with a space is reached through a link in the work folder instead."""
     bench = os.path.abspath(design)
     if ' ' in bench:
         link = os.path.join(work, os.path.basename(design))
@@ -106,51 +101,75 @@ def flow(design, base, work, out=None, router='./pd39route', settings=None, sets
             os.remove(link)
         os.symlink(bench, link)
         bench = link
-    t0 = time.time()
-    base_plain = os.path.join(work, tag + '.base.route')
+    return bench
+
+
+def plain_base(base, path):
+    """Copies the base route to path, decompressing it when it is gzipped."""
     if base.endswith('.gz'):
-        with gzip.open(base, 'rb') as a, open(base_plain, 'wb') as b:
+        with gzip.open(base, 'rb') as a, open(path, 'wb') as b:
             shutil.copyfileobj(a, b)
     else:
-        shutil.copyfile(base, base_plain)
-    recs = [dict(score(bench, base_plain, 'base'), file=base_plain, real_s='0')]
-    log(f"{tag}: base {recs[0]['status']}, overflow {recs[0]['of']} (max {recs[0]['max']}), wirelength {recs[0]['wl']}")
-    if recs[0]['status'] == 'OK' and int(recs[0]['of']) == 0:
-        log(f'{tag}: zero overflow: nothing to do')
-    else:
-        repair, rough = os.path.join(work, tag + '.repair.route'), os.path.join(work, tag + '.rough.route')
-        for f in (repair, rough):
-            if os.path.exists(f):
-                os.remove(f)
-        t1 = time.time()
-        with open(os.path.join(work, tag + '.hotspot.txt'), 'w') as f:
-            subprocess.run([sys.executable, os.path.join(GR, 'hotspot_cg.py'), bench, base_plain,
-                            os.path.join(work, tag + '.cg')] + cg_args.split() + ['--out', repair, '--alt-out', rough],
-                           cwd=GR, stdout=f, stderr=subprocess.STDOUT, check=True)
-        log(f"{tag}: hotspot program {time.time() - t1:.0f} s: repair {'written' if os.path.exists(repair) else 'none'}, "
-            f"rough start {'written' if os.path.exists(rough) else 'none'}")
-        starts = []
-        if os.path.exists(repair):
-            recs.append(dict(score(bench, repair, 'repair'), file=repair, real_s=f'{time.time() - t1:.0f}'))
-            starts.append(('late_repair', repair))
-        if os.path.exists(rough) and not (os.path.exists(repair) and open(rough, 'rb').read() == open(repair, 'rb').read()):
-            starts.append(('late_rough', rough))
-        if starts:
-            jobfile = os.path.join(work, tag + '.late.jobs')
-            with open(jobfile, 'w') as f:
-                f.writelines(' '.join([f'{tag}_{name}', bench, router] + settings + [f'PD3ROUTE_LA_FROM={start}'] + sets) + '\n' for name, start in starts)
-            env = dict(os.environ, MAX_JOBS=str(min(2, len(starts))))
-            with open(os.path.join(work, tag + '.late.log'), 'w') as lg:
-                subprocess.run([os.path.join(GR, 'run_batch.sh'), jobfile, work], cwd=GR, env=env, stdout=lg,
-                               stderr=subprocess.STDOUT, check=True)
-            for line in open(jobfile + '.summary'):
-                if line.startswith(tag + '_late_'):
-                    r = parse_summary(line)
-                    r['file'] = os.path.join(work, r['name'] + '.route.gz')
-                    r['name'] = r['name'][len(tag) + 1:]
-                    recs.append(r)
-    wall = time.time() - t0
-    best = best_of(recs)
+        shutil.copyfile(base, path)
+
+
+def run_hotspot(bench, base_plain, work, tag, cg_args):
+    """Runs the hotspot program (gr/hotspot_cg.py); returns the repair and rough route paths and its start time."""
+    repair, rough = os.path.join(work, tag + '.repair.route'), os.path.join(work, tag + '.rough.route')
+    for f in (repair, rough):
+        if os.path.exists(f):
+            os.remove(f)
+    t1 = time.time()
+    with open(os.path.join(work, tag + '.hotspot.txt'), 'w') as f:
+        subprocess.run([sys.executable, os.path.join(GR, 'hotspot_cg.py'), bench, base_plain,
+                        os.path.join(work, tag + '.cg')] + cg_args.split() + ['--out', repair, '--alt-out', rough],
+                       cwd=GR, stdout=f, stderr=subprocess.STDOUT, check=True)
+    return repair, rough, t1
+
+
+def late_starts(repair, rough):
+    """The late-stage starting routes: the repair, and the rough route when it differs from it."""
+    starts = []
+    if os.path.exists(repair):
+        starts.append(('late_repair', repair))
+    if os.path.exists(rough) and not (os.path.exists(repair) and open(rough, 'rb').read() == open(repair, 'rb').read()):
+        starts.append(('late_rough', rough))
+    return starts
+
+
+def run_late_stages(bench, work, tag, starts, router, settings, sets):
+    """Runs the router's late stages from every start, at most two at a time; returns the summary records."""
+    jobfile = os.path.join(work, tag + '.late.jobs')
+    with open(jobfile, 'w') as f:
+        f.writelines(' '.join([f'{tag}_{name}', bench, router] + settings + [f'PD3ROUTE_LA_FROM={start}'] + sets) + '\n' for name, start in starts)
+    env = dict(os.environ, MAX_JOBS=str(min(2, len(starts))))
+    with open(os.path.join(work, tag + '.late.log'), 'w') as lg:
+        subprocess.run([os.path.join(GR, 'run_batch.sh'), jobfile, work], cwd=GR, env=env, stdout=lg,
+                       stderr=subprocess.STDOUT, check=True)
+    recs = []
+    for line in open(jobfile + '.summary'):
+        if line.startswith(tag + '_late_'):
+            r = parse_summary(line)
+            r['file'] = os.path.join(work, r['name'] + '.route.gz')
+            r['name'] = r['name'][len(tag) + 1:]
+            recs.append(r)
+    return recs
+
+
+def repair_candidates(bench, base_plain, work, tag, cg_args, router, settings, sets, recs, log):
+    """Steps 2 and 3: the hotspot program, then the late stages from its routes; appends the candidates to recs."""
+    repair, rough, t1 = run_hotspot(bench, base_plain, work, tag, cg_args)
+    log(f"{tag}: hotspot program {time.time() - t1:.0f} s: repair {'written' if os.path.exists(repair) else 'none'}, "
+        f"rough start {'written' if os.path.exists(rough) else 'none'}")
+    if os.path.exists(repair):
+        recs.append(dict(score(bench, repair, 'repair'), file=repair, real_s=f'{time.time() - t1:.0f}'))
+    starts = late_starts(repair, rough)
+    if starts:
+        recs.extend(run_late_stages(bench, work, tag, starts, router, settings, sets))
+
+
+def write_flow_tsv(work, tag, recs, best, wall):
+    """Writes WORK_DIR/flow.tsv: every candidate, the kept one marked."""
     with open(os.path.join(work, 'flow.tsv'), 'w') as f:
         f.write('candidate\t' + '\t'.join(FIELDS) + '\tkept\n')
         for r in recs:
@@ -158,21 +177,48 @@ def flow(design, base, work, out=None, router='./pd39route', settings=None, sets
         f.write(f'# {tag}: {len(recs)} candidates in {wall:.0f} s wall; kept '
                 + (f"{best['name']}: overflow {best['of']}, max {best['max']}, wirelength {best['wl']}" if best
                    else 'nothing (no candidate passed its checks)') + '\n')
+
+
+def write_route(src, out):
+    """Copies a route to out, compressing or decompressing it to match out's extension."""
+    if src.endswith('.gz') == out.endswith('.gz'):
+        shutil.copyfile(src, out)
+    elif src.endswith('.gz'):
+        with gzip.open(src, 'rb') as a, open(out, 'wb') as b:
+            shutil.copyfileobj(a, b)
+    else:
+        with open(src, 'rb') as a, gzip.open(out, 'wb') as b:
+            shutil.copyfileobj(a, b)
+
+
+def flow(design, base, work, out=None, router='./pd39route', settings=None, sets=None, cg_args=CG_ARGS, log=print):
+    """The whole flow on one design; returns (best candidate or None, every candidate, wall seconds)."""
+    if ' ' in work:
+        raise SystemExit('hotspot_flow.py: WORK_DIR must not contain a space: ' + work)
+    os.makedirs(work, exist_ok=True)
+    settings = settings or DEFAULT_SETTINGS
+    sets = sets or []
+    tag = re.sub(r'[^A-Za-z0-9]+', '_', os.path.basename(design).split('.')[0])
+    bench = linked_bench(design, work)
+    t0 = time.time()
+    base_plain = os.path.join(work, tag + '.base.route')
+    plain_base(base, base_plain)
+    recs = [dict(score(bench, base_plain, 'base'), file=base_plain, real_s='0')]
+    log(f"{tag}: base {recs[0]['status']}, overflow {recs[0]['of']} (max {recs[0]['max']}), wirelength {recs[0]['wl']}")
+    if recs[0]['status'] == 'OK' and int(recs[0]['of']) == 0:
+        log(f'{tag}: zero overflow: nothing to do')
+    else:
+        repair_candidates(bench, base_plain, work, tag, cg_args, router, settings, sets, recs, log)
+    wall = time.time() - t0
+    best = best_of(recs)
+    write_flow_tsv(work, tag, recs, best, wall)
     if best is None:
         log(f'{tag}: no candidate passed its checks')
         return None, recs, wall
     log(f"{tag}: kept {best['name']}: overflow {best['of']} (max {best['max']}), wirelength {best['wl']}; {wall:.0f} s; "
         + ', '.join(f"{r['name']}: {r.get('of', '?')}" for r in recs))
     if out:
-        src = best['file']
-        if src.endswith('.gz') == out.endswith('.gz'):
-            shutil.copyfile(src, out)
-        elif src.endswith('.gz'):
-            with gzip.open(src, 'rb') as a, open(out, 'wb') as b:
-                shutil.copyfileobj(a, b)
-        else:
-            with open(src, 'rb') as a, gzip.open(out, 'wb') as b:
-                shutil.copyfileobj(a, b)
+        write_route(best['file'], out)
     return best, recs, wall
 
 
