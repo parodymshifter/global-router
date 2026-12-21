@@ -21472,3 +21472,15 @@ blackparrot_h 2.6% figure, GPT-6's ROC-AUC 0.92 paper (not found), several Insta
 
 **Caveats.** The contests' "blind" and "hidden" designs were not held out from us. The ISPD 2027 contest is out of scope. Every
 "not tried" statement rests on grep of this file; the router source was read at only the lines `STAGE2.md` cites.
+
+**Part 285 addendum (2026-12-21): other models asked the same question, checked by machine.** Tool: `GlobalRouterRuns/llm_ask`
+(outside the repository; OpenRouter, one key in the Keychain). Seven open-weight models asked from memory about methods since
+2024: 24 of 29 identifiers they cited do not exist and the other 5 belong to unrelated papers, so nothing was usable. A
+2006-to-latest survey prompt asked for one-line records, and every title was looked up in Crossref and arXiv: from memory 17
+of 198 titles verified; with web search on, GPT-6.3 Astra 66 of 72, Grok 4.7 37 of 42, Claude Fable 5.2 18 of 20, Kimi K2.5 11 of
+11. Perplexity Sonar Deep Research returned no usable reply; Gemini Helium and the first Fable run were cut off by the output cap
+(a longer cap and a rerun are not done). Their links are less reliable than their titles: only 17 of GPT-6.3 Astra's 57 links
+were in its search tool's own returned list. Eight ideas from the Astra run that our record has no keyword hit for are
+`STAGE2.md` section 7, cards N1 to N8, each with the cheapest offline test; none is run and none changes the earlier verdicts.
+Grok also named "Dynamic Local Usage" (DAC 2025, title verified), a tile-internal wiring model with no hit in our history or
+source: **not yet a card**. Spend: about $7.06 of the $10 OpenRouter credit.
