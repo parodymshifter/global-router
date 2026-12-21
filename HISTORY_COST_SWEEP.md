@@ -21681,3 +21681,13 @@ writer outlive locals of the solve phase crashed `PD39ROUTE_P3D_DUMP` again (sig
 `fail(...)`; `environ` is declared once. Proof on the final build: warning-free `-O2` build, `--selftest` text identical to the committed build's (980 lines), 2024
 `b054d5b1e7c63332`, 2025 `d59ca236977cfd80`, adaptec1 with the slow tier off and with 3 slow rounds both `c65d6989a8055a7d`, `e2e_settings.py` 72 of 72. Still red by my
 reading: the two long files (`pd39route.cpp`, about 14,700 source lines; `timing_loop.py`, 1,647).
+
+**Batch c8 (2026-12-21: `pd39route.cpp` cut into 22 part files, the last file-size finding in the router).** `pd39route.cpp` had 14,637 source lines (Teamscale: 14,732). A scanner
+(`filesplit.py`, kept in the session's scratchpad) cuts it only where nothing is open: no brace or parenthesis, no `#if` group, no comment or string, no unfinished
+statement, at a blank line before a comment block or a declaration, so no doc comment is separated from its function; no cut falls inside a namespace (`detmath` and `p3d` are
+each whole in one part). The first 1,425 lines stay (the header essay, the system includes, `pd39_settings.h`), then 22 parts of 93 to 700 source lines, `gr/pd39_core01.h` to
+`22`, each included once at the place its code stood, then the old tail (`pd39_run.h`, `pd39_selftest.h`, `main`) -- the main file keeps 60 source lines. The text is the same:
+`g++ -E -P` of the old and the new tree, blank lines dropped, is identical (98,956 lines). `settings_check.py` already read every `pd39_*.h`; `settings_doc.py` now reads
+`pd39_core*.h` too (its `SETTINGS.md` is unchanged), `settings_env.py`'s digest of the router's source covers the parts by its name pattern. Proof on the final build: warning-free
+`-O2` build, `--selftest` text identical (980 lines), 2024 `b054d5b1e7c63332`, 2025 `d59ca236977cfd80`, adaptec1 with the slow tier off and with 3 slow rounds both
+`c65d6989a8055a7d`, `e2e_settings.py` 72 of 72.

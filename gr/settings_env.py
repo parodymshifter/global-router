@@ -57,7 +57,7 @@ WRAPPER = ('GR_NICE', 'GR_OUT', 'GR_DESC', 'GR_CGROUP', 'GR_SAMPLE', 'GR_TIME')
 
 
 # The router's source (pd39route, R3 of Part 216: one translation unit), digested for the record line.
-# the router's source: pd39route.cpp and every part split out of it (Part 286: pd39_run*.h, pd39_selftest*.h, pd39_settings*.h);
+# the router's source: pd39route.cpp and every part split out of it (Part 286: pd39_run*.h, pd39_core*.h, pd39_selftest*.h, pd39_settings*.h);
 # a part added later is covered by the pattern, so a record's source digest never leaves one out
 ROUTER_SOURCES = ('pd39route.cpp',) + tuple(sorted(f for f in os.listdir(os.path.dirname(os.path.abspath(__file__)))
                                                    if f.startswith('pd39_') and f.endswith('.h')))

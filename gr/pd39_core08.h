@@ -1,0 +1,838 @@
+// pd39_core08.h -- part 8 of 22 of pd39route.cpp's routing code, split out of it in Part 286 (batch c8, 2026-12-21) so no file passes
+// 750 source lines: included once, by pd39route.cpp, at the place its code used to stand, and not a standalone header -- it uses
+// the code before it and is used by the code after it, all in one translation unit. Lines 7499-8332 of the file before the split
+// (HISTORY_COST_SWEEP.md Part 286).
+
+// forcedOverflowReport, part 4: the next statements of the test
+template <class T0, class T1> void forcedOverflowReportPart4(T0 &path, T1 &f) {
+  if (!path.empty()) {
+    f = std::fopen(path.c_str(), "w");
+    if (!f) {
+      fail("PD39ROUTE_FORCED_REPORT: cannot write " + path);
+    }
+    std::fprintf(f, "# forced-overflow report (pd39route, Part 162): per hotspot, its tightest cut's crossing nets\n");
+  }
+}
+
+// forcedOverflowReport, part 5: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void forcedOverflowReportPart5(T0 &d, T1 &maxSide, T2 &maxHotspots, T3 &g, T4 &hs, T5 &packedAll, T6 &f) {
+  for (size_t k = 0; k < hs.size() && k < static_cast<size_t>(maxHotspots); ++k) {
+    const ForcedHotspot &h = hs[k];
+    int bx0 = std::max(0, h.x0 - 2), by0 = std::max(0, h.y0 - 2);
+    int bx1 = std::min(g.nx - 1, h.x1 + 2), by1 = std::min(g.ny - 1, h.y1 + 2);
+    if (bx1 - bx0 + 1 > 48) { // at most 48 tiles wide, around the worst tile
+      bx0 = std::clamp(h.wx - 24, 0, std::max(0, g.nx - 48));
+      bx1 = std::min(g.nx - 1, bx0 + 47);
+    }
+    if (by1 - by0 + 1 > 48) {
+      by0 = std::clamp(h.wy - 24, 0, std::max(0, g.ny - 48));
+      by1 = std::min(g.ny - 1, by0 + 47);
+    }
+    const cut::Result r = cut::analyze(d, bx0, by0, bx1, by1, maxSide);
+    for (const cut::Rect &x : r.packedSet) {
+      packedAll.push_back(x);
+    }
+    const cut::Rect *tight = r.tightest.empty() ? nullptr : &r.tightest.front();
+    const double ratio = tight ? 100.0 * double(tight->demand) / double(std::max(1LL, tight->capacity)) : 0.0;
+    const char *kind = r.packed > 0 ? "forced by pins inside -- placement must change"
+                       : ratio >= 90 ? "pin-bound, nearly forced"
+                                     : "through-traffic, not forced by any cut checked";
+    std::cerr << "  hotspot " << k + 1 << ": x " << h.x0 << "-" << h.x1 << " y " << h.y0 << "-" << h.y1 << ", 2D overflow "
+              << h.excess << "; certified forced >= " << r.packed;
+    if (tight) {
+      std::cerr << "; tightest cut x " << tight->x0 << "-" << tight->x1 << " y " << tight->y0 << "-" << tight->y1
+                << ": " << tight->nets << " nets must cross, demand " << tight->demand << " / capacity "
+                << tight->capacity << " = " << std::fixed << std::setprecision(1) << ratio << std::defaultfloat
+                << std::setprecision(6) << "%";
+    }
+    std::cerr << " (" << kind << ")\n";
+    if (f && tight) { // the nets with a pin inside the tightest cut and a pin outside it
+      std::fprintf(f, "hotspot %zu x %d-%d y %d-%d overflow %lld forced %lld cut x %d-%d y %d-%d demand %lld capacity %lld\n",
+                   k + 1, h.x0, h.x1, h.y0, h.y1, h.excess, r.packed, tight->x0, tight->x1, tight->y0, tight->y1,
+                   tight->demand, tight->capacity);
+      for (const Net &n : d.nets) {
+        if (n.pins.size() > 1000 || n.pins.size() < 2) {
+          continue;
+        }
+        bool in = false, out = false;
+        for (const Pin &p : n.pins) {
+          const bool inside = p.x >= tight->x0 && p.x <= tight->x1 && p.y >= tight->y0 && p.y <= tight->y1;
+          in = in || inside;
+          out = out || !inside;
+        }
+        if (in && out) {
+          std::fprintf(f, "  %s\n", n.name.c_str());
+        }
+      }
+    }
+  }
+}
+
+// forcedOverflowReport, part 6: the certified total: rectangles from every hotspot, greedily, boundaries disjoint
+template <class T0, class T1, class T2> void forcedOverflowReportPart6(T0 &path, T1 &packedAll, T2 &f) {
+  if (f && std::fclose(f) != 0) {
+    fail("PD39ROUTE_FORCED_REPORT: write failed: " + path);
+  }
+  // the certified total: rectangles from every hotspot, greedily, boundaries disjoint
+  std::sort(packedAll.begin(), packedAll.end(), [](const cut::Rect &a, const cut::Rect &b) { return a.bound > b.bound; });
+}
+
+// forcedOverflowReport, part 7: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7> void forcedOverflowReportPart7(T0 &path, T1 &g, T2 &total, T3 &t0, T4 &packedAll, T5 &usedH, T6 &usedV, T7 &certified) {
+  for (const cut::Rect &r : packedAll) {
+    bool clash = false;
+    cut::forBoundary(g, r, [&](bool hz, int x, int y) { clash = clash || (hz ? usedH : usedV)[static_cast<size_t>(y) * g.nx + x]; });
+    if (clash) {
+      continue;
+    }
+    cut::forBoundary(g, r, [&](bool hz, int x, int y) { (hz ? usedH : usedV)[static_cast<size_t>(y) * g.nx + x] = 1; });
+    certified += r.bound;
+  }
+  std::cerr << "forced-overflow report: at least " << certified << " of the 2D overflow " << total
+            << " is forced for any router (cuts checked); "
+            << std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() << " s"
+            << (path.empty() ? "" : "; crossing nets written to " + path) << "\n";
+}
+
+bool forcedOverflowReport(const Design &d, const std::vector<RoutedNet> &nets, int maxSide, int maxHotspots,
+                          const std::string &path) {
+  const RoutingGrid &g = d.grid;
+  Usage u = usageFromCharges(g, nets);
+  const size_t T = static_cast<size_t>(g.nx) * g.ny;
+  std::vector<long long> tileExcess(T, 0);
+  long long total = 0, nEdges = 0;
+  forcedOverflowReportPart1(g, u, tileExcess, total, nEdges);
+  if (total == 0) {
+    return false;
+  }
+  std::vector<int> label(T, -1);
+  std::vector<ForcedHotspot> hs;
+  std::vector<size_t> queue;
+  forcedOverflowReportPart2(g, T, tileExcess, label, hs, queue);
+  const auto t0 = std::chrono::steady_clock::now();
+  forcedOverflowReportPart3(maxSide, maxHotspots, total, nEdges, hs);
+  std::vector<cut::Rect> packedAll;
+  std::FILE *f = nullptr;
+  forcedOverflowReportPart4(path, f);
+  forcedOverflowReportPart5(d, maxSide, maxHotspots, g, hs, packedAll, f);
+  forcedOverflowReportPart6(path, packedAll, f);
+  std::vector<char> usedH(T, 0), usedV(T, 0);
+  long long certified = 0;
+  forcedOverflowReportPart7(path, g, total, t0, packedAll, usedH, usedV, certified);
+  return true;
+}
+
+// pd38route (test hook, Part 122): when non-null, the slow tier appends one
+// record per round -- its overflow, reroute counts and a hash of every net's
+// route at the round's end -- so a test can compare the slow tier's own
+// trajectory across thread counts and batch settings, whichever state the
+// run finally keeps. Null in every real run: no cost, no effect on routes.
+struct SlowRoundRecord {
+  long long overflow = 0;
+  int accepted = 0, rejected = 0;
+  uint64_t routeHash = 0;
+  bool operator==(const SlowRoundRecord &o) const {
+    return overflow == o.overflow && accepted == o.accepted && rejected == o.rejected && routeHash == o.routeHash;
+  }
+  bool operator!=(const SlowRoundRecord &o) const { return !(*this == o); }
+};
+std::vector<SlowRoundRecord> *gSlowHistory = nullptr;
+
+// FNV-1a over every net's segments, in net order.
+template <class Nets> uint64_t routeHashOf(const Nets &nets) {
+  uint64_t h = 1469598103934665603ULL;
+  auto mix = [&](long long v) {
+    for (int k = 0; k < 8; ++k) {
+      h ^= static_cast<uint64_t>(v >> (8 * k)) & 0xffu;
+      h *= 1099511628211ULL;
+    }
+  };
+  for (const auto &rn : nets) {
+    mix(static_cast<long long>(rn.segs.size()));
+    for (const auto &sg : rn.segs) {
+      mix(sg.x1);
+      mix(sg.y1);
+      mix(sg.l1);
+      mix(sg.x2);
+      mix(sg.y2);
+      mix(sg.l2);
+    }
+  }
+  return h;
+}
+
+struct RunReport {
+  int slowReclaims = 0; // pd18route: reclaim passes run inside the slow tier
+  std::vector<RoutedNet> nets;
+  long long bestOverflow = std::numeric_limits<long long>::max();
+  int bestRound = -1;
+  int roundsRun = 0;
+  int escalatedCount = 0;
+  bool convergedToZero = false;
+  bool stalled = false;
+  bool slowPlateaued = false; // Part 148: stopped by PD39ROUTE_SLOW_PLATEAU
+  int slowCutRound = -1;      // Part 173: the round PD39ROUTE_SLOW_CUT started after (-1: it did not)
+  int slowOverRound = -1;     // Part 186: the first slow round PD39ROUTE_SLOW_OVER priced (-1: none)
+};
+
+// nproute's post-convergence cleanup pass, unmodified: one supervised sweep
+// per net under a far more relaxed threshold than normal routing uses,
+// reverting on the spot (checked locally via overflowOverUnion, not by
+// rescanning the whole grid) if a net's change made things worse. Runs
+// before phase B's escalation decision -- a net only gets marked overflowed
+// for escalation once the fast tier's best effort, cleanup included, still
+// couldn't legalize it.
+void relaxedCleanup(const RoutingGrid &g, Prices &prices, Usage &usage, const LayerPlan &lp,
+                     double epsilon, RunReport &rep) {
+  double relaxedThreshold = [] {
+    const char *t = settings::get("VROUTE_CLEANUP_THRESHOLD");
+    return t ? settings::realValue("VROUTE_CLEANUP_THRESHOLD", t) : 0.5;
+  }();
+  int passes = [] {
+    const char *p = settings::get("VROUTE_CLEANUP_PASSES");
+    return p ? settings::intValue("VROUTE_CLEANUP_PASSES", p) : 30;
+  }();
+  bool trace = settings::get("VROUTE_TRACE") != nullptr;
+  long long before = rep.bestOverflow;
+
+  for (int pass = 0; pass < passes; ++pass) {
+    for (RoutedNet &rn : rep.nets) {
+      if (rn.giant) {
+        continue;
+      }
+      std::vector<ChargeRecord> oldCharges = rn.charges;
+      std::vector<Seg> oldSegs = rn.segs;
+      long long localBefore = overflowOverUnion(g, usage, oldCharges, oldCharges);
+
+      routeNetFast(g, prices, usage, lp, epsilon, relaxedThreshold, rn);
+
+      long long localAfter = overflowOverUnion(g, usage, oldCharges, rn.charges);
+      if (localAfter > localBefore) {
+        for (const ChargeRecord &c : rn.charges) {
+          undoCharge(g, usage, c);
+        }
+        rn.charges = oldCharges;
+        rn.segs = oldSegs;
+        for (const ChargeRecord &c : rn.charges) {
+          addCharge2D(g, usage, c);
+        }
+      }
+    }
+  }
+
+  rep.bestOverflow = totalOverflow(g, usage);
+  if (trace) {
+    std::cerr << "cleanup pass: overflow " << before << " -> " << rep.bestOverflow << "\n";
+  }
+}
+
+constexpr int kFastPatience = 20;
+constexpr int kSlowPatience = 5;
+
+// ---------------------------------------------------------------------------
+// pd11route's own mechanism: the batched pattern-routing stage (roadmap step
+// 1; GPU_BACKEND_PLAN.md phase A). Replaces phase A's 60 whole-net L/Z fast
+// rounds and the cleanup pass when PD11ROUTE_PATTERN=1.
+//
+// Each non-giant net's topology edges (rn.mst over rn.pts) are its 2-pin
+// pieces. A round routes a set of pieces in color batches: pieces whose
+// bounding boxes are disjoint on a coarse grid (PD11ROUTE_PATTERN_CELL
+// tiles per cell, default 8) share a batch and are solved together against
+// one frozen, fixed-point cost snapshot -- so no two pieces of a batch can
+// see each other's stale prices on a shared edge, and each batch is exactly
+// one IPatternBackend::solve call (CPU reference here; Metal/CUDA when built
+// with GR_PATTERN_SELECT). Per batch: take its pieces off the grid, snapshot
+// the present-demand edge costs (quantizeCost of wireCost, at the typical
+// per-net amount width 1 + spacing), solve, commit the chosen shapes. Round
+// 0 routes every piece; later rounds reroute only pieces crossing an
+// overflowed edge, with present-demand history advancing each round (as
+// pd2route's rounds do). At the end each net's wiring is the union of its
+// pieces' tile edges.
+// ---------------------------------------------------------------------------
+
+// pd15route: wire vs pin-tile MST over the non-giant nets (the detour
+// trace). Wire counts the tile edges of a net's charge records.
+struct DetourStats {
+  long long wire = 0, mst = 0;
+  long long excessHigh = 0; // excess carried by nets with wire > 1.5 * MST
+  long long netsHigh = 0, nets = 0;
+};
+
+long long pinTileMst(const std::vector<Point> &pts) {
+  std::vector<Point> p;
+  for (const Point &q : pts) {
+    if (std::none_of(p.begin(), p.end(), [&](const Point &r) { return r.x == q.x && r.y == q.y; })) {
+      p.push_back(q);
+    }
+  }
+  size_t k = p.size();
+  if (k < 2) {
+    return 0;
+  }
+  std::vector<long long> best(k, std::numeric_limits<long long>::max());
+  std::vector<char> in(k, 0);
+  best[0] = 0;
+  long long total = 0;
+  for (size_t it = 0; it < k; ++it) {
+    size_t u = k;
+    for (size_t i = 0; i < k; ++i) {
+      if (!in[i] && (u == k || best[i] < best[u])) {
+        u = i;
+      }
+    }
+    in[u] = 1;
+    total += best[u];
+    for (size_t i = 0; i < k; ++i) {
+      if (!in[i]) {
+        best[i] = std::min(best[i], static_cast<long long>(std::abs(p[i].x - p[u].x) + std::abs(p[i].y - p[u].y)));
+      }
+    }
+  }
+  return total;
+}
+
+DetourStats detourStats(const std::vector<RoutedNet> &nets) {
+  DetourStats st;
+  for (const RoutedNet &rn : nets) {
+    if (rn.giant || rn.pts.size() < 2) {
+      continue;
+    }
+    long long w = 0;
+    for (const ChargeRecord &c : rn.charges) {
+      w += c.b - c.a;
+    }
+    long long m = pinTileMst(rn.pts);
+    ++st.nets;
+    st.wire += w;
+    st.mst += m;
+    if (2 * w > 3 * m) {
+      ++st.netsHigh;
+      st.excessHigh += w - m;
+    }
+  }
+  return st;
+}
+
+bool detourTraceOn() {
+  const char *v = settings::get("PD15ROUTE_DETOUR_TRACE");
+  return v && std::string(v) == "1";
+}
+
+// pd35route (memory): PD35ROUTE_MEMTRACE=1 prints the process's memory
+// footprint (the figure /usr/bin/time reports as "peak memory footprint",
+// read live) and the heap bytes held by the routed nets at each stage
+// boundary. Diagnostic only; no routing decision reads it.
+bool memTraceOn() {
+  static const bool on = [] {
+    const char *v = settings::get("PD35ROUTE_MEMTRACE");
+    return v && std::string(v) == "1";
+  }();
+  return on;
+}
+long long footprintBytes() {
+#ifdef __APPLE__
+  task_vm_info_data_t info;
+  mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+  if (task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&info), &count) == KERN_SUCCESS) {
+    return static_cast<long long>(info.phys_footprint);
+  }
+#endif
+  return -1;
+}
+// pd35route (memory, Part 113): hands memory just freed back to the OS.
+// macOS's allocator otherwise keeps freed pages, still counted in the
+// footprint -- after the fallback freed one 15 GB state and read another,
+// mempool_cluster_ranking's footprint went 23.5 -> 30.7 GB. No routing
+// decision depends on it.
+void releaseFreedMemory() {
+#ifdef __APPLE__
+  malloc_zone_pressure_relief(nullptr, 0);
+#endif
+}
+
+long long netsBytes(const std::vector<RoutedNet> &nets) {
+  long long b = static_cast<long long>(nets.capacity() * sizeof(RoutedNet));
+  for (const RoutedNet &rn : nets) {
+    b += static_cast<long long>(rn.pts.capacity() * sizeof(Point) + rn.mst.capacity() * sizeof(std::pair<int, int>) +
+                                rn.segs.capacity() * sizeof(Seg) + rn.charges.capacity() * sizeof(ChargeRecord));
+  }
+  return b;
+}
+void memTrace(const char *stage, const std::vector<RoutedNet> *nets = nullptr) {
+  if (!memTraceOn()) {
+    return;
+  }
+  std::cerr << "mem after " << stage << ": footprint " << footprintBytes() / (1 << 20) << " MB";
+  if (nets) {
+    std::cerr << ", routed nets " << netsBytes(*nets) / (1 << 20) << " MB (" << nets->size() << ")";
+  }
+  std::cerr << "\n";
+}
+
+// pd36route: the stage report (HISTORY_COST_SWEEP.md Part 115). Every run
+// records, at each stage boundary, the stage's wall time, the footprint,
+// its objective -- 2D overflow for the 2D stages, the router's own score
+// (ISPD 2024) or real wire overflow (2008) for the 3D ones -- the wire and
+// via totals of the nets' segments, and a line of work counts; main prints
+// the table at the end. Measuring is excluded from the stage times.
+// Diagnostics only: nothing routes differently.
+struct StageRow {
+  std::string name;
+  double secs = 0;
+  long long footprintMB = -1;
+  long long overflow2D = -1;
+  long long wire = -1, vias = -1;
+  double objective = std::numeric_limits<double>::quiet_NaN();
+  std::string work;
+};
+struct StageLog {
+  bool on = false;
+  std::string objectiveName = "score";
+  std::chrono::steady_clock::time_point last;
+  std::vector<StageRow> rows;
+  void begin(const std::string &objName) {
+    on = true;
+    objectiveName = objName;
+    rows.clear();
+    last = std::chrono::steady_clock::now();
+    grprof::stageBegin(); // Part 126: Instruments marker (GR_SIGNPOSTS=1)
+  }
+  void mark(const std::string &name, const std::vector<RoutedNet> *nets, long long overflow2D = -1,
+            double objective = std::numeric_limits<double>::quiet_NaN(), const std::string &work = "") {
+    if (!on) {
+      return;
+    }
+    grprof::stageEnd(name.c_str()); // Part 126
+    auto now = std::chrono::steady_clock::now();
+    StageRow r;
+    r.name = name;
+    r.secs = std::chrono::duration<double>(now - last).count();
+    r.footprintMB = footprintBytes() / (1 << 20);
+    r.overflow2D = overflow2D;
+    r.objective = objective;
+    r.work = work;
+    if (nets) {
+      r.wire = 0;
+      r.vias = 0;
+      for (const RoutedNet &rn : *nets) {
+        for (const Seg &sg : rn.segs) {
+          if (sg.l1 != sg.l2) {
+            r.vias += std::abs(sg.l2 - sg.l1);
+          } else {
+            r.wire += std::abs(sg.x2 - sg.x1) + std::abs(sg.y2 - sg.y1);
+          }
+        }
+      }
+    }
+    rows.push_back(r);
+    last = std::chrono::steady_clock::now();
+    grprof::stageBegin(); // Part 126: the next stage's interval
+  }
+  void print(std::ostream &out) const {
+    if (!on || rows.empty()) {
+      return;
+    }
+    double total = 0;
+    for (const StageRow &r : rows) {
+      total += r.secs;
+    }
+    out << "stage report: stage | wall s | share | footprint MB | 2D overflow | wire | vias | " << objectiveName
+        << " | change | work\n";
+    double prev = std::numeric_limits<double>::quiet_NaN();
+    char buf[512];
+    for (const StageRow &r : rows) {
+      std::string ov = r.overflow2D >= 0 ? std::to_string(r.overflow2D) : "-";
+      std::string wi = r.wire >= 0 ? std::to_string(r.wire) : "-";
+      std::string vi = r.vias >= 0 ? std::to_string(r.vias) : "-";
+      std::string ob = "-", ch = "-";
+      if (!std::isnan(r.objective)) {
+        std::snprintf(buf, sizeof buf, "%.0f", r.objective);
+        ob = buf;
+        if (!std::isnan(prev)) {
+          std::snprintf(buf, sizeof buf, "%+.0f (%+.3f%%)", r.objective - prev,
+                        prev != 0 ? 100.0 * (r.objective - prev) / prev : 0.0);
+          ch = buf;
+        }
+        prev = r.objective;
+      }
+      std::snprintf(buf, sizeof buf, "stage report: %s | %.1f | %.1f%% | %lld | %s | %s | %s | %s | %s | %s\n",
+                    r.name.c_str(), r.secs, total > 0 ? 100.0 * r.secs / total : 0.0, r.footprintMB, ov.c_str(),
+                    wi.c_str(), vi.c_str(), ob.c_str(), ch.c_str(), r.work.c_str());
+      out << buf;
+    }
+    std::snprintf(buf, sizeof buf, "stage report: total | %.1f s\n", total);
+    out << buf;
+  }
+};
+StageLog gStages;
+
+void detourTrace(const char *stage, const std::vector<RoutedNet> &nets) {
+  memTrace(stage, &nets);
+  if (!detourTraceOn()) {
+    return;
+  }
+  DetourStats st = detourStats(nets);
+  std::cerr << "detour after " << stage << ": wire " << st.wire << ", pin MST " << st.mst << ", excess "
+            << (st.wire - st.mst) << " (" << (st.mst ? 100.0 * (st.wire - st.mst) / st.mst : 0.0) << "%); nets > 1.5x MST "
+            << st.netsHigh << " of " << st.nets << " carry " << st.excessHigh << "\n";
+}
+
+// ---------------------------------------------------------------------------
+// pd16route's own mechanism: the detour reclaim pass (see the header).
+// ---------------------------------------------------------------------------
+
+struct ReclaimSettings {
+  bool enabled = false;   // PD16ROUTE_RECLAIM
+  double ratio = 1.5;     // PD16ROUTE_RECLAIM_RATIO: wire > ratio * pin MST
+  int minExcess = 4;      // PD16ROUTE_RECLAIM_MIN_EXCESS: and wire - MST >= this
+  double mu = 8.0;        // PD16ROUTE_RECLAIM_MU: keep iff saved wire > mu * added overflow
+  int margin = 16;        // PD16ROUTE_RECLAIM_MARGIN: MSMV box margin
+  int passes = 1;         // PD16ROUTE_RECLAIM_PASSES
+  int avoid = -1;         // pd17route: PD17ROUTE_RECLAIM_AVOID (-1 = off)
+};
+
+// pd18route: the slow tier's reclaim (set once in main()).
+struct SlowReclaim {
+  bool atStop = false; // PD18ROUTE_RECLAIM_AT_STOP
+  int every = 0;       // PD18ROUTE_RECLAIM_EVERY
+  ReclaimSettings settings;
+};
+SlowReclaim gSlowReclaim;
+
+// Part 148: the slow tier's plateau stop (PD39ROUTE_SLOW_PLATEAU=window,gain%,floor; window 0 = off): stop
+// once the best overflow has fallen by less than gain% (at least 1 unit) over the last `window` slow rounds
+// while it is still >= floor (plateauReached, as the region and refinement stages use). The slow tier returns
+// its best round either way, so where the best would not have moved again the routes are the same; where it
+// would have (Part 148: newblue3, bigblue3 0.95), the stop trades some of that for time -- a speed setting.
+struct SlowPlateau {
+  int window = 0;
+  double gain = 0;
+  long long floor = 0;
+};
+SlowPlateau gSlowPlateau;
+
+// Part 173: the slow tier's capacity cut (PD39ROUTE_SLOW_CUT=tracks,radius,below,every,full; tracks 0 = off). The
+// region stage's virtual capacity, moved up to the slow tier, whose late rounds are flat (bigblue4: 440 from round
+// 80 to round 135 of 150). Once a round ends at real 2D overflow <= below, every 2D edge within `radius` tiles of
+// the real overflow loses `tracks` tracks (virtualCap's floor applies); every > 0 rebuilds that zone around the
+// overflow of that round every `every` rounds, 0 keeps the first zone.
+//   full 0: the cost only, as in the region stage. Only nets already overflowed move, so only they see it.
+//   full 1: Usage's own capacities, so a full-but-legal edge in the zone counts as overflowed everywhere the slow
+//     tier asks: its nets are ripped up (netOverflowed), its pieces rerouted, and its history grows.
+// Overflow is always judged against real capacity: the best round, the stop checks and the routes returned.
+struct SlowCutSettings {
+  int tracks = 0;
+  int radius = 5;
+  long long below = 0;
+  int every = 0;
+  bool full = false;
+};
+SlowCutSettings gSlowCut;
+
+// Part 186 (BEST_RESULTS_PLAN.md B1): the over-capacity cost (Part 179, overClampDemand) in the slow tier
+// (PD39ROUTE_SLOW_OVER=slack[,below]). The region stage alone took newblue3 41778 -> 33702 with it, but the slow
+// tier before it still priced over-full edges with cong^5's full gradient, and that is where newblue3's overflow
+// takes its shape. With slack >= 0 the slow tier's searches read demand capped at capacity + floor(slack x
+// capacity), from the first slow round that starts at or below `below` units of real 2D overflow (omitted: from
+// round 0) to the end of the tier. Only the cost changes: escalation, the best round and every stop are judged on
+// real demand, and the later stages build their own prices (the region stage's own over= is separate).
+struct SlowOverSettings {
+  double slack = -1; // < 0: off
+  long long below = LLONG_MAX;
+};
+SlowOverSettings gSlowOver;
+
+class SlowCut {
+public:
+  bool on() const { return on_; }
+  int startRound() const { return start_; }
+  long long edges() const { return edges_; }
+  // The round boundary: start the cut, or rebuild its zone, as the settings say. `overflow` is the real 2D overflow.
+  void step(const RoutingGrid &g, Usage &u, Prices &pr, int round, long long overflow, bool trace) {
+    if (gSlowCut.tracks <= 0) {
+      return;
+    }
+    if (on_ ? (gSlowCut.every <= 0 || (round - start_) % gSlowCut.every != 0) : overflow > gSlowCut.below) {
+      return;
+    }
+    if (!on_) {
+      on_ = true;
+      start_ = round;
+      realH_ = u.capH;
+      realV_ = u.capV;
+      if (!gSlowCut.full) {
+        pr.vredH = &redH_;
+        pr.vredV = &redV_;
+      }
+    }
+    u.capH = realH_;
+    u.capV = realV_;
+    const int reduction = gSlowCut.tracks * (1 + g.minSpacing[0]);
+    edges_ = virtualCapZone(g, u, reduction, gSlowCut.radius, redH_, redV_);
+    reapply(u);
+    if (trace) {
+      std::cerr << "slow tier capacity cut: after round " << round << ", real 2D overflow " << overflow << ", "
+                << edges_ << " edges within " << gSlowCut.radius << " tiles of it " << reduction
+                << " capacity units lower (" << gSlowCut.tracks << " tracks, "
+                << (gSlowCut.full ? "full" : "price only") << ")\n";
+    }
+  }
+  // The cut on a Usage rebuilt from the charges (real capacities).
+  void reapply(Usage &u) const {
+    if (!on_ || !gSlowCut.full) {
+      return;
+    }
+    for (size_t i = 0; i < u.capH.size(); ++i) {
+      u.capH[i] = virtualCap(realH_[i], redH_[i]);
+    }
+    for (size_t i = 0; i < u.capV.size(); ++i) {
+      u.capV[i] = virtualCap(realV_[i], redV_[i]);
+    }
+  }
+  long long realOverflow(const RoutingGrid &g, const Usage &u) const {
+    if (!on_ || !gSlowCut.full) {
+      return totalOverflow(g, u);
+    }
+    long long total = 0;
+    for (size_t i = 0; i < u.h.size(); ++i) {
+      total += std::max(0, u.h[i] - realH_[i]);
+    }
+    for (size_t i = 0; i < u.v.size(); ++i) {
+      total += std::max(0, u.v[i] - realV_[i]);
+    }
+    return total;
+  }
+
+private:
+  bool on_ = false;
+  int start_ = -1;
+  long long edges_ = 0;
+  std::vector<int> realH_, realV_, redH_, redV_;
+};
+
+struct ReclaimReport {
+  long long candidates = 0, kept = 0;
+  long long avoided = 0; // pd17route: nets over the ratio skipped for being near overflow
+  long long wireBefore = 0, wireAfter = 0, overflowBefore = 0, overflowAfter = 0;
+  double seconds = 0;
+};
+
+long long netWire(const RoutedNet &rn) {
+  long long w = 0;
+  for (const ChargeRecord &c : rn.charges) {
+    w += c.b - c.a;
+  }
+  return w;
+}
+
+// reclaimDetours, part 1: the next statements of the test
+template <class T0, class T1, class T2, class T3> void reclaimDetoursPart1(T0 &nets, T1 &g, T2 &rep, T3 &usage) {
+  rep.overflowBefore = totalOverflow(g, usage);
+  for (const RoutedNet &rn : nets) {
+    if (!rn.giant && rn.pts.size() >= 2) {
+      rep.wireBefore += netWire(rn);
+    }
+  }
+}
+
+// reclaimDetours, part 2: the next statements of the test
+template <class T0, class T1, class T2> void reclaimDetoursPart2(T0 &usage, T1 &prices, T2 &cs) {
+  cs.model = CostModel::kPresentDemand;
+  configureCostModel(prices, usage, cs);
+}
+
+// reclaimDetours, part 3: the next statements of the test
+template <class T0, class T1> void reclaimDetoursPart3(T0 &nets, T1 &mst) {
+  for (size_t i = 0; i < nets.size(); ++i) {
+    if (!nets[i].giant && nets[i].pts.size() >= 2) {
+      mst[i] = pinTileMst(nets[i].pts);
+    }
+  }
+}
+
+// reclaimDetours, part 4: the next statements of the test
+template <class T0, class T1, class T2, class T3> void reclaimDetoursPart4(T0 &rs, T1 &g, T2 &usage, T3 &nearOverflow) {
+  if (rs.avoid >= 0) {
+    nearOverflow.assign(static_cast<size_t>(g.nx) * g.ny, 0);
+    auto markAround = [&](int x0, int y0, int x1, int y1) {
+      for (int y = std::max(0, y0 - rs.avoid); y <= std::min(g.ny - 1, y1 + rs.avoid); ++y) {
+        for (int x = std::max(0, x0 - rs.avoid); x <= std::min(g.nx - 1, x1 + rs.avoid); ++x) {
+          nearOverflow[static_cast<size_t>(y) * g.nx + x] = 1;
+        }
+      }
+    };
+    for (int y = 0; y < g.ny; ++y) {
+      for (int x = 0; x + 1 < g.nx; ++x) {
+        size_t i = g.hIndex(x, y, 0);
+        if (usage.h[i] > usage.capH[i]) {
+          markAround(x, y, x + 1, y);
+        }
+      }
+    }
+    for (int y = 0; y + 1 < g.ny; ++y) {
+      for (int x = 0; x < g.nx; ++x) {
+        size_t i = g.vIndex(x, y, 0);
+        if (usage.v[i] > usage.capV[i]) {
+          markAround(x, y, x, y + 1);
+        }
+      }
+    }
+  }
+}
+
+// reclaimDetoursLambdaNearAnyOverflow: the body of the helper nearAnyOverflow of reclaimDetours.
+template <class T0, class T1> auto reclaimDetoursLambdaNearAnyOverflow(T0 &g, T1 &nearOverflow, const RoutedNet &rn) {
+  if (nearOverflow.empty()) {
+    return false;
+  }
+  for (const ChargeRecord &c : rn.charges) {
+    for (int k = c.a; k <= c.b; ++k) {
+      int x = c.horizontal ? k : c.cross, y = c.horizontal ? c.cross : k;
+      if (nearOverflow[static_cast<size_t>(y) * g.nx + x]) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// reclaimDetours, part 5: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> void reclaimDetoursPart5(T0 &nets, T1 &rs, T2 &g, T3 &rep, T4 &usage, T5 &prices, T6 &lp, T7 &region, T8 &mst, T9 &nearAnyOverflow) {
+  for (int pass = 0; pass < rs.passes; ++pass) {
+    std::vector<std::pair<long long, size_t>> cand; // (excess, net)
+    for (size_t i = 0; i < nets.size(); ++i) {
+      const RoutedNet &rn = nets[i];
+      if (rn.giant || rn.pts.size() < 2) {
+        continue;
+      }
+      long long w = netWire(rn);
+      if (static_cast<double>(w) > rs.ratio * static_cast<double>(mst[i]) && w - mst[i] >= rs.minExcess) {
+        if (nearAnyOverflow(rn)) {
+          ++rep.avoided;
+          continue;
+        }
+        cand.push_back({w - mst[i], i});
+      }
+    }
+    std::sort(cand.begin(), cand.end(), [](const auto &a, const auto &b) {
+      return a.first != b.first ? a.first > b.first : a.second < b.second;
+    });
+    rep.candidates += static_cast<long long>(cand.size());
+    for (const auto &[excess, i] : cand) {
+      (void)excess;
+      RoutedNet &rn = nets[i];
+      std::vector<ChargeRecord> oldCharges = rn.charges;
+      std::vector<Seg> oldSegs = rn.segs;
+      long long wireBefore = netWire(rn);
+      long long localBefore = overflowOverUnion(g, usage, oldCharges, oldCharges);
+      int oldMargin = rn.boxMargin;
+      rn.boxMargin = rs.margin;
+      routeNetSlowMSMV(g, prices, usage, lp, region, 0.0, rn);
+      rn.boxMargin = oldMargin;
+      long long saved = wireBefore - netWire(rn);
+      long long added = overflowOverUnion(g, usage, oldCharges, rn.charges) - localBefore;
+      if (static_cast<double>(saved) > rs.mu * static_cast<double>(std::max(0LL, added)) && saved > 0) {
+        ++rep.kept;
+        continue;
+      }
+      for (const ChargeRecord &c : rn.charges) {
+        undoCharge(g, usage, c);
+      }
+      rn.charges = oldCharges;
+      rn.segs = oldSegs;
+      for (const ChargeRecord &c : rn.charges) {
+        addCharge2D(g, usage, c);
+      }
+    }
+  }
+}
+
+// reclaimDetours, part 6: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void reclaimDetoursPart6(T0 &nets, T1 &g, T2 &rep, T3 &stageStart, T4 &usage) {
+  rep.overflowAfter = totalOverflow(g, usage);
+  for (const RoutedNet &rn : nets) {
+    if (!rn.giant && rn.pts.size() >= 2) {
+      rep.wireAfter += netWire(rn);
+    }
+  }
+  rep.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - stageStart).count();
+}
+
+ReclaimReport reclaimDetours(const Design &d, std::vector<RoutedNet> &nets, const ReclaimSettings &rs) {
+  const RoutingGrid &g = d.grid;
+  ReclaimReport rep;
+  auto stageStart = std::chrono::steady_clock::now();
+  Usage usage = usageFromCharges(g, nets);
+  reclaimDetoursPart1(nets, g, rep, usage);
+  Prices prices(g);
+  CostSettings cs;
+  reclaimDetoursPart2(usage, prices, cs);
+  LayerPlan lp(g);
+  SearchRegion region;
+  std::vector<long long> mst(nets.size(), 0);
+  reclaimDetoursPart3(nets, mst);
+  std::vector<char> nearOverflow;
+  reclaimDetoursPart4(rs, g, usage, nearOverflow);
+  auto nearAnyOverflow = [&](const RoutedNet &rn) { return reclaimDetoursLambdaNearAnyOverflow(g, nearOverflow, rn); };
+  reclaimDetoursPart5(nets, rs, g, rep, usage, prices, lp, region, mst, nearAnyOverflow);
+  reclaimDetoursPart6(nets, g, rep, stageStart, usage);
+  return rep;
+}
+
+// PD16ROUTE_RECLAIM (0/1), _RATIO (> 1), _MIN_EXCESS (>= 0), _MU (>= 0),
+// _MARGIN (>= 1), _PASSES (>= 1). Unset leaves a value as it is.
+bool parseReclaimSettings(const char *on, const char *ratio, const char *minExcess, const char *mu, const char *margin,
+                          const char *passes, ReclaimSettings &out, std::string &err) {
+  ReclaimSettings r = out;
+  if (on) {
+    std::string v(on);
+    if (v != "0" && v != "1") {
+      err = "PD16ROUTE_RECLAIM must be 0 or 1 (got '" + v + "')";
+      return false;
+    }
+    r.enabled = v == "1";
+  }
+  auto num = [&](const char *v, const char *name, double lo, bool strict, double &dst) {
+    if (!v) {
+      return true;
+    }
+    char *end = nullptr;
+    double x = std::strtod(v, &end);
+    if (end == v || *end != '\0' || !std::isfinite(x) || (strict ? !(x > lo) : !(x >= lo))) {
+      err = std::string(name) + " must be a number " + (strict ? "> " : ">= ") + std::to_string(lo) + " (got '" + v +
+            "')";
+      return false;
+    }
+    dst = x;
+    return true;
+  };
+  double rat = r.ratio, mx = r.minExcess, m = r.mu, mg = r.margin, ps = r.passes;
+  if (!num(ratio, "PD16ROUTE_RECLAIM_RATIO", 1.0, true, rat) ||
+      !num(minExcess, "PD16ROUTE_RECLAIM_MIN_EXCESS", 0.0, false, mx) ||
+      !num(mu, "PD16ROUTE_RECLAIM_MU", 0.0, false, m) || !num(margin, "PD16ROUTE_RECLAIM_MARGIN", 1.0, false, mg) ||
+      !num(passes, "PD16ROUTE_RECLAIM_PASSES", 1.0, false, ps)) {
+    return false;
+  }
+  r.ratio = rat;
+  r.minExcess = static_cast<int>(mx);
+  r.mu = m;
+  r.margin = static_cast<int>(mg);
+  r.passes = static_cast<int>(ps);
+  out = r;
+  return true;
+}
+
+// pd17route: PD17ROUTE_RECLAIM_AVOID, an integer >= -1 (-1 = off).
+bool parseReclaimAvoid(const char *v, ReclaimSettings &out, std::string &err) {
+  if (!v) {
+    return true;
+  }
+  char *end = nullptr;
+  long x = std::strtol(v, &end, 10);
+  if (end == v || *end != '\0' || x < -1 || x > 100000) {
+    err = std::string("PD17ROUTE_RECLAIM_AVOID must be an integer >= -1 (got '") + v + "')";
+    return false;
+  }
+  out.avoid = static_cast<int>(x);
+  return true;
+}
