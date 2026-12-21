@@ -21555,3 +21555,23 @@ Two behaviours found in the old code and **kept** so routes stay identical: `cgb
 net's wire when that net has more than 1000 pins, so that wire joins the next net's; `sroute` puts a reverted net's old charges back
 into the total usage but not into the long-range sub-usage that `undoCharge` took them out of, so that sub-usage is short after a
 revert. Neither has been measured; both are candidates for a separate, measured fix.
+
+**Batch a5 (2026-12-21: `hotspot_cg.py`).** The 959-line `main` with its fifteen nested functions becomes class `Hotspot` (`hotspot_cg.py`, 552
+source lines) whose stages are methods (`read_options`, `read_base`, `set_window`, `build_nets`, `master_rounds`, `dive`, `lns`,
+`write_best` ...), plus three mixin modules: `hotspot_cg_columns.py` (the exact 2D edge cost, the growth rule `regrow`, the key-path
+exchange `improve` as `key_paths` / `split_sides` / `cheaper_path` / `exchange_once`, `price_round`; 315 lines),
+`hotspot_cg_master.py` (`program` as `program_loads`, `write_lp`, `run_highs`, `read_solution`; 123) and `hotspot_cg_output.py`
+(`pins_of`, `net_block`, `rebalance`, `write_route` as `remove_inside_wire`, `rewire`, `place_run`; 180). The longest function is 66
+source lines (`regrow`), the deepest nesting 5. `regrow` and `improve` shared a copied five-line bounding box: it is now `box_of`.
+The scripts that run it (`hotspot_flow.py`, the recorded `cg_out.sh` lines) call `hotspot_cg.py` unchanged. The split was
+generated from the old file (names that were locals of `main` become attributes; unchanged code is copied, not retyped), and a
+first version **differed**: a parameter named `pi` was read as the attribute `self.pi`, so `--dive-price` priced against the last
+master's prices instead of the dive's (684 routes priced became 0, overflow 260 became 276); the generator's symbol-table lookup
+was wrong on Python 3.15 (`__annotate__` scope first). Fixed, and every run below repeated on the fixed code.
+Checks, old against new on bigblue4 (`bb4_sp60.route`, `PYTHONHASHSEED=0`, `--no-int` so no wall-clock-limited integer program
+decides a result): A `--margin 6 --rounds 3 --kpe --starts 2 --spare 2,0.05 --dive-price --dwalk 2 --out --alt-out --force-out
+--prices-out`; B `--union --lns --lns-size 3,40,10 --only` box `--out`; C `--wl` box `--rounds 2 --out`; E `--rounds 1
+--prices-out --prices-only`; `--stats --stats-only`; `--rebalance`. Logs identical apart from elapsed seconds; the A, B and C route
+files, A's alternative route and the prices files byte-identical. Not run: the wall-clock-limited integer program (`--no-int` off;
+its LP writer is exercised by `--lns`), `--no-dive`, `--dive-frac`. The old code's two copied nested union-find blocks remain as
+separate small functions (`find`, `union` in `split_sides` and `still_joined`).
