@@ -21744,3 +21744,35 @@ standalone (it uses the types the code before it declares). **Proof:** `pd39rout
 text identical (35 lines), and the route file for adaptec1 (`sroute design route`) byte-identical between the committed and the new build (67,318,029 bytes, `31e02211e168bb6c`).
 **Left:** the other groups copy part of a function (the same lines inside two functions, 10 to 20 lines), mostly inside the templated router parts that earlier splits made, or repeat a
 pattern with different names (the settings parsers); removing them means writing helper functions with their own parameters, each needing the full proof set.
+
+## Part 287: E2 and E3, where the parallel stages wait (2026-12-22)
+
+The user approved measuring E2 and E3 of Part 285's stage 2 (`restart and then yes do those`). No router change: a fresh build of
+`7bf8960` with the existing traces (`PD37ROUTE_BATCH_TRACE=1`, `PD39ROUTE_SLOW_TASKS=file`), one design at a time on the M4 Pro,
+8 threads, one run each. Script, logs, dumps and analysis: `GlobalRouterRuns/p287_parallel_measure/` (`measure.sh`,
+`analyze_tasks.py`, `analyze_dag.py`, `analyze_split.py`). `record:` pd39route_p287 sha256 5548a15e7101e46b, built 2026-12-22
+13:19:43, source 7bf8960d319e; 2008 config `@standard.env @fast08.env @speed08.env` plus the two traces; 2024 config
+`@standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=8` plus the graph trace (45 settings). This is the one-route command,
+not the 2008 reorder flow, which first runs without the slow tier (Part 249).
+
+E2's premise was out of date: since Part 120 the pattern stage runs on a dependency graph, not batch barriers, so the measure used
+is the graph's critical path against work / threads, not a batch count.
+
+| design | total s | pattern stage s | slow tier s | slow batches: idle of 8 threads | task time redone ("carried") |
+|---|---:|---:|---:|---:|---:|
+| adaptec1 | 579 | 4.3 (0.7%) | 423 | 11% (about 46 s, 8% of the run) | 66% |
+| newblue1 | 121 | 2.7 (2%) | 45 | 31% (about 13 s, 11% of the run) | 52% |
+| mempool_cluster | 521 | 181 (35%) | 102 | 50% (about 39 s, 7% of the run) | not dumped; 4227 carried against 19686 committed |
+
+mempool_cluster's dependency graphs (seconds): pattern round 0: run 30.6, work/8 10.1, critical path 18.0. Pattern rounds 1-29:
+run 94.9, work/8 18.7, critical path 94.2. Layer assignment and the three 3D passes: run 147.6, work/8 94.2, critical path 74.0.
+
+Reading:
+- **E2:** the pattern stage matters only on the large 2024 designs. There its later rounds are bound by the critical path (94.2 of
+  94.9 s run), about 76 s of waiting over work / 8 (15% of the run). Whether finer dependencies shorten that path is **not tested**.
+  `PD11ROUTE_PATTERN_CELL` (8 now) sets the cell size the graph is built over, so 4 and 2 are a test with no code change; they
+  change the net order, so routes and scores would have to be checked too. The old bar (5x fewer batches) no longer applies.
+- **E3:** idle time alone is at the edge of the 10% bar (8%, 11%, 7% of the run). The larger figure is redone search: 66% and 52% of
+  the slow tier's task time on the two 2008 designs went into searches that were thrown away and repeated. That is not all
+  recoverable (smaller batches would trade it for more idle), and no scheme to reduce it has been tested.
+- Each timing is one run; run-to-run spread was not measured.
