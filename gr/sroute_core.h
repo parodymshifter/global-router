@@ -104,46 +104,7 @@ struct LayerPlan {
   bool isV(int l) const { return std::find(vLayers.begin(), vLayers.end(), l) != vLayers.end(); }
 };
 
-struct Point {
-  int x, y;
-};
-
-std::vector<std::pair<int, int>> mstEdges(const std::vector<Point> &pts) {
-  size_t n = pts.size();
-  std::vector<std::pair<int, int>> edges;
-  if (n < 2) {
-    return edges;
-  }
-  std::vector<bool> inTree(n, false);
-  std::vector<int> bestDist(n, std::numeric_limits<int>::max());
-  std::vector<int> bestFrom(n, -1);
-  inTree[0] = true;
-  for (size_t i = 1; i < n; ++i) {
-    bestDist[i] = std::abs(pts[i].x - pts[0].x) + std::abs(pts[i].y - pts[0].y);
-    bestFrom[i] = 0;
-  }
-  for (size_t step = 1; step < n; ++step) {
-    int pick = -1;
-    for (size_t i = 0; i < n; ++i) {
-      if (!inTree[i] && (pick < 0 || bestDist[i] < bestDist[pick])) {
-        pick = static_cast<int>(i);
-      }
-    }
-    inTree[pick] = true;
-    edges.emplace_back(bestFrom[pick], pick);
-    for (size_t i = 0; i < n; ++i) {
-      if (inTree[i]) {
-        continue;
-      }
-      int d = std::abs(pts[i].x - pts[pick].x) + std::abs(pts[i].y - pts[pick].y);
-      if (d < bestDist[i]) {
-        bestDist[i] = d;
-        bestFrom[i] = pick;
-      }
-    }
-  }
-  return edges;
-}
+#include "point_tree_shared.h"
 
 // ---------------------------------------------------------------------------
 // RUDY-style congestion estimate, used only to choose the order the slow
@@ -382,77 +343,7 @@ struct RoutedNet {
   bool longRange = false;
 };
 
-// ---------------------------------------------------------------------------
-// Fast tier: nproute's L/Z pattern candidates, verbatim.
-// ---------------------------------------------------------------------------
-
-struct Leg {
-  bool horizontal;
-  int cross;
-  int a, b;
-  int entry;
-};
-using Candidate = std::vector<Leg>;
-
-std::vector<int> jogPositions(int lo, int hi) {
-  std::vector<int> out;
-  int span = hi - lo;
-  if (span < 2) {
-    return out;
-  }
-  for (int num : {1, 2, 3}) {
-    int p = lo + (span * num) / 4;
-    if (p > lo && p < hi) {
-      out.push_back(p);
-    }
-  }
-  std::sort(out.begin(), out.end());
-  out.erase(std::unique(out.begin(), out.end()), out.end());
-  return out;
-}
-
-std::vector<Candidate> generateCandidates(Point p1, Point p2) {
-  std::vector<Candidate> out;
-  int xa = std::min(p1.x, p2.x), xb = std::max(p1.x, p2.x);
-  int ya = std::min(p1.y, p2.y), yb = std::max(p1.y, p2.y);
-  bool dx = xa != xb, dy = ya != yb;
-
-  if (!dx && !dy) {
-    return out;
-  }
-  if (!dy) {
-    out.push_back({{true, p1.y, xa, xb, p1.x}});
-    return out;
-  }
-  if (!dx) {
-    out.push_back({{false, p1.x, ya, yb, p1.y}});
-    return out;
-  }
-
-  out.push_back({{true, p1.y, xa, xb, p1.x}, {false, p2.x, ya, yb, p1.y}});
-  out.push_back({{false, p1.x, ya, yb, p1.y}, {true, p2.y, xa, xb, p1.x}});
-
-  for (int mid : jogPositions(xa, xb)) {
-    Candidate c;
-    c.push_back({true, p1.y, std::min(p1.x, mid), std::max(p1.x, mid), p1.x});
-    c.push_back({false, mid, ya, yb, p1.y});
-    c.push_back({true, p2.y, std::min(mid, p2.x), std::max(mid, p2.x), mid});
-    out.push_back(std::move(c));
-  }
-  for (int mid : jogPositions(ya, yb)) {
-    Candidate c;
-    c.push_back({false, p1.x, std::min(p1.y, mid), std::max(p1.y, mid), p1.y});
-    c.push_back({true, mid, xa, xb, p1.x});
-    c.push_back({false, p2.x, std::min(mid, p2.y), std::max(mid, p2.y), mid});
-    out.push_back(std::move(c));
-  }
-  return out;
-}
-
-struct LayerChoice {
-  int layer;
-  double cost;
-};
+#include "fast_tier_shared.h"
 
 LayerChoice bestHLayer(const RoutingGrid &g, const Prices &pr, const std::vector<int> &layers,
                         int y, int a, int b, int width, bool longRange, double weight) {

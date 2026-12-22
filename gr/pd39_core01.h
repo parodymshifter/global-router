@@ -991,46 +991,7 @@ struct LayerPlan {
   bool isV(int) const { return true; }
 };
 
-struct Point {
-  int x, y;
-};
-
-std::vector<std::pair<int, int>> mstEdges(const std::vector<Point> &pts) {
-  size_t n = pts.size();
-  std::vector<std::pair<int, int>> edges;
-  if (n < 2) {
-    return edges;
-  }
-  std::vector<bool> inTree(n, false);
-  std::vector<int> bestDist(n, std::numeric_limits<int>::max());
-  std::vector<int> bestFrom(n, -1);
-  inTree[0] = true;
-  for (size_t i = 1; i < n; ++i) {
-    bestDist[i] = std::abs(pts[i].x - pts[0].x) + std::abs(pts[i].y - pts[0].y);
-    bestFrom[i] = 0;
-  }
-  for (size_t step = 1; step < n; ++step) {
-    int pick = -1;
-    for (size_t i = 0; i < n; ++i) {
-      if (!inTree[i] && (pick < 0 || bestDist[i] < bestDist[pick])) {
-        pick = static_cast<int>(i);
-      }
-    }
-    inTree[pick] = true;
-    edges.emplace_back(bestFrom[pick], pick);
-    for (size_t i = 0; i < n; ++i) {
-      if (inTree[i]) {
-        continue;
-      }
-      int d = std::abs(pts[i].x - pts[pick].x) + std::abs(pts[i].y - pts[pick].y);
-      if (d < bestDist[i]) {
-        bestDist[i] = d;
-        bestFrom[i] = pick;
-      }
-    }
-  }
-  return edges;
-}
+#include "point_tree_shared.h"
 
 // ---------------------------------------------------------------------------
 // This file's own new mechanism: cheap, local Steinerization of the plain

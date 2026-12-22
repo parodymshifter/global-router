@@ -21733,3 +21733,14 @@ Teamscale showed 4,752 findings on `9eef8b5`, all yellow (0 red). Group A is the
   `settings_check.py` ok (197 settings); warning-free `-O2` build; `--selftest` text identical (980 lines); 2024 `b054d5b1e7c63332`; 2025 `d59ca236977cfd80`; adaptec1 slow tier off
   and 3 slow rounds both `c65d6989a8055a7d`; `e2e_settings.py` 72 of 72 (it was itself rewritten: 118 renames, 8 lambdas). **Not run:** the Python tools that have no self-test and
   need real inputs (`hotspot_cg*.py`, `cg_merge.py`, `tighten_gr.py`, `slow_overlap_sim.py`, `g25_capnet.py` and others): they compile and pass mypy, but their output was not compared.
+
+### Clones, batch 1 (2026-12-22, the user: "stop at red and just do the clones for now")
+
+Teamscale reported 135 clone findings (63 groups; each group shows once per copy). Batch 1 takes the copies that were identical between `pd39route` and `sroute` (the older router
+it grew from) and shares one copy in a new header that both include, at the place the code stood: `selftest_helpers.h` (76 lines: the failure count, `check`, `parse`,
+`segsConnected`), `fast_tier_shared.h` (71: the L / Z pattern candidates), `giant_net_shared.h` (56) and `point_tree_shared.h` (40). Each shared header says it is not
+standalone (it uses the types the code before it declares). **Proof:** `pd39route` builds warning-free; `--selftest` text identical (980 lines); 2024 `b054d5b1e7c63332`; 2025
+`d59ca236977cfd80`; adaptec1 slow tier off and 3 slow rounds `c65d6989a8055a7d`; `e2e_settings.py` 72 of 72; `settings_check.py` ok and `SETTINGS.md` unchanged. `sroute`: warning-free build, `--selftest`
+text identical (35 lines), and the route file for adaptec1 (`sroute design route`) byte-identical between the committed and the new build (67,318,029 bytes, `31e02211e168bb6c`).
+**Left:** the other groups copy part of a function (the same lines inside two functions, 10 to 20 lines), mostly inside the templated router parts that earlier splits made, or repeat a
+pattern with different names (the settings parsers); removing them means writing helper functions with their own parameters, each needing the full proof set.

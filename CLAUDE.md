@@ -514,6 +514,13 @@ no unused variables). When an existing program is extended or revised for a new 
 brought into compliance in the same change, checked to give identical output on the same inputs (Part 284 lists
 how), and the result is looked at in Teamscale after the push.
 
+**Decision (2026-12-22, the user): stop at red for existing code, build new code the Teamscale-recommended way.** Teamscale's
+recommended (yellow) thresholds are stricter than the red bars above: a method of at most 30 source lines, nesting depth at
+most 3, a file of at most 300 source lines, no clones, every function and type documented. Existing code is held at the red
+bars (method 75, nesting 5, file 750; Part 286 brought it to 0 red findings) and is not rewritten to the yellow ones; clones
+were removed as a separate pass. Everything written from now on (a new idea, a new tool, a new part) is written to the
+yellow thresholds from the start, and a function or file that an extension touches is brought to them in the same change.
+
 ## Automatic checks (2026-10-11)
 
 - `QUALITY_CHECKS.md` explains the automatic checks: static analysis,
