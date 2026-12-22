@@ -13,7 +13,7 @@ This measures that claim instead of arguing it. For each instance, exact distanc
 (to the nearest sink) inside the box; then, with f*(v) = g*(v) + h*(v):
 
   * A* with a consistent heuristic h expands every node with g* + h < C and none with g* + h > C (nodes at exactly
-    C depend on tie-breaking). So for each h the expansions lie between lo = #{g* + h < C} and hi = #{g* + h <= C}:
+    C depend on tie-breaking). So for each h the expansions lie between lo = count{g* + h < C} and hi = count{g* + h <= C}:
       none      h = 0 (Dijkstra)
       manh      the router's: hScale x Manhattan distance to the nearest sink
       colrow    Part 150's: per column (row) between the node and a sink, the box's cheapest horizontal (vertical)
@@ -62,7 +62,9 @@ def load(path):
     vc = struct.unpack_from(f'{nv}d', b, o)
     o += 8 * nv
     C, pops, hs = struct.unpack_from('3d', b, o)
-    inb = lambda p: x0 <= p[0] < x0 + w and y0 <= p[1] < y0 + h
+    def inb(p):
+        """Whether a point lies in the box."""
+        return x0 <= p[0] < x0 + w and y0 <= p[1] < y0 + h
     S = sorted({(x - x0) + (y - y0) * w for x, y in src if inb((x, y))})
     T = sorted({(x - x0) + (y - y0) * w for x, y in snk if inb((x, y))})
     return w, h, hc, vc, S, T, C, pops, hs

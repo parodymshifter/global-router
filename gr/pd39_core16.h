@@ -3,6 +3,8 @@
 // the code before it and is used by the code after it, all in one translation unit. Lines 14149-15084 of the file before the split
 // (HISTORY_COST_SWEEP.md Part 286).
 
+#pragma once
+
 // layerAssignDPLambdaWireCostForEdge: the body of the helper wireCostForEdge of layerAssignDP.
 template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> auto layerAssignDPLambdaWireCostForEdge(T0 &g, T1 &ru, T2 &lp, T3 &width, T4 &t, T5 &historyWireH, T6 &historyWireV, T7 &nthuCost, T8 &L, T9 &kInf, int ei, int l) -> double {
   const NetTree::Edge &e = t.edges[static_cast<size_t>(ei)];

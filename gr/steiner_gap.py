@@ -34,7 +34,7 @@ def steps2d(segs, g):
 
 def wire_cap(segs3, g, um, C):
     seen = set()
-    for x1, y1, l1, x2, y2, l2 in segs3:
+    for x1, y1, l1, x2, y2, _l2 in segs3:
         a, b = (x1 // g, y1 // g), (x2 // g, y2 // g)
         if a == b:
             continue

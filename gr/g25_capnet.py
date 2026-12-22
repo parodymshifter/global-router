@@ -52,8 +52,8 @@ XF = {'R0': lambda w, h, x, y: (x, y), 'R180': lambda w, h, x, y: (w - x, h - y)
 def tcl_script():
     """The contest's design load (timing_slack.tcl's lines), the pin dump, then global_route -capacity_file."""
     src = open(os.path.join(HERE, 'timing_slack.tcl')).read().split('\n')
-    a = next(i for i, l in enumerate(src) if l.startswith('proc load_design'))
-    b = next(i for i, l in enumerate(src) if l.startswith('set sta_report_default_digits'))
+    a = next(i for i, ln in enumerate(src) if ln.startswith('proc load_design'))
+    b = next(i for i, ln in enumerate(src) if ln.startswith('set sta_report_default_digits'))
     return '\n'.join(src[a:b + 1]) + r'''
 load_design $LIB_FILES $LEF_FILES $::env(G25_DEF) $::env(G25_SDC)
 source "./NanGate45/setRC.tcl"
@@ -165,7 +165,7 @@ def write_cap(a, rawcap, work, rc):
     raw = open(rawcap).read().split('\n')
     L, X, Y = map(int, raw[0].split())
     need = 2 + L * (1 + Y)
-    if len([l for l in raw[2:] if l.strip()]) < need:
+    if len([ln for ln in raw[2:] if ln.strip()]) < need:
         sys.exit(f'g25_capnet: the fork wrote an incomplete .cap (rc {rc}); see {work}/openroad.log')
     ref = open(a.weights_from).read().split('\n', 2)
     rL, rX, rY = map(int, ref[0].split())
@@ -175,7 +175,7 @@ def write_cap(a, rawcap, work, rc):
         sys.exit(f'g25_capnet: --weights-from cost line {ref[1]!r} does not start with the fork\'s {raw[1]!r}')
     raw[1] = ref[1]
     # the contest's files have no trailing spaces (the fork writes one after every number)
-    open(a.cap, 'w').write('\n'.join(l.rstrip() for l in raw).rstrip('\n') + '\n')
+    open(a.cap, 'w').write('\n'.join(ln.rstrip() for ln in raw).rstrip('\n') + '\n')
     return raw, (L, X, Y)
 
 
@@ -210,9 +210,9 @@ def pin_rects(pin, shapes):
         return data
     lx, ly, o, mname, mt, w, h = data[:7]; lx, ly, w, h = int(lx), int(ly), int(w), int(h)
     rects = []
-    for (l, x0, y0, x1, y1) in shapes[mname + '/' + mt]:
+    for (ln, x0, y0, x1, y1) in shapes[mname + '/' + mt]:
         p0 = XF[o](w, h, x0, y0); p1 = XF[o](w, h, x1, y1)
-        rects.append((l, min(p0[0], p1[0]) + lx, min(p0[1], p1[1]) + ly, max(p0[0], p1[0]) + lx, max(p0[1], p1[1]) + ly))
+        rects.append((ln, min(p0[0], p1[0]) + lx, min(p0[1], p1[1]) + ly, max(p0[0], p1[0]) + lx, max(p0[1], p1[1]) + ly))
     return rects
 
 
@@ -235,7 +235,9 @@ def pin_gcell(rects, tracks, cell):
 
 def net_lines(nets, tracks, shapes, die, tile, size):
     """The .net's lines: signal nets with two or more pins, by name, the driver first."""
-    cell = lambda x, y: gcell_center(die, tile, size, x, y)
+    def cell(x, y):
+        """The cell center of a tile."""
+        return gcell_center(die, tile, size, x, y)
     out = []
     for name, npins, isclock, pins in sorted(nets, key=lambda n: n[0]):
         if npins < 2 or isclock:
@@ -281,7 +283,7 @@ def main():
     out = net_lines(nets, tracks, shapes, die, tile, (X, Y))
     open(a.net, 'w').write('\n'.join(out) + '\n')
     bad = compare_expected(a)
-    print(f'g25_capnet: wrote {a.cap} ({L} x {X} x {Y}) and {a.net} ({sum(1 for l in out if l == "( ")} nets); work {work}')
+    print(f'g25_capnet: wrote {a.cap} ({L} x {X} x {Y}) and {a.net} ({sum(1 for ln in out if ln == "( ")} nets); work {work}')
     return 1 if bad else 0
 
 if __name__ == '__main__':

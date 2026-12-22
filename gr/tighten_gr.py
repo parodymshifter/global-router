@@ -114,14 +114,14 @@ def tighten_hotspot(d, f, side_frac, tighten, cap_of):
     side = max(2, int(side_frac * min(d.nx, d.ny)))
     best, bx, by = rudy_window(d, side)
     changed = 0
-    for l in range(d.nl):
+    for ln in range(d.nl):
         for y in range(by, by + side):
             for x in range(bx, bx + side):
-                if d.hcap[l] > 0 and x + 1 < d.nx and x + 1 < bx + side:
-                    d.adj[(x, y, l + 1, 'h')] = tighten(cap_of(x, y, l, 'h'), l)
+                if d.hcap[ln] > 0 and x + 1 < d.nx and x + 1 < bx + side:
+                    d.adj[(x, y, ln + 1, 'h')] = tighten(cap_of(x, y, ln, 'h'), ln)
                     changed += 1
-                if d.vcap[l] > 0 and y + 1 < d.ny and y + 1 < by + side:
-                    d.adj[(x, y, l + 1, 'v')] = tighten(cap_of(x, y, l, 'v'), l)
+                if d.vcap[ln] > 0 and y + 1 < d.ny and y + 1 < by + side:
+                    d.adj[(x, y, ln + 1, 'v')] = tighten(cap_of(x, y, ln, 'v'), ln)
                     changed += 1
     desc = (f'hotspot x{f}: window x {bx}-{bx + side - 1}, y {by}-{by + side - 1} ({side} x {side} tiles, mean RUDY '
             f'ratio {best / side / side:.3f}); {changed} edge-layers tightened; {len(d.adj)} adjustments')
@@ -141,9 +141,9 @@ def write_gr(path, d, out_h, out_v):
         o.write(d.numnet + '\n')
         o.write('\n'.join(d.lines[d.net_start:d.net_end]) + '\n')
         o.write(f'{len(d.adj)}\n')
-        for (x, y, l, dr), c in sorted(d.adj.items(), key=lambda t: (t[0][2], t[0][3], t[0][1], t[0][0])):
+        for (x, y, ln, dr), c in sorted(d.adj.items(), key=lambda t: (t[0][2], t[0][3], t[0][1], t[0][0])):
             x2, y2 = (x + 1, y) if dr == 'h' else (x, y + 1)
-            o.write(f'{x} {y} {l}\t{x2} {y2} {l}\t{c}\n')
+            o.write(f'{x} {y} {ln}\t{x2} {y2} {ln}\t{c}\n')
 
 
 def parse_args():
@@ -165,22 +165,22 @@ def main():
     if not 0 < f <= 1:
         sys.exit('factor must be in (0, 1]')
     d = read_gr(a.inp)
-    track = [d.minw[l] + d.mins[l] for l in range(d.nl)]
+    track = [d.minw[ln] + d.mins[ln] for ln in range(d.nl)]
 
-    def tighten(c, l):
-        t = track[l]
+    def tighten(c, ln):
+        t = track[ln]
         return (int(c * f) // t) * t
 
-    def cap_of(x, y, l, dr):
-        key = (x, y, l + 1, dr)
+    def cap_of(x, y, ln, dr):
+        key = (x, y, ln + 1, dr)
         if key in d.adj:
             return d.adj[key]
-        return d.hcap[l] if dr == 'h' else d.vcap[l]
+        return d.hcap[ln] if dr == 'h' else d.vcap[ln]
 
     out_v, out_h = d.vcap, d.hcap
     if a.glob is not None:
-        out_v = [tighten(c, l) for l, c in enumerate(d.vcap)]
-        out_h = [tighten(c, l) for l, c in enumerate(d.hcap)]
+        out_v = [tighten(c, ln) for ln, c in enumerate(d.vcap)]
+        out_h = [tighten(c, ln) for ln, c in enumerate(d.hcap)]
         for key, c in list(d.adj.items()):
             d.adj[key] = tighten(c, key[2] - 1)
         desc = (f'global x{f}: default capacities {d.hcap} / {d.vcap} -> {out_h} / {out_v}; {len(d.adj)} adjustments '

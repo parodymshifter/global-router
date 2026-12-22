@@ -3,6 +3,8 @@
 // the code before it and is used by the code after it, all in one translation unit. Lines 12447-13292 of the file before the split
 // (HISTORY_COST_SWEEP.md Part 286).
 
+#pragma once
+
 // Calls f(isHorizontal, edgeIndex, amount) for each edge a via through
 // layer z at (x, y) charges.
 template <class F>

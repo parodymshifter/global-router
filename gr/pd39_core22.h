@@ -3,6 +3,8 @@
 // the code before it and is used by the code after it, all in one translation unit. Lines 19069-19168 of the file before the split
 // (HISTORY_COST_SWEEP.md Part 286).
 
+#pragma once
+
 // readRouteAs2D, part 2: the next statements of the test
 template <class T0, class T1> void readRouteAs2DPart2(T0 &d, T1 &byId) {
   for (size_t i = 0; i < d.nets.size(); ++i) {

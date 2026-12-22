@@ -163,7 +163,7 @@ class Mix:
     def collect_candidates(self):
         """Pass 2: the movable nets (wire inside the window in the base) and their distinct candidate routes."""
         g, sp, cand, movable = self.g, self.g['spacing'], self.cand, self.movable
-        for name, block, segs in nets_of(self.files[0]):
+        for name, _block, segs in nets_of(self.files[0]):
             if any(self.inwin(e) for e in edges_of(g, segs)):
                 movable.add(name)
         for fi, path in enumerate(self.files):
@@ -266,7 +266,7 @@ class Mix:
         subprocess.run(['highs', '--solution_file', fixed_sol, fixed_lp], capture_output=True, text=True)
         r = subprocess.run(['highs', '--time_limit', str(self.opt['--time']), '--read_solution_file', fixed_sol,
                             '--solution_file', sol, lp], capture_output=True, text=True)
-        return [l for l in r.stdout.splitlines() if re.search(r'Primal bound|Dual bound|Status|Solution status|MIP start', l)]
+        return [ln for ln in r.stdout.splitlines() if re.search(r'Primal bound|Dual bound|Status|Solution status|MIP start', ln)]
 
     def run_solver(self, relax, lp, sol, multi, vid, eid, fixed):
         """Runs the solver on the program file: HiGHS' interior point for the relaxation, otherwise SCIP (or HiGHS with
@@ -275,13 +275,13 @@ class Mix:
             # interior point: the simplex did not finish the margin-10 relaxation in 600 s
             r = subprocess.run(['highs', '--solver', 'ipm', '--time_limit', str(self.opt['--time']), '--solution_file', sol,
                                 lp], capture_output=True, text=True)
-            return [l for l in r.stdout.splitlines() if re.search(r'Objective value|Model status|HiGHS run time', l)]
+            return [ln for ln in r.stdout.splitlines() if re.search(r'Objective value|Model status|HiGHS run time', ln)]
         start = self.write_start(multi, eid, fixed)
         if '--highs' in self.argv:
             return self.run_highs_mip(lp, sol, vid)
         r = subprocess.run(['scip', '-c', f'read {lp}', '-c', f'read {start}', '-c', f'set limits time {self.opt["--time"]}',
                             '-c', 'optimize', '-c', f'write solution {sol}', '-c', 'quit'], capture_output=True, text=True)
-        return [l for l in r.stdout.splitlines() if re.search(r'^(SCIP Status|Primal Bound|Dual Bound|Solving Time)', l)]
+        return [ln for ln in r.stdout.splitlines() if re.search(r'^(SCIP Status|Primal Bound|Dual Bound|Solving Time)', ln)]
 
     @staticmethod
     def read_solution(sol):
@@ -315,7 +315,7 @@ class Mix:
         if not vid:
             return multi, vid, {}, eid, const
         tail = self.run_solver(relax, lp, sol, multi, vid, eid, fixed)
-        print('  ' + ' | '.join(' '.join(l.split()) for l in tail)[:400], flush=True)
+        print('  ' + ' | '.join(' '.join(ln.split()) for ln in tail)[:400], flush=True)
         return multi, vid, self.read_solution(sol), eid, const
 
     def best_move(self, n, choice, load, capd):

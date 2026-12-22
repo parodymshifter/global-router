@@ -3,6 +3,8 @@
 // the code before it and is used by the code after it, all in one translation unit. Lines 13293-14148 of the file before the split
 // (HISTORY_COST_SWEEP.md Part 286).
 
+#pragma once
+
 // Called once per round boundary (never mid-round, never per-net -- same
 // discipline updateHistory's own header requires: `rvu` must be the
 // settled, whole-run usage snapshot at a round boundary). `viaCap` is

@@ -57,7 +57,7 @@ designs: mempool_group -0.188, mempool_cluster -0.0137, ariane and mempool_tile_
 The 280 / 560 added at timing strength 540 stay rows (Part 229, the user 2026-12-02: visible ariane's tree -4.2603 against
 the rows' -4.2695 there); strengths given by --elmore keep the tree.
 `--rows` gives the rows-only stage at 35 / 70 / 140 back (the standard until 2026-12-01; `--tree` is still accepted).
-The long-lived session (Part 227, #2; the user, 2026-12-01: standard; `--session OPENROAD` names another binary,
+The long-lived session (Part 227, item 2; the user, 2026-12-01: standard; `--session OPENROAD` names another binary,
 `--no-session` gives the old fresh sessions back): one session of OPENROAD_INC -- the contest
 fork patched with `openroad/grt_replace_segments.bsd3.patch` (replace_global_route_segments) -- measures every slack
 (and scores every candidate scored alone) through `gr/timing_server.tcl`: the design is loaded once, and each new route
@@ -113,6 +113,9 @@ from timing_loop_stages import (  # noqa: F401 -- a few are only replaced by the
     stage_unbiased,
     write_tsv,
 )
+
+# Names the self-test and the stand-in checks replace at run time; listed so they count as used.
+_REPLACEABLE = (MUST, router_settings, compare_manifest, elmore_cmd, grad_file, reuse)
 
 for _part in (timing_loop_checks, timing_loop_manifest, timing_loop_selftest, timing_loop_stages):
     _part.tl = sys.modules[__name__]
@@ -398,7 +401,7 @@ def prune(cands, keep):
 
 
 class Session:
-    """--session (Part 227, #2): one OpenROAD process running gr/timing_server.tcl for the whole loop. measure(c)
+    """--session (Part 227, item 2): one OpenROAD process running gr/timing_server.tcl for the whole loop. measure(c)
     brings candidate c's route into it -- the first by LOAD, every later one by REPLACE with the nets that differ from
     the route loaded before (gr/route_diff.py, against the session's own copy, so --lean may pack the candidates) --
     then SCOREs it, and with slack_raw also runs the slack walk. Returns text in the one-shot scripts' format."""

@@ -3,6 +3,8 @@
 // the code before it and is used by the code after it, all in one translation unit. Lines 3307-4206 of the file before the split
 // (HISTORY_COST_SWEEP.md Part 286).
 
+#pragma once
+
 // Part 154: the search queue. A 4-ary min-heap with decrease-key, ordered by (priority, index) -- the same total
 // order the std::priority_queue it replaces used (priority, then index, then dist) -- so the searches expand the
 // same nodes in the same order:

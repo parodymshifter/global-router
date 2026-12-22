@@ -3,6 +3,8 @@
 // the code before it and is used by the code after it, all in one translation unit. Lines 7499-8332 of the file before the split
 // (HISTORY_COST_SWEEP.md Part 286).
 
+#pragma once
+
 // forcedOverflowReport, part 4: the next statements of the test
 template <class T0, class T1> void forcedOverflowReportPart4(T0 &path, T1 &f) {
   if (!path.empty()) {

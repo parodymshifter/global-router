@@ -115,7 +115,9 @@ def compare(trees, seed):
         a0, b0 = node_ab(*t, 0.0)
         a, b = node_ab(*t, rdrv)
         _, W = below(*t)
-        rel = lambda x, y: abs(x - y) / max(1.0, abs(y))
+        def rel(x, y):
+            """The relative difference of two values."""
+            return abs(x - y) / max(1.0, abs(y))
         for v in range(1, n):
             worst['paper vs D(R_drv=0)'] = max(worst['paper vs D(R_drv=0)'], rel(pc[v], fc0[v]), rel(pr[v], fr0[v]))
             worst['nodeAB vs D(R_drv=0)'] = max(worst['nodeAB vs D(R_drv=0)'], rel(a0[v], fc0[v]), rel(b0[v], fr0[v]))

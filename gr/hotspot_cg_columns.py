@@ -191,9 +191,9 @@ class Columns:
         v = self.info.get(e)
         if v is None:
             T = M = C = 0
-            for l in range(self.nl):
-                c = hm.cap_of(self.g, e + (l,))
-                u = self.fix3.get(e + (l,), 0)
+            for ln in range(self.nl):
+                c = hm.cap_of(self.g, e + (ln,))
+                u = self.fix3.get(e + (ln,), 0)
                 if c <= 0 and u <= 0:
                     continue
                 r = c - u
@@ -370,7 +370,9 @@ class Columns:
             for n in p:
                 owner[n] = i
         x0, y0 = self.x0, self.y0
-        price = lambda e: EPS + a * (ph if e[0] == 0 else pv)[e[1] - x0][e[2] - y0]
+        def price(e):
+            """The price of an edge in the current region."""
+            return EPS + a * (ph if e[0] == 0 else pv)[e[1] - x0][e[2] - y0]
         orig = set(es)
         es = prune(set(es), owner)
         for _ in range(200):  # one change per pass: the key paths are recomputed after every change (a new path that

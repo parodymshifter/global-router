@@ -15,7 +15,7 @@ The user, 2026-12-12: "Do all 3" (of three ways to make leaked settings impossib
      Explicit overrides (a job line's VAR=value, --set, a flow's own per-run settings) may always replace a file's
      value; every replacement is reported.
 
-Settings files: one `NAME=value` or `override NAME=value` per line; blank lines and `# ...` comments skipped. A name
+Settings files: one `NAME=value` or `override NAME=value` per line; blank lines and hash-sign comments skipped. A name
 twice in one file stops loading. Never source a settings file in a shell (fast08.env's PD39ROUTE_PORTFOLIO holds ';').
 
 The record line (the user, 2026-12-13: "make it a rule that each record documented must include the specific
@@ -117,7 +117,7 @@ def resolve(items, explicit=()):
             layers += [(k, v, True, source, True) for k, v in pairs]
     for source, pairs in explicit:
         layers += [(k, v, True, source, True) for k, v in pairs]
-    for k, v, ovr, where, is_explicit in layers:
+    for k, v, ovr, where, _is_explicit in layers:
         if k in final and final[k] != v:
             if not ovr:
                 raise Clash(f'{where}: {k}={v} would replace {k}={final[k]} from {src[k]}; mark the line '
@@ -316,12 +316,12 @@ class Fixture:
 
 def check_resolution(ck, fx):
     """Layers: a marked override replaces an earlier value and is reported; clashes stop loading; explicit layers apply."""
-    d, w = fx.d, fx.w
+    w = fx.w
     fx.a = a = w('a.env', '# a\nXROUTE_A=1\nXROUTE_B=2\n\nXROUTE_P=x;y\n')
     fx.b = b = w('b.env', 'override XROUTE_A=5\nXROUTE_C=3\nXROUTE_B=2\n')
-    fx.c = c = w('c.env', 'XROUTE_A=9\n')
-    fx.dup = dup = w('dup.env', 'XROUTE_A=1\nXROUTE_A=1\n')
-    fx.bad = bad = w('bad.env', 'export XROUTE_A=1\n')
+    fx.c = w('c.env', 'XROUTE_A=9\n')
+    fx.dup = w('dup.env', 'XROUTE_A=1\nXROUTE_A=1\n')
+    fx.bad = w('bad.env', 'export XROUTE_A=1\n')
     fin, src, rep = resolve([a, b])
     ck.check(fin == {'XROUTE_A': '5', 'XROUTE_B': '2', 'XROUTE_P': 'x;y', 'XROUTE_C': '3'} and
           rep == [('XROUTE_A', '1', 'a.env:2', '5', 'b.env:1')],
@@ -331,7 +331,7 @@ def check_resolution(ck, fx):
 
 def check_clashes(ck, fx):
     """What stops loading: an unmarked redefinition, a name twice, a bad line, a missing file; explicit values replace."""
-    d, a, b, c, dup, bad = fx.d, fx.a, fx.b, fx.c, fx.dup, fx.bad
+    d, a, c, dup, bad = fx.d, fx.a, fx.c, fx.dup, fx.bad
     def clash(items, part):
         try:
             resolve(items)
@@ -388,7 +388,7 @@ def check_command_lines(ck, fx):
                        env={'PATH': os.environ.get('PATH', '/bin'), 'PD39ROUTE_LEAK': '1'})
     lines = r.stdout.splitlines()
     ck.check(r.returncode == 0 and 'XROUTE_C=4' in lines and f'{SEAL}=XROUTE_A,XROUTE_B,XROUTE_C,XROUTE_P' in lines
-          and not any(l.startswith('PD39ROUTE_LEAK') for l in lines) and 'ignored: PD39ROUTE_LEAK=1' in r.stderr,
+          and not any(ln.startswith('PD39ROUTE_LEAK') for ln in lines) and 'ignored: PD39ROUTE_LEAK=1' in r.stderr,
           'command line: env prints the clean, sealed environment and names the leaked variable')
     r = subprocess.run([sys.executable, __file__, 'run', a, 'XROUTE_C=4', '--', 'env'], capture_output=True, text=True,
                        env={'PATH': os.environ.get('PATH', '/bin'), 'PD39ROUTE_LEAK': '1'})

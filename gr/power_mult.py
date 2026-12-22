@@ -16,7 +16,7 @@ so a net at the wire-weighted mean activity keeps the term as it was, the total 
 a net that never switches pays nothing (m 0) and a busy one pays more. --cap M bounds m at M (default: none, within the
 router's 1e6). Nets are matched by name as gr/timing_loop.py does (backslashes removed); a net of the .net the dump
 lacks is not listed (the router keeps 1 for it) and is counted on stderr. Output: "<net index in the .net's order> <m>"
-per listed net, after '#' header lines.
+per listed net, after hash-sign header lines.
 """
 import csv
 import sys

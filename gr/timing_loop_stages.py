@@ -163,8 +163,8 @@ def grad_file(d, work, n):
                             '--endpoints', str(int(n)), '--out', path + '.tmp'], capture_output=True, text=True)
         if r.returncode != 0:  # the slack classes' ladder still runs: a missing gradient must not stop a long loop
             print(f"{os.path.basename(d.rstrip('/'))}: WARNING arc gradient failed (exit {r.returncode}), its ladder "
-                  f"skipped: " + ' '.join(l.strip() for l in r.stderr.splitlines()  # flowcheck's numbered problems, or the exception
-                                         if re.match(r'\s+\d+\. |\w*(Error|Exception)\b', l))[:400], flush=True)
+                  f"skipped: " + ' '.join(ln.strip() for ln in r.stderr.splitlines()  # flowcheck's numbered problems, or the exception
+                                         if re.match(r'\s+\d+\. |\w*(Error|Exception)\b', ln))[:400], flush=True)
             return None
         info = r.stdout.strip()
         os.replace(path + '.tmp', path)

@@ -3,6 +3,8 @@
 // the code before it and is used by the code after it, all in one translation unit. Lines 4207-5045 of the file before the split
 // (HISTORY_COST_SWEEP.md Part 286).
 
+#pragma once
+
 // bidirMSMV, part 11: Part 199: with potentials an unsettled border node b has g(b) + p(b) - pS >= the forward top, and the rest of a
 template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15> void bidirMSMVPart11(T0 &region, T1 &result, T2 &foundCost, T3 &pS, T4 &nodeOf, T5 &growX0, T6 &growX1, T7 &growY0, T8 &growY1, T9 &mu, T10 &minEdgeG, T11 &topF, T12 &nodes, T13 &end, T14 &begin, T15 &simple) {
   for (size_t k = begin; k <= end; ++k) {

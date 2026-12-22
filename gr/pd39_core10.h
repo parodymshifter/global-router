@@ -3,6 +3,8 @@
 // the code before it and is used by the code after it, all in one translation unit. Lines 9161-9984 of the file before the split
 // (HISTORY_COST_SWEEP.md Part 286).
 
+#pragma once
+
 // runSlowBatchedPart4Case, part 2: the next statements of the test
 template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void runSlowBatchedPart4CasePart2(T0 &order, T1 &B, T2 &needs, T3 &needK, T4 &br, T5 &stamp, T6 &nextFresh, T7 &pending, T8 &searches) {
   if (needK > 0) {

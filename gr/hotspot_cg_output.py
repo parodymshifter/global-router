@@ -40,20 +40,24 @@ def pins_of(gr_path, g, want):
 def net_block(g, header, wire, pintiles):
     """A net's solution block from its 3D wire edges: the wire, then at every tile one via stack over the layers its
     wire and pins touch there."""
-    X = lambda c: g['llx'] + c * g['tw']
-    Y = lambda r: g['lly'] + r * g['th']
+    def X(c):
+        """The x coordinate of a tile column."""
+        return g['llx'] + c * g['tw']
+    def Y(r):
+        """The y coordinate of a tile row."""
+        return g['lly'] + r * g['th']
     lines = [header]
     at = defaultdict(set)
     for (x, y), ls in pintiles.items():
         at[(x, y)].update(ls)
-    for d, x, y, l in sorted(set(wire)):
+    for d, x, y, ln in sorted(set(wire)):
         q = (x + 1, y) if d == 0 else (x, y + 1)
-        at[(x, y)].add(l)
-        at[q].add(l)
-        lines.append(f'({X(x)},{Y(y)},{l + 1})-({X(q[0])},{Y(q[1])},{l + 1})')
+        at[(x, y)].add(ln)
+        at[q].add(ln)
+        lines.append(f'({X(x)},{Y(y)},{ln + 1})-({X(q[0])},{Y(q[1])},{ln + 1})')
     for (x, y), ls in sorted(at.items()):
-        for l in range(min(ls), max(ls)):
-            lines.append(f'({X(x)},{Y(y)},{l + 1})-({X(x)},{Y(y)},{l + 2})')
+        for ln in range(min(ls), max(ls)):
+            lines.append(f'({X(x)},{Y(y)},{ln + 1})-({X(x)},{Y(y)},{ln + 2})')
     return '\n'.join(lines) + '\n!\n'
 
 
@@ -71,10 +75,12 @@ def rebalance(g, gr_path, src, dst):
         for e in hm.edges_of(g, segs):
             use3[e] += w + sp[e[3]]
     before = sum(u - hm.cap_of(g, e) for e, u in use3.items() if u > hm.cap_of(g, e))
-    room = lambda e: hm.cap_of(g, e) - use3.get(e, 0)
+    def room(e):
+        """The free capacity of an edge."""
+        return hm.cap_of(g, e) - use3.get(e, 0)
     want = {}
     for e, u in use3.items():
-        if u > hm.cap_of(g, e) and any(room(e[:3] + (l,)) > 0 for l in range(nl) if l != e[3]):
+        if u > hm.cap_of(g, e) and any(room(e[:3] + (ln,)) > 0 for ln in range(nl) if ln != e[3]):
             want[e] = []
     if want:
         for name, _, segs in hm.nets_of(src):
@@ -87,7 +93,7 @@ def rebalance(g, gr_path, src, dst):
             if room(e) >= 0:
                 break
             w = g['width'].get(name, 1)
-            to = max((e[:3] + (l,) for l in range(nl) if l != e[3]), key=room)
+            to = max((e[:3] + (ln,) for ln in range(nl) if ln != e[3]), key=room)
             if room(to) < w + sp[to[3]]:
                 break
             use3[e] -= w + sp[e[3]]
@@ -200,8 +206,8 @@ class Output:
         """The new 3D wire of each changed net: its wire outside the window plus its new inside runs placed on layers.
         Returns ({net: wire edges}, edges placed on a layer without room for a whole net)."""
         g = self.g
-        hlay = [l for l in range(self.nl) if g['hcap'][l] > 0]
-        vlay = [l for l in range(self.nl) if g['vcap'][l] > 0]
+        hlay = [ln for ln in range(self.nl) if g['hcap'][ln] > 0]
+        vlay = [ln for ln in range(self.nl) if g['vcap'][ln] > 0]
         new3 = {}
         lost = 0
         for n in changed:
@@ -215,19 +221,19 @@ class Output:
         """Puts a straight run on the layer with the most room along it (per edge where none has room for width a);
         appends the 3D edges to wire and returns the edges that found no layer with room."""
         g = self.g
-        slack = {l: min(hm.cap_of(g, e + (l,)) - self.use3.get(e + (l,), 0) for e in run) for l in lays}
-        l = max(lays, key=lambda l_: slack[l_])
-        if slack[l] >= a:
+        slack = {ln: min(hm.cap_of(g, e + (ln,)) - self.use3.get(e + (ln,), 0) for e in run) for ln in lays}
+        ln = max(lays, key=lambda l_: slack[l_])
+        if slack[ln] >= a:
             for e in run:
-                self.add_use(undo, e + (l,), a)
-                wire.append(e + (l,))
+                self.add_use(undo, e + (ln,), a)
+                wire.append(e + (ln,))
             return 0
         lost = 0
         for e in run:
-            l = max(lays, key=lambda l_: hm.cap_of(g, e + (l_,)) - self.use3.get(e + (l_,), 0))
-            if hm.cap_of(g, e + (l,)) - self.use3.get(e + (l,), 0) < a:
+            ln = max(lays, key=lambda l_: hm.cap_of(g, e + (l_,)) - self.use3.get(e + (l_,), 0))
+            if hm.cap_of(g, e + (ln,)) - self.use3.get(e + (ln,), 0) < a:
                 lost += 1
-            self.add_use(undo, e + (l,), a)
-            wire.append(e + (l,))
+            self.add_use(undo, e + (ln,), a)
+            wire.append(e + (ln,))
         return lost
 

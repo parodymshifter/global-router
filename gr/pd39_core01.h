@@ -3,6 +3,8 @@
 // the code before it and is used by the code after it, all in one translation unit. Lines 1426-2466 of the file before the split
 // (HISTORY_COST_SWEEP.md Part 286).
 
+#pragma once
+
 using gr_io::Design;
 using gr_io::fail;
 using gr_io::Net;

@@ -21718,3 +21718,18 @@ Follow-up 2 (same day, after Teamscale analysed `b01e5c7`): red findings 186 at 
 in `pd39_core01.h`, earlier in the same translation unit; the four prototypes were redundant and are removed. Proof: warning-free `-O2` build, `--selftest` text
 identical, 2024 `b054d5b1e7c63332`, 2025 `d59ca236977cfd80`, adaptec1 with the slow tier off `c65d6989a8055a7d`, `e2e_settings.py` 72 of 72. CI on `b01e5c7`: Quality checks
 (mypy now passes) , CodeQL, Claude review and pages succeeded; Build and validate was still running.
+
+### Yellow findings, group A (small and safe; 2026-12-22, the user: "continue with the yellow findings", option 2)
+
+Teamscale showed 4,752 findings on `9eef8b5`, all yellow (0 red). Group A is the small, mechanical kinds. Done:
+- **Python:** the hash sign (`#`) removed from 16 docstrings (reworded: "item 2", "hash-sign comments"; `flowcheck.py`'s usage block now uses `--` for its notes, so its `--help` text changed
+  slightly); unused loop variables, unused locals and six unused imports fixed (the six re-exported names of `timing_loop.py` are listed in `_REPLACEABLE`, so they count as used); every
+  variable named `l` or `O` renamed (`ln`, `orig`; token-based, 20 files plus `tools/export_conversations.py`); 19 lambdas assigned to names turned into small documented functions.
+- **C++:** `#pragma once` in the 22 `pd39_core*.h` parts (header protection); `pd39_settings.h`'s comment reworded so it holds no `/*` (it named `gr/*.env`); `SETTINGS.md` regenerated unchanged.
+- **Left as they are:** the includes that follow code (`pd39_selftest.h`, `pd39_settings.h`, `routability.cpp`, `sroute.cpp`: the parts must follow the code they use, in one translation unit;
+  `cgbound.cpp`, `cutbound.cpp`, `lpbound.cpp`: their headers use the names a preceding `using` brings in) and the "unused variable" findings in the router (a sample of
+  seven is a scope object whose constructor and destructor do the work, or a name used in the same declaration; the rest are **unchecked**, assumed the same).
+- **Proof:** every Python self-test passes (`elmore_rows.py` and `timing_loop.py` without `-I`, they import siblings); mypy 2.5.0 reports no issues in the tracked scripts;
+  `settings_check.py` ok (197 settings); warning-free `-O2` build; `--selftest` text identical (980 lines); 2024 `b054d5b1e7c63332`; 2025 `d59ca236977cfd80`; adaptec1 slow tier off
+  and 3 slow rounds both `c65d6989a8055a7d`; `e2e_settings.py` 72 of 72 (it was itself rewritten: 118 renames, 8 lambdas). **Not run:** the Python tools that have no self-test and
+  need real inputs (`hotspot_cg*.py`, `cg_merge.py`, `tighten_gr.py`, `slow_overlap_sim.py`, `g25_capnet.py` and others): they compile and pass mypy, but their output was not compared.

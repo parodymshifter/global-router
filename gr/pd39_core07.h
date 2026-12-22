@@ -3,6 +3,8 @@
 // the code before it and is used by the code after it, all in one translation unit. Lines 6721-7498 of the file before the split
 // (HISTORY_COST_SWEEP.md Part 286).
 
+#pragma once
+
 // regionNegotiateOnce, part 4: the next statements of the test
 template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7> void regionNegotiateOncePart4(T0 &rs, T1 &trace, T2 &g, T3 &rep, T4 &usage, T5 &prices, T6 &vredH, T7 &vredV) {
   if (rs.vcapTracks > 0) {

@@ -258,7 +258,7 @@ inline constexpr size_t kCount = sizeof(kTable) / sizeof(kTable[0]);
 // of the run time options values and implications"). Same names in the same order as kTable (the self-test and
 // gr/settings_check.py check that). Read from the code, each at its read site: a field's initializer, the parser's
 // unset branch, or the read's fallback value -- "unset (off)" for a setting whose mechanism runs only when it is set.
-// Settings files (gr/*.env) override these; `pd39route --settings` prints both.
+// Settings files (the .env files in gr/) override these; `pd39route --settings` prints both.
 struct Default {
   const char *name;
   const char *value;

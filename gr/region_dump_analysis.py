@@ -122,7 +122,7 @@ def window_shares(over, rounds, best, tag, windowRows):
     for w0 in range(0, rounds - WIN + 1, WIN):
         cls = defaultdict(float)
         nedge = defaultdict(int)
-        for e, rec in over.items():
+        for rec in over.values():
             ser = [1 if (w0 + t) in rec else 0 for t in range(WIN)]
             if not any(ser):
                 continue
@@ -156,11 +156,15 @@ def print_halo(reroutes):
     if not late:
         return
     over_m = [x for x in late if x[4] > x[1]]
-    lim = lambda xs: sum(x[2] for x in xs) / len(xs) if xs else float('nan')
+    def lim(xs):
+        """The mean of the third column, or not-a-number when empty."""
+        return sum(x[2] for x in xs) / len(xs) if xs else float('nan')
     pops = sum(x[3] for x in late) or 1
     wide = sum(x[3] for x in late if x[1] >= 4 * x[4])
     halos = sorted(x[4] for x in late)
-    q = lambda p: halos[min(len(halos) - 1, int(p * len(halos)))]
+    def q(p):
+        """The value at a fraction of the sorted list."""
+        return halos[min(len(halos) - 1, int(p * len(halos)))]
     print(f'   halo (reroutes with an over-capacity edge, rounds >= 50: {len(late)}): median {q(0.5)}, '
           f'p90 {q(0.9)}, p99 {q(0.99)}, max {halos[-1]}; halo > margin in {len(over_m)} '
           f'({100 * len(over_m) / len(late):.1f}%)')
@@ -202,7 +206,9 @@ def print_across_windows(windowRows):
         return
     r = spearman([x[2] for x in rows], [x[4] for x in rows])
     r2 = spearman([x[3] for x in rows], [x[4] for x in rows])
-    f2 = lambda v: 'undefined (constant)' if v is None else f'{v:.2f}'
+    def f2(v):
+        """A number with two decimals, or a note when undefined."""
+        return 'undefined (constant)' if v is None else f'{v:.2f}'
     print(f'\n== every window of every variant (n {len(rows)}): oscillating share vs next window\'s gain '
           f'Spearman {f2(r)}; stuck share vs next gain {f2(r2)}')
 

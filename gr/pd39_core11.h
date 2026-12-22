@@ -3,6 +3,8 @@
 // the code before it and is used by the code after it, all in one translation unit. Lines 9985-10759 of the file before the split
 // (HISTORY_COST_SWEEP.md Part 286).
 
+#pragma once
+
 // pd39route (Part 132), PD37ROUTE_BATCH_TRACE only: list scheduling replayed
 // on measured task times -- `threads` workers, each idle one taking the best
 // ready position under `order` -- so schedules can be compared free of the

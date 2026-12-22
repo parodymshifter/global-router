@@ -45,7 +45,7 @@ def sealed(settings):
 
 def lines(text, prefix):
     """The lines of a router trace that start with a prefix."""
-    return [l for l in text.splitlines() if l.startswith(prefix)]
+    return [ln for ln in text.splitlines() if ln.startswith(prefix)]
 
 
 def region_rounds(text):
@@ -56,7 +56,7 @@ def region_rounds(text):
 
 def slow_pops(text):
     """The search nodes the slow tier's rounds expanded, summed over its trace lines."""
-    return sum(int(m.group(1)) for l in lines(text, 'slow round ') for m in [re.search(r' pops (\d+)', l)] if m)
+    return sum(int(m.group(1)) for ln in lines(text, 'slow round ') for m in [re.search(r' pops (\d+)', ln)] if m)
 
 
 def round0(text):
@@ -67,7 +67,7 @@ def round0(text):
 
 def slow_batches(text):
     """The batches the slow tier's rounds made, summed over its trace lines."""
-    return sum(int(m.group(1)) for l in lines(text, 'slow round ') for m in [re.search(r' batches (\d+)', l)] if m)
+    return sum(int(m.group(1)) for ln in lines(text, 'slow round ') for m in [re.search(r' batches (\d+)', ln)] if m)
 
 
 class E2E:
@@ -172,22 +172,26 @@ class E2E:
         for full in '01':
             b = self.run('hard', {'PD39ROUTE_SLOW_CUT': f'4,3,1000000000,0,{full}'}, 'slowcut' + full)
             la, lb = lines(a, 'slow round '), lines(b, 'slow round ')
-            strip = lambda l: l.split(' overflow ')[1].split(',')[0]
+            def strip(ln):
+                """The overflow figure of a trace line."""
+                return ln.split(' overflow ')[1].split(',')[0]
             self.check(f'PD39ROUTE_SLOW_CUT acts in the slow tier (full {full})',
-                  any(l.startswith('slow tier capacity cut: after round 0,') for l in b.splitlines()) and
-                  [strip(l) for l in la[:8]] != [strip(l) for l in lb[:8]], lb[3][:70] if len(lb) > 3 else 'no rounds')
+                  any(ln.startswith('slow tier capacity cut: after round 0,') for ln in b.splitlines()) and
+                  [strip(ln) for ln in la[:8]] != [strip(ln) for ln in lb[:8]], lb[3][:70] if len(lb) > 3 else 'no rounds')
         # PD39ROUTE_SLOW_OVER (Part 186): its own line from round 0, and the slow rounds after it differ; gated below
         # the hard design's forced overflow it never starts.
         b = self.run('hard', {'PD39ROUTE_SLOW_OVER': '0'}, 'slowover')
         c = self.run('hard', {'PD39ROUTE_SLOW_OVER': '0,1'}, 'slowovergated')
         la, lb, lc = lines(a, 'slow round '), lines(b, 'slow round '), lines(c, 'slow round ')
-        strip = lambda l: l.split(' overflow ')[1].split(' (')[0]
+        def strip(ln):
+            """The overflow figure of a trace line."""
+            return ln.split(' overflow ')[1].split(' (')[0]
         self.check('PD39ROUTE_SLOW_OVER acts in the slow tier',
-              any(l.startswith('slow tier over-capacity cost: from round 0 ') for l in b.splitlines()) and
-              [strip(l) for l in la[:8]] != [strip(l) for l in lb[:8]], lb[3][:70] if len(lb) > 3 else 'no rounds')
+              any(ln.startswith('slow tier over-capacity cost: from round 0 ') for ln in b.splitlines()) and
+              [strip(ln) for ln in la[:8]] != [strip(ln) for ln in lb[:8]], lb[3][:70] if len(lb) > 3 else 'no rounds')
         self.check('PD39ROUTE_SLOW_OVER waits for its gate',
-              not any(l.startswith('slow tier over-capacity cost: from round') for l in c.splitlines()) and
-              [strip(l) for l in la] == [strip(l) for l in lc], f'slow rounds {len(lc)} vs {len(la)}')
+              not any(ln.startswith('slow tier over-capacity cost: from round') for ln in c.splitlines()) and
+              [strip(ln) for ln in la] == [strip(ln) for ln in lc], f'slow rounds {len(lc)} vs {len(la)}')
 
     def check_region_abort(self):
         """PD39ROUTE_REGION_ABORT stops a region stage without gain and skips the portfolio after it."""
@@ -251,21 +255,23 @@ class E2E:
             b = self.run('residue', {**off, var: val}, var.lower())
             self.check(f'{var} changes the region stage', lines(b, 'region round ') != rr0 and len(rr0) > 0)
         b = self.run('residue', {**off, 'PD39ROUTE_REGION_WALL_H': '8'}, 'wallh')
-        pops = lambda t: sum(int(m.group(1)) for m in re.finditer(r'^region round \d+: .*?pops (\d+)\)', t, re.MULTILINE))
+        def pops(t):
+            """Total pops over the region rounds of a trace."""
+            return sum(int(m.group(1)) for m in re.finditer(r'^region round \d+: .*?pops (\d+)\)', t, re.MULTILINE))
         self.check('PD39ROUTE_REGION_WALL_H runs in the region stage and cuts its search work',
-              any(' wall-h B 8 ' in l for l in lines(b, 'region round ')) and pops(b) < pops(base_res),
+              any(' wall-h B 8 ' in ln for ln in lines(b, 'region round ')) and pops(b) < pops(base_res),
               f'region pops {pops(b)} vs {pops(base_res)}')
         b = self.run('residue', {**off, 'PD39ROUTE_REGION_BOX_EVIDENCE': '2'}, 'evidence')
         self.check('PD39ROUTE_REGION_BOX_EVIDENCE runs (box evidence in the region rounds)',
-              any('box evidence: limited' in l for l in lines(b, 'region round ')))
+              any('box evidence: limited' in ln for ln in lines(b, 'region round ')))
         b = self.run('residue', {**off, 'PD39ROUTE_SEARCH_TRACE': '1'}, 'searchtrace')
         self.check('PD39ROUTE_SEARCH_TRACE counts the region searches',
-              any(re.search(r' searches [1-9]', l) for l in lines(b, 'region round ')))
+              any(re.search(r' searches [1-9]', ln) for ln in lines(b, 'region round ')))
         prefix = os.path.join(work, 'dump')
         b = self.run('residue', {**off, 'PD39ROUTE_REGION_DUMP': prefix}, 'dump')
         nR = 0
         if os.path.exists(prefix + '.A.txt'):
-            nR = sum(1 for l in open(prefix + '.A.txt') if l.startswith('R '))
+            nR = sum(1 for ln in open(prefix + '.A.txt') if ln.startswith('R '))
         self.check('PD39ROUTE_REGION_DUMP writes one R line per region round', nR > 0 and nR == len(lines(b, 'region round ')),
               f'{nR} R lines')
         prefix2 = os.path.join(work, 'dumplag')
@@ -282,7 +288,7 @@ class E2E:
         b = self.run('residue', {**off, 'PD39ROUTE_SLOW_TASKS': tfile}, 'slowtasks')
         rounds = set()
         if os.path.exists(tfile):
-            rounds = {l.split()[1] for l in open(tfile) if l.startswith('B ')}
+            rounds = {ln.split()[1] for ln in open(tfile) if ln.startswith('B ')}
         nslow = len(lines(b, 'slow round '))
         self.check('PD39ROUTE_SLOW_TASKS dumps every slow round\'s batches', nslow > 0 and len(rounds) == nslow,
               f'{len(rounds)} rounds dumped, {nslow} slow round lines')
@@ -325,10 +331,12 @@ class E2E:
         b = self.run('slow', {'PD39ROUTE_PRICE_SEED': seed + ',4'}, 'seed')
         m = re.search(r'^price seed: (\d+) wire-cost reads paid a seeded price', b, re.MULTILINE)
         a = self.run('slow', {}, 'base')
-        strip = lambda l: l.split(' overflow ')[1].split(' (')[0] if ' overflow ' in l else l
+        def strip(ln):
+            """The overflow figure of a trace line."""
+            return ln.split(' overflow ')[1].split(' (')[0] if ' overflow ' in ln else ln
         la, lb = lines(a, 'slow round '), lines(b, 'slow round ')
         self.check('PD39ROUTE_PRICE_SEED prices wire from the start',
-              bool(m) and int(m.group(1)) > 0 and [strip(l) for l in la[:6]] != [strip(l) for l in lb[:6]],
+              bool(m) and int(m.group(1)) > 0 and [strip(ln) for ln in la[:6]] != [strip(ln) for ln in lb[:6]],
               (m.group(0) if m else 'no closing price-seed line') + f'; slow round 3: {lb[3][:60] if len(lb) > 3 else "none"}')
         # Part 266: PD39ROUTE_PIN_RESERVE -- capacity reserved by pin density, price only: its closing line counts the
         # wire-cost reads priced against a reserved capacity (only the cost itself increments it), and the slow tier's
@@ -337,7 +345,7 @@ class E2E:
         m = re.search(r'^pin reserve: (\d+) wire-cost reads priced against a reserved capacity', b, re.MULTILINE)
         lb = lines(b, 'slow round ')
         self.check('PD39ROUTE_PIN_RESERVE prices edges near pins against a reserved capacity',
-              bool(m) and int(m.group(1)) > 0 and [strip(l) for l in la[:6]] != [strip(l) for l in lb[:6]],
+              bool(m) and int(m.group(1)) > 0 and [strip(ln) for ln in la[:6]] != [strip(ln) for ln in lb[:6]],
               (m.group(0) if m else 'no closing pin-reserve line') + f'; slow round 3: {lb[3][:60] if len(lb) > 3 else "none"}')
 
     def check_round0_giant(self):
@@ -355,7 +363,7 @@ class E2E:
         # net fewer), and the run's own trace names one dropped net.
         src = open(os.path.join(work, 'residue.gr')).read().split('\n')
         nx, ny = int(src[0].split()[1]), int(src[0].split()[2])
-        k = next(i for i, l in enumerate(src) if l.startswith('num net'))
+        k = next(i for i, ln in enumerate(src) if ln.startswith('num net'))
         count = int(src[k].split()[2])
         pins = [f'{(i * 37) % nx * 10 + 5} {(i * 53) % ny * 10 + 5} 1' for i in range(1100)]
         src[k] = f'num net {count + 1}'
@@ -364,7 +372,9 @@ class E2E:
             f.write('\n'.join(src))
         a = self.run('giant', {'PD39ROUTE_SKIP_GIANT': '0'}, 'base')  # fast08.env sets it (Part 212): off for the comparison
         b = self.run('giant', {'PD39ROUTE_SKIP_GIANT': '1'}, 'skipgiant')
-        heads = lambda tag: [l.split()[0] for l in open(os.path.join(work, f'giant.{tag}.route')) if l[:1].isalpha()]
+        def heads(tag):
+            """The net names of a giant-net route file."""
+            return [ln.split()[0] for ln in open(os.path.join(work, f'giant.{tag}.route')) if ln[:1].isalpha()]
         ha, hb = heads('base'), heads('skipgiant')
         self.check('PD39ROUTE_SKIP_GIANT leaves the exempt net unrouted',
               re.search(r'^skip giant nets: 1 nets with more than 1000 pins', b, re.MULTILINE) is not None and 'gbig' in ha and
@@ -402,7 +412,9 @@ class E2E:
         b = self.run('hard', {**off, 'PD39ROUTE_REFINE_KEEP_ABOVE': '1'}, 'keepabove1')
         c = self.run('hard', {**off, 'PD39ROUTE_REFINE_KEEP_ABOVE': '1000000000'}, 'keepabovehuge')
         a = self.run('hard', {**off, 'PD39ROUTE_REFINE_KEEP_ABOVE': '0'}, 'keepaboveoff')  # fast08.env sets it (Part 213)
-        rv = lambda t: [m.group(1) for m in re.finditer(r'^refine iter \d+ margin \d+: .*reverted (\d+)\)', t, re.MULTILINE)]
+        def rv(t):
+            """The reverted counts of the refine iterations in a trace."""
+            return [m.group(1) for m in re.finditer(r'^refine iter \d+ margin \d+: .*reverted (\d+)\)', t, re.MULTILINE)]
         self.check('PD39ROUTE_REFINE_KEEP_ABOVE keeps every reroute above N',
               re.search(r'^refinement: entering at \d+ units of 2D overflow, keeping every reroute', b, re.MULTILINE) is not None
               and rv(b) and all(v == '0' for v in rv(b)) and any(v != '0' for v in rv(a)),
@@ -445,9 +457,9 @@ class E2E:
         # PD39ROUTE_REGION_A1 (Part 157, trace only): replay lines at the listed rounds, and the routes unchanged.
         b = self.run('residue', {**off, 'PD39ROUTE_REGION_A1': '0,3'}, 'a1')
         same = open(os.path.join(work, 'residue.a1.route'), 'rb').read() == open(os.path.join(work, 'residue.base.route'), 'rb').read()
-        rep = [l for l in b.splitlines() if l.startswith('region A1 round 3 batched B 64 net order')]
+        rep = [ln for ln in b.splitlines() if ln.startswith('region A1 round 3 batched B 64 net order')]
         self.check('PD39ROUTE_REGION_A1 replays the listed rounds and leaves the routes unchanged',
-              len(rep) == 1 and any(l.startswith('region A1 round 0 sequential') for l in b.splitlines()) and same,
+              len(rep) == 1 and any(ln.startswith('region A1 round 0 sequential') for ln in b.splitlines()) and same,
               (rep[0] if rep else 'no replay line') + ('' if same else ' -- ROUTES DIFFER'))
 
     def check_region_batch(self):
@@ -456,7 +468,7 @@ class E2E:
         # PD39ROUTE_REGION_BATCH (Part 159): the round lines report batches; the same routes on 1 thread as on 8.
         b = self.run('residue', {**off, 'PD39ROUTE_REGION_BATCH': '4,8'}, 'batch')
         c = self.run('residue', {**off, 'PD39ROUTE_REGION_BATCH': '4,8', 'PD37ROUTE_THREADS': '1'}, 'batch1')
-        rb = [l for l in lines(b, 'region round ') if ' batched B 4 spread 8: ' in l]
+        rb = [ln for ln in lines(b, 'region round ') if ' batched B 4 spread 8: ' in ln]
         same = open(os.path.join(work, 'residue.batch.route'), 'rb').read() == open(os.path.join(work, 'residue.batch1.route'), 'rb').read()
         self.check('PD39ROUTE_REGION_BATCH batches the region rounds, the same routes on 1 and 8 threads',
               len(rb) > 0 and len(rb) == len(lines(b, 'region round ')) and lines(b, 'region round ') != rr0 and same,
@@ -465,49 +477,51 @@ class E2E:
         b = self.run('residue', {**off, 'PD39ROUTE_REGION_BATCH': '4,8', 'PD39ROUTE_REGION_BATCH_UNTIL': '3'}, 'batchuntil')
         rl = lines(b, 'region round ')
         self.check('PD39ROUTE_REGION_BATCH_UNTIL batches rounds before K only',
-              len(rl) > 3 and all(' batched B ' in l for l in rl[:3]) and not any(' batched B ' in l for l in rl[3:]),
-              f'{sum(" batched B " in l for l in rl)} of {len(rl)} rounds batched')
+              len(rl) > 3 and all(' batched B ' in ln for ln in rl[:3]) and not any(' batched B ' in ln for ln in rl[3:]),
+              f'{sum(" batched B " in ln for ln in rl)} of {len(rl)} rounds batched')
         # the box conflict rule (Part 160): reported, carries more than the plain rule, the same on 1 and 8 threads.
         b = self.run('residue', {**off, 'PD39ROUTE_REGION_BATCH': '4,8,1'}, 'batchbox')
         c = self.run('residue', {**off, 'PD39ROUTE_REGION_BATCH': '4,8,1', 'PD37ROUTE_THREADS': '1'}, 'batchbox1')
-        carried = lambda t: sum(int(m.group(1)) for l in lines(t, 'region round ') for m in [re.search(r' carried (\d+)', l)] if m)
+        def carried(t):
+            """Total nets carried over the region rounds of a trace."""
+            return sum(int(m.group(1)) for ln in lines(t, 'region round ') for m in [re.search(r' carried (\d+)', ln)] if m)
         plain = self.run('residue', {**off, 'PD39ROUTE_REGION_BATCH': '4,8'}, 'batch')
         same = open(os.path.join(work, 'residue.batchbox.route'), 'rb').read() == open(os.path.join(work, 'residue.batchbox1.route'), 'rb').read()
         self.check('PD39ROUTE_REGION_BATCH box rule carries more nets, the same routes on 1 and 8 threads',
-              any(' box rule: ' in l for l in lines(b, 'region round ')) and carried(b) > carried(plain) and same,
+              any(' box rule: ' in ln for ln in lines(b, 'region round ')) and carried(b) > carried(plain) and same,
               f'carried {carried(b)} vs {carried(plain)}' + ('' if same else ' -- 1 AND 8 THREADS DIFFER'))
         # PD39ROUTE_REGION_BATCH_ADAPT (Part 161): a batched stage that plateaus switches to sequential rounds.
         b = self.run('residue', {**off, 'PD39ROUTE_REGION_BATCH': '4,8', 'PD39ROUTE_REGION_BATCH_ADAPT': '2',
                             'PD12ROUTE_REGION_PLATEAU': '3'}, 'batchadapt')
         rl = lines(b, 'region round ')
-        sw = [l for l in b.splitlines() if l.startswith('region stage: batched rounds stopped improving')]
-        k = next((i for i, l in enumerate(rl) if ' batched B ' not in l), len(rl))
+        sw = [ln for ln in b.splitlines() if ln.startswith('region stage: batched rounds stopped improving')]
+        k = next((i for i, ln in enumerate(rl) if ' batched B ' not in ln), len(rl))
         self.check('PD39ROUTE_REGION_BATCH_ADAPT switches a plateaued batched stage to sequential rounds',
-              len(sw) == 1 and 0 < k < len(rl) and not any(' batched B ' in l for l in rl[k:]),
+              len(sw) == 1 and 0 < k < len(rl) and not any(' batched B ' in ln for ln in rl[k:]),
               (sw[0][:120] if sw else 'no switch line') + f'; {k} batched then {len(rl) - k} sequential rounds')
         # PD39ROUTE_REGION_BATCH_ROUNDS (Part 163): the batched stage gets F x the rounds (here 2 x 40), all batched.
         b = self.run('residue', {**off, 'PD39ROUTE_REGION_BATCH': '4,8', 'PD39ROUTE_REGION_BATCH_ROUNDS': '2'}, 'batchrounds')
         rl = lines(b, 'region round ')
         self.check('PD39ROUTE_REGION_BATCH_ROUNDS doubles the batched stage\'s rounds', region_rounds(b) == 80 and
-              len(rl) == 80 and all(' batched B ' in l for l in rl), f'region rounds {region_rounds(b)}')
+              len(rl) == 80 and all(' batched B ' in ln for ln in rl), f'region rounds {region_rounds(b)}')
         # PD39ROUTE_REGION_BATCH_MAX (Part 165): above it the stage runs sequentially -- the plain sequential routes.
         b = self.run('residue', {**off, 'PD39ROUTE_REGION_BATCH': '4,8', 'PD39ROUTE_REGION_BATCH_ROUNDS': '2',
                             'PD39ROUTE_REGION_BATCH_MAX': '1'}, 'batchmax')
         same = open(os.path.join(work, 'residue.batchmax.route'), 'rb').read() == open(os.path.join(work, 'residue.base.route'), 'rb').read()
         self.check('PD39ROUTE_REGION_BATCH_MAX runs a stage entering above it sequentially (the sequential routes)',
               'sequential rounds (above PD39ROUTE_REGION_BATCH_MAX 1)' in b and
-              not any(' batched B ' in l for l in lines(b, 'region round ')) and same, '' if same else 'ROUTES DIFFER')
+              not any(' batched B ' in ln for ln in lines(b, 'region round ')) and same, '' if same else 'ROUTES DIFFER')
         # PD39ROUTE_REGION_BATCH_FALLBACK (Part 167): a batched stage that gains less than G reruns sequentially --
         # with a G no stage can reach, the plain sequential routes; with G 1 a stage that beats its start keeps its
         # own (the batched routes).
         b = self.run('residue', {**off, 'PD39ROUTE_REGION_BATCH': '4,8', 'PD39ROUTE_REGION_BATCH_FALLBACK': '1000000000'},
                 'batchfb')
         c = self.run('residue', {**off, 'PD39ROUTE_REGION_BATCH': '4,8', 'PD39ROUTE_REGION_BATCH_FALLBACK': '1'}, 'batchfb1')
-        rerun = [l for l in b.splitlines() if l.startswith('region stage: ') and 'rerunning the stage with sequential' in l]
+        rerun = [ln for ln in b.splitlines() if ln.startswith('region stage: ') and 'rerunning the stage with sequential' in ln]
         same = open(os.path.join(work, 'residue.batchfb.route'), 'rb').read() == open(os.path.join(work, 'residue.base.route'), 'rb').read()
         kept = open(os.path.join(work, 'residue.batchfb1.route'), 'rb').read() == open(os.path.join(work, 'residue.batch.route'), 'rb').read()
         self.check('PD39ROUTE_REGION_BATCH_FALLBACK reruns a short batched stage sequentially (the sequential routes)',
-              len(rerun) == 1 and any(' batched B ' in l for l in lines(b, 'region round ')) and same and kept and
+              len(rerun) == 1 and any(' batched B ' in ln for ln in lines(b, 'region round ')) and same and kept and
               'rerunning the stage' not in c,
               (rerun[0][:140] if rerun else 'no rerun line') + ('' if same else ' -- NOT THE SEQUENTIAL ROUTES') +
               ('' if kept else ' -- G 1 CHANGED THE BATCHED ROUTES'))
@@ -521,21 +535,21 @@ class E2E:
                             'PD39ROUTE_REGION_BATCH': '4,8'}, 'batchpf')
         two = max(1, min(8, (os.cpu_count() or 1) // 2))
         pl = lines(b, 'late-stage portfolio: variant ')
-        rng = [re.search(r'batched on (\d+)-(\d+) threads', l) for l in pl]
+        rng = [re.search(r'batched on (\d+)-(\d+) threads', ln) for ln in pl]
         self.check('portfolio variants share the machine\'s cores in their batched stages',
               f'batched rounds on {two} threads' in b and len(pl) == 2 and all(rng) and
               all(int(m.group(1)) == two and two <= int(m.group(2)) <= 8 for m in rng),
-              f'expected {two} at the start; ' + '; '.join(l[-60:] for l in pl))
+              f'expected {two} at the start; ' + '; '.join(ln[-60:] for ln in pl))
         # the forced-overflow report (Part 162): on by default when routes end with overflow; 0 turns it off; a path
         # also gets the crossing nets.
         rep = os.path.join(work, 'forced.txt')
         b = self.run('hard', {**off, 'PD39ROUTE_FORCED_REPORT': rep}, 'forced')
         c = self.run('hard', {**off, 'PD39ROUTE_FORCED_REPORT': '0'}, 'forcedoff')
-        ok_file = os.path.exists(rep) and any(l.startswith('hotspot 1 ') for l in open(rep))
+        ok_file = os.path.exists(rep) and any(ln.startswith('hotspot 1 ') for ln in open(rep))
         self.check('PD39ROUTE_FORCED_REPORT reports hotspots, writes crossing nets, and 0 turns it off',
-              any(l.startswith('forced-overflow report: at least ') for l in b.splitlines()) and ok_file and
-              not any(l.startswith('forced-overflow report') for l in c.splitlines()),
-              next((l[:150] for l in b.splitlines() if l.startswith('  hotspot 1:')), 'no hotspot line'))
+              any(ln.startswith('forced-overflow report: at least ') for ln in b.splitlines()) and ok_file and
+              not any(ln.startswith('forced-overflow report') for ln in c.splitlines()),
+              next((ln[:150] for ln in b.splitlines() if ln.startswith('  hotspot 1:')), 'no hotspot line'))
 
     def check_refused_combos(self):
         """Settings that cannot run together are refused at start-up."""
@@ -565,12 +579,12 @@ class E2E:
         self.check('PD39ROUTE_REFINE_EVICT runs before refinement', bool(m) and int(m.group(1)) > 0 and
               bool(re.search(r'^refine evict: 2D overflow \d+ -> \d+', b, re.MULTILINE)), m.group(0) if m else 'no refine evict line')
         b = self.run('residue', {**off, 'PD39ROUTE_REFINE_ANNEAL': '5,0.9'}, 'anneal')
-        self.check('PD39ROUTE_REFINE_ANNEAL runs in refinement', any(' anneal T ' in l for l in lines(b, 'refine iter ')))
+        self.check('PD39ROUTE_REFINE_ANNEAL runs in refinement', any(' anneal T ' in ln for ln in lines(b, 'refine iter ')))
         # Part 168: PD39ROUTE_REFINE_STOP=1 -- refinement stops at its first iteration without gain (residue design,
         # below PD12ROUTE_PLATEAU_MIN): its summary line says so and it runs fewer iterations than without.
         b = self.run('residue', {**off, 'PD39ROUTE_REFINE_STOP': '1'}, 'refstop')
-        stop_line = [l for l in lines(b, 'refinement: 2D overflow')]
-        base_line = [l for l in lines(base_res, 'refinement: 2D overflow')]
+        stop_line = [ln for ln in lines(b, 'refinement: 2D overflow')]
+        base_line = [ln for ln in lines(base_res, 'refinement: 2D overflow')]
         self.check('PD39ROUTE_REFINE_STOP stops refinement without gain',
               bool(stop_line) and 'PD39ROUTE_REFINE_STOP' in stop_line[0] and bool(base_line) and
               'PD39ROUTE_REFINE_STOP' not in base_line[0], (stop_line or [''])[0] + ' | ' + (base_line or [''])[0])
@@ -581,7 +595,9 @@ class E2E:
         # the reclaim path's own box cap: on the light design path B runs a region stage of its own.
         a = self.run('light', {**off}, 'base')
         b = self.run('light', {**off, 'PD39ROUTE_REGION_BOX_CAP_B': '1'}, 'capb')
-        wires = lambda t: re.search(r'A overflow (\d+) wire (\d+), B overflow (\d+) wire (\d+)', t)
+        def wires(t):
+            """The overflow and wire figures of the two runs in a trace."""
+            return re.search(r'A overflow (\d+) wire (\d+), B overflow (\d+) wire (\d+)', t)
         wa, wb = wires(a), wires(b)
         self.check('PD39ROUTE_REGION_BOX_CAP_B changes only the reclaim path', bool(wa and wb) and wa.group(1, 2) == wb.group(1, 2)
               and wa.group(3, 4) != wb.group(3, 4), f'A {wb.group(1, 2) if wb else None} = {wa.group(1, 2) if wa else None}; '
@@ -598,7 +614,7 @@ class E2E:
         with open(cap, 'w') as f:
             f.write('6 20 20\n0.5 4 5 5 5 5 5 5 -1 -10 100 0.000001\n' + ' '.join(['4200'] * 19) + '\n' +
                     ' '.join(['4200'] * 19) + '\n')
-            for z, (nm, d) in enumerate([('metal1', 0), ('metal2', 1), ('metal3', 0), ('metal4', 1), ('metal5', 0), ('metal6', 1)]):
+            for nm, d in [('metal1', 0), ('metal2', 1), ('metal3', 0), ('metal4', 1), ('metal5', 0), ('metal6', 1)]:
                 f.write(f'{nm} {d} 0\n')
                 for _ in range(20):
                     f.write(' '.join(['8'] * 20) + '\n')
@@ -665,7 +681,7 @@ class E2E:
         with open(cap2, 'w') as f:
             f.write('6 20 20\n0.5 4 5 5 5 5 5 5 -1 -10 100 0.000001\n' + ' '.join(['4200'] * 19) + '\n' +
                     ' '.join(['4200'] * 19) + '\n')
-            for z, (nm, d) in enumerate([('metal1', 0), ('metal2', 1), ('metal3', 0), ('metal4', 1), ('metal5', 0), ('metal6', 1)]):
+            for nm, d in [('metal1', 0), ('metal2', 1), ('metal3', 0), ('metal4', 1), ('metal5', 0), ('metal6', 1)]:
                 f.write(f'{nm} {d} 0\n')
                 for _ in range(20):
                     f.write(' '.join(['1'] * 20) + '\n')
@@ -752,7 +768,7 @@ class E2E:
         with open(os.path.join(work, 'hard.gr')) as f:
             text = f.read().split('\n')
         # the first net's name repeated on the second net, and the first pin moved off the grid
-        first = next(i for i, l in enumerate(text) if l.startswith('num net')) + 1
+        first = next(i for i, ln in enumerate(text) if ln.startswith('num net')) + 1
         second = first + 1 + int(text[first].split()[2])  # after the first net's pin lines
         text[second] = text[first].split()[0] + ' ' + ' '.join(text[second].split()[1:])
         text[first + 1] = '99999999 ' + ' '.join(text[first + 1].split()[1:])
@@ -777,8 +793,8 @@ class E2E:
         same = open(os.path.join(work, 'hard.noslow.route')).read() == open(os.path.join(work, 'hard.noslow_ignored.route')).read()
         ign = lines(e1, 'setting ignored: ')
         self.check('a set setting that cannot act is logged as ignored, and the route is unchanged',
-              same and any(l.startswith('setting ignored: PD38ROUTE_SLOW_SPREAD=') and 'VROUTE_SLOW_ROUNDS=0' in l for l in ign)
-              and any(l.startswith('setting ignored: PD39ROUTE_TIMING_ROWS=/no/such.rows: read only for an ISPD 2024') for l in ign)
+              same and any(ln.startswith('setting ignored: PD38ROUTE_SLOW_SPREAD=') and 'VROUTE_SLOW_ROUNDS=0' in ln for ln in ign)
+              and any(ln.startswith('setting ignored: PD39ROUTE_TIMING_ROWS=/no/such.rows: read only for an ISPD 2024') for ln in ign)
               and not lines(self.run('hard', {}, 'base'), 'setting ignored: '), f'{len(ign)} ignored lines, routes {"identical" if same else "DIFFER"}')
 
     def check_sealed(self):

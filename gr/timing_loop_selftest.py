@@ -235,7 +235,7 @@ def selftest_reuse_tags(t):
     ok = len(routed) == 1 and routed[0] not in reused and stages.is_elmore({'tag': routed[0]})
     tl.unpack(top)  # as main() does before copying the answer to --out
     ok &= top['tag'] == 'k540rp1m10e560' and top['tns'] == -50.0 and open(top['route']).read() == 'A\n'
-    rows = [l.split('\t')[0] for l in open(os.path.join(wk, 'refine.tsv')) if not l.startswith(('#', 'tag\t'))]
+    rows = [ln.split('\t')[0] for ln in open(os.path.join(wk, 'refine.tsv')) if not ln.startswith(('#', 'tag\t'))]
     ok &= len(rows) == len(set(rows)) == 5
     # refinement from a reused best numbers its rounds past every reused round of the same strength and power term
     ok &= stages.refine_start({'tag': 'k540rp1m10', 'k3': 540, 'src': 'r', 'kp': 1}, reused) == 12
@@ -251,8 +251,8 @@ def selftest_session_script():
     setRC.tcl are the slack script's, line for line), and walks the failing paths with the same steps."""
     def block(path):
         lines = open(path).read().split('\n')
-        i = next(k for k, l in enumerate(lines) if l.startswith('set DESIGN_NAME'))
-        j = next((k for k, l in enumerate(lines) if l.startswith('source') and 'NanGate45/setRC' in l), len(lines))
+        i = next(k for k, ln in enumerate(lines) if ln.startswith('set DESIGN_NAME'))
+        j = next((k for k, ln in enumerate(lines) if ln.startswith('source') and 'NanGate45/setRC' in ln), len(lines))
         return lines[i:j + 1]
     srv, slk = open(tl.SERVER_TCL).read(), open(tl.SLACK_TCL).read()
     ok = block(tl.SERVER_TCL) == block(tl.SLACK_TCL)
@@ -264,7 +264,7 @@ def selftest_session_script():
         ok &= key in srv and key in slk
     # Part 243: with_output_to_variable around report_power frees a temporary-string slot OpenSTA hands out again
     # (heap-use-after-free; the cloud session crashed on it), so the session writes its reports through the file redirect
-    code = '\n'.join(l.split('#')[0] for l in srv.split('\n'))
+    code = '\n'.join(ln.split('#')[0] for ln in srv.split('\n'))
     ok &= 'with_output_to_variable' not in code and 'sta::redirect_file_begin' in code
     # Part 243: `get_property ... points` leaks one unowned PathRef per point, every walk (~30 GB per walk on
     # mempool_cluster): the session walks `[$p path] pins` up to `startpoint` instead
@@ -465,8 +465,8 @@ def selftest_merge_slack(t):
     a, b = os.path.join(t, 'a.slack'), os.path.join(t, 'b.slack')
     open(a, 'w').write('# a\n3 -1.0e-10\n7 -5.0e-10\n')
     open(b, 'w').write('# b\n7 -2.0e-10\n9 -3.0e-10\n\n')
-    got = {int(l.split()[0]): float(l.split()[1]) for l in open(tl.merge_slack([a, b], os.path.join(t, 'm')))
-           if not l.startswith('#')}
+    got = {int(ln.split()[0]): float(ln.split()[1]) for ln in open(tl.merge_slack([a, b], os.path.join(t, 'm')))
+           if not ln.startswith('#')}
     return got
 
 

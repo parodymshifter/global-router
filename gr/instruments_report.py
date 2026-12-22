@@ -120,7 +120,7 @@ def line_profile(samples, binary, substr, top):
         return None
     path, load = BINARIES[binary]
     weights = collections.Counter()
-    for t, thread, pcore, w, fr, _ in samples:
+    for _t, _thread, _pcore, w, fr, _ in samples:
         name, b, addr = fr[0]
         if b == binary and substr in name and addr:
             weights[addr] += w
@@ -217,7 +217,7 @@ def assign_samples(samples, stages, binary):
     per = collections.defaultdict(lambda: {'cpu': 0, 'p': 0, 'self': collections.Counter(),
                                           'incl': collections.Counter(), 'threads': set()})
     total = per['__all__']
-    for t, thread, pcore, w, fr, _ in samples:
+    for _t, _thread, _pcore, w, fr, _ in samples:
         k = min(bisect.bisect_left(ends, t), len(stages) - 1)
         for d in (per[k], total):
             d['cpu'] += w

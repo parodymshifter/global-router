@@ -106,7 +106,7 @@ def cluster25(which):
     """Atlas v7: the 2025 mempool_cluster designs, from Part 189's loops (see the header)."""
     ev = read_text(os.path.join(P189, 'atlas7', f'{which}.eval'))
     loop = read_text(os.path.join(P189, f'results.{which}', 'loop.tsv'))
-    base = next((l.split('\t') for l in loop.splitlines() if l.startswith('base\t')), None)
+    base = next((ln.split('\t') for ln in loop.splitlines() if ln.startswith('base\t')), None)
     ep = num(r'endpoints (\d+)', loop)
     gain = num(r'^# best \S+ delta ([-+\d.]+)', loop)
     steps = num(r'^(\d+)$', read_text(os.path.join(P189, 'atlas7', f'{which}.steps_dbu')))

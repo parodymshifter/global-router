@@ -3,6 +3,8 @@
 // the code before it and is used by the code after it, all in one translation unit. Lines 5881-6720 of the file before the split
 // (HISTORY_COST_SWEEP.md Part 286).
 
+#pragma once
+
 // evictChainsPart4Case: the body of a loop of evictChainsPart4.
 template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18> void evictChainsPart4Case(T0 &g, T1 &usage, T2 &prices, T3 &lp, T4 &region, T5 &nets, T6 &margin, T7 &maxBlockers, T8 &out, T9 &onH, T10 &onV, T11 &forEdges, T12 &indexAdd, T13 &indexRemove, T14 &bboxOf, T15 &wireOf, T16 &putBack, T17 &liveBefore, T18 &cd) {
   const int id = std::get<2>(cd);

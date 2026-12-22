@@ -3,6 +3,8 @@
 // the code before it and is used by the code after it, all in one translation unit. Lines 15085-15952 of the file before the split
 // (HISTORY_COST_SWEEP.md Part 286).
 
+#pragma once
+
 struct ViaNegotiationReport {
   long long bestOverflow = std::numeric_limits<long long>::max();
   int bestRound = -1;

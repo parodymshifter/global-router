@@ -9,7 +9,7 @@ bidirectional Dijkstra: one search from the sources, one from the sinks, the sid
 next (so the work is about twice the cheaper side's, whichever that is); mu is the cheapest meeting seen when an
 edge is relaxed onto a node the other side has reached; stop when the two queue tops sum to at least mu. Exact: mu
 must equal the dumped found cost. Reported: settled nodes (both sides) against the router's own expansions, and the
-one-ended counts for reference: forward = #{g* < C}, backward = #{h* < C}.
+one-ended counts for reference: forward = count{g* < C}, backward = count{h* < C}.
 """
 import argparse
 import glob
@@ -46,7 +46,7 @@ def bidir(w, h, hc, vc, S, T):
             continue
         done[side][u] = True
         settled[side] += 1
-        D, O = dist[side], dist[1 - side]
+        D, orig = dist[side], dist[1 - side]
         x, y = u % w, u // w
         for v, c in ((u + 1, hc[y * w1 + x] if x + 1 < w else -1.0), (u - 1, hc[y * w1 + x - 1] if x > 0 else -1.0),
                      (u + w, vc[y * w + x] if y + 1 < h else -1.0), (u - w, vc[(y - 1) * w + x] if y > 0 else -1.0)):
@@ -56,8 +56,8 @@ def bidir(w, h, hc, vc, S, T):
             if nd < D[v]:
                 D[v] = nd
                 heapq.heappush(pq[side], (nd, v))
-            if O[v] < INF and nd + O[v] < mu:
-                mu = nd + O[v]
+            if orig[v] < INF and nd + orig[v] < mu:
+                mu = nd + orig[v]
     return mu, settled
 
 
@@ -111,7 +111,7 @@ def bidir_astar(w, h, hc, vc, S, T, hs):
             continue
         done[side][u] = True
         settled[side] += 1
-        D, O = dist_[side], dist_[1 - side]
+        D, orig = dist_[side], dist_[1 - side]
         d = D[u]
         x, y = u % w, u // w
         for v, c in ((u + 1, hc[y * w1 + x] if x + 1 < w else -1.0), (u - 1, hc[y * w1 + x - 1] if x > 0 else -1.0),
@@ -122,8 +122,8 @@ def bidir_astar(w, h, hc, vc, S, T, hs):
             if nd < D[v]:
                 D[v] = nd
                 heapq.heappush(pq[side], (nd + pot(v) - pS if side == 0 else nd - pot(v) + pT, v))
-            if O[v] < INF and nd + O[v] < mu:
-                mu = nd + O[v]
+            if orig[v] < INF and nd + orig[v] < mu:
+                mu = nd + orig[v]
     return mu, settled
 
 

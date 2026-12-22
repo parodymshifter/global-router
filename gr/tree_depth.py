@@ -4,7 +4,7 @@ item 1's first measurement). Standard library only.
 
   python3 gr/tree_depth.py ROUTE DESIGN_DIR SLACK_FILE|none MODE [--top N] [--list OUT.tsv]  |  --selftest
 
-A shallow-light Steiner tree (SALT; `recaps/unexplored-2026-11-26.md` idea #4) can shorten a net's path from its
+A shallow-light Steiner tree (SALT; `recaps/unexplored-2026-11-26.md` idea 4) can shorten a net's path from its
 driver to a sink only down to their Manhattan distance. So before building it, measure the room: for every net the
 Elmore stage classes (the same classes as `elmore_rows.py`: SLACK_FILE and MODE as there), the route's path length from
 the driver's GCell to each sink's GCell, along the route's own wire projected to 2D (vias join layers at one GCell), against
@@ -182,8 +182,8 @@ def elmore_net(segs, g, um, R, C, rdrv, drv, sinks):
     for x1, y1, l1, x2, y2, l2 in segs:
         a, b = (x1 // g, y1 // g), (x2 // g, y2 // g)
         if a == b:
-            for l in range(min(l1, l2), max(l1, l2)):
-                link((a[0], a[1], l), (a[0], a[1], l + 1), 0.0, 0.0)
+            for ln in range(min(l1, l2), max(l1, l2)):
+                link((a[0], a[1], ln), (a[0], a[1], ln + 1), 0.0, 0.0)
             adj.setdefault((a[0], a[1], l1), [])
             continue
         if l1 != l2 or (a[0] != b[0] and a[1] != b[1]):
@@ -295,7 +295,9 @@ def summary(rows, label):
     man = sum(r[5] for r in rows)
     path = sum(r[6] for r in rows)
     per = sorted((r[6] / r[5] - 1) if r[5] > 0 else 0.0 for r in rows)
-    q = lambda f: per[min(len(per) - 1, int(f * len(per)))]
+    def q(f):
+        """The value at a fraction of the sorted list."""
+        return per[min(len(per) - 1, int(f * len(per)))]
     zero = sum(1 for v in per if v <= 1e-9)
     off = sum(r[8] for r in rows)
     multi = sum(1 for r in rows if r[4] > 1)

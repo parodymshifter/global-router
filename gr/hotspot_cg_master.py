@@ -149,6 +149,6 @@ class Master:
         cmd = ['highs', '--time_limit', str(limit or self.opt['--time']), '--solution_file', sol]
         r = subprocess.run(cmd + ([] if integer else ['--solver', 'ipm']) + [lp], capture_output=True, text=True)
         out_ = r.stdout.splitlines()
-        return next((' '.join(l.split()) for l in out_ if 'Model status' in l), None) or \
-            ' | '.join(' '.join(l.split()) for l in out_ if re.search(r'^\s*(Status|Primal bound|Dual bound)', l)) or 'no status'
+        return next((' '.join(ln.split()) for ln in out_ if 'Model status' in ln), None) or \
+            ' | '.join(' '.join(ln.split()) for ln in out_ if re.search(r'^\s*(Status|Primal bound|Dual bound)', ln)) or 'no status'
 

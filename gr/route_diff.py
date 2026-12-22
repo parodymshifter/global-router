@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """route_diff.py OLD.route NEW.route OUT.route -- write the nets of NEW whose segments differ from OLD's (or that OLD
-lacks) as a route file: what replace_global_route_segments reads (HISTORY_COST_SWEEP.md Part 227, #2; the patched
+lacks) as a route file: what replace_global_route_segments reads (HISTORY_COST_SWEEP.md Part 227, item 2; the patched
 OpenROAD in openroad/grt_replace_segments.bsd3.patch). Prints "<changed> of <nets> nets differ". A net of OLD missing
 from NEW is an error: replacing cannot remove a route.
 

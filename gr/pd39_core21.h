@@ -3,6 +3,8 @@
 // the code before it and is used by the code after it, all in one translation unit. Lines 18261-19068 of the file before the split
 // (HISTORY_COST_SWEEP.md Part 286).
 
+#pragma once
+
 // negotiateViaAssignmentLambdaFrame3D: the body of the helper frame3D of negotiateViaAssignment.
 template <class T0, class T1, class T2> auto negotiateViaAssignmentLambdaFrame3D(T0 &g, T1 &ru, T2 &rvu, const std::string &stage, const std::string &label) {
   if (!gFrames.on) {

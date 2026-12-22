@@ -35,7 +35,7 @@ def local(ts):
 
 def clip(text, n):
     lines = text.splitlines()
-    out = [l if len(l) <= LINE_CHARS else l[:LINE_CHARS] + ' ...' for l in lines[:n]]
+    out = [ln if len(ln) <= LINE_CHARS else ln[:LINE_CHARS] + ' ...' for ln in lines[:n]]
     if len(lines) > n:
         out.append(f'... ({len(lines) - n} more lines)')
     return '\n'.join(out)
@@ -104,7 +104,7 @@ def render(path):
                     continue
                 if o.get('isCompactSummary'):
                     yield when, f'\n> **[{stamp}] Context summary (compaction)**\n\n' + \
-                        '\n'.join('> ' + l for l in clip(text, 400).splitlines()) + '\n'
+                        '\n'.join('> ' + ln for ln in clip(text, 400).splitlines()) + '\n'
                 elif o.get('isMeta'):
                     continue
                 else:

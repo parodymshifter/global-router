@@ -6,13 +6,13 @@ in detail, before the run stops. pd39route does this itself (its RouterRun); the
 (timing_loop.py, reorder_portfolio.py, elmore_rows.py) collect their problems here and stop with all of them.
 
   p = Problems('timing_loop.py')
-  p.need_file(path, 'the design .cap')       # exists, a file, readable
-  p.need_dir(path, 'the --reuse folder')     # exists, a folder
-  p.need_exe(path, 'OpenROAD')               # exists, executable
-  p.need_output(path, '--out')               # its folder exists and can be written; not a folder itself
-  p.need_workdir(path, 'WORK_DIR')           # an existing writable folder, or one that can be made
+  p.need_file(path, 'the design .cap')       -- exists, a file, readable
+  p.need_dir(path, 'the --reuse folder')     -- exists, a folder
+  p.need_exe(path, 'OpenROAD')               -- exists, executable
+  p.need_output(path, '--out')               -- its folder exists and can be written; not a folder itself
+  p.need_workdir(path, 'WORK_DIR')           -- an existing writable folder, or one that can be made
   p.add('free text')
-  p.stop_if_any(usage)                       # prints them all, numbered, and exits 2
+  p.stop_if_any(usage)                       -- prints them all, numbered, and exits 2
 Standard library only.
 """
 import os
@@ -103,8 +103,8 @@ class Problems:
         for i, m in enumerate(self.items, 1):
             lines = str(m).split('\n')
             print(f'  {i}. {lines[0]}', file=sys.stderr)
-            for l in lines[1:]:
-                print(' ' * (4 + len(str(i))) + l, file=sys.stderr)
+            for ln in lines[1:]:
+                print(' ' * (4 + len(str(i))) + ln, file=sys.stderr)
         if usage:
             print(usage.rstrip('\n'), file=sys.stderr)
         sys.exit(2)

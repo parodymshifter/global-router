@@ -3,6 +3,8 @@
 // the code before it and is used by the code after it, all in one translation unit. Lines 16780-17505 of the file before the split
 // (HISTORY_COST_SWEEP.md Part 286).
 
+#pragma once
+
 // pattern3DNet, part 10: the next statements of the test
 template <class T0, class T1, class T2> void pattern3DNetPart10(T0 &sc, T1 &P, T2 &K) {
   using namespace p3d;

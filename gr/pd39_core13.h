@@ -3,6 +3,8 @@
 // the code before it and is used by the code after it, all in one translation unit. Lines 11604-12446 of the file before the split
 // (HISTORY_COST_SWEEP.md Part 286).
 
+#pragma once
+
 // routePart11CasePart1Part1Case, part 3: the next statements of the test
 template <class T0, class T1, class T2, class T3, class T4, class T5> void routePart11CasePart1Part1CasePart3(T0 &box, T1 &g, T2 &nets, T3 &round, T4 &cand, T5 &wt) {
   for (size_t k = 0; k < cand.size(); ++k) {

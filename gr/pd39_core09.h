@@ -3,6 +3,8 @@
 // the code before it and is used by the code after it, all in one translation unit. Lines 8333-9160 of the file before the split
 // (HISTORY_COST_SWEEP.md Part 286).
 
+#pragma once
+
 // pd18route: PD18ROUTE_RECLAIM_AT_STOP (0/1) and PD18ROUTE_RECLAIM_EVERY
 // (integer >= 0, 0 = off). Unset leaves a value as it is.
 bool parseSlowReclaim(const char *atStop, const char *every, SlowReclaim &out, std::string &err) {

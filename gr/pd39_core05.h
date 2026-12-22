@@ -3,6 +3,8 @@
 // the code before it and is used by the code after it, all in one translation unit. Lines 5046-5880 of the file before the split
 // (HISTORY_COST_SWEEP.md Part 286).
 
+#pragma once
+
 // pd13route: a stage's search margin in round k -- init + k * step, never
 // above cap when cap > 0 (computed in 64 bits, so a long run cannot wrap).
 int stageMargin(int init, int step, int k, int cap) {

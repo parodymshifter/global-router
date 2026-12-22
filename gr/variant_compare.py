@@ -55,7 +55,7 @@ def osc_shares(dump):
         if n < 8:
             out.append(None)
             continue
-        for e, rec in over.items():
+        for rec in over.values():
             ser = [1 if (w0 + t) in rec else 0 for t in range(n)]
             if any(ser):
                 cls[rd.classify(ser)] += sum(rec.get(w0 + t, 0) for t in range(n))

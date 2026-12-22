@@ -4,7 +4,7 @@
   python3 gr/detour_reach.py DESIGN.gr ROUTE[.gz] NET_TIMES [--top N]
   python3 gr/detour_reach.py --selftest
 
-HISTORY_COST_SWEEP.md Part 235 (idea #11 of recaps/unexplored-2026-11-26.md: EDGE / CUGR 2.0's detours over a routing
+HISTORY_COST_SWEEP.md Part 235 (idea 11 of recaps/unexplored-2026-11-26.md: EDGE / CUGR 2.0's detours over a routing
 DAG as a tier between the pattern stage and the maze search). The first test is a count on finished runs: of the nets
 the maze search touched (maze seconds > 0 in pd39route's PD39ROUTE_NET_TIMES file, Part 131), how many end with a route
 a one-detour tier could express, and how much of the maze time they carry.

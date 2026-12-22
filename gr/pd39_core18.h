@@ -3,6 +3,8 @@
 // the code before it and is used by the code after it, all in one translation unit. Lines 15953-16779 of the file before the split
 // (HISTORY_COST_SWEEP.md Part 286).
 
+#pragma once
+
 // wlRecoverNetPart6Case, part 9: the next statements of the test
 template <class T0, class T1, class T2, class T3, class T4, class T5> void wlRecoverNetPart6CasePart9(T0 &ue, T1 &add, T2 &improved, T3 &inPiece, T4 &p, T5 &next) {
   for (int i = 0; i < static_cast<int>(ue.size()); ++i) {

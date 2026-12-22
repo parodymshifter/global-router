@@ -355,8 +355,7 @@ def made_up_summaries():
              'a_sp68 status=OK of=22 max=2 wl=200 eval_of=22 eval_max=2 eval_wl=200 2d=1 real_s=1 cpu_s=1 rss_mb=1',
              'a_sp60 status=DISAGREE of=10 max=2 wl=50 eval_of=12 eval_max=2 eval_wl=50 2d=1 real_s=1 cpu_s=1 rss_mb=1',
              'a_sp72 status=ILLEGAL of=0 max=0 wl=10 eval_of=0 eval_max=0 eval_wl=10 2d=1 real_s=1 cpu_s=1 rss_mb=1']
-    recs = [parse_summary(l) for l in lines]
-    return [parse_summary(l) for l in lines]
+    return [parse_summary(ln) for ln in lines]
 
 
 def check_layers(c):
@@ -427,7 +426,7 @@ def check_queue(c):
                 ('resD', 'sp64'), ('resB', 'sp64'),                                                # stage 1, longest first
                 ('resD', 'sp56'), ('resD', 'sp80'), ('resB', 'sp56'), ('resB', 'sp80')]            # stage 2, longest first
         c.check(order == want, 'queue: every no-slow-tier run first, then first spreads, then reorderings, longest design '
-              'first within a stage: ' + ' '.join(f'{t}/{l}' for t, l in order))
+              'first within a stage: ' + ' '.join(f'{t}/{ln}' for t, ln in order))
         kept = {d.tag: (desc(d.result[0]), len(d.result[1])) for d in designs}
         c.check(kept == {'zeroA': ('no slow tier', 1), 'zeroC': ('no slow tier', 1), 'resB': ('spread 56', 4),
                        'resD': ('spread 56', 4)}, f'queue: each design keeps its own best, zero designs run once: {kept}')
@@ -475,7 +474,7 @@ def check_residue_run(c, work, out, best, recs, oks):
     c.check(bool(best) and os.path.exists(out) and gzip.open(kept, 'rb').read() == open(out, 'rb').read(),
             'residue design: --out is the kept run\'s route')
     tsv = open(os.path.join(work, 'portfolio.tsv')).read()
-    rows = [l.split('\t') for l in tsv.splitlines()[1:] if not l.startswith('#')]
+    rows = [ln.split('\t') for ln in tsv.splitlines()[1:] if not ln.startswith('#')]
     c.check(len(rows) == 3 and sum(r[-1] == 'kept' for r in rows) == 1,
             'residue design: portfolio.tsv lists every run and marks one')
 

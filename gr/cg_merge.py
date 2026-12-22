@@ -166,12 +166,18 @@ def main():
     gr, seed, export, out = sys.argv[1:5]
     g = hm.read_gr(gr)
     (x0, y0, x1, y1), trees = read_export(export)
-    inn = lambda n: x0 <= n[0] <= x1 and y0 <= n[1] <= y1
+    def inn(n):
+        """Whether a node lies inside the window."""
+        return x0 <= n[0] <= x1 and y0 <= n[1] <= y1
     pins = pin_tiles(gr, g, set(trees))
-    hl = next(l for l in range(g['nl']) if g['hcap'][l] > 0) + 1
-    vl = next(l for l in range(g['nl']) if g['vcap'][l] > 0) + 1
-    X = lambda c: g['llx'] + c * g['tw']
-    Y = lambda r: g['lly'] + r * g['th']
+    hl = next(ln for ln in range(g['nl']) if g['hcap'][ln] > 0) + 1
+    vl = next(ln for ln in range(g['nl']) if g['vcap'][ln] > 0) + 1
+    def X(c):
+        """The x coordinate of a tile column."""
+        return g['llx'] + c * g['tw']
+    def Y(r):
+        """The y coordinate of a tile row."""
+        return g['lly'] + r * g['th']
     sp = g['spacing']
     use = defaultdict(int)
     stats = defaultdict(int)
@@ -199,7 +205,9 @@ def main():
                 use[(d, x, y)] += w + sp[0]
             f.write('!\n')
     missing = set(trees) - set(pins)
-    cap2 = lambda e: sum(hm.cap_of(g, e + (l,)) for l in range(g['nl']))
+    def cap2(e):
+        """The capacity of a 2D edge: the sum over its layers."""
+        return sum(hm.cap_of(g, e + (ln,)) for ln in range(g['nl']))
     of = sum(max(0, u - cap2(e)) for e, u in use.items())
     ofin = sum(max(0, u - cap2(e)) for e, u in use.items() if all(inn(n) for n in ends(e)))
     print(f'{stats["nets"]} nets from the export ({len(missing)} not in the design: {sorted(missing)[:3]}); '

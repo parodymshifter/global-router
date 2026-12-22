@@ -76,7 +76,7 @@ def score(bench, route, name):
 
     rec = {'name': name, 'of': field('total overflow'), 'max': field('max overflow'), 'wl': field('scored wirelength')}
     bad = [field(k) for k in ('malformed segments', 'out of bounds', 'disconnected nets', 'incomplete nets', 'unrouted nets')]
-    last = [l for l in e.splitlines() if l.strip()][-1:] or ['']
+    last = [ln for ln in e.splitlines() if ln.strip()][-1:] or ['']
     nums = re.findall(r'\s(\d+)', ' ' + last[0])
     ev = [int(x) for x in nums[-3:]] if len(nums) >= 3 else [None, None, None]
     rec['eval_of'], rec['eval_max'], rec['eval_wl'] = ev
@@ -274,8 +274,8 @@ def selftest():
         rescored = score(gr, out, 'out') if best else {}
         check(bool(best) and rescored.get('status') == 'OK' and rescored['of'] == best['of'],
               '--out re-scores as the kept candidate (gr_verify = eval2008.pl, legal)')
-        rows = [l.split('\t') for l in open(os.path.join(tmp, 'work', 'flow.tsv')).read().splitlines()[1:]
-                if not l.startswith('#')]
+        rows = [ln.split('\t') for ln in open(os.path.join(tmp, 'work', 'flow.tsv')).read().splitlines()[1:]
+                if not ln.startswith('#')]
         check(len(rows) == len(recs) and sum(r[-1] == 'kept' for r in rows) == 1, 'flow.tsv lists every candidate, one kept')
     return ok
 

@@ -110,7 +110,7 @@ class Hotspot(Columns, Master, Output):
         """The 2D capacity of an edge: the capacities of its layers summed (cached)."""
         c = self.capc.get(e)
         if c is None:
-            c = self.capc[e] = sum(hm.cap_of(self.g, (e[0], e[1], e[2], l)) for l in range(self.nl))
+            c = self.capc[e] = sum(hm.cap_of(self.g, (e[0], e[1], e[2], ln)) for ln in range(self.nl))
         return c
 
     def set_window(self):
@@ -254,7 +254,9 @@ class Hotspot(Columns, Master, Output):
             # the nets on the over-capacity edges: their pin tiles over the whole design, and how many of their parts
             # inside the window hold a pin (the others are only points where the net's outside wire meets the window)
             bins = (2, 3, 5, 10, 20, 50, 100, 1000000)
-            lab = lambda v: next(f'<={b}' if b < 1000000 else '>100' for b in bins if v <= b)
+            def lab(v):
+                """The label of the bin a value falls in."""
+                return next(f'<={b}' if b < 1000000 else '>100' for b in bins if v <= b)
             pc = Counter(lab(len(self.pins.get(n, {}))) for n in on_hot)
             print(f'  pin tiles of those {len(on_hot)} nets (whole design): ' + ', '.join(
                 f'{b}: {pc[b]}' for b in [lab(b) for b in bins] if pc[b]), flush=True)
@@ -470,11 +472,11 @@ class Hotspot(Columns, Master, Output):
         for seed in range(1, K + 1):
             outp = f'{self.prefix}.dwalk.{seed}'
             r = subprocess.run([exe, dump, outp, '--seed', str(seed)], capture_output=True, text=True)
-            last = [l for l in r.stderr.splitlines() if l.startswith('dwalk: cost')]
+            last = [ln for ln in r.stderr.splitlines() if ln.startswith('dwalk: cost')]
             if r.returncode != 0 or not os.path.exists(outp):
                 print(f'random walk seed {seed}: dwalk failed ({r.returncode}): {r.stderr[-300:]}', flush=True)
                 continue
-            picks = [int(l) for l in open(outp)]
+            picks = [int(ln) for ln in open(outp)]
             ch = dict(self.heavy)
             for n, j in zip(split, picks):
                 ch[n] = ks[n][j]

@@ -25,7 +25,7 @@ half the wire's (the pins' half-perimeter x the mean C of metal2-10). R_l, C_l: 
 _LAYER_C (NanGate45's setRC.tcl). A net the file does not class is not listed (its class-0 row, the power term, stays).
 
 --power-mult FILE (Part 250): the power term of each listed net's row times its multiplier -- the per-net switching
-activity of power_mult.py (`<net index> <m>` lines, '#' comments; an unlisted net keeps 1): row_l = K x weight x d_l +
+activity of power_mult.py (`<net index> <m>` lines, hash-sign comments; an unlisted net keeps 1): row_l = K x weight x d_l +
 m x KP x C_l / max C. The router applies PD39ROUTE_POWER_MULT to class rows and tree rows but leaves a net's own row as
 given, so without this the classed nets kept the uniform power term. The tree file is unchanged (the router scales it).
 
@@ -170,7 +170,7 @@ def classes(slack):
 
 
 def read_grad(path, q=0.99, floor=0.01, ref_min=0.0):
-    """Part 253: grad_arcs.py's file ('<net index> <G> <g per sink>' lines, '#' comments) -> ({net: weight}, {net:
+    """Part 253: grad_arcs.py's file ('<net index> <G> <g per sink>' lines, hash-sign comments) -> ({net: weight}, {net:
     [share per sink]}): weight G / ref capped at 1, ref the q-quantile of the listed G; nets below floor dropped; a
     sink's share g_s / G (summing to 1)."""
     G, gs = {}, {}
@@ -186,7 +186,7 @@ def read_grad(path, q=0.99, floor=0.01, ref_min=0.0):
 
 
 def read_mult(path):
-    """power_mult.py's file: '<net index> <multiplier>' per line, '#' comments."""
+    """power_mult.py's file: '<net index> <multiplier>' per line, hash-sign comments."""
     m = {}
     for line in open(path):
         if line[0] != '#' and line.strip():
@@ -263,7 +263,7 @@ def write_rows(out, K, kp, slack_file, mode, grad, gq, gfloor, gref, gw, pmult, 
             rd = rdrv[i] if rdrv[i] is not None else rmed
             pm = pmult.get(i, 1.0) if pmult is not None else 1.0
             wt = WEIGHT[cls[i]] if gw is None else gw.get(i, 0.0)
-            row = [K * wt * (rd * C[l] + R[l] * cdown[i]) + pm * kp * C[l] / cmax for l in range(len(R))]
+            row = [K * wt * (rd * C[ln] + R[ln] * cdown[i]) + pm * kp * C[ln] / cmax for ln in range(len(R))]
             f.write(f'{i} ' + ' '.join(f'{v:.6g}' for v in row) + '\n')
 
 
@@ -339,24 +339,24 @@ def selftest():
     out = os.path.join(t, 'tiny.rows')
     R, C = [3.0, 2.0, 1.0], [0.1, 0.2, 0.05]
     build(d, 'none', 'min', out, 10.0, 1.0, lib, (R, C))
-    rows = [l.split() for l in open(out) if not l.startswith('#')]
+    rows = [ln.split() for ln in open(out) if not ln.startswith('#')]
     rd = 1000.0 * (0.05 - 0.02) / 10.0           # the middle row's slope: 3 kOhm
     cdown = 2.0 * 1.0 + (3 + 1) * 2.1 * statistics.mean(C[1:]) / 2.0
-    want = [10.0 * 1.0 * (rd * C[l] + R[l] * cdown) + 1.0 * C[l] / 0.2 for l in range(3)]
-    ok = len(rows) == 1 and rows[0][0] == '0' and all(abs(float(rows[0][1 + l]) - want[l]) < 1e-3 * want[l] for l in range(3))
+    want = [10.0 * 1.0 * (rd * C[ln] + R[ln] * cdown) + 1.0 * C[ln] / 0.2 for ln in range(3)]
+    ok = len(rows) == 1 and rows[0][0] == '0' and all(abs(float(rows[0][1 + ln]) - want[ln]) < 1e-3 * want[ln] for ln in range(3))
     ok &= classes({0: -1.0, 1: -0.5, 2: -0.2, 3: -0.05, 4: 0.3}) == {0: 3, 1: 2, 2: 1}
     # --tree: the same net, its one sink (pin 1) with the whole criticality; a second sink with no negative slack
     # gets none, and a net whose sinks have none splits it equally
     tr = os.path.join(t, 'tiny.tree')
     build(d, 'none', 'min', out, 10.0, 1.0, lib, (R, C), tr)
-    lines = [l.split() for l in open(tr) if not l.startswith('#')]
+    lines = [ln.split() for ln in open(tr) if not ln.startswith('#')]
     ok &= lines[0] == ['tree', f'{2.1:.9g}', '1'] and len(lines) == 2
     ok &= lines[1][:4] == ['0', '10', f'{rd:.9g}', '1'] and lines[1][4:] == ['1', '2', '1']
     open(os.path.join(d, 'tiny.net'), 'w').write(
         'a\n(\nu1/Z, -2e-10, [(0, 0, 0)]\nu2/A, -2e-10, [(0, 3, 1)]\nu1/A, 1e-10, [(0, 1, 1)]\n)\n'
         'b\n(\nu2/Z, -1e-10, [(0, 1, 1)]\nu1/A, 0, [(0, 2, 1)]\nu2/A, 1e-10, [(0, 2, 2)]\n)\n')
     build(d, 'none', 'min', out, 10.0, 1.0, lib, (R, C), tr)
-    lines = [l.split() for l in open(tr) if not l.startswith('#')]
+    lines = [ln.split() for ln in open(tr) if not ln.startswith('#')]
     ok &= len(lines) == 3 and lines[1][3:] == ['2', '1', '2', '1', '2', '2', '0']
     ok &= lines[2][3:] == ['2', '1', '2', '0.5', '2', '2', '0.5']
     # --power-mult (Part 250): net 0's power part times its multiplier (2.5), the timing part unchanged; an unlisted net
@@ -367,9 +367,9 @@ def selftest():
         mf = os.path.join(t, 'tiny.mult')
         open(mf, 'w').write(mfile)
         build(d, 'none', 'min', out, 10.0, 1.0, lib, (R, C), pmult=read_mult(mf))
-        got = [l.split() for l in open(out) if not l.startswith('#')]
-        wantm = [10.0 * 1.0 * (rd * C[l] + R[l] * cdown) + pm * 1.0 * C[l] / 0.2 for l in range(3)]
-        okm = len(got) == 1 and all(abs(float(got[0][1 + l]) - wantm[l]) < 1e-3 * wantm[l] for l in range(3))
+        got = [ln.split() for ln in open(out) if not ln.startswith('#')]
+        wantm = [10.0 * 1.0 * (rd * C[ln] + R[ln] * cdown) + pm * 1.0 * C[ln] / 0.2 for ln in range(3)]
+        okm = len(got) == 1 and all(abs(float(got[0][1 + ln]) - wantm[ln]) < 1e-3 * wantm[ln] for ln in range(3))
         if not okm:
             print('elmore_rows selftest: --power-mult FAIL', mfile.strip(), got, wantm)
         ok &= okm
@@ -382,12 +382,12 @@ def selftest():
     for gtext, w0 in (('# x\n0 1 1\n1 4 4\n', 0.25), ('1 4 4\n', 0.0)):
         open(gf, 'w').write(gtext)
         build(d, 'none', 'min', out, 10.0, 1.0, lib, (R, C), tr, grad=gf)
-        got = {int(l.split()[0]): [float(x) for x in l.split()[1:]] for l in open(out) if not l.startswith('#')}
-        wa = [10.0 * w0 * (rd * C[l] + R[l] * cdown) + 1.0 * C[l] / 0.2 for l in range(3)]
-        wb = [10.0 * 1.0 * (rd * C[l] + R[l] * cdb) + 1.0 * C[l] / 0.2 for l in range(3)]
-        okg = sorted(got) == [0, 1] and all(abs(got[0][l] - wa[l]) < 1e-3 * wa[l] for l in range(3))
-        okg &= all(abs(got[1][l] - wb[l]) < 1e-3 * wb[l] for l in range(3))
-        tl = [l.split() for l in open(tr) if not l.startswith('#')]
+        got = {int(ln.split()[0]): [float(x) for x in ln.split()[1:]] for ln in open(out) if not ln.startswith('#')}
+        wa = [10.0 * w0 * (rd * C[ln] + R[ln] * cdown) + 1.0 * C[ln] / 0.2 for ln in range(3)]
+        wb = [10.0 * 1.0 * (rd * C[ln] + R[ln] * cdb) + 1.0 * C[ln] / 0.2 for ln in range(3)]
+        okg = sorted(got) == [0, 1] and all(abs(got[0][ln] - wa[ln]) < 1e-3 * wa[ln] for ln in range(3))
+        okg &= all(abs(got[1][ln] - wb[ln]) < 1e-3 * wb[ln] for ln in range(3))
+        tl = [ln.split() for ln in open(tr) if not ln.startswith('#')]
         want_t = ([['0', f'{10 * w0:.9g}', f'{rd:.9g}', '1', '1', '2', '1']] if w0 else []) + \
             [['1', '10', f'{rd:.9g}', '1', '1', '2', '1']]
         okg &= tl[1:] == want_t
@@ -396,7 +396,7 @@ def selftest():
         ok &= okg
     open(gf, 'w').write('1 4 4\n')  # Part 254: ref at least 8 -- net 1's weight 4 / 8
     build(d, 'none', 'min', out, 10.0, 1.0, lib, (R, C), tr, grad=gf, gref=8.0)
-    tl = [l.split() for l in open(tr) if not l.startswith('#')]
+    tl = [ln.split() for ln in open(tr) if not ln.startswith('#')]
     okr = tl[1:] == [['1', '5', f'{rd:.9g}', '1', '1', '2', '1']]
     if not okr:
         print('elmore_rows selftest: --grad-ref-min FAIL', tl)

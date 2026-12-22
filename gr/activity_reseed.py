@@ -2,7 +2,7 @@
 """activity_reseed.py -- seed a timing_loop.py work folder from a loop run before the activity term (Part 256).
 
   python3 gr/activity_reseed.py SRC_WORK_DIR NEW_WORK_DIR [--link]
-  python3 gr/timing_loop.py DESIGN_DIR NEW_WORK_DIR --resume ...      # today's standard, activity term on
+  python3 gr/timing_loop.py DESIGN_DIR NEW_WORK_DIR --resume ...      -- today's standard, activity term on
       (add --accept-unrecorded when SRC is from before Part 257 and so has no run.json: the resume then logs every
       option it could not verify -- the router build, settings files and scripts SRC's routes were made with)
   python3 gr/activity_reseed.py --selftest

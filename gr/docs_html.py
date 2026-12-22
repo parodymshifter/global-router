@@ -257,7 +257,7 @@ def glossary_aliases():
 
 
 def link_italics(body, aliases, page):
-    """Each italic word that names a glossary entry links to it (on another page, to SETTINGS.html#entry)."""
+    """Each italic word that names a glossary entry links to it (on another page, to SETTINGS.html, anchor entry)."""
     def link(m):
         word = re.sub(r'<[^>]+>', '', m.group(1)).lower()
         for w in (word, word.removesuffix('s'), word.removesuffix('es'),
@@ -301,7 +301,7 @@ def render(md_name):
                   if b.startswith('<h1')), md_name)
     title = html.unescape(title)
     bar = ['<nav class="bar"><span class="proj">Global Router</span>']
-    for md, out, label in PAGES:
+    for _md, out, label in PAGES:
         cls = ' class="here"' if out == here else ''
         bar.append(f'<a href="{out}"{cls}>{label}</a>')
     bar.append('<a href="SETTINGS.html#glossary">Glossary</a>')

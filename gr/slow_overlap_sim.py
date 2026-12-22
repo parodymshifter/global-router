@@ -74,8 +74,8 @@ def main():
     T = int(sys.argv[2]) if len(sys.argv) > 2 else 8
     looks = [int(x) for x in (sys.argv[3] if len(sys.argv) > 3 else '1,2,4').split(',')]
     rounds, stats = read(path)
-    hdr = ['round', 'batches', 'tasks', 'measured', 'barrier'] + [f'L{l}' for l in looks] + ['no gates', 'bound',
-           'longest task', 'carried share of task time'] + [f'stale L{l}' for l in looks]
+    hdr = ['round', 'batches', 'tasks', 'measured', 'barrier'] + [f'L{ln}' for ln in looks] + ['no gates', 'bound',
+           'longest task', 'carried share of task time'] + [f'stale L{ln}' for ln in looks]
     print('\t'.join(hdr))
     tot = defaultdict(float)
     for r in sorted(rounds):
@@ -86,10 +86,10 @@ def main():
         tot['measured'] += meas
         tot['barrier'] += bar
         stales = []
-        for l in looks:
-            m, st, _ = simulate(b, T, l)
+        for ln in looks:
+            m, st, _ = simulate(b, T, ln)
             row.append(m)
-            tot[f'L{l}'] += m
+            tot[f'L{ln}'] += m
             stales.append(st / task if task else 0.0)
         ideal, _, _ = simulate([(w, sorted(d, reverse=True)) for w, d in b], T, 0)
         tot['barrier, ideal order'] += ideal
@@ -104,7 +104,7 @@ def main():
     print()
     print(f'all dumped rounds, {T} threads: measured {tot["measured"]:.1f} s, barrier model {tot["barrier"]:.1f} s '
           f'({100 * (tot["barrier"] / tot["measured"] - 1):+.1f}% vs measured), task time {tot["task"]:.1f} s')
-    for k in ['barrier, ideal order'] + [f'L{l}' for l in looks] + ['no gates', 'bound']:
+    for k in ['barrier, ideal order'] + [f'L{ln}' for ln in looks] + ['no gates', 'bound']:
         print(f'  {k:21s} {tot[k]:9.1f} s  {tot["barrier"] / tot[k]:.2f}x vs barrier  '
               f'({100 * (1 - tot[k] / tot["barrier"]):.1f}% less)')
 
