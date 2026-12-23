@@ -697,37 +697,44 @@ long long virtualCapZone(const RoutingGrid &g, const Usage &u, int reduction, in
 // round's overflowed edges and every reroute's margin, box limit, work and halo (below). Never read by routing.
 std::string gRegionDumpPrefix;
 
+/// edgeHalo's search: gives edge i's neighbours without a distance theirs, and queues them; the edges form a w x h grid.
+inline void spreadHalo(std::vector<int> &dist, std::vector<size_t> &q, size_t i, int w, int h) {
+  const int x = static_cast<int>(i % w), y = static_cast<int>(i / w);
+  const int nb[4][2] = {{x - 1, y}, {x + 1, y}, {x, y - 1}, {x, y + 1}};
+  for (const auto &n : nb) {
+    if (n[0] < 0 || n[0] >= w || n[1] < 0 || n[1] >= h) {
+      continue;
+    }
+    const size_t j = static_cast<size_t>(n[1]) * w + n[0];
+    if (dist[j] < 0) {
+      dist[j] = dist[i] + 1;
+      q.push_back(j);
+    }
+  }
+}
+
+/// edgeHalo for the edges of one direction, a w x h grid of them.
+inline void haloOfDirection(const std::vector<int> &use, const std::vector<int> &cap, int unit, int w, int h, std::vector<int> &dist) {
+  dist.assign(use.size(), -1);
+  std::vector<size_t> q;
+  q.reserve(use.size());
+  for (size_t i = 0; i < use.size(); ++i) {
+    if (use[i] + unit <= cap[i]) {
+      dist[i] = 0;
+      q.push_back(i);
+    }
+  }
+  for (size_t head = 0; head < q.size(); ++head) {
+    spreadHalo(dist, q, q[head], w, h);
+  }
+}
+
 // Part 140: the halo -- for every 2D edge, the Manhattan distance (in edge steps over the same direction's
 // edges, 4-neighbour) to the nearest edge of that direction with room for one more net of `unit`; 0 on an
 // edge with room. A multi-source breadth-first search per direction, O(edges). -1 if no edge has room.
 void edgeHalo(const RoutingGrid &g, const Usage &u, int unit, std::vector<int> &haloH, std::vector<int> &haloV) {
-  auto one = [&](const std::vector<int> &use, const std::vector<int> &cap, int w, int h, std::vector<int> &dist) {
-    dist.assign(use.size(), -1);
-    std::vector<size_t> q;
-    q.reserve(use.size());
-    for (size_t i = 0; i < use.size(); ++i) {
-      if (use[i] + unit <= cap[i]) {
-        dist[i] = 0;
-        q.push_back(i);
-      }
-    }
-    for (size_t head = 0; head < q.size(); ++head) {
-      const size_t i = q[head];
-      const int x = static_cast<int>(i % w), y = static_cast<int>(i / w);
-      const int nb[4][2] = {{x - 1, y}, {x + 1, y}, {x, y - 1}, {x, y + 1}};
-      for (const auto &n : nb) {
-        if (n[0] >= 0 && n[0] < w && n[1] >= 0 && n[1] < h) {
-          const size_t j = static_cast<size_t>(n[1]) * w + n[0];
-          if (dist[j] < 0) {
-            dist[j] = dist[i] + 1;
-            q.push_back(j);
-          }
-        }
-      }
-    }
-  };
-  one(u.h, u.capH, std::max(g.nx - 1, 0), g.ny, haloH);
-  one(u.v, u.capV, g.nx, std::max(g.ny - 1, 0), haloV);
+  haloOfDirection(u.h, u.capH, unit, std::max(g.nx - 1, 0), g.ny, haloH);
+  haloOfDirection(u.v, u.capV, unit, g.nx, std::max(g.ny - 1, 0), haloV);
 }
 
 // Part 140: a net's halo now -- the largest halo over its 2D edges that are over capacity (0 if none).

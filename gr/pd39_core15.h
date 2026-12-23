@@ -328,50 +328,63 @@ template <class T0, class T1> void buildNetTreePart3(T0 &segs, T1 &legs) {
   }
 }
 
-// buildNetTree, part 4: the next statements of the test
-template <class T0> void buildNetTreePart4(T0 &cand) {
-  cand.clear();
+/// Sorts legs (line, lo, hi) by line and lo, and turns each hi into the largest so far in its line.
+inline void sortLegsByLine(std::vector<std::array<int, 3>> &list) {
+  std::sort(list.begin(), list.end());
+  for (size_t j = 1; j < list.size(); ++j) {
+    if (list[j][0] == list[j - 1][0]) {
+      list[j][2] = std::max(list[j][2], list[j - 1][2]);
+    }
+  }
 }
 
-// buildNetTree, part 5: a leg on `line` with lo <= c <= hi exists
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void buildNetTreePart5(T0 &t, T1 &pinTiles, T2 &sc, T3 &keyOf, T4 &legs, T5 &cand, T6 &seq) {
-  for (const Seg *s : legs) {
-    cand.push_back({keyOf(s->x1, s->y1), seq++, s->x1, s->y1});
-    cand.push_back({keyOf(s->x2, s->y2), seq++, s->x2, s->y2});
-  }
-  if (pinTiles && !pinTiles->empty()) {
-    sc.hLegs.clear();
-    sc.vLegs.clear();
-    for (const Seg *s : legs) {
-      if (s->y1 == s->y2) {
-        sc.hLegs.push_back({s->y1, std::min(s->x1, s->x2), std::max(s->x1, s->x2)});
-      } else if (s->x1 == s->x2) {
-        sc.vLegs.push_back({s->x1, std::min(s->y1, s->y2), std::max(s->y1, s->y2)});
-      }
-    }
-    for (auto *list : {&sc.hLegs, &sc.vLegs}) {
-      std::sort(list->begin(), list->end());
-      for (size_t j = 1; j < list->size(); ++j) {
-        if ((*list)[j][0] == (*list)[j - 1][0]) {
-          (*list)[j][2] = std::max((*list)[j][2], (*list)[j - 1][2]);
-        }
-      }
-    }
-    // a leg on `line` with lo <= c <= hi exists
-    auto covered = [](const std::vector<std::array<int, 3>> &list, int line, int c) {
-      auto it = std::upper_bound(list.begin(), list.end(), std::array<int, 3>{line, c, INT_MAX});
-      if (it == list.begin()) {
-        return false;
-      }
-      --it;
-      return (*it)[0] == line && (*it)[2] >= c;
-    };
-    for (const Point &p : *pinTiles) {
-      if (covered(sc.hLegs, p.y, p.x) || covered(sc.vLegs, p.x, p.y)) {
-        cand.push_back({keyOf(p.x, p.y), seq++, p.x, p.y});
-      }
+/// Lists the net's horizontal and vertical legs by line, for legCovers.
+inline void listLegsByLine(BuildNetTreeScratch &sc) {
+  sc.hLegs.clear();
+  sc.vLegs.clear();
+  for (const Seg *s : sc.legs) {
+    if (s->y1 == s->y2) {
+      sc.hLegs.push_back({s->y1, std::min(s->x1, s->x2), std::max(s->x1, s->x2)});
+    } else if (s->x1 == s->x2) {
+      sc.vLegs.push_back({s->x1, std::min(s->y1, s->y2), std::max(s->y1, s->y2)});
     }
   }
+  sortLegsByLine(sc.hLegs);
+  sortLegsByLine(sc.vLegs);
+}
+
+/// Whether a leg on `line` with lo <= c <= hi exists, in a list sortLegsByLine made.
+inline bool legCovers(const std::vector<std::array<int, 3>> &list, int line, int c) {
+  auto it = std::upper_bound(list.begin(), list.end(), std::array<int, 3>{line, c, INT_MAX});
+  if (it == list.begin()) {
+    return false;
+  }
+  --it;
+  return (*it)[0] == line && (*it)[2] >= c;
+}
+
+/// buildNetTree: every sighting of a node, in order: the legs' ends, then the pins that lie on a leg.
+template <class KeyOf> void listNodeSightings(BuildNetTreeScratch &sc, const std::vector<Point> *pinTiles, const KeyOf &keyOf) {
+  sc.cand.clear();
+  auto see = [&](int x, int y) { sc.cand.push_back({keyOf(x, y), static_cast<int>(sc.cand.size()), x, y}); };
+  for (const Seg *s : sc.legs) {
+    see(s->x1, s->y1);
+    see(s->x2, s->y2);
+  }
+  if (!pinTiles || pinTiles->empty()) {
+    return;
+  }
+  listLegsByLine(sc);
+  for (const Point &p : *pinTiles) {
+    if (legCovers(sc.hLegs, p.y, p.x) || legCovers(sc.vLegs, p.x, p.y)) {
+      see(p.x, p.y);
+    }
+  }
+}
+
+/// buildNetTree: makes the tree's nodes, numbered in the order of their first sightings, and sc.index of their keys (not sorted yet).
+inline void numberTreeNodes(NetTree &t, BuildNetTreeScratch &sc) {
+  std::vector<BuildNetTreeCand> &cand = sc.cand;
   std::sort(cand.begin(), cand.end(), [](const BuildNetTreeCand &a, const BuildNetTreeCand &b) {
     return a.key != b.key ? a.key < b.key : a.seq < b.seq;
   });
@@ -498,10 +511,8 @@ bool buildNetTree(const std::vector<Seg> &segs, NetTree &t, bool dropCycles = fa
     t.adj.clear(); // as before: a single-tile tree has no adjacency
     return true; // a single-tile net -- nothing to split or assign
   }
-  std::vector<BuildNetTreeCand> &cand = sc.cand;
-  buildNetTreePart4(cand);
-  int seq = 0;
-  buildNetTreePart5(t, pinTiles, sc, keyOf, legs, cand, seq);
+  listNodeSightings(sc, pinTiles, keyOf);
+  numberTreeNodes(t, sc);
   buildNetTreePart6(t, sc);
   std::vector<int> &uf = sc.uf;
   buildNetTreePart7(t, uf);
@@ -762,14 +773,13 @@ struct LaDump {
 };
 LaDump gLaDump;
 
+#include "pd39_layer_ranges.h" // Part 292: a node's layer ranges
+
 struct LayerAssignDPLaScratch {
-  std::vector<int> parentEdge, q, childStart, childList, choiceOff, choiceFlat, choiceTmp, bestRootChoice, stack,
-      rangeChoice, rangeOrder;
-  std::vector<char> visited, rangeOk, vdReady, vdNonneg;
-  std::vector<uint64_t> rangeCov;
-  std::vector<double> runBest;
-  std::vector<int> runLayer;
-  std::vector<double> dp, rangeBase;
+  std::vector<int> parentEdge, q, childStart, childList, choiceOff, choiceFlat, choiceTmp, bestRootChoice, stack;
+  std::vector<char> visited, vdReady, vdNonneg;
+  LayerRanges ranges;
+  std::vector<double> dp;
   std::vector<std::pair<int, int>> rangeTable;
   std::vector<std::array<std::pair<double, double>, 2>> vdTerm;
   std::vector<uint8_t> vdCount;

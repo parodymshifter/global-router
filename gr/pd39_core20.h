@@ -96,13 +96,10 @@ static bool pattern3DNetSolve(const RoutingGrid &g, RealUsage &ru, RealViaUsage 
     }
   };
   pattern3DNetPart15(L, sc, K);
-  static thread_local std::vector<double> rBase, runBest;
-  static thread_local std::vector<uint64_t> rCov;
-  static thread_local std::vector<char> rOk;
-  static thread_local std::vector<int> rOrder, rChoice, runLayer;
+  static thread_local LayerRanges ranges;
   bool keyNonneg = true;
-  auto prepareNode = [&](int k) { return pattern3DNetLambdaPrepareNode(L, kInf, sc, xOf, yOf, viaDemandRow, rBase, runBest, rCov, rOk, rOrder, rChoice, runLayer, keyNonneg, k); };
-  auto resolveNode = [&](int k, int ref) { return pattern3DNetLambdaResolveNode(L, kInf, sc, isPin, keyNode, rBase, rCov, rOrder, rChoice, keyNonneg, k, ref); };
+  auto prepareNode = [&](int k) { keyNonneg = prepareKeyNode(sc, ranges, L, kInf, xOf, yOf, viaDemandRow, k); };
+  auto resolveNode = [&](int k, int ref) { resolveKeyNode(sc, ranges, L, kInf, isPin, keyNonneg, k, ref); };
   pattern3DNetPart16(g, ru, L, kInf, sc, K, keyRows, keyMax, p3dDumpThis, dumpOff, dumpRc, dumpVd, width, candidates, viaDemandRow, prepareNode, resolveNode);
   dumpT2 = p3dDumpThis ? DumpClock::now() : DumpClock::time_point();
   pattern3DNetPart17(dumpT0, L, kInf, sc, isPin, xOf, yOf, keyNode, P, K, p3dDumpThis, dumpT1, dumpRc, dumpVd, dumpT2, p3dDumpWriter);
@@ -625,66 +622,67 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   chargeViaDemand(g, ru, rn.segs, &charges[i]);
 }
 
-// negotiateViaAssignment, part 5: pd37route: layer assignment touches only its 2D route's tiles (and
-template <class T0, class T1, class T2, class T3, class T4, class T5> void negotiateViaAssignmentPart5(T0 &g, T1 &nets, T2 &laLap, T3 &order, T4 &assignRound0, T5 &round0Work) {
-  laLap("setup (trees, order, tables)");
-  if (gThreads <= 1) {
-    for (size_t k = 0; k < nets.size(); ++k) {
-      assignRound0(order[k]);
-    }
-  } else {
-    // pd37route: layer assignment touches only its 2D route's tiles (and
-    // pins, on the route) and one GCell around them -- so a net's cells
-    // are those of each segment's 3-tile-wide strip, not its whole box.
-    const int cell = gLaCell > 0 ? gLaCell : gCommuteCell; // pd39route (Part 129)
-    const int cw = (g.nx + cell - 1) / cell, ch = (g.ny + cell - 1) / cell;
-    CellsOfFn stripCells = [&](size_t k, std::vector<uint32_t> &out) {
-      const RoutedNet &rn = nets[order[k]];
-      auto addRect = [&](int x0, int y0, int x1, int y1) {
-        x0 = std::max(0, x0 - 1) / cell;
-        y0 = std::max(0, y0 - 1) / cell;
-        x1 = std::min(g.nx - 1, x1 + 1) / cell;
-        y1 = std::min(g.ny - 1, y1 + 1) / cell;
-        for (int cy = y0; cy <= y1; ++cy) {
-          for (int cx = x0; cx <= x1; ++cx) {
-            out.push_back(static_cast<uint32_t>(cy * cw + cx));
-          }
-        }
-      };
-      for (const Seg &sg : rn.segs) {
-        addRect(std::min(sg.x1, sg.x2), std::min(sg.y1, sg.y2), std::max(sg.x1, sg.x2), std::max(sg.y1, sg.y2));
-      }
-      for (const Pin &pn : rn.net->pins) {
-        addRect(pn.x, pn.y, pn.x, pn.y);
-      }
-      if (out.empty()) {
-        addRect(0, 0, g.nx - 1, g.ny - 1); // nothing to place: everything, conservatively
-      }
-    };
-    if (gCommuteTestIgnoreOverlap) {
-      for (size_t k = nets.size(); k-- > 0;) {
-        assignRound0(order[k]);
-      }
-    } else {
-      // Part 132: a net's estimated layer-assignment work, from its 2D route
-      // (read before any position runs, so no thread has touched it yet).
-      std::function<double(size_t)> laWork = [&](size_t k) {
-        const RoutedNet &rn = nets[order[k]];
-        double w = 1.0 + static_cast<double>(rn.net->pins.size());
-        for (const Seg &sg : rn.segs) {
-          if (sg.l1 == sg.l2) {
-            w += std::abs(sg.x2 - sg.x1) + std::abs(sg.y2 - sg.y1);
-          }
-        }
-        return w;
-      };
-      size_t edges = runCommutingDagFn(nets.size(), static_cast<size_t>(cw) * ch, stripCells, gThreads,
-                                       [&](size_t k) { assignRound0(order[k]); }, gLaCrit ? &laWork : nullptr);
-      round0Work = ", " + std::to_string(gThreads) + " threads, " + std::to_string(edges) + " dependencies";
+/// Lists the scheduling cells of the GCells x0..x1, y0..y1 and one GCell around them.
+inline void addCellsAround(const RoutingGrid &g, int cell, int x0, int y0, int x1, int y1, std::vector<uint32_t> &out) {
+  const int cw = (g.nx + cell - 1) / cell;
+  x0 = std::max(0, x0 - 1) / cell;
+  y0 = std::max(0, y0 - 1) / cell;
+  x1 = std::min(g.nx - 1, x1 + 1) / cell;
+  y1 = std::min(g.ny - 1, y1 + 1) / cell;
+  for (int cy = y0; cy <= y1; ++cy) {
+    for (int cx = x0; cx <= x1; ++cx) {
+      out.push_back(static_cast<uint32_t>(cy * cw + cx));
     }
   }
+}
 
-  laLap("round 0 (graph build and run)");
+/// pd37route: layer assignment touches only a net's 2D route's tiles (and pins, on the route) and one GCell around them -- so its
+/// cells are those of each segment's 3-tile-wide strip, not its whole box.
+inline void stripCellsOf(const RoutingGrid &g, const RoutedNet &rn, int cell, std::vector<uint32_t> &out) {
+  for (const Seg &sg : rn.segs) {
+    addCellsAround(g, cell, std::min(sg.x1, sg.x2), std::min(sg.y1, sg.y2), std::max(sg.x1, sg.x2), std::max(sg.y1, sg.y2), out);
+  }
+  for (const Pin &pn : rn.net->pins) {
+    addCellsAround(g, cell, pn.x, pn.y, pn.x, pn.y, out);
+  }
+  if (out.empty()) {
+    addCellsAround(g, cell, 0, 0, g.nx - 1, g.ny - 1, out); // nothing to place: everything, conservatively
+  }
+}
+
+/// Part 132: a net's estimated layer-assignment work, from its 2D route (read before any position runs, so no thread has touched
+/// it yet).
+inline double layerWorkOf(const RoutedNet &rn) {
+  double w = 1.0 + static_cast<double>(rn.net->pins.size());
+  for (const Seg &sg : rn.segs) {
+    if (sg.l1 == sg.l2) {
+      w += std::abs(sg.x2 - sg.x1) + std::abs(sg.y2 - sg.y1);
+    }
+  }
+  return w;
+}
+
+/// Layer assignment's round 0: assigns every net, in `order` or as its dependencies allow; returns the stage report's note on it.
+template <class AssignRound0>
+std::string runLayerRound0(const RoutingGrid &g, const std::vector<RoutedNet> &nets, const std::vector<size_t> &order,
+                           const AssignRound0 &assignRound0) {
+  if (gThreads <= 1) {
+    for (size_t i : order) {
+      assignRound0(i);
+    }
+    return "";
+  }
+  if (gCommuteTestIgnoreOverlap) {
+    std::for_each(order.rbegin(), order.rend(), assignRound0);
+    return "";
+  }
+  const int cell = gLaCell > 0 ? gLaCell : gCommuteCell; // pd39route (Part 129)
+  const size_t cells = static_cast<size_t>((g.nx + cell - 1) / cell) * ((g.ny + cell - 1) / cell);
+  const std::function<double(size_t)> work = [&](size_t k) { return layerWorkOf(nets[order[k]]); };
+  const size_t edges = runCommutingDagFn(
+      nets.size(), cells, [&](size_t k, std::vector<uint32_t> &out) { stripCellsOf(g, nets[order[k]], cell, out); }, gThreads,
+      [&](size_t k) { assignRound0(order[k]); }, gLaCrit ? &work : nullptr);
+  return ", " + std::to_string(gThreads) + " threads, " + std::to_string(edges) + " dependencies";
 }
 
 // negotiateViaAssignment, part 6: the next statements of the test

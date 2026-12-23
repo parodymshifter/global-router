@@ -661,7 +661,55 @@ struct FrameDumper {
     }
     index << "index\tfile\tstage\tlabel\tseconds\toverflow2d\tchanged\n";
   }
-  // uh(i), ch(i): usage and capacity of 2D horizontal edge i (= hIndex(x, y, 0)); uv, cv likewise.
+  /// One GCell's load over its up to four edges.
+  struct CellLoad {
+    double worst = 0;    ///< the highest usage ratio (3 for usage without capacity)
+    int64_t used = 0;    ///< the usage summed
+    bool blocked = true; ///< whether no edge has capacity or usage
+
+    /// Adds one edge of usage u and capacity c.
+    void add(long long u, long long c) {
+      used += u;
+      if (c > 0) {
+        blocked = false;
+        worst = std::max(worst, static_cast<double>(u) / static_cast<double>(c));
+      } else if (u > 0) {
+        blocked = false;
+        worst = 3.0;
+      }
+    }
+  };
+
+  /// The load of GCell (x, y); the edge functions are those of frame().
+  template <class UH, class CH, class UV, class CV>
+  static CellLoad cellLoad(const RoutingGrid &g, int x, int y, const UH &uh, const CH &ch, const UV &uv, const CV &cv) {
+    CellLoad load;
+    const size_t h = static_cast<size_t>(y) * (g.nx - 1) + x, v = static_cast<size_t>(y) * g.nx + x;
+    if (x + 1 < g.nx) {
+      load.add(uh(h), ch(h));
+    }
+    if (x > 0) {
+      load.add(uh(h - 1), ch(h - 1));
+    }
+    if (y + 1 < g.ny) {
+      load.add(uv(v), cv(v));
+    }
+    if (y > 0) {
+      load.add(uv(v - g.nx), cv(v - g.nx));
+    }
+    return load;
+  }
+
+  /// The usage over capacity of one direction's n edges.
+  template <class U, class C> static long long overflowOf(size_t n, const U &use, const C &cap) {
+    long long over = 0;
+    for (size_t i = 0; i < n; ++i) {
+      over += std::max(0LL, static_cast<long long>(use(i)) - static_cast<long long>(cap(i)));
+    }
+    return over;
+  }
+
+  /// Writes one frame. uh(i), ch(i): usage and capacity of 2D horizontal edge i (= hIndex(x, y, 0)); uv, cv likewise.
   template <class UH, class CH, class UV, class CV>
   void frame(const RoutingGrid &g, const std::string &stage, const std::string &label, UH uh, CH ch, UV uv, CV cv) {
     if (!on) {
@@ -671,55 +719,21 @@ struct FrameDumper {
     const size_t n = static_cast<size_t>(g.nx) * g.ny, pn = static_cast<size_t>(pnx) * pny;
     std::vector<double> sum(pn, 0.0);
     std::vector<int> cnt(pn, 0), changed(pn, 0);
-    long long overflow = 0, nChanged = 0;
+    long long nChanged = 0;
     const bool first = prevSum.empty();
-    if (first) {
-      prevSum.assign(n, 0);
+    prevSum.resize(n, 0);
+    for (size_t gi = 0; gi < n; ++gi) {
+      const int x = static_cast<int>(gi % g.nx), y = static_cast<int>(gi / g.nx);
+      const size_t o = static_cast<size_t>(y / bs) * pnx + x / bs;
+      const CellLoad load = cellLoad(g, x, y, uh, ch, uv, cv);
+      sum[o] += load.blocked ? 0.0 : std::min(3.0, load.worst);
+      cnt[o] += !load.blocked;
+      const bool moved = !first && load.used != prevSum[gi];
+      changed[o] += moved;
+      nChanged += moved;
+      prevSum[gi] = load.used;
     }
-    for (int y = 0; y < g.ny; ++y) {
-      for (int x = 0; x < g.nx; ++x) {
-        double worst = 0;
-        int64_t usum = 0;
-        bool blocked = true;
-        auto edge = [&](long long u, long long c) {
-          usum += u;
-          if (c > 0) {
-            blocked = false;
-            worst = std::max(worst, static_cast<double>(u) / static_cast<double>(c));
-          } else if (u > 0) {
-            blocked = false;
-            worst = 3.0;
-          }
-        };
-        if (x + 1 < g.nx) {
-          size_t i = static_cast<size_t>(y) * (g.nx - 1) + x;
-          edge(uh(i), ch(i));
-          overflow += std::max(0LL, static_cast<long long>(uh(i)) - static_cast<long long>(ch(i)));
-        }
-        if (x > 0) {
-          edge(uh(static_cast<size_t>(y) * (g.nx - 1) + x - 1), ch(static_cast<size_t>(y) * (g.nx - 1) + x - 1));
-        }
-        if (y + 1 < g.ny) {
-          size_t i = static_cast<size_t>(y) * g.nx + x;
-          edge(uv(i), cv(i));
-          overflow += std::max(0LL, static_cast<long long>(uv(i)) - static_cast<long long>(cv(i)));
-        }
-        if (y > 0) {
-          edge(uv(static_cast<size_t>(y - 1) * g.nx + x), cv(static_cast<size_t>(y - 1) * g.nx + x));
-        }
-        const size_t gi = static_cast<size_t>(y) * g.nx + x;
-        const size_t o = static_cast<size_t>(y / bs) * pnx + x / bs;
-        if (!blocked) {
-          sum[o] += std::min(3.0, worst);
-          ++cnt[o];
-        }
-        if (!first && usum != prevSum[gi]) {
-          ++changed[o];
-          ++nChanged;
-        }
-        prevSum[gi] = usum;
-      }
-    }
+    const long long overflow = overflowOf(h2dCount(g), uh, ch) + overflowOf(v2dCount(g), uv, cv);
     emitFrame(g, stage, label, sum, cnt, changed, overflow, nChanged);
   }
   // writes one frame's grid and channel files and its line of the index: the pooled worst usage ratio, its class and its activity

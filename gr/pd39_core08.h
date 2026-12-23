@@ -16,56 +16,63 @@ template <class T0, class T1> void forcedOverflowReportPart4(T0 &path, T1 &f) {
   }
 }
 
-// forcedOverflowReport, part 5: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void forcedOverflowReportPart5(T0 &d, T1 &maxSide, T2 &maxHotspots, T3 &g, T4 &hs, T5 &packedAll, T6 &f) {
+/// The part of a row or column (n tiles) to search for cuts: a hotspot's lo..hi and two tiles around it, at most 48 around its worst tile.
+inline std::pair<int, int> cutSearchSpan(int lo, int hi, int worst, int n) {
+  int a = std::max(0, lo - 2), b = std::min(n - 1, hi + 2);
+  if (b - a + 1 > 48) {
+    a = std::clamp(worst - 24, 0, std::max(0, n - 48));
+    b = std::min(n - 1, a + 47);
+  }
+  return {a, b};
+}
+
+/// Prints hotspot number k's line: its box, its forced overflow, its tightest cut (when there is one) and what the cut says.
+inline void printHotspot(size_t k, const ForcedHotspot &h, long long forced, const cut::Rect *tight) {
+  const double ratio = tight ? 100.0 * double(tight->demand) / double(std::max(1LL, tight->capacity)) : 0.0;
+  const char *kind = forced > 0 ? "forced by pins inside -- placement must change"
+                     : ratio >= 90 ? "pin-bound, nearly forced"
+                                   : "through-traffic, not forced by any cut checked";
+  std::cerr << "  hotspot " << k << ": x " << h.x0 << "-" << h.x1 << " y " << h.y0 << "-" << h.y1 << ", 2D overflow "
+            << h.excess << "; certified forced >= " << forced;
+  if (tight) {
+    std::cerr << "; tightest cut x " << tight->x0 << "-" << tight->x1 << " y " << tight->y0 << "-" << tight->y1
+              << ": " << tight->nets << " nets must cross, demand " << tight->demand << " / capacity "
+              << tight->capacity << " = " << std::fixed << std::setprecision(1) << ratio << std::defaultfloat
+              << std::setprecision(6) << "%";
+  }
+  std::cerr << " (" << kind << ")\n";
+}
+
+/// Whether a net has a pin inside the rectangle and a pin outside it.
+inline bool crossesCut(const Net &n, const cut::Rect &r) {
+  auto inside = [&](const Pin &p) { return p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1; };
+  return std::any_of(n.pins.begin(), n.pins.end(), inside) && !std::all_of(n.pins.begin(), n.pins.end(), inside);
+}
+
+/// Writes hotspot number k and the nets that must cross its tightest cut.
+inline void writeCrossingNets(std::FILE *f, const Design &d, size_t k, const ForcedHotspot &h, long long forced, const cut::Rect &tight) {
+  std::fprintf(f, "hotspot %zu x %d-%d y %d-%d overflow %lld forced %lld cut x %d-%d y %d-%d demand %lld capacity %lld\n",
+               k, h.x0, h.x1, h.y0, h.y1, h.excess, forced, tight.x0, tight.x1, tight.y0, tight.y1, tight.demand, tight.capacity);
+  for (const Net &n : d.nets) {
+    if (n.pins.size() <= 1000 && crossesCut(n, tight)) {
+      std::fprintf(f, "  %s\n", n.name.c_str());
+    }
+  }
+}
+
+/// forcedOverflowReport: checks the cuts around each of the largest hotspots and reports them; the cuts' packed rectangles go to packedAll.
+inline void reportHotspots(const Design &d, int maxSide, int maxHotspots, const std::vector<ForcedHotspot> &hs,
+                           std::vector<cut::Rect> &packedAll, std::FILE *f) {
   for (size_t k = 0; k < hs.size() && k < static_cast<size_t>(maxHotspots); ++k) {
     const ForcedHotspot &h = hs[k];
-    int bx0 = std::max(0, h.x0 - 2), by0 = std::max(0, h.y0 - 2);
-    int bx1 = std::min(g.nx - 1, h.x1 + 2), by1 = std::min(g.ny - 1, h.y1 + 2);
-    if (bx1 - bx0 + 1 > 48) { // at most 48 tiles wide, around the worst tile
-      bx0 = std::clamp(h.wx - 24, 0, std::max(0, g.nx - 48));
-      bx1 = std::min(g.nx - 1, bx0 + 47);
-    }
-    if (by1 - by0 + 1 > 48) {
-      by0 = std::clamp(h.wy - 24, 0, std::max(0, g.ny - 48));
-      by1 = std::min(g.ny - 1, by0 + 47);
-    }
+    const auto [bx0, bx1] = cutSearchSpan(h.x0, h.x1, h.wx, d.grid.nx);
+    const auto [by0, by1] = cutSearchSpan(h.y0, h.y1, h.wy, d.grid.ny);
     const cut::Result r = cut::analyze(d, bx0, by0, bx1, by1, maxSide);
-    for (const cut::Rect &x : r.packedSet) {
-      packedAll.push_back(x);
-    }
+    packedAll.insert(packedAll.end(), r.packedSet.begin(), r.packedSet.end());
     const cut::Rect *tight = r.tightest.empty() ? nullptr : &r.tightest.front();
-    const double ratio = tight ? 100.0 * double(tight->demand) / double(std::max(1LL, tight->capacity)) : 0.0;
-    const char *kind = r.packed > 0 ? "forced by pins inside -- placement must change"
-                       : ratio >= 90 ? "pin-bound, nearly forced"
-                                     : "through-traffic, not forced by any cut checked";
-    std::cerr << "  hotspot " << k + 1 << ": x " << h.x0 << "-" << h.x1 << " y " << h.y0 << "-" << h.y1 << ", 2D overflow "
-              << h.excess << "; certified forced >= " << r.packed;
-    if (tight) {
-      std::cerr << "; tightest cut x " << tight->x0 << "-" << tight->x1 << " y " << tight->y0 << "-" << tight->y1
-                << ": " << tight->nets << " nets must cross, demand " << tight->demand << " / capacity "
-                << tight->capacity << " = " << std::fixed << std::setprecision(1) << ratio << std::defaultfloat
-                << std::setprecision(6) << "%";
-    }
-    std::cerr << " (" << kind << ")\n";
-    if (f && tight) { // the nets with a pin inside the tightest cut and a pin outside it
-      std::fprintf(f, "hotspot %zu x %d-%d y %d-%d overflow %lld forced %lld cut x %d-%d y %d-%d demand %lld capacity %lld\n",
-                   k + 1, h.x0, h.x1, h.y0, h.y1, h.excess, r.packed, tight->x0, tight->x1, tight->y0, tight->y1,
-                   tight->demand, tight->capacity);
-      for (const Net &n : d.nets) {
-        if (n.pins.size() > 1000 || n.pins.size() < 2) {
-          continue;
-        }
-        bool in = false, out = false;
-        for (const Pin &p : n.pins) {
-          const bool inside = p.x >= tight->x0 && p.x <= tight->x1 && p.y >= tight->y0 && p.y <= tight->y1;
-          in = in || inside;
-          out = out || !inside;
-        }
-        if (in && out) {
-          std::fprintf(f, "  %s\n", n.name.c_str());
-        }
-      }
+    printHotspot(k + 1, h, r.packed, tight);
+    if (f && tight) {
+      writeCrossingNets(f, d, k + 1, h, r.packed, *tight);
     }
   }
 }
@@ -113,7 +120,7 @@ bool forcedOverflowReport(const Design &d, const std::vector<RoutedNet> &nets, i
   std::vector<cut::Rect> packedAll;
   std::FILE *f = nullptr;
   forcedOverflowReportPart4(path, f);
-  forcedOverflowReportPart5(d, maxSide, maxHotspots, g, hs, packedAll, f);
+  reportHotspots(d, maxSide, maxHotspots, hs, packedAll, f);
   forcedOverflowReportPart6(path, packedAll, f);
   std::vector<char> usedH(T, 0), usedV(T, 0);
   long long certified = 0;

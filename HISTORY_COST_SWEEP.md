@@ -22009,3 +22009,52 @@ methods 401 -> 391, deep nesting 313 -> 278, clones still 4, and none of the new
 37d4033; why the other 36, the false alarms of Part 290, are gone was not checked. Up: missing interface comments 1,851 -> 1,869 and comments called unrelated
 332 -> 350, most of them on the new structs' members, which got doc comments afterwards (comments only: the machine code is identical). Three of the
 new functions take more than 7 parameters (`laDumpInstance` 14, `shiftRunAside` 12, `patternPieceCost` 8).
+
+## Part 292: the next ten routing functions rewritten to the recommended limits, routes unchanged (2026-12-23)
+
+The user, 2026-12-23: the next ten after Part 291. Ranked from Teamscale's list at 60e4b9e by the same score (`p292_ten_functions/rank.py`), again leaving
+out the file readers and writers and the score model's set-up. Target: at most 30 source lines and nesting depth 3.
+
+| function before | lines, depth | now |
+|---|---|---|
+| `pattern3DNetLambdaPrepareNode` | 57, 4 | `prepareKeyNode` on the shared `LayerRanges` |
+| `FrameDumper::frame` | 57, 4 | `CellLoad`, `cellLoad`, `overflowOf` |
+| `shiftLegalPiecesPart1` | <= 30, 5 | `markNearOverflow` and two helpers |
+| `edgeHalo` | <= 30, 5 | `haloOfDirection`, `spreadHalo` |
+| `negotiateViaAssignmentPart5` | 52, 4 | `runLayerRound0`, `stripCellsOf`, `addCellsAround`, `layerWorkOf` |
+| `buildNetTreePart5` | 52, 4 | `listNodeSightings`, `numberTreeNodes` and three helpers |
+| `exactSteinerTreePart2` | 51, 4 | `solveSteinerSets`, `mergeSteinerParts`, `relaxMeetingPoint`, `cheapestOpenVertex` |
+| `forcedOverflowReportPart5` | 50, 4 | `reportHotspots` and four helpers |
+| `layerAssignDPLambdaFillRanges` | 48, 4 | the shared `LayerRanges::fill` |
+| `layerAssignDPLambdaResolveNode` | 47, 4 | `pickNodeStack`, `addStackDemand` on the shared `LayerRanges::cheapest` |
+
+Layer assignment and the 3D pattern stage each had their own copy of one algorithm: the table of a node's layer ranges [lo, hi] and the search for the
+cheapest. It is now one struct, `LayerRanges` (`pd39_layer_ranges.h`), also used by the 3D stage's `resolveKeyNode` (an eleventh function). The list of
+possible ranges is made while the table is filled, in the same order, so the separate flag per range is gone.
+
+**Checks** (old: 60e4b9e; `GlobalRouterRuns/p292_ten_functions/`): no warnings; self-test text identical (993 lines); sanitizer self-test 0 reports;
+`e2e_settings.py` 74 of 74; `settings_check.py` ok; routes as recorded: 2024 `b054d5b1e7c63332`, 2025 `d59ca236977cfd80`, adaptec1 with 0 and 3 slow
+rounds `c65d6989a8055a7d`, newblue1 `48b1b7fbdcb6a986`. The routes are byte-identical to ones already scored, so `eval2008.pl` was not run again.
+
+`diff.py`, old against new on 34 small cases (a 35th set a value both builds refuse): lateral shifts, the overflow report's file, congestion frames, the
+region dump, the exact Steiner limit at 0, 5 and 10, one thread, and every layer-assignment instance of two small designs and of 2025 ariane (112,820).
+All routes are identical, and everything else compared too but for two thread effects: one search count that varies under load (Part 291; here it was
+the old build's that was off), and the 3D instances' file numbers. On one thread (`p3d.py`) 8,462 3D instances, with their answers, differ between old and
+new only in the bytes where two runs of the old build differ: their three times.
+
+**Speed: no loss.** Old and new alternating, one router at a time, with desktop applications running:
+
+| design | old, s | new, s |
+|---|---:|---:|
+| adaptec1 (slow tier off) | 136.3, 141.7 | 135.5, 136.8 |
+| newblue1 | 124.7, 109.3 | 109.6, 108.7 |
+| 2024 mempool_tile_rank, mean of 4 | 2.89 | 2.80 |
+| 2025 ariane, mean of 4 | 3.24 | 3.19 |
+
+All within what this machine varies by; no gain is claimed.
+
+`record:` line of the timed new build, made from the working tree committed with this Part (adaptec1 also with `VROUTE_SLOW_ROUNDS=0`):
+```
+record: router pd39 (/Users/bobboyd/Code/GlobalRouterTemp/p292/new/pd39) sha256 ec5a3000c3039612 built 2026-12-23 13:25:33; source 60e4b9e88654 uncommitted: gr/pd39_core02.h, gr/pd39_core05.h, gr/pd39_core06.h, gr/pd39_core08.h, gr/pd39_core11.h, gr/pd39_core15.h, gr/pd39_core16.h, gr/pd39_core19.h, gr/pd39_core20.h, gr/pd39_core21.h, gr/pd39_layer_ranges.h; sha256 8e401b65c226fe1b; config @gr/standard.env @gr/fast08.env @gr/speed08.env -> 51 settings sha256 6d461ac9e2658c18
+```
+The old build: sha256 adbac1716d1037f0, compiled at 12:48 from the source committed as 60e4b9e, on the same settings.

@@ -383,8 +383,9 @@ ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<Ro
   negotiateViaAssignmentPart4(nets, nthu, viaAware, keepSegs2D, order);
   std::vector<std::array<float, 3>> laPhase(laTrace ? nets.size() : 0);
   auto assignRound0 = [&](size_t i) { return negotiateViaAssignmentLambdaAssignRound0(g, nets, maxRounds, viaWeight, laTrace, nthu, pinRange, lp, ru, rvu, viaCap, vp, viaAware, wireHistH, wireHistV, charges, trees, pack16, segs2D16, segs2D, usesTreeDP, laFailTree, laFailDp, laFailMu, laFailNames, buildLaTree, laPhase, i); };
-  std::string round0Work;
-  negotiateViaAssignmentPart5(g, nets, laLap, order, assignRound0, round0Work);
+  laLap("setup (trees, order, tables)");
+  const std::string round0Work = runLayerRound0(g, nets, order, assignRound0);
+  laLap("round 0 (graph build and run)");
   negotiateViaAssignmentPart6(nets, laTrace, usesTreeDP, laFailTree, laFailDp, laFailNames, laPhase);
   if (!viaAware) {
     rep.roundsRun = 1;

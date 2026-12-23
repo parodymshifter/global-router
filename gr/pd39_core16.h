@@ -5,19 +5,6 @@
 
 #pragma once
 
-/// Sorts the ranges in `order` by base[range], keeping the order of equals: an insertion sort (Part 264's timing below).
-template <class Order, class Base> inline void sortByBase(Order &order, const Base &base) {
-  for (size_t i = 1; i < order.size(); ++i) {
-    const int v = order[i];
-    const double b = base[v];
-    size_t j = i;
-    for (; j > 0 && b < base[order[j - 1]]; --j) {
-      order[j] = order[j - 1];
-    }
-    order[j] = v;
-  }
-}
-
 // layerAssignDPLambdaWireCostForEdge: the body of the helper wireCostForEdge of layerAssignDP.
 template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> auto layerAssignDPLambdaWireCostForEdge(T0 &g, T1 &ru, T2 &lp, T3 &width, T4 &t, T5 &historyWireH, T6 &historyWireV, T7 &nthuCost, T8 &L, T9 &kInf, int ei, int l) -> double {
   const NetTree::Edge &e = t.edges[static_cast<size_t>(ei)];
@@ -143,116 +130,43 @@ template <class T0, class T1, class T3, class T4, class T5, class T6, class T7, 
   vdReady[u] = 1;
 }
 
-// layerAssignDPLambdaFillRanges: the body of the helper fillRanges of layerAssignDP.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12> auto layerAssignDPLambdaFillRanges(T0 &L, T1 &kInf, T2 &spanCost, T3 &dpAt, T4 &rangeNode, T5 &rangeKids, T6 &rangeBase, T7 &rangeOk, T8 &rangeChoice, T9 &rangeCov, T10 &rangeOrder, T11 &runBest, T12 &runLayer, int u, int x, int y, const LayerAssignDPIntSpan &children) {
-  rangeNode = u;
-  rangeKids = children.size();
-  const size_t LL = static_cast<size_t>(L) * L;
-  rangeBase.assign(LL, 0.0);
-  rangeOk.assign(LL, 0);
-  rangeCov.assign(LL, 0);
-  rangeChoice.assign(LL * rangeKids, 0);
-  runBest.resize(rangeKids);
-  runLayer.resize(rangeKids);
-  for (int lo = 0; lo < L; ++lo) {
-    for (size_t k = 0; k < rangeKids; ++k) {
-      runBest[k] = kInf;
-      runLayer[k] = 0;
+/// Adds to `total` the via demand of node u's stack [lo, hi] (PD33ROUTE_VIA_DEMAND), priced like a wire tile: every layer z in
+/// [max(lo, 1), hi) that no edge at the node covers -- the parent edge (ref, except at the root, whose ref is virtual) or a
+/// child's chosen layer (cov) -- charges its two layer-z edges. The children choose first; the term then prices that choice.
+GR_INLINE inline double addStackDemand(const LayerAssignDPLaScratch &sc, int L, int u, int ref, int lo, int hi, uint64_t cov,
+                                       double total) {
+  for (int z = std::max(lo, 1); z < hi; ++z) {
+    if ((u != 0 && z == ref) || ((cov >> z) & 1u)) {
+      continue;
     }
-    for (int hi = lo; hi < L; ++hi) {
-      size_t rs = static_cast<size_t>(lo) * L + hi;
-      double total = spanCost(x, y, lo, hi);
-      bool feasible = true;
-      int *choice = rangeKids ? &rangeChoice[rs * rangeKids] : nullptr;
-      uint64_t cov = 0;
-      for (size_t k = 0; k < rangeKids; ++k) {
-        const double d = dpAt(children[k], hi);
-        if (d < kInf && d < runBest[k]) {
-          runBest[k] = d;
-          runLayer[k] = hi;
-        }
-      }
-      for (size_t k = 0; k < rangeKids; ++k) {
-        if (runBest[k] >= kInf) {
-          feasible = false;
-          break;
-        }
-        total += runBest[k];
-        choice[k] = runLayer[k];
-        cov |= uint64_t(1) << runLayer[k];
-      }
-      rangeBase[rs] = total;
-      rangeOk[rs] = feasible;
-      rangeCov[rs] = cov;
+    const size_t slot = static_cast<size_t>(u) * L + z;
+    for (int k = 0; k < sc.vdCount[slot]; ++k) {
+      total += sc.vdTerm[slot][k].first * sc.vdTerm[slot][k].second;
     }
   }
-  rangeOrder.clear();
-  for (int rs = 0; rs < static_cast<int>(LL); ++rs) {
-    if (rangeOk[rs]) {
-      rangeOrder.push_back(rs);
-    }
-  }
-  // stable insertion sort by base (at most L (L + 1) / 2 ranges): std::stable_sort's order. Part 264 timed three
-  // orderings on 38377 dumped instances (gr/gpu/la_metal_bench.mm, LA_ORDER): insertion 0.753 s, std::stable_sort
-  // 0.770 s, a heap popped only as far as each parent layer reads 0.828 s.
-  sortByBase(rangeOrder, rangeBase);
+  return total;
 }
 
-// layerAssignDPLambdaResolveNode: the body of the helper resolveNode of layerAssignDP.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15> auto layerAssignDPLambdaResolveNode(T0 &nodePinRange, T1 &L, T2 &kInf, T3 &vdCache, T4 &vdTerm, T5 &vdCount, T6 &vdReady, T7 &vdNonneg, T8 &vdFill, T9 &rangeNode, T10 &rangeKids, T11 &rangeBase, T12 &rangeChoice, T13 &rangeCov, T14 &rangeOrder, T15 &fillRanges, int u, int x, int y, int ref, const LayerAssignDPIntSpan &children, double &outTotal, Range &outRange, std::vector<int> &outChoice) -> bool {
-  if (vdCache && !vdReady[u]) {
-    vdFill(u, x, y);
-  }
-  if (rangeNode != u) {
-    fillRanges(u, x, y, children);
-  }
-  outTotal = kInf;
-  bool any = false;
-  int bestRs = -1;
+/// layerAssignDP: node u's cheapest stack when its parent edge is on layer ref (sc.ranges holds the node's ranges), and its
+/// children's layers; false when no range reaches the parent's layer and the pins'.
+inline bool pickNodeStack(const LayerAssignDPLaScratch &sc, const std::vector<std::pair<int, int>> *nodePinRange, int L, double kInf,
+                          bool vdCache, int u, int ref, double &outTotal, Range &outRange, std::vector<int> &outChoice) {
   int loMax = ref, hiMin = ref;
   if (nodePinRange && (*nodePinRange)[u].first >= 0) {
     loMax = std::min(loMax, (*nodePinRange)[u].first);
     hiMin = std::max(hiMin, (*nodePinRange)[u].second);
   }
-  const bool stop = !vdCache || vdNonneg[u];
-  for (int rs : rangeOrder) {
-    const int lo = rs / L, hi = rs % L;
-    if (lo > loMax || hi < hiMin) {
-      continue;
-    }
-    any = true;
-    if (stop && rangeBase[rs] > outTotal) {
-      break;
-    }
-    double total = rangeBase[rs];
-    // pd33route: the stack's via demand (PD33ROUTE_VIA_DEMAND), priced
-    // like a wire tile (nthuCost): every layer z in [max(lo, 1), hi)
-    // that no edge at this node covers -- the parent edge (ref, except
-    // at the root, whose ref is virtual) or a child's chosen layer --
-    // charges its two layer-z edges at (x, y). The children choose
-    // first, independently; the term then prices that choice.
-    if (vdCache) {
-      for (int z = std::max(lo, 1); z < hi; ++z) {
-        if ((u != 0 && z == ref) || ((rangeCov[rs] >> z) & 1u)) {
-          continue;
-        }
-        size_t slot = static_cast<size_t>(u) * L + z;
-        for (int k = 0; k < vdCount[slot]; ++k) {
-          total += vdTerm[slot][k].first * vdTerm[slot][k].second;
-        }
-      }
-    }
-    if (total < outTotal || (bestRs >= 0 && total == outTotal && rs < bestRs)) {
-      outTotal = total;
-      bestRs = rs;
-    }
+  const LayerRanges &r = sc.ranges;
+  const RangePick pick = r.cheapest(L, kInf, loMax, hiMin, !vdCache || sc.vdNonneg[u], [&](int rs, int lo, int hi) {
+    return vdCache ? addStackDemand(sc, L, u, ref, lo, hi, r.cov[rs], r.base[rs]) : r.base[rs];
+  });
+  outTotal = pick.cost;
+  if (pick.range >= 0) {
+    outRange = {pick.range / L, pick.range % L};
+    const int *choice = r.choice.data() + static_cast<size_t>(pick.range) * r.kids;
+    outChoice.assign(choice, choice + r.kids);
   }
-  if (bestRs >= 0) {
-    outRange = {bestRs / L, bestRs % L};
-    const int *choice = rangeKids ? &rangeChoice[static_cast<size_t>(bestRs) * rangeKids] : nullptr;
-    outChoice.assign(choice, choice + rangeKids);
-  }
-  return any;
+  return pick.any;
 }
 
 // layerAssignDP, part 8: the next statements of the test
@@ -387,16 +301,16 @@ bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
   layerAssignDPPart7(n, L, vdCache, vdTerm, vdCount, vdReady, vdNonneg);
   auto vdFill = [&](int u, int x, int y) { return layerAssignDPLambdaVdFill(g, ru, historyWireH, historyWireV, L, vdTerm, vdCount, vdReady, vdNonneg, u, x, y); };
   int rangeNode = -1;
-  size_t rangeKids = 0;
-  std::vector<double> &rangeBase = sc.rangeBase;
-  std::vector<char> &rangeOk = sc.rangeOk;
-  std::vector<int> &rangeChoice = sc.rangeChoice;
-  std::vector<uint64_t> &rangeCov = sc.rangeCov;
-  std::vector<int> &rangeOrder = sc.rangeOrder;
-  std::vector<double> &runBest = sc.runBest;
-  std::vector<int> &runLayer = sc.runLayer;
-  auto fillRanges = [&](int u, int x, int y, const LayerAssignDPIntSpan &children) { return layerAssignDPLambdaFillRanges(L, kInf, spanCost, dpAt, rangeNode, rangeKids, rangeBase, rangeOk, rangeChoice, rangeCov, rangeOrder, runBest, runLayer, u, x, y, children); };
-  auto resolveNode = [&](int u, int x, int y, int ref, const LayerAssignDPIntSpan &children, double &outTotal, Range &outRange, std::vector<int> &outChoice) -> bool { return layerAssignDPLambdaResolveNode(nodePinRange, L, kInf, vdCache, vdTerm, vdCount, vdReady, vdNonneg, vdFill, rangeNode, rangeKids, rangeBase, rangeChoice, rangeCov, rangeOrder, fillRanges, u, x, y, ref, children, outTotal, outRange, outChoice); };
+  auto resolveNode = [&](int u, int x, int y, int ref, const LayerAssignDPIntSpan &children, double &outTotal, Range &outRange, std::vector<int> &outChoice) -> bool {
+    if (vdCache && !vdReady[u]) {
+      vdFill(u, x, y);
+    }
+    if (rangeNode != u) {
+      rangeNode = u;
+      sc.ranges.fill(L, kInf, children.size(), [&](size_t k, int l) { return dpAt(children[k], l); }, [&](int lo, int hi) { return spanCost(x, y, lo, hi); });
+    }
+    return pickNodeStack(sc, nodePinRange, L, kInf, vdCache, u, ref, outTotal, outRange, outChoice);
+  };
   layerAssignDPPart8(t, sc, L);
   std::vector<int> &choice = sc.choiceTmp;
   layerAssignDPPart9(t, sc, parentEdge, order, childOfNode, L, kInf, wireCostForEdge, dpAt, resolveNode, choice);

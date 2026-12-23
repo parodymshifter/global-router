@@ -369,27 +369,35 @@ struct ShiftLegalPiecesUE {
   int x, y;
 };
 
-// shiftLegalPieces, part 1: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4> void shiftLegalPiecesPart1(T0 &g, T1 &usage, T2 &R, T3 &nearH, T4 &nearV) {
+/// Marks horizontal edge (x, y) and those up to R rows above and below it.
+inline void markRowsNear(const RoutingGrid &g, int x, int y, int R, std::vector<char> &nearH) {
+  for (int r = std::max(0, y - R); r <= std::min(g.ny - 1, y + R); ++r) {
+    nearH[g.hIndex(x, r, 0)] = 1;
+  }
+}
+
+/// Marks vertical edge (x, y) and those up to R columns to its left and right.
+inline void markColumnsNear(const RoutingGrid &g, int x, int y, int R, std::vector<char> &nearV) {
+  for (int c = std::max(0, x - R); c <= std::min(g.nx - 1, x + R); ++c) {
+    nearV[g.vIndex(c, y, 0)] = 1;
+  }
+}
+
+/// shiftLegalPieces: marks every edge within R parallel rows (columns) of an edge over capacity.
+inline void markNearOverflow(const RoutingGrid &g, const Usage &usage, int R, std::vector<char> &nearH, std::vector<char> &nearV) {
   for (int y = 0; y < g.ny; ++y) {
     for (int x = 0; x + 1 < g.nx; ++x) {
-      if (usage.h[g.hIndex(x, y, 0)] > usage.capH[g.hIndex(x, y, 0)]) {
-        for (int dy = -R; dy <= R; ++dy) {
-          if (y + dy >= 0 && y + dy < g.ny) {
-            nearH[g.hIndex(x, y + dy, 0)] = 1;
-          }
-        }
+      const size_t e = g.hIndex(x, y, 0);
+      if (usage.h[e] > usage.capH[e]) {
+        markRowsNear(g, x, y, R, nearH);
       }
     }
   }
   for (int y = 0; y + 1 < g.ny; ++y) {
     for (int x = 0; x < g.nx; ++x) {
-      if (usage.v[g.vIndex(x, y, 0)] > usage.capV[g.vIndex(x, y, 0)]) {
-        for (int dx = -R; dx <= R; ++dx) {
-          if (x + dx >= 0 && x + dx < g.nx) {
-            nearV[g.vIndex(x + dx, y, 0)] = 1;
-          }
-        }
+      const size_t e = g.vIndex(x, y, 0);
+      if (usage.v[e] > usage.capV[e]) {
+        markColumnsNear(g, x, y, R, nearV);
       }
     }
   }
@@ -650,7 +658,7 @@ ShiftOutcome shiftLegalPieces(const RoutingGrid &g, Usage &usage, std::vector<Ro
   ShiftOutcome out;
   const int R = std::max(0, radius);
   std::vector<char> nearH(usage.h.size(), 0), nearV(usage.v.size(), 0);
-  shiftLegalPiecesPart1(g, usage, R, nearH, nearV);
+  markNearOverflow(g, usage, R, nearH, nearV);
   auto key = [](int x, int y) { return (static_cast<long long>(x) << 32) | static_cast<unsigned>(y); };
   shiftLegalPiecesPart2(g, usage, nets, k, out, nearH, nearV, key);
   return out;

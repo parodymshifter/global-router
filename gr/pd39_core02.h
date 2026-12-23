@@ -112,68 +112,82 @@ template <class T0, class T1, class T2> void exactSteinerTreePart1(T0 &pts, T1 &
   }
 }
 
-// exactSteinerTree, part 2: No relax pass for singletons: a direct Manhattan edge from a lone
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> void exactSteinerTreePart2(T0 &pts, T1 &k, T2 &verts, T3 &V, T4 &dist, T5 &numMasks, T6 &kInf, T7 &dp, T8 &parentSub, T9 &relayFrom) {
-  for (int i = 0; i < k; ++i) {
-    int mask = 1 << i;
+/// The Steiner program's tables: per set of terminals (a bit mask) and meeting vertex.
+struct SteinerTables {
+  std::vector<std::vector<long long>> &dp;    ///< the least cost of a tree that joins the set at the vertex
+  std::vector<std::vector<int>> &parentSub;   ///< the half the set was split into there, or -1
+  std::vector<std::vector<int>> &relayFrom;   ///< the vertex the meeting point moved from, or -1
+};
+
+/// Merge: splits the mask's terminals into two nonempty parts that both reach the same meeting point v, for every v.
+inline void mergeSteinerParts(SteinerTables &t, int mask, long long kInf) {
+  for (size_t v = 0; v < t.dp[mask].size(); ++v) {
+    long long best = kInf;
+    int bestSub = -1;
+    for (int sub = (mask - 1) & mask; sub > 0; sub = (sub - 1) & mask) {
+      const int comp = mask ^ sub;
+      if (sub > comp) {
+        continue; // process each unordered split once
+      }
+      const long long cand = t.dp[sub][v] + t.dp[comp][v];
+      if (cand < best) {
+        best = cand;
+        bestSub = sub;
+      }
+    }
+    t.dp[mask][v] = best;
+    t.parentSub[mask][v] = bestSub;
+  }
+}
+
+/// The cheapest vertex not done yet, the first of equals; -1 when all are done.
+inline int cheapestOpenVertex(const std::vector<long long> &cost, const std::vector<bool> &done) {
+  int u = -1;
+  for (int v = 0; v < static_cast<int>(cost.size()); ++v) {
+    if (!done[v] && (u < 0 || cost[v] < cost[u])) {
+      u = v;
+    }
+  }
+  return u;
+}
+
+/// Relax: lets a cheaper nearby vertex take over as the meeting point -- a plain O(V^2) array Dijkstra over the complete
+/// Hanan-vertex graph, seeded with the merge step's own costs. V stays small (<= 64 at the default 8-pin cap), so no heap is needed.
+template <class Dist>
+void relaxMeetingPoint(std::vector<long long> &cost, std::vector<int> &from, const std::vector<Point> &verts, const Dist &dist,
+                       long long kInf) {
+  const int V = static_cast<int>(verts.size());
+  std::vector<bool> done(V, false);
+  for (int iter = 0; iter < V; ++iter) {
+    const int u = cheapestOpenVertex(cost, done);
+    if (u < 0 || cost[u] >= kInf) {
+      break;
+    }
+    done[u] = true;
     for (int v = 0; v < V; ++v) {
-      dp[mask][v] = dist(pts[i], verts[v]);
+      const long long cand = cost[u] + dist(verts[u], verts[v]);
+      if (!done[v] && cand < cost[v]) {
+        cost[v] = cand;
+        from[v] = u;
+      }
+    }
+  }
+}
+
+/// exactSteinerTree: fills the tables for every set of the terminals, small sets first.
+template <class Dist>
+void solveSteinerSets(SteinerTables t, const std::vector<Point> &pts, const std::vector<Point> &verts, const Dist &dist, long long kInf) {
+  for (size_t i = 0; i < pts.size(); ++i) {
+    for (size_t v = 0; v < verts.size(); ++v) {
+      t.dp[size_t(1) << i][v] = dist(pts[i], verts[v]);
     }
     // No relax pass for singletons: a direct Manhattan edge from a lone
     // terminal to v is already optimal -- no intermediate hop can beat it.
   }
-
-  for (int mask = 3; mask < numMasks; ++mask) {
-    if ((mask & (mask - 1)) == 0) {
-      continue; // singleton -- already seeded above
-    }
-
-    // Merge: split mask's terminals into two nonempty parts that both
-    // reach the same meeting point v.
-    for (int v = 0; v < V; ++v) {
-      long long best = kInf;
-      int bestSub = -1;
-      for (int sub = (mask - 1) & mask; sub > 0; sub = (sub - 1) & mask) {
-        int comp = mask ^ sub;
-        if (sub > comp) {
-          continue; // process each unordered split once
-        }
-        long long cand = dp[sub][v] + dp[comp][v];
-        if (cand < best) {
-          best = cand;
-          bestSub = sub;
-        }
-      }
-      dp[mask][v] = best;
-      parentSub[mask][v] = bestSub;
-    }
-
-    // Relax: let a cheaper nearby vertex take over as the meeting point --
-    // a plain O(V^2) array Dijkstra over the complete Hanan-vertex graph,
-    // seeded with the merge step's own dp[mask][*] values. V stays small
-    // (<= 64 at the default 8-pin cap), so no heap is needed.
-    std::vector<bool> done(V, false);
-    for (int iter = 0; iter < V; ++iter) {
-      int u = -1;
-      for (int v = 0; v < V; ++v) {
-        if (!done[v] && (u < 0 || dp[mask][v] < dp[mask][u])) {
-          u = v;
-        }
-      }
-      if (u < 0 || dp[mask][u] >= kInf) {
-        break;
-      }
-      done[u] = true;
-      for (int v = 0; v < V; ++v) {
-        if (done[v]) {
-          continue;
-        }
-        long long cand = dp[mask][u] + dist(verts[u], verts[v]);
-        if (cand < dp[mask][v]) {
-          dp[mask][v] = cand;
-          relayFrom[mask][v] = u;
-        }
-      }
+  for (int mask = 3; mask < static_cast<int>(t.dp.size()); ++mask) {
+    if ((mask & (mask - 1)) != 0) { // more than one terminal
+      mergeSteinerParts(t, mask, kInf);
+      relaxMeetingPoint(t.dp[mask], t.relayFrom[mask], verts, dist, kInf);
     }
   }
 }
@@ -212,7 +226,7 @@ SteinerResult exactSteinerTree(const std::vector<Point> &pts) {
   std::vector<std::vector<long long>> dp(numMasks, std::vector<long long>(V, kInf));
   std::vector<std::vector<int>> parentSub(numMasks, std::vector<int>(V, -1));
   std::vector<std::vector<int>> relayFrom(numMasks, std::vector<int>(V, -1));
-  exactSteinerTreePart2(pts, k, verts, V, dist, numMasks, kInf, dp, parentSub, relayFrom);
+  solveSteinerSets(SteinerTables{dp, parentSub, relayFrom}, pts, verts, dist, kInf);
   int fullMask = numMasks - 1;
   int bestV = 0;
   exactSteinerTreePart3(V, dp, fullMask, bestV);

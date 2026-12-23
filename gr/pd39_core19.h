@@ -109,109 +109,49 @@ template <class T0, class T1, class T2> void pattern3DNetPart15(T0 &L, T1 &sc, T
   sc.keyVdReady.assign(K, 0);
 }
 
-// pattern3DNetLambdaPrepareNode: the body of the helper prepareNode of pattern3DNet.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13> auto pattern3DNetLambdaPrepareNode(T0 &L, T1 &kInf, T2 &sc, T3 &xOf, T4 &yOf, T5 &viaDemandRow, T6 &rBase, T7 &runBest, T8 &rCov, T9 &rOk, T10 &rOrder, T11 &rChoice, T12 &runLayer, T13 &keyNonneg, int k) {
-  using namespace p3d;
-  long long kv = sc.keys[k];
+/// pattern3DNet: key k's via-demand row, and in `ranges` its layer ranges; returns whether every demand is at least 0.
+template <class XOf, class YOf, class ViaDemandRow>
+bool prepareKeyNode(Pattern3DNetScratch &sc, LayerRanges &ranges, int L, double kInf, const XOf &xOf, const YOf &yOf,
+                    const ViaDemandRow &viaDemandRow, int k) {
+  double *vd = &sc.keyVd[static_cast<size_t>(k) * L];
   if (!sc.keyVdReady[k]) {
-    viaDemandRow(xOf(kv), yOf(kv), &sc.keyVd[static_cast<size_t>(k) * L]);
+    viaDemandRow(xOf(sc.keys[k]), yOf(sc.keys[k]), vd);
     sc.keyVdReady[k] = 1;
   }
-  const double *vd = &sc.keyVd[static_cast<size_t>(k) * L];
-  keyNonneg = true;
-  for (int z = 1; z < L; ++z) {
-    keyNonneg = keyNonneg && vd[z] >= 0;
-  }
-  const int pb = sc.pieceBegin[k], nc = sc.pieceEnd[k] - pb;
-  const size_t LL = static_cast<size_t>(L) * L;
-  rBase.resize(LL);
-  rCov.resize(LL);
-  rOk.assign(LL, 0);
-  rChoice.resize(LL * static_cast<size_t>(nc));
-  runBest.resize(nc);
-  runLayer.resize(nc);
-  for (int lo = 0; lo < L; ++lo) {
-    for (int j = 0; j < nc; ++j) {
-      runBest[j] = kInf;
-      runLayer[j] = -1;
-    }
-    for (int hi = lo; hi < L; ++hi) {
-      const size_t rs = static_cast<size_t>(lo) * L + hi;
-      for (int j = 0; j < nc; ++j) {
-        const double gv = sc.G[static_cast<size_t>(pb + j) * L + hi];
-        if (gv < runBest[j]) {
-          runBest[j] = gv;
-          runLayer[j] = hi;
-        }
-      }
-      double c = viaUnit() * (hi - lo);
-      uint64_t cov = 0;
-      bool ok = true;
-      for (int j = 0; j < nc; ++j) {
-        if (runBest[j] >= kInf) {
-          ok = false;
-          break;
-        }
-        c += runBest[j];
-        cov |= uint64_t(1) << runLayer[j];
-        rChoice[rs * nc + j] = runLayer[j];
-      }
-      rBase[rs] = c;
-      rCov[rs] = cov;
-      rOk[rs] = ok;
-    }
-  }
-  rOrder.clear();
-  for (int rs = 0; rs < static_cast<int>(LL); ++rs) {
-    if (rOk[rs]) {
-      rOrder.push_back(rs);
-    }
-  }
-  sortByBase(rOrder, rBase);
+  const double *G = sc.G.data() + static_cast<size_t>(sc.pieceBegin[k]) * L; // the pieces' costs per layer
+  ranges.fill(L, kInf, static_cast<size_t>(sc.pieceEnd[k] - sc.pieceBegin[k]), [&](size_t j, int l) { return G[j * L + l]; },
+              [](int lo, int hi) { return p3d::viaUnit() * (hi - lo); });
+  return std::all_of(vd + 1, vd + L, [](double v) { return v >= 0; });
 }
 
-// pattern3DNetLambdaResolveNode: the body of the helper resolveNode of pattern3DNet.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> auto pattern3DNetLambdaResolveNode(T0 &L, T1 &kInf, T2 &sc, T3 &isPin, T4 &keyNode, T5 &rBase, T6 &rCov, T7 &rOrder, T8 &rChoice, T9 &keyNonneg, int k, int ref) {
-  using namespace p3d;
+/// pattern3DNet: key k's cheapest stack when its parent piece arrives on layer ref (L: the root, no parent), and its pieces' layers.
+template <class IsPin>
+void resolveKeyNode(Pattern3DNetScratch &sc, const LayerRanges &ranges, int L, double kInf, const IsPin &isPin, bool nonneg, int k,
+                    int ref) {
   const double *vd = &sc.keyVd[static_cast<size_t>(k) * L];
   int loMax = ref < L ? ref : L - 1, hiMin = ref < L ? ref : 0;
-  int kn = keyNode[k];
+  const int kn = sc.keyNode[k];
   if (isPin(kn)) {
     loMax = std::min(loMax, sc.pinLo[kn]);
     hiMin = std::max(hiMin, sc.pinHi[kn]);
   }
-  double bestCost = kInf;
-  int bestRs = -1;
   const uint64_t refBit = ref < L ? uint64_t(1) << ref : 0;
-  for (int rs : rOrder) {
-    const int lo = rs / L, hi = rs % L;
-    if (lo > loMax || hi < hiMin) {
-      continue;
-    }
-    if (keyNonneg && rBase[rs] > bestCost) {
-      break;
-    }
-    double c = rBase[rs];
-    const uint64_t cov = rCov[rs] | refBit;
+  const RangePick pick = ranges.cheapest(L, kInf, loMax, hiMin, nonneg, [&](int rs, int lo, int hi) {
+    double c = ranges.base[rs];
+    const uint64_t cov = ranges.cov[rs] | refBit;
     for (int z = std::max(lo, 1); z < hi; ++z) {
-      if (!(cov & (uint64_t(1) << z))) {
-        c += vd[z];
-      }
+      c += (cov >> z) & 1u ? 0.0 : vd[z];
     }
-    if (c < bestCost || (bestRs >= 0 && c == bestCost && rs < bestRs)) {
-      bestCost = c;
-      bestRs = rs;
-    }
-  }
-  const int pb = sc.pieceBegin[k], nc = sc.pieceEnd[k] - pb;
-  size_t slot = static_cast<size_t>(k) * (L + 1) + ref;
-  sc.nodeCost[slot] = bestCost;
-  sc.nodeLo[slot] = bestRs >= 0 ? bestRs / L : 0;
-  sc.nodeHi[slot] = bestRs >= 0 ? bestRs % L : 0;
+    return c;
+  });
+  const size_t slot = static_cast<size_t>(k) * (L + 1) + ref;
+  sc.nodeCost[slot] = pick.cost;
+  sc.nodeLo[slot] = pick.range >= 0 ? pick.range / L : 0;
+  sc.nodeHi[slot] = pick.range >= 0 ? pick.range % L : 0;
   // a never-improved resolution keeps an empty choice, as NodeSol did
-  int *out = &sc.childLayer[sc.childOff[k] + ref * nc];
-  for (int j = 0; j < nc; ++j) {
-    out[j] = bestRs < 0 ? 0 : rChoice[static_cast<size_t>(bestRs) * nc + j];
+  int *out = sc.childLayer.data() + sc.childOff[k] + ref * static_cast<int>(ranges.kids);
+  for (size_t j = 0; j < ranges.kids; ++j) {
+    out[j] = pick.range < 0 ? 0 : ranges.choice[static_cast<size_t>(pick.range) * ranges.kids + j];
   }
 }
 
