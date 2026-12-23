@@ -21776,3 +21776,39 @@ Reading:
   the slow tier's task time on the two 2008 designs went into searches that were thrown away and repeated. That is not all
   recoverable (smaller batches would trade it for more idle), and no scheme to reduce it has been tested.
 - Each timing is one run; run-to-run spread was not measured.
+
+## Part 288: the pattern stage's cell size and the slow tier's batch size (2026-12-22)
+
+The user (`yes run those 2 settings`), following Part 287. No router change: the Part 287 binary (pd39route_p287 sha256
+5548a15e7101e46b, source 7bf8960d319e), Part 287's configs plus the one setting, one run at a time on the M4 Pro, 8 threads,
+with the machine in ordinary desktop use (1-minute load average 4 to 12). Script, logs, verifier outputs and run times:
+`GlobalRouterRuns/p288_settings_tests/` (`run.sh`, `run.log`).
+
+**`PD11ROUTE_PATTERN_CELL` on mempool_cluster: no gain.** Scores are the router's own (the official evaluator was not run).
+
+| cell | total s | pattern stage s | graph build s, rounds 1-29 | critical path s, rounds 1-29 | score (lower is better) |
+|---:|---:|---:|---:|---:|---:|
+| 8 (run 1) | 513 | 187 | 5 | 93 | 1615288034 |
+| 4 | 556 | 219 | 22 | 92 | 1615248950 |
+| 2 | 714 | 388 | 96 | 93 | 1615159599 |
+| 8 (run 2) | 498 | 172 | 5 | 91 | 1615288034 |
+
+The critical path did not shorten, so the cells are not what binds it. Finer cells cost more graph building; the score moves at
+most -0.008%.
+
+**`PD38ROUTE_SLOW_BATCH` on newblue1 and adaptec1.** Every run: `gr_verify` PASS, total overflow 0.
+
+| design | batch | total s | slow tier s | idle | task time redone | scored wirelength |
+|---|---:|---:|---:|---:|---:|---:|
+| newblue1 | 64 | 145 | 58 | 64% | 28% | 4716844 |
+| newblue1 | 128 | 120 | 53 | 46% | 44% | 4658706 |
+| newblue1 | 256 (two runs) | 127, 121 | 48, 46 | 31%, 32% | 52% | 4673330 |
+| newblue1 | 512 | 131 | 50 | 17% | 64% | 4670377 |
+| adaptec1 | 64 | 537 | 373 | 45% | 40% | 5391663 |
+| adaptec1 | 128 | 517 | 360 | 27% | 54% | 5390032 |
+| adaptec1 | 256 (two runs) | 610, 576 | 449, 418 | 11% | 67%, 66% | 5393807 |
+| adaptec1 | 512 | 731 | 576 | 5% | 76% | 5390897 |
+
+Reading: on adaptec1 batches of 128 and 64 finish 7-15% sooner than either 256 run at equal overflow and wirelength, and 512 is
+slower. Each is a single run, and the two 256 runs differ by 6%. newblue1 shows nothing beyond noise. **Not tested:** the designs
+that depend on the slow tier (newblue3, newblue4, newblue7, bigblue4), and the reorder flow. 256 stays the standard.
