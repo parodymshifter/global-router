@@ -1,9 +1,10 @@
 """Says whether the router gives the same results on Linux and macOS, for the "Same routes on every platform" jobs.
 
     python3 perf/platform_compare.py --jobs jobs.json --linux DIR --mac DIR [--summary FILE]
+    python3 perf/platform_compare.py --state jobs.json      (waiting: no machine yet; running; or completed)
     python3 perf/platform_compare.py --selftest
 
-jobs.json is GitHub's list of the run's jobs (GET /repos/OWNER/REPO/actions/runs/ID/jobs). GitHub sometimes has no macOS machine to
+jobs.json is GitHub's list of the macOS run's jobs (GET /repos/OWNER/REPO/actions/runs/ID/jobs). GitHub sometimes has no macOS machine to
 give: the job then ends without ever starting, which says nothing about the router (HISTORY_COST_SWEEP.md Part 293). That is
 reported as a warning, "no Mac available", and passes; a macOS job that did start and failed, a missing file and a difference fail.
 """
@@ -15,13 +16,21 @@ import tempfile
 from typing import Any
 
 FILES = ('selftest.txt', 'short.route', 'full.route')
-MAC_JOB = 'Same routes on every platform (macos-latest)'
+MAC_JOB = 'macOS routes'  # mac-routes.yml's job
 Verdict = tuple[int, str]  # the exit status, and what to say
 
 
 def never_started(job: dict[str, Any]) -> bool:
     """Whether the job ended without a machine: GitHub then records no runner and no steps."""
     return job['status'] == 'completed' and not job.get('runner_id') and not job.get('steps')
+
+
+def state(jobs: list[dict[str, Any]]) -> str:
+    """How far the macOS job is: waiting (no machine yet), running or completed."""
+    macs = [j for j in jobs if j['name'] == MAC_JOB]
+    if macs and macs[0]['status'] == 'completed':
+        return 'completed'
+    return 'running' if macs and macs[0].get('runner_id') else 'waiting'
 
 
 def compare(linux: str, mac: str) -> Verdict:
@@ -81,6 +90,10 @@ def selftest() -> int:
             ok = got[0] == status and words in got[1]
             bad += not ok
             print(('ok: ' if ok else 'FAILED: ') + what + ('' if ok else f' -- got {got}'))
+    for want, status, runner in (('waiting', 'queued', 0), ('running', 'in_progress', 7), ('completed', 'completed', 0)):
+        got_state = state([{'name': MAC_JOB, 'status': status, 'runner_id': runner}])
+        bad += got_state != want
+        print(('ok: ' if got_state == want else 'FAILED: ') + 'state ' + want)
     return 1 if bad else 0
 
 
@@ -88,11 +101,15 @@ def main() -> int:
     """Reads the command line, prints the verdict and adds it to the run's summary."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--selftest', action='store_true')
-    for name in ('--jobs', '--linux', '--mac', '--summary'):
+    for name in ('--jobs', '--linux', '--mac', '--summary', '--state'):
         parser.add_argument(name)
     args = parser.parse_args()
     if args.selftest:
         return selftest()
+    if args.state:
+        with open(args.state) as f:
+            print(state(json.load(f)['jobs']))
+        return 0
     if not (args.jobs and args.linux and args.mac):
         parser.error('--jobs, --linux and --mac are all needed')
     with open(args.jobs) as f:

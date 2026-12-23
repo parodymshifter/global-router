@@ -332,76 +332,87 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   }
 }
 
-// pattern3DNet, part 17: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15> void pattern3DNetPart17(T0 &dumpT0, T1 &L, T2 &kInf, T3 &sc, T4 &isPin, T5 &xOf, T6 &yOf, T7 &keyNode, T8 &P, T9 &K, T10 &p3dDumpThis, T11 &dumpT1, T12 &dumpRc, T13 &dumpVd, T14 &dumpT2, T15 &p3dDumpWriter) {
-  using namespace p3d;
-  if (p3dDumpThis) {
-    p3dDumpWriter.f = [&]() {
-      const DumpClock::time_point t3 = DumpClock::now();
-      auto ns = [](DumpClock::duration d) {
-        return static_cast<long long>(std::chrono::duration_cast<std::chrono::nanoseconds>(d).count());
-      };
-      const long long k = gP3dDump.written.fetch_add(1, std::memory_order_relaxed);
-      std::ofstream f(gP3dDump.prefix + "." + std::to_string(k) + ".bin", std::ios::binary);
-      auto i32 = [&](int32_t v) { f.write(reinterpret_cast<const char *>(&v), sizeof v); };
-      auto f64 = [&](double v) { f.write(reinterpret_cast<const char *>(&v), sizeof v); };
-      auto i64 = [&](long long v) { f.write(reinterpret_cast<const char *>(&v), sizeof v); };
-      const int na = static_cast<int>(sc.cornerBegin.size()) - 1;
-      i32(0x31443350); // "P3D1"
-      i32(L);
-      i32(K);
-      i32(static_cast<int32_t>(P));
-      i32(na);
-      i32(mode2008() ? 1 : 0);
-      f64(viaUnit());
-      f64(kInf);
-      for (int k2 = 0; k2 < K; ++k2) {
-        const int kn = keyNode[k2];
-        i32(xOf(sc.keys[k2]));
-        i32(yOf(sc.keys[k2]));
-        i32(isPin(kn) ? sc.pinLo[kn] : -1);
-        i32(isPin(kn) ? sc.pinHi[kn] : -1);
-        i32(sc.pieceBegin[k2]);
-        i32(sc.pieceEnd[k2]);
-      }
-      for (size_t p = 0; p < P; ++p) {
-        i32(sc.pieceChild[p]);
-        i32(sc.altBegin[p]);
-      }
-      i32(sc.altBegin[P]);
-      for (int a = 0; a <= na; ++a) {
-        i32(sc.cornerBegin[a]);
-      }
-      for (int c = 0; c < sc.cornerBegin[na]; ++c) {
-        i32(sc.corners[c].x);
-        i32(sc.corners[c].y);
-      }
-      for (double v : dumpRc) {
-        f64(v);
-      }
-      for (double v : dumpVd) {
-        f64(v);
-      }
-      for (int k2 = 0; k2 < K; ++k2) {
-        for (int z = 0; z < L; ++z) {
-          f64(sc.keyVd[static_cast<size_t>(k2) * L + z]);
-        }
-      }
-      f64(sc.nodeCost[static_cast<size_t>(L)]);
-      for (size_t q = 0; q < P * L; ++q) {
-        f64(sc.G[q]);
-      }
-      for (size_t q = 0; q < P * L; ++q) {
-        i32(sc.gAlt[q]);
-      }
-      for (size_t q = 0; q < P * L; ++q) {
-        i32(sc.gLast[q]);
-      }
-      i64(ns(dumpT1 - dumpT0));
-      i64(ns(dumpT2 - dumpT1));
-      i64(ns(t3 - dumpT2));
-    };
+/// PD39ROUTE_P3D_DUMP: the net's key nodes -- tile, pin layers (-1 without a pin), pieces below.
+template <class IsPin, class XOf, class YOf>
+void p3dDumpKeys(LaDumpFile &out, const Pattern3DNetScratch &sc, const std::vector<int> &keyNode, int K, const IsPin &isPin,
+                 const XOf &xOf, const YOf &yOf) {
+  for (int k = 0; k < K; ++k) {
+    const int kn = keyNode[k];
+    out.i32(xOf(sc.keys[k]));
+    out.i32(yOf(sc.keys[k]));
+    out.i32(isPin(kn) ? sc.pinLo[kn] : -1);
+    out.i32(isPin(kn) ? sc.pinHi[kn] : -1);
+    out.i32(sc.pieceBegin[k]);
+    out.i32(sc.pieceEnd[k]);
   }
+}
+
+/// PD39ROUTE_P3D_DUMP: the pieces, their alternative routes and those routes' corners.
+inline void p3dDumpPieces(LaDumpFile &out, const Pattern3DNetScratch &sc, size_t P, int na) {
+  for (size_t p = 0; p < P; ++p) {
+    out.i32(sc.pieceChild[p]);
+    out.i32(sc.altBegin[p]);
+  }
+  out.i32(sc.altBegin[P]);
+  for (int a = 0; a <= na; ++a) {
+    out.i32(sc.cornerBegin[a]);
+  }
+  for (int c = 0; c < sc.cornerBegin[na]; ++c) {
+    out.i32(sc.corners[c].x);
+    out.i32(sc.corners[c].y);
+  }
+}
+
+/// PD39ROUTE_P3D_DUMP: the key nodes' via-demand rows, then the answer -- the root's cost, and each piece's table by layer.
+inline void p3dDumpAnswer(LaDumpFile &out, const Pattern3DNetScratch &sc, int L, int K, size_t P) {
+  for (size_t q = 0; q < static_cast<size_t>(K) * L; ++q) {
+    out.f64(sc.keyVd[q]);
+  }
+  out.f64(sc.nodeCost[static_cast<size_t>(L)]);
+  for (size_t q = 0; q < P * L; ++q) {
+    out.f64(sc.G[q]);
+  }
+  for (size_t q = 0; q < P * L; ++q) {
+    out.i32(sc.gAlt[q]);
+  }
+  for (size_t q = 0; q < P * L; ++q) {
+    out.i32(sc.gLast[q]);
+  }
+}
+
+/// PD39ROUTE_P3D_DUMP: writes a time as 64-bit nanoseconds.
+inline void p3dDumpTime(LaDumpFile &out, DumpClock::duration d) {
+  const long long ns = static_cast<long long>(std::chrono::duration_cast<std::chrono::nanoseconds>(d).count());
+  out.f.write(reinterpret_cast<const char *>(&ns), sizeof ns);
+}
+
+// pattern3DNet, part 17: when this net is dumped, has p3dDumpWriter write its instance and answer once the net is done
+template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15> void pattern3DNetPart17(T0 &dumpT0, T1 &L, T2 &kInf, T3 &sc, T4 &isPin, T5 &xOf, T6 &yOf, T7 &keyNode, T8 &P, T9 &K, T10 &p3dDumpThis, T11 &dumpT1, T12 &dumpRc, T13 &dumpVd, T14 &dumpT2, T15 &p3dDumpWriter) {
+  if (!p3dDumpThis) {
+    return;
+  }
+  p3dDumpWriter.f = [&]() {
+    const DumpClock::time_point t3 = DumpClock::now();
+    const long long k = gP3dDump.written.fetch_add(1, std::memory_order_relaxed);
+    LaDumpFile out{std::ofstream(gP3dDump.prefix + "." + std::to_string(k) + ".bin", std::ios::binary)};
+    const int na = static_cast<int>(sc.cornerBegin.size()) - 1;
+    for (int v : {0x31443350, static_cast<int>(L), static_cast<int>(K), static_cast<int>(P), na, p3d::mode2008() ? 1 : 0}) { // the first: "P3D1"
+      out.i32(v);
+    }
+    out.f64(p3d::viaUnit());
+    out.f64(kInf);
+    p3dDumpKeys(out, sc, keyNode, K, isPin, xOf, yOf);
+    p3dDumpPieces(out, sc, P, na);
+    for (const std::vector<double> *costs : {&dumpRc, &dumpVd}) {
+      for (double v : *costs) {
+        out.f64(v);
+      }
+    }
+    p3dDumpAnswer(out, sc, L, K, P);
+    p3dDumpTime(out, dumpT1 - dumpT0);
+    p3dDumpTime(out, dumpT2 - dumpT1);
+    p3dDumpTime(out, t3 - dumpT2);
+  };
 }
 
 // pattern3DNet, part 18: the next statements of the test

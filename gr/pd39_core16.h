@@ -5,257 +5,10 @@
 
 #pragma once
 
-// layerAssignDPLambdaWireCostForEdge: the body of the helper wireCostForEdge of layerAssignDP.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> auto layerAssignDPLambdaWireCostForEdge(T0 &g, T1 &ru, T2 &lp, T3 &width, T4 &t, T5 &historyWireH, T6 &historyWireV, T7 &nthuCost, T8 &L, T9 &kInf, int ei, int l) -> double {
-  const NetTree::Edge &e = t.edges[static_cast<size_t>(ei)];
-  const std::vector<int> &candidates = e.horizontal ? lp.hLayers : lp.vLayers;
-  if (std::find(candidates.begin(), candidates.end(), l) == candidates.end()) {
-    return kInf;
-  }
-  int amount = width + g.minSpacing[l];
-  long long usage = 0, cap = 0;
-  double hist = 1.0;
-  const std::vector<double> *historyWire = e.horizontal ? historyWireH : historyWireV;
-  if (nthuCost) {
-    // pd3route: NTHU-Route 2.0's layer assignment treats wire capacity as
-    // a hard constraint (Layerassignment.cpp's DP only descends into a
-    // layer whose 3D edge still has room). Here: each tile edge that this
-    // net would push over its real capacity costs kLaOverflowPenalty per
-    // unit of overflow (times its wire history, so later negotiation
-    // rounds still see memory), which dominates any via count a net can
-    // have -- overflow first, vias second, lexicographically. A tile with
-    // room costs only kLaBalance * fill, a tie-break toward emptier
-    // layers too small to ever outweigh one via. Per tile, not averaged
-    // over the leg: one full tile inside a long leg costs as much as a
-    // full short leg.
-    double total = 0.0;
-    for (int c = e.lo; c < e.hi; ++c) {
-      size_t idx = e.horizontal ? g.hIndex(c, e.cross, l) : g.vIndex(e.cross, c, l);
-      long long u = (e.horizontal ? ru.h[idx] : ru.v[idx]) + amount;
-      long long capT = e.horizontal ? g.hcap[idx] : g.vcap[idx];
-      double h = historyWire ? (*historyWire)[idx] : 1.0;
-      if (gScore.on) {
-        // pd33route: the exact marginal score (history still scales it).
-        total += h * scoreMarginal(g, e.horizontal, idx, u - amount, amount);
-        if (tLayerBias) { // Part 133: delay-weighted wirelength for a critical net
-          // Part 227: the edge's own path-aware row when PD39ROUTE_TIMING_TREE gave the net one
-          const double bias =
-              tEdgeRows ? rowBiasAt(tEdgeRows + static_cast<size_t>(ei) * static_cast<size_t>(L), tEdgeRowMax[ei], l, u,
-                                    gScore.capOf(e.horizontal, idx))
-                        : layerBiasAt(l, u, gScore.capOf(e.horizontal, idx));
-          total += bias * gScore.unitLength *
-                   static_cast<double>(e.horizontal ? gScore.xPitch[c] : gScore.yPitch[c]);
-        }
-        continue;
-      }
-      if (u > capT) {
-        total += kLaOverflowPenalty * h * static_cast<double>(u - capT);
-      } else {
-        total += kLaBalance * static_cast<double>(u) / static_cast<double>(std::max<long long>(1, capT));
-      }
-    }
-    return total;
-  }
-  for (int c = e.lo; c < e.hi; ++c) {
-    size_t idx = e.horizontal ? g.hIndex(c, e.cross, l) : g.vIndex(e.cross, c, l);
-    usage += (e.horizontal ? ru.h[idx] : ru.v[idx]) + amount;
-    cap += std::max(1, e.horizontal ? g.hcap[idx] : g.vcap[idx]);
-    if (historyWire) {
-      hist = std::max(hist, (*historyWire)[idx]);
-    }
-  }
-  return hist * static_cast<double>(usage) / static_cast<double>(cap);
-}
+#include "pd39_layer_dp.h" // Part 293: the dynamic program layerAssignDP runs
 
-// layerAssignDPLambdaSpanCost: the body of the helper spanCost of layerAssignDP.
-template <class T0, class T1, class T2, class T3, class T4, class T5> auto layerAssignDPLambdaSpanCost(T0 &g, T1 &rvu, T2 &viaCap, T3 &viaWeight, T4 &historyVia, T5 &nthuCost, int x, int y, int lo, int hi) -> double {
-  if (lo >= hi) {
-    return 0.0;
-  }
-  // pd3route: ISPD 2008 scoring gives vias no capacity -- a via costs one
-  // unit of wirelength per layer crossed, nothing more -- so NTHU's
-  // objective is the via count. This project's via-site capacity model
-  // is not scored and is left out of the cost entirely.
-  if (nthuCost) {
-    return gScore.on ? gScore.unitVia * static_cast<double>(hi - lo) : static_cast<double>(hi - lo);
-  }
-  double total = 0;
-  for (int l = lo; l < hi; ++l) {
-    size_t idx = viaIndex(g, x, y, l);
-    double hist = historyVia ? (*historyVia)[idx] : 1.0;
-    total +=
-        hist * static_cast<double>(rvu.usage[idx] + 1) / static_cast<double>(std::max(1, viaCap[l]));
-  }
-  return total * viaWeight;
-}
-
-// layerAssignDP, part 6: the next statements of the test
-template <class T0, class T1, class T2, class T3> void layerAssignDPPart6(T0 &t, T1 &L, T2 &kInf, T3 &dp_) {
-  dp_.assign(t.edges.size() * static_cast<size_t>(L), kInf);
-}
-
-// layerAssignDP, part 7: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void layerAssignDPPart7(T0 &n, T1 &L, T2 &vdCache, T3 &vdTerm, T4 &vdCount, T5 &vdReady, T6 &vdNonneg) {
-  if (vdCache) {
-    vdTerm.resize(static_cast<size_t>(n) * L);
-    vdCount.assign(static_cast<size_t>(n) * L, 0);
-    vdReady.assign(n, 0);
-    vdNonneg.assign(n, 1);
-  }
-}
-
-// layerAssignDPLambdaVdFill: the body of the helper vdFill of layerAssignDP.
-template <class T0, class T1, class T3, class T4, class T5, class T6, class T7, class T8, class T9> auto layerAssignDPLambdaVdFill(T0 &g, T1 &ru, T3 &historyWireH, T4 &historyWireV, T5 &L, T6 &vdTerm, T7 &vdCount, T8 &vdReady, T9 &vdNonneg, int u, int x, int y) {
-  for (int z = 1; z < L; ++z) {
-    size_t slot = static_cast<size_t>(u) * L + z;
-    forViaDemandEdges(g, x, y, z, [&](bool h, size_t idx, int amount) {
-      long long uu = (h ? ru.h[idx] : ru.v[idx]) + amount;
-      long long capT = h ? g.hcap[idx] : g.vcap[idx];
-      const std::vector<double> *hw = h ? historyWireH : historyWireV;
-      double hh = hw ? (*hw)[idx] : 1.0;
-      std::pair<double, double> t;
-      if (gScore.on) {
-        t = {hh, scoreMarginal(g, h, idx, uu - amount, amount)};
-      } else if (uu > capT) {
-        t = {kLaOverflowPenalty * hh, static_cast<double>(uu - capT)};
-      } else {
-        t = {kLaBalance * static_cast<double>(uu) / static_cast<double>(std::max<long long>(1, capT)), 1.0};
-      }
-      if (!(t.first * t.second >= 0)) {
-        vdNonneg[u] = 0;
-      }
-      vdTerm[slot][vdCount[slot]++] = t;
-    });
-  }
-  vdReady[u] = 1;
-}
-
-/// Adds to `total` the via demand of node u's stack [lo, hi] (PD33ROUTE_VIA_DEMAND), priced like a wire tile: every layer z in
-/// [max(lo, 1), hi) that no edge at the node covers -- the parent edge (ref, except at the root, whose ref is virtual) or a
-/// child's chosen layer (cov) -- charges its two layer-z edges. The children choose first; the term then prices that choice.
-GR_INLINE inline double addStackDemand(const LayerAssignDPLaScratch &sc, int L, int u, int ref, int lo, int hi, uint64_t cov,
-                                       double total) {
-  for (int z = std::max(lo, 1); z < hi; ++z) {
-    if ((u != 0 && z == ref) || ((cov >> z) & 1u)) {
-      continue;
-    }
-    const size_t slot = static_cast<size_t>(u) * L + z;
-    for (int k = 0; k < sc.vdCount[slot]; ++k) {
-      total += sc.vdTerm[slot][k].first * sc.vdTerm[slot][k].second;
-    }
-  }
-  return total;
-}
-
-/// layerAssignDP: node u's cheapest stack when its parent edge is on layer ref (sc.ranges holds the node's ranges), and its
-/// children's layers; false when no range reaches the parent's layer and the pins'.
-inline bool pickNodeStack(const LayerAssignDPLaScratch &sc, const std::vector<std::pair<int, int>> *nodePinRange, int L, double kInf,
-                          bool vdCache, int u, int ref, double &outTotal, Range &outRange, std::vector<int> &outChoice) {
-  int loMax = ref, hiMin = ref;
-  if (nodePinRange && (*nodePinRange)[u].first >= 0) {
-    loMax = std::min(loMax, (*nodePinRange)[u].first);
-    hiMin = std::max(hiMin, (*nodePinRange)[u].second);
-  }
-  const LayerRanges &r = sc.ranges;
-  const RangePick pick = r.cheapest(L, kInf, loMax, hiMin, !vdCache || sc.vdNonneg[u], [&](int rs, int lo, int hi) {
-    return vdCache ? addStackDemand(sc, L, u, ref, lo, hi, r.cov[rs], r.base[rs]) : r.base[rs];
-  });
-  outTotal = pick.cost;
-  if (pick.range >= 0) {
-    outRange = {pick.range / L, pick.range % L};
-    const int *choice = r.choice.data() + static_cast<size_t>(pick.range) * r.kids;
-    outChoice.assign(choice, choice + r.kids);
-  }
-  return pick.any;
-}
-
-// layerAssignDP, part 8: the next statements of the test
-template <class T0, class T1, class T2> void layerAssignDPPart8(T0 &t, T1 &sc, T2 &L) {
-  sc.choiceOff.assign(t.edges.size(), 0);
-  sc.choiceFlat.clear();
-  sc.rangeTable.assign(t.edges.size() * static_cast<size_t>(L), Range{0, 0});
-}
-
-// layerAssignDP, part 9: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10> void layerAssignDPPart9(T0 &t, T1 &sc, T2 &parentEdge, T3 &order, T4 &childOfNode, T5 &L, T6 &kInf, T7 &wireCostForEdge, T8 &dpAt, T9 &resolveNode, T10 &choice) {
-  for (auto it = order.rbegin(); it != order.rend(); ++it) {
-    int u = *it;
-    int pe = parentEdge[u];
-    if (pe < 0) {
-      continue; // root -- resolved after this loop
-    }
-    const LayerAssignDPIntSpan children = childOfNode(u);
-    sc.choiceOff[pe] = static_cast<int>(sc.choiceFlat.size());
-    sc.choiceFlat.resize(sc.choiceFlat.size() + static_cast<size_t>(L) * children.size(), 0);
-
-    for (int l = 0; l < L; ++l) {
-      double base = wireCostForEdge(pe, l);
-      if (base >= kInf) {
-        continue;
-      }
-      double nodeTotal;
-      Range range;
-      choice.clear();
-      if (!resolveNode(u, t.nodes[u].x, t.nodes[u].y, l, children, nodeTotal, range, choice)) {
-        continue; // no via-stack range covers every child at this parent layer
-      }
-      dpAt(pe, l) = base + nodeTotal;
-      sc.rangeTable[static_cast<size_t>(pe) * L + l] = range;
-      std::copy(choice.begin(), choice.end(), sc.choiceFlat.begin() + sc.choiceOff[pe] + l * children.size());
-    }
-  }
-}
-
-// layerAssignDP, part 10: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void layerAssignDPPart10(T0 &t, T1 &L, T2 &resolveNode, T3 &choice, T4 &rootChildren, T5 &bestRootCost, T6 &bestRootLayer, T7 &bestRootRange, T8 &bestRootChoice) {
-  bestRootChoice.assign(rootChildren.size(), 0);
-  for (int r = 0; r < L; ++r) {
-    double total;
-    Range range;
-    choice.clear();
-    if (!resolveNode(0, t.nodes[0].x, t.nodes[0].y, r, rootChildren, total, range, choice)) {
-      continue;
-    }
-    if (total < bestRootCost) {
-      bestRootCost = total;
-      bestRootLayer = r;
-      bestRootRange = range;
-      bestRootChoice.assign(choice.begin(), choice.end());
-    }
-  }
-}
-
-// layerAssignDP, part 11: the next statements of the test
-template <class T0, class T1, class T2, class T3> void layerAssignDPPart11(T0 &rootLayer, T1 &nodeStackRange, T2 &bestRootLayer, T3 &bestRootRange) {
-  rootLayer = bestRootLayer;
-  nodeStackRange[0] = bestRootRange;
-}
-
-// layerAssignDP, part 12: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> void layerAssignDPPart12(T0 &t, T1 &edgeLayer, T2 &nodeStackRange, T3 &sc, T4 &parentEdge, T5 &childOfNode, T6 &L, T7 &rootChildren, T8 &bestRootChoice, T9 &stack) {
-  stack.clear();
-  for (size_t k = 0; k < rootChildren.size(); ++k) {
-    int ce = rootChildren[k];
-    edgeLayer[ce] = bestRootChoice[k];
-    stack.push_back(ce);
-  }
-  while (!stack.empty()) {
-    int e = stack.back();
-    stack.pop_back();
-    int l = edgeLayer[e];
-    int u = (parentEdge[t.edges[e].a] == e) ? t.edges[e].a : t.edges[e].b;
-    nodeStackRange[u] = sc.rangeTable[static_cast<size_t>(e) * L + l];
-    const LayerAssignDPIntSpan children = childOfNode(u);
-    for (size_t k = 0; k < children.size(); ++k) {
-      int ce = children[k];
-      edgeLayer[ce] = sc.choiceFlat[sc.choiceOff[e] + l * children.size() + k];
-      stack.push_back(ce);
-    }
-  }
-}
-
-#include "pd39_la_dump.h" // Part 291: the instance dump
-
+/// Chooses a layer for every edge of `t` and a via stack for every node, at the least cost; false when there is none (or the tree is
+/// in pieces, which buildNetTree should already guarantee never happens).
 bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
                     const std::vector<int> &viaCap, const RealLayerPlan &lp, int width,
                     const NetTree &t, std::vector<int> &edgeLayer, int &rootLayer,
@@ -264,73 +17,26 @@ bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
                     const std::vector<double> *historyWireH = nullptr,
                     const std::vector<double> *historyWireV = nullptr, bool nthuCost = false,
                     const std::vector<std::pair<int, int>> *nodePinRange = nullptr) {
-  int n = static_cast<int>(t.nodes.size());
-  layerAssignDPPart1(t, edgeLayer, rootLayer, nodeStackRange, n);
+  edgeLayer.assign(t.edges.size(), 0);
+  nodeStackRange.assign(t.nodes.size(), {0, 0});
+  rootLayer = 0;
   if (t.edges.empty()) {
     return true; // single-tile net -- nothing to assign
   }
-  const bool laDumpThis = gLaDump.every > 0 && gLaDump.seen.fetch_add(1, std::memory_order_relaxed) % gLaDump.every == 0;
-  const auto laDumpT0 = laDumpThis ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point();
+  const bool dump = gLaDump.every > 0 && gLaDump.seen.fetch_add(1, std::memory_order_relaxed) % gLaDump.every == 0;
+  const auto start = dump ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point();
   static thread_local LayerAssignDPLaScratch sc;
-  std::vector<int> &parentEdge = sc.parentEdge;
-  layerAssignDPPart2(n, parentEdge);
-  std::vector<char> &visited = sc.visited;
-  layerAssignDPPart3(n, visited);
-  std::vector<int> &q = sc.q;
-  layerAssignDPPart4(t, parentEdge, visited, q);
-  if (static_cast<int>(q.size()) != n) {
-    return false; // buildNetTree should already guarantee this never fires
+  LayerDp dp{g, ru, rvu, viaCap, lp, width, t, viaWeight, historyVia, historyWireH, historyWireV, nthuCost, nodePinRange, sc,
+             g.nLayers, nthuCost && gViaDemand.on};
+  LayerRootPick root;
+  if (!dp.rootTree() || !dp.solve(root)) {
+    return false;
   }
-  const std::vector<int> &order = q; // the BFS order (what `order` collected)
-  layerAssignDPPart5(t, n, sc, parentEdge);
-  auto childOfNode = [&](int v) {
-    return LayerAssignDPIntSpan{sc.childList.data() + sc.childStart[v], static_cast<size_t>(sc.childStart[v + 1] - sc.childStart[v])};
-  };
-  int L = g.nLayers;
-  const double kInf = std::numeric_limits<double>::max() / 4;
-  auto wireCostForEdge = [&](int ei, int l) -> double { return layerAssignDPLambdaWireCostForEdge(g, ru, lp, width, t, historyWireH, historyWireV, nthuCost, L, kInf, ei, l); };
-  auto spanCost = [&](int x, int y, int lo, int hi) -> double { return layerAssignDPLambdaSpanCost(g, rvu, viaCap, viaWeight, historyVia, nthuCost, x, y, lo, hi); };
-  std::vector<double> &dp_ = sc.dp;
-  layerAssignDPPart6(t, L, kInf, dp_);
-  auto dpAt = [&](int e, int l) -> double & { return dp_[static_cast<size_t>(e) * L + l]; };
-  const bool vdCache = nthuCost && gViaDemand.on;
-  std::vector<std::array<std::pair<double, double>, 2>> &vdTerm = sc.vdTerm;
-  std::vector<uint8_t> &vdCount = sc.vdCount;
-  std::vector<char> &vdReady = sc.vdReady;
-  std::vector<char> &vdNonneg = sc.vdNonneg; // Part 264: every term's product at the node is >= 0
-  layerAssignDPPart7(n, L, vdCache, vdTerm, vdCount, vdReady, vdNonneg);
-  auto vdFill = [&](int u, int x, int y) { return layerAssignDPLambdaVdFill(g, ru, historyWireH, historyWireV, L, vdTerm, vdCount, vdReady, vdNonneg, u, x, y); };
-  int rangeNode = -1;
-  auto resolveNode = [&](int u, int x, int y, int ref, const LayerAssignDPIntSpan &children, double &outTotal, Range &outRange, std::vector<int> &outChoice) -> bool {
-    if (vdCache && !vdReady[u]) {
-      vdFill(u, x, y);
-    }
-    if (rangeNode != u) {
-      rangeNode = u;
-      sc.ranges.fill(L, kInf, children.size(), [&](size_t k, int l) { return dpAt(children[k], l); }, [&](int lo, int hi) { return spanCost(x, y, lo, hi); });
-    }
-    return pickNodeStack(sc, nodePinRange, L, kInf, vdCache, u, ref, outTotal, outRange, outChoice);
-  };
-  layerAssignDPPart8(t, sc, L);
-  std::vector<int> &choice = sc.choiceTmp;
-  layerAssignDPPart9(t, sc, parentEdge, order, childOfNode, L, kInf, wireCostForEdge, dpAt, resolveNode, choice);
-  const LayerAssignDPIntSpan rootChildren = childOfNode(0);
-  double bestRootCost = kInf;
-  int bestRootLayer = 0;
-  Range bestRootRange{0, 0};
-  std::vector<int> &bestRootChoice = sc.bestRootChoice;
-  layerAssignDPPart10(t, L, resolveNode, choice, rootChildren, bestRootCost, bestRootLayer, bestRootRange, bestRootChoice);
-  if (bestRootCost >= kInf) {
-    return false; // every real layer pair has finite via cost -- defensive only
-  }
-  layerAssignDPPart11(rootLayer, nodeStackRange, bestRootLayer, bestRootRange);
-  std::vector<int> &stack = sc.stack;
-  layerAssignDPPart12(t, edgeLayer, nodeStackRange, sc, parentEdge, childOfNode, L, rootChildren, bestRootChoice, stack);
-  if (laDumpThis) { // Part 263 (trace only)
-    const long long ns =
-        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - laDumpT0).count();
-    const double viaUnit = nthuCost ? (gScore.on ? gScore.unitVia : 1.0) : -1.0; // -1: usage-priced vias (not dumped)
-    laDumpInstance(t, edgeLayer, rootLayer, bestRootCost, nodeStackRange, nodePinRange, sc, L, kInf, viaUnit, vdCache, wireCostForEdge, vdFill, ns);
+  rootLayer = root.layer;
+  nodeStackRange[0] = root.range;
+  dp.traceBack(edgeLayer, nodeStackRange);
+  if (dump) { // Part 263 (trace only)
+    dp.dump(edgeLayer, root, nodeStackRange, start);
   }
   return true;
 }

@@ -295,42 +295,6 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   runPattern3D();
 }
 
-/// Frees net i's packed or plain 2D route (its own entry, so safe on any thread).
-static void negotiateViaAssignmentFreeSegs2D(bool pack16, std::vector<std::vector<NegotiateViaAssignmentSeg16>> &segs2D16,
-                                             std::vector<std::vector<Seg>> &segs2D, size_t i) {
-  if (pack16) {
-    std::vector<NegotiateViaAssignmentSeg16>().swap(segs2D16[i]);
-  } else {
-    std::vector<Seg>().swap(segs2D[i]);
-  }
-}
-
-/// Part 213: counts a failed layer assignment (the tree build, or the DP on a built tree) and keeps the first few net names.
-static void negotiateViaAssignmentNoteFailure(bool built, const RoutedNet &rn, std::atomic<long long> &laFailDp,
-                                              std::atomic<long long> &laFailTree, std::mutex &laFailMu,
-                                              std::vector<std::string> &laFailNames) {
-  (built ? laFailDp : laFailTree).fetch_add(1, std::memory_order_relaxed);
-  std::lock_guard<std::mutex> lk(laFailMu);
-  if (laFailNames.size() < 8) {
-    laFailNames.push_back(rn.net->name + (built ? " (dp)" : " (tree)"));
-  }
-}
-
-/// The 2D segments of net i: as stored, or unpacked from the 16-bit form into a per-thread buffer (valid until the thread's next call).
-static const std::vector<Seg> &negotiateViaAssignmentSegs2DOf(bool pack16, const std::vector<std::vector<Seg>> &segs2D,
-                                                              const std::vector<std::vector<NegotiateViaAssignmentSeg16>> &segs2D16,
-                                                              size_t i) {
-  if (!pack16) {
-    return segs2D[i];
-  }
-  static thread_local std::vector<Seg> unpacked; // pd37route: one per thread
-  unpacked.clear();
-  for (const NegotiateViaAssignmentSeg16 &q : segs2D16[i]) {
-    unpacked.push_back({q.x1, q.y1, q.l1, q.x2, q.y2, q.l2});
-  }
-  return unpacked;
-}
-
 /// The objective the via negotiation judges a state by: the contest score when it is on, else the real wire overflow.
 static double negotiateViaAssignmentObjective(const RoutingGrid &g, const RealUsage &ru, const RealViaUsage &rvu,
                                               const std::vector<int> &viaCap, const std::vector<RoutedNet> &nets) {
@@ -338,6 +302,31 @@ static double negotiateViaAssignmentObjective(const RoutingGrid &g, const RealUs
                    : static_cast<double>(totalRealOverflow(g, ru, rvu, viaCap, /*includeVia=*/false));
 }
 
+/// The rounds after round 0: the 3D pattern passes at once when nothing overflows, else rip-up rounds first.
+template <class StageObjective>
+void negotiateLayerRounds(LayerNegotiation &n, int patience, const HistKnobs &viaKnobs, const HistKnobs &wireKnobs, bool trace,
+                          const StageObjective &stageObjective, ViaNegotiationReport &rep) {
+  auto frame3D = [&](const std::string &stage, const std::string &label) { negotiateViaAssignmentLambdaFrame3D(n.g, n.ru, n.rvu, stage, label); };
+  negotiateViaAssignmentPart9(frame3D);
+  const bool keepBest = !gScore.on;
+  std::vector<NetCharge> bestCharges;
+  std::vector<std::vector<Seg>> bestSegs;
+  negotiateViaAssignmentPart10(n.nets, n.charges, keepBest, bestCharges, bestSegs);
+  auto runPattern3D = [&]() { negotiateViaAssignmentLambdaRunPattern3D(n.g, n.nets, n.ru, n.rvu, n.viaCap, n.charges, n.usesTreeDP, n.order, stageObjective, frame3D); };
+  if (rep.bestOverflow == 0) {
+    rep.convergedToZero = true;
+    runPattern3D();
+    return;
+  }
+  negotiateViaAssignmentPart11(n.g, viaKnobs, wireKnobs, n.nthu, n.ru, n.rvu, n.viaCap, n.vp, n.keepWireHist, n.wireHist);
+  int sinceImprovement = 0;
+  long long finalOverflow = rep.bestOverflow;
+  auto buildLaTree = [&](size_t i, NetTree &t, LayerNegotiation::PinRange &pr) { return n.buildTree(i, t, pr); };
+  negotiateViaAssignmentPart12(n.g, n.nets, n.maxRounds, patience, n.viaWeight, viaKnobs, wireKnobs, rep, n.nthu, n.pinRange, n.lp, n.ru, n.rvu, n.viaCap, n.vp, trace, n.wireAware, n.wireHist, n.wireHistH, n.wireHistV, n.charges, n.trees, n.usesTreeDP, buildLaTree, keepBest, bestCharges, bestSegs, sinceImprovement, finalOverflow);
+  negotiateViaAssignmentPart13(n.nets, rep, n.ru, n.rvu, n.charges, n.usesTreeDP, stageObjective, keepBest, bestCharges, bestSegs, runPattern3D, finalOverflow);
+}
+
+/// Places every net's 2D route on the layers: round 0, then up to maxRounds rounds and the 3D pattern passes.
 ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<RoutedNet> &nets,
                                              int maxRounds = 60, int patience = 20,
                                              double viaWeight = 1.0,
@@ -346,71 +335,24 @@ ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<Ro
                                              LaMode laMode = LaMode::kInherited, bool laPins = false) {
   const bool laTrace = settings::get("PD37ROUTE_BATCH_TRACE") != nullptr;
   auto laT = std::chrono::steady_clock::now();
-  auto laLap = [&](const char *what) { return negotiateViaAssignmentLambdaLaLap(laTrace, laT, what); };
+  auto laLap = [&](const char *what) { negotiateViaAssignmentLambdaLaLap(laTrace, laT, what); };
   negotiateViaAssignmentPart1(laTrace, laT);
   ViaNegotiationReport rep;
-  const bool nthu = laMode == LaMode::kNthu;
-  std::vector<std::vector<std::pair<int, int>>> pinRange(laMode == LaMode::kNthu ? 0 : nets.size());
-  RealLayerPlan lp(g);
-  RealUsage ru(g);
-  RealViaUsage rvu(g);
-  std::vector<int> viaCap = viaCapacityPerLayerPair(g);
-  ViaPrices vp(g, !nthu);
-  bool trace = settings::get("NV2ROUTE_TRACE") != nullptr;
-  bool viaAware = true;
-  negotiateViaAssignmentPart2(viaAware);
-  bool wireAware = true;
-  negotiateViaAssignmentPart3(wireAware);
-  const bool keepWireHist = wireAware && maxRounds > 0;
-  WirePrices wireHist(g, keepWireHist);
-  const std::vector<double> *wireHistH = keepWireHist ? &wireHist.histH : nullptr;
-  const std::vector<double> *wireHistV = keepWireHist ? &wireHist.histV : nullptr;
-  std::vector<NetCharge> charges(nets.size());
-  std::vector<NetTree> trees(nthu ? 0 : nets.size());
-  const bool pack16 = g.nx <= 32767 && g.ny <= 32767 && g.nLayers <= 127;
-  std::vector<std::vector<NegotiateViaAssignmentSeg16>> segs2D16(nthu && pack16 ? nets.size() : 0);
-  std::vector<std::vector<Seg>> segs2D(nthu && !pack16 ? nets.size() : 0);
-  auto keepSegs2D = [&](size_t i) { return negotiateViaAssignmentLambdaKeepSegs2D(nets, pack16, segs2D16, segs2D, i); };
-  auto segs2DOf = [&](size_t i) -> const std::vector<Seg> & {
-    return negotiateViaAssignmentSegs2DOf(pack16, segs2D, segs2D16, i);
-  };
-  std::vector<char> usesTreeDP(nets.size(), 0);
-  std::atomic<long long> laFailTree{0}, laFailDp{0}; // Part 213
-  std::mutex laFailMu;
-  std::vector<std::string> laFailNames;
-  auto buildLaTree = [&](size_t i, NetTree &t, std::vector<std::pair<int, int>> &pr) -> bool { return negotiateViaAssignmentLambdaBuildLaTree(nets, laPins, segs2DOf, i, t, pr); };
-  std::vector<size_t> order(nets.size());
-  negotiateViaAssignmentPart4(nets, nthu, viaAware, keepSegs2D, order);
-  std::vector<std::array<float, 3>> laPhase(laTrace ? nets.size() : 0);
-  auto assignRound0 = [&](size_t i) { return negotiateViaAssignmentLambdaAssignRound0(g, nets, maxRounds, viaWeight, laTrace, nthu, pinRange, lp, ru, rvu, viaCap, vp, viaAware, wireHistH, wireHistV, charges, trees, pack16, segs2D16, segs2D, usesTreeDP, laFailTree, laFailDp, laFailMu, laFailNames, buildLaTree, laPhase, i); };
+  const bool trace = settings::get("NV2ROUTE_TRACE") != nullptr;
+  LayerNegotiation n(g, nets, maxRounds, viaWeight, laMode == LaMode::kNthu, laPins, laTrace);
+  n.orderNets();
   laLap("setup (trees, order, tables)");
-  const std::string round0Work = runLayerRound0(g, nets, order, assignRound0);
+  const std::string round0Work = runLayerRound0(g, nets, n.order, [&](size_t i) { n.assignRound0(i); });
   laLap("round 0 (graph build and run)");
-  negotiateViaAssignmentPart6(nets, laTrace, usesTreeDP, laFailTree, laFailDp, laFailNames, laPhase);
-  if (!viaAware) {
+  negotiateViaAssignmentPart6(nets, laTrace, n.usesTreeDP, n.laFailTree, n.laFailDp, n.laFailNames, n.laPhase);
+  if (!n.viaAware) {
     rep.roundsRun = 1;
     return rep;
   }
-  negotiateViaAssignmentPart7(g, nets, rep, ru, rvu, viaCap, trace);
-  auto stageObjective = [&]() { return negotiateViaAssignmentObjective(g, ru, rvu, viaCap, nets); };
+  negotiateViaAssignmentPart7(g, nets, rep, n.ru, n.rvu, n.viaCap, trace);
+  auto stageObjective = [&]() { return negotiateViaAssignmentObjective(g, n.ru, n.rvu, n.viaCap, nets); };
   negotiateViaAssignmentPart8(nets, laTrace, laLap, round0Work, stageObjective);
-  auto frame3D = [&](const std::string &stage, const std::string &label) { return negotiateViaAssignmentLambdaFrame3D(g, ru, rvu, stage, label); };
-  negotiateViaAssignmentPart9(frame3D);
-  const bool keepBest = !gScore.on;
-  std::vector<NetCharge> bestCharges;
-  std::vector<std::vector<Seg>> bestSegs;
-  negotiateViaAssignmentPart10(nets, charges, keepBest, bestCharges, bestSegs);
-  auto runPattern3D = [&]() { return negotiateViaAssignmentLambdaRunPattern3D(g, nets, ru, rvu, viaCap, charges, usesTreeDP, order, stageObjective, frame3D); };
-  if (rep.bestOverflow == 0) {
-    rep.convergedToZero = true;
-    runPattern3D();
-    return rep;
-  }
-  negotiateViaAssignmentPart11(g, viaKnobs, wireKnobs, nthu, ru, rvu, viaCap, vp, keepWireHist, wireHist);
-  int sinceImprovement = 0;
-  long long finalOverflow = rep.bestOverflow;
-  negotiateViaAssignmentPart12(g, nets, maxRounds, patience, viaWeight, viaKnobs, wireKnobs, rep, nthu, pinRange, lp, ru, rvu, viaCap, vp, trace, wireAware, wireHist, wireHistH, wireHistV, charges, trees, usesTreeDP, buildLaTree, keepBest, bestCharges, bestSegs, sinceImprovement, finalOverflow);
-  negotiateViaAssignmentPart13(nets, rep, ru, rvu, charges, usesTreeDP, stageObjective, keepBest, bestCharges, bestSegs, runPattern3D, finalOverflow);
+  negotiateLayerRounds(n, patience, viaKnobs, wireKnobs, trace, stageObjective, rep);
   return rep;
 }
 

@@ -398,96 +398,129 @@ bool parseWlSettings(const char *enabled, const char *passes, const char *bend, 
   return true;
 }
 
-/// The tiles of the state chain that ends at `found`, source first (`par` links a state to its predecessor, -1 at a source).
-/// Consecutive states on the same tile cannot occur (every move changes tile), so the path is a tile sequence.
-static std::vector<Point> bendAwareTrace(int found, const std::vector<int> &par, int x0, int y0, int w) {
-  std::vector<Point> path;
-  for (int st = found; st != -1; st = par[st]) {
-    path.push_back({x0 + (st / 2) % w, y0 + (st / 2) / w});
-  }
-  std::reverse(path.begin(), path.end());
-  return path;
-}
+/// The bend-aware search over (tile, arrival direction) states of one box: its tables and queue.
+struct BendSearch {
+  using Entry = std::pair<double, int>; ///< a state's estimated total cost, and the state
 
-// Bend-aware multi-source multi-sink search over (tile, arrival direction)
-// states. Sources start in both directions at cost 0 (the attachment is
-// free to leave either way); reaching any sink tile ends the search.
-// `usable(h, x, y)` says whether the tile edge (h: (x,y)-(x+1,y); else
-// (x,y)-(x,y+1)) may be used. A* with Manhattan distance to the sinks'
-// bounding box (every step costs >= 1): admissible and consistent.
-// Returns the path's tiles, source first, and its cost; empty if none.
-std::vector<Point> bendAwareSearch(int x0, int y0, int x1, int y1, const std::vector<Point> &sources,
-                                   const std::vector<Point> &sinks, double bend,
-                                   const std::function<bool(bool, int, int)> &usable, double &cost) {
-  int w = x1 - x0 + 1, h = y1 - y0 + 1;
-  auto id = [&](int x, int y, int d) { return ((y - y0) * w + (x - x0)) * 2 + d; };
-  std::vector<double> dist(static_cast<size_t>(w) * h * 2, std::numeric_limits<double>::infinity());
-  std::vector<int> par(dist.size(), -1);
-  std::vector<char> isSink(static_cast<size_t>(w) * h, 0);
-  int sx0 = sinks[0].x, sx1 = sinks[0].x, sy0 = sinks[0].y, sy1 = sinks[0].y;
-  for (const Point &s : sinks) {
-    if (s.x < x0 || s.x > x1 || s.y < y0 || s.y > y1) {
-      continue;
+  int x0;                   ///< the box's left column
+  int y0;                   ///< its bottom row
+  int x1;                   ///< its right column
+  int y1;                   ///< its top row
+  int w;                    ///< its width
+  std::vector<double> dist; ///< per state: the cheapest cost so far
+  std::vector<int> par;     ///< per state: the state before it, -1 at a source
+  std::vector<char> isSink; ///< per tile
+  int sx0;                  ///< the sinks' bounding box: left
+  int sx1;                  ///< right
+  int sy0;                  ///< bottom
+  int sy1;                  ///< top
+  std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> q; ///< the open states
+
+  /// An empty search of the box, aimed at `sinks`.
+  BendSearch(int bx0, int by0, int bx1, int by1, const std::vector<Point> &sinks)
+      : x0(bx0), y0(by0), x1(bx1), y1(by1), w(x1 - x0 + 1),
+        dist(static_cast<size_t>(w) * (y1 - y0 + 1) * 2, std::numeric_limits<double>::infinity()), par(dist.size(), -1),
+        isSink(static_cast<size_t>(w) * (y1 - y0 + 1), 0), sx0(sinks[0].x), sx1(sinks[0].x), sy0(sinks[0].y), sy1(sinks[0].y) {
+    for (const Point &s : sinks) {
+      if (!inside(s.x, s.y)) {
+        continue;
+      }
+      isSink[(s.y - y0) * w + (s.x - x0)] = 1;
+      sx0 = std::min(sx0, s.x);
+      sx1 = std::max(sx1, s.x);
+      sy0 = std::min(sy0, s.y);
+      sy1 = std::max(sy1, s.y);
     }
-    isSink[(s.y - y0) * w + (s.x - x0)] = 1;
-    sx0 = std::min(sx0, s.x);
-    sx1 = std::max(sx1, s.x);
-    sy0 = std::min(sy0, s.y);
-    sy1 = std::max(sy1, s.y);
   }
-  auto hval = [&](int x, int y) {
+
+  /// Whether the box holds the tile.
+  bool inside(int x, int y) const { return x >= x0 && x <= x1 && y >= y0 && y <= y1; }
+  /// The state of tile (x, y) reached in direction d (0 horizontal, 1 vertical).
+  int id(int x, int y, int d) const { return ((y - y0) * w + (x - x0)) * 2 + d; }
+  /// A lower bound on the cost from (x, y) to a sink: the distance to the sinks' bounding box.
+  double toSinks(int x, int y) const {
     return static_cast<double>(std::max({0, sx0 - x, x - sx1}) + std::max({0, sy0 - y, y - sy1}));
-  };
-  using QE = std::pair<double, int>;
-  std::priority_queue<QE, std::vector<QE>, std::greater<QE>> q;
-  for (const Point &s : sources) {
-    if (s.x < x0 || s.x > x1 || s.y < y0 || s.y > y1) {
-      continue;
-    }
-    for (int d = 0; d < 2; ++d) {
-      dist[id(s.x, s.y, d)] = 0;
-      q.push({hval(s.x, s.y), id(s.x, s.y, d)});
+  }
+
+  /// Opens the sources, in both directions at cost 0.
+  void open(const std::vector<Point> &sources) {
+    for (const Point &s : sources) {
+      if (!inside(s.x, s.y)) {
+        continue;
+      }
+      for (int d = 0; d < 2; ++d) {
+        dist[id(s.x, s.y, d)] = 0;
+        q.push({toSinks(s.x, s.y), id(s.x, s.y, d)});
+      }
     }
   }
-  int found = -1;
-  while (!q.empty()) {
-    auto [f, st] = q.top();
-    q.pop();
-    int tile = st / 2, d = st % 2;
-    int x = x0 + tile % w, y = y0 + tile / w;
-    double dv = dist[st];
-    if (f > dv + hval(x, y) + 1e-9) {
-      continue;
-    }
-    if (isSink[tile]) {
-      found = st;
-      break;
-    }
+
+  /// Offers the four neighbours of state st, at tile (x, y).
+  void expand(int st, int x, int y, double bend, const std::function<bool(bool, int, int)> &usable) {
     const int dx[4] = {1, -1, 0, 0}, dy[4] = {0, 0, 1, -1};
     for (int k = 0; k < 4; ++k) {
-      int nx = x + dx[k], ny = y + dy[k];
-      if (nx < x0 || nx > x1 || ny < y0 || ny > y1) {
+      const int nx = x + dx[k], ny = y + dy[k];
+      const bool hz = k < 2;
+      if (!inside(nx, ny) || !usable(hz, std::min(x, nx), std::min(y, ny))) {
         continue;
       }
-      bool hz = k < 2;
-      if (!usable(hz, std::min(x, nx), std::min(y, ny))) {
-        continue;
-      }
-      int nd = hz ? 0 : 1;
-      double nc = dv + 1.0 + (nd != d ? bend : 0.0);
-      int ns = id(nx, ny, nd);
+      const int nd = hz ? 0 : 1, ns = id(nx, ny, nd);
+      const double nc = dist[st] + 1.0 + (nd != st % 2 ? bend : 0.0);
       if (nc < dist[ns] - 1e-12) {
         dist[ns] = nc;
         par[ns] = st;
-        q.push({nc + hval(nx, ny), ns});
+        q.push({nc + toSinks(nx, ny), ns});
       }
     }
   }
+
+  /// Runs the search; the first sink state reached, or -1.
+  int run(double bend, const std::function<bool(bool, int, int)> &usable) {
+    while (!q.empty()) {
+      const auto [f, st] = q.top();
+      q.pop();
+      const int tile = st / 2, x = x0 + tile % w, y = y0 + tile / w;
+      if (f > dist[st] + toSinks(x, y) + 1e-9) {
+        continue;
+      }
+      if (isSink[tile]) {
+        return st;
+      }
+      expand(st, x, y, bend, usable);
+    }
+    return -1;
+  }
+
+  /// The tiles of the state chain that ends at `found`, source first. Consecutive states on the same tile cannot occur (every move
+  /// changes tile), so the path is a tile sequence.
+  std::vector<Point> trace(int found) const {
+    std::vector<Point> path;
+    for (int st = found; st != -1; st = par[st]) {
+      path.push_back({x0 + (st / 2) % w, y0 + (st / 2) / w});
+    }
+    std::reverse(path.begin(), path.end());
+    return path;
+  }
+};
+
+/// Bend-aware multi-source multi-sink search over (tile, arrival direction)
+/// states. Sources start in both directions at cost 0 (the attachment is
+/// free to leave either way); reaching any sink tile ends the search.
+/// `usable(h, x, y)` says whether the tile edge (h: (x,y)-(x+1,y); else
+/// (x,y)-(x,y+1)) may be used. A* with Manhattan distance to the sinks'
+/// bounding box (every step costs >= 1): admissible and consistent.
+/// Returns the path's tiles, source first, and its cost; empty if none.
+std::vector<Point> bendAwareSearch(int x0, int y0, int x1, int y1, const std::vector<Point> &sources,
+                                   const std::vector<Point> &sinks, double bend,
+                                   const std::function<bool(bool, int, int)> &usable, double &cost) {
+  BendSearch search(x0, y0, x1, y1, sinks);
+  search.open(sources);
+  const int found = search.run(bend, usable);
   if (found < 0) {
     return std::vector<Point>();
   }
-  cost = dist[found];
-  return bendAwareTrace(found, par, x0, y0, w);
+  cost = search.dist[found];
+  return search.trace(found);
 }
 
 struct WlReport {

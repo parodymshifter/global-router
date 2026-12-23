@@ -679,55 +679,60 @@ template <class T0, class T1> auto reclaimDetoursLambdaNearAnyOverflow(T0 &g, T1
   return false;
 }
 
-// reclaimDetours, part 5: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> void reclaimDetoursPart5(T0 &nets, T1 &rs, T2 &g, T3 &rep, T4 &usage, T5 &prices, T6 &lp, T7 &region, T8 &mst, T9 &nearAnyOverflow) {
-  for (int pass = 0; pass < rs.passes; ++pass) {
-    std::vector<std::pair<long long, size_t>> cand; // (excess, net)
-    for (size_t i = 0; i < nets.size(); ++i) {
-      const RoutedNet &rn = nets[i];
-      if (rn.giant || rn.pts.size() < 2) {
-        continue;
-      }
-      long long w = netWire(rn);
-      if (static_cast<double>(w) > rs.ratio * static_cast<double>(mst[i]) && w - mst[i] >= rs.minExcess) {
-        if (nearAnyOverflow(rn)) {
-          ++rep.avoided;
-          continue;
-        }
-        cand.push_back({w - mst[i], i});
-      }
+/// The nets that detour enough to be worth another try, the largest excess first, as (excess, net); counts those left out for being
+/// near overflow.
+template <class NearAnyOverflow>
+std::vector<std::pair<long long, size_t>> reclaimCandidates(const std::vector<RoutedNet> &nets, const ReclaimSettings &rs,
+                                                            const std::vector<long long> &mst, const NearAnyOverflow &nearAnyOverflow,
+                                                            ReclaimReport &rep) {
+  std::vector<std::pair<long long, size_t>> cand;
+  for (size_t i = 0; i < nets.size(); ++i) {
+    const RoutedNet &rn = nets[i];
+    if (rn.giant || rn.pts.size() < 2) {
+      continue;
     }
-    std::sort(cand.begin(), cand.end(), [](const auto &a, const auto &b) {
-      return a.first != b.first ? a.first > b.first : a.second < b.second;
-    });
-    rep.candidates += static_cast<long long>(cand.size());
-    for (const auto &[excess, i] : cand) {
-      (void)excess;
-      RoutedNet &rn = nets[i];
-      std::vector<ChargeRecord> oldCharges = rn.charges;
-      std::vector<Seg> oldSegs = rn.segs;
-      long long wireBefore = netWire(rn);
-      long long localBefore = overflowOverUnion(g, usage, oldCharges, oldCharges);
-      int oldMargin = rn.boxMargin;
-      rn.boxMargin = rs.margin;
-      routeNetSlowMSMV(g, prices, usage, lp, region, 0.0, rn);
-      rn.boxMargin = oldMargin;
-      long long saved = wireBefore - netWire(rn);
-      long long added = overflowOverUnion(g, usage, oldCharges, rn.charges) - localBefore;
-      if (static_cast<double>(saved) > rs.mu * static_cast<double>(std::max(0LL, added)) && saved > 0) {
-        ++rep.kept;
-        continue;
-      }
-      for (const ChargeRecord &c : rn.charges) {
-        undoCharge(g, usage, c);
-      }
-      rn.charges = oldCharges;
-      rn.segs = oldSegs;
-      for (const ChargeRecord &c : rn.charges) {
-        addCharge2D(g, usage, c);
-      }
+    const long long w = netWire(rn);
+    if (!(static_cast<double>(w) > rs.ratio * static_cast<double>(mst[i]) && w - mst[i] >= rs.minExcess)) {
+      continue;
+    }
+    if (nearAnyOverflow(rn)) {
+      ++rep.avoided;
+    } else {
+      cand.push_back({w - mst[i], i});
     }
   }
+  std::sort(cand.begin(), cand.end(), [](const auto &a, const auto &b) {
+    return a.first != b.first ? a.first > b.first : a.second < b.second;
+  });
+  return cand;
+}
+
+/// Reroutes one net; true when it saved wire and more than rs.mu per unit of overflow it added, else its old route is put back.
+template <class LayerPlanT, class Region>
+bool reclaimNet(const RoutingGrid &g, const ReclaimSettings &rs, Prices &prices, Usage &usage, LayerPlanT &lp, Region &region,
+                RoutedNet &rn) {
+  const std::vector<ChargeRecord> oldCharges = rn.charges;
+  const std::vector<Seg> oldSegs = rn.segs;
+  const long long wireBefore = netWire(rn);
+  const long long localBefore = overflowOverUnion(g, usage, oldCharges, oldCharges);
+  const int oldMargin = rn.boxMargin;
+  rn.boxMargin = rs.margin;
+  routeNetSlowMSMV(g, prices, usage, lp, region, 0.0, rn);
+  rn.boxMargin = oldMargin;
+  const long long saved = wireBefore - netWire(rn);
+  const long long added = overflowOverUnion(g, usage, oldCharges, rn.charges) - localBefore;
+  if (static_cast<double>(saved) > rs.mu * static_cast<double>(std::max(0LL, added)) && saved > 0) {
+    return true;
+  }
+  for (const ChargeRecord &c : rn.charges) {
+    undoCharge(g, usage, c);
+  }
+  rn.charges = oldCharges;
+  rn.segs = oldSegs;
+  for (const ChargeRecord &c : rn.charges) {
+    addCharge2D(g, usage, c);
+  }
+  return false;
 }
 
 // reclaimDetours, part 6: the next statements of the test
@@ -757,7 +762,13 @@ ReclaimReport reclaimDetours(const Design &d, std::vector<RoutedNet> &nets, cons
   std::vector<char> nearOverflow;
   reclaimDetoursPart4(rs, g, usage, nearOverflow);
   auto nearAnyOverflow = [&](const RoutedNet &rn) { return reclaimDetoursLambdaNearAnyOverflow(g, nearOverflow, rn); };
-  reclaimDetoursPart5(nets, rs, g, rep, usage, prices, lp, region, mst, nearAnyOverflow);
+  for (int pass = 0; pass < rs.passes; ++pass) {
+    const std::vector<std::pair<long long, size_t>> cand = reclaimCandidates(nets, rs, mst, nearAnyOverflow, rep);
+    rep.candidates += static_cast<long long>(cand.size());
+    for (const auto &c : cand) {
+      rep.kept += reclaimNet(g, rs, prices, usage, lp, region, nets[c.second]) ? 1 : 0;
+    }
+  }
   reclaimDetoursPart6(nets, g, rep, stageStart, usage);
   return rep;
 }

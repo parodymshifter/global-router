@@ -189,38 +189,16 @@ jobs:
             san-route.log
 
   portable-fingerprint:
-    name: Same routes on every platform (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    # GitHub sometimes has no macOS machine to give (three runs on 2026-12-23): the job then never starts. It must not fail the
-    # run by itself; the compare job below tells that apart from a macOS job that ran and failed, and fails for the latter.
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    name: Same routes on every platform (ubuntu-latest)
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - name: Build, self-test, route the synthetic design
-        shell: bash
-        run: |
-          mkdir -p fp
-          c++ --version | head -1
-          # The router's own build line (its header): no contraction.
-          c++ -std=c++17 -O2 -Wall -Wextra -ffp-contract=off -pthread -o fp/router "gr/$ROUTER.cpp"
-          set +e
-          fp/router --selftest > fp/selftest.txt 2>&1
-          echo "self-test exited $?"
-          set -e
-          tail -1 fp/selftest.txt
-          python3 perf/gen_synth.py > fp/synth.gr
-          python3 gr/settings_env.py run @gr/standard.env VROUTE_FAST_ROUNDS=4 VROUTE_SLOW_ROUNDS=4 -- \
-            fp/router fp/synth.gr fp/short.route > /dev/null 2> fp/short.err
-          python3 gr/settings_env.py run @gr/standard.env -- fp/router fp/synth.gr fp/full.route > /dev/null 2> fp/full.err
-          rm -f fp/router fp/synth.gr
+        run: bash perf/portable_fingerprint.sh "$ROUTER"
       - uses: actions/upload-artifact@v7
         with:
-          name: portable-${{ matrix.os }}
+          name: portable-ubuntu-latest
           path: fp/
 
   settings-e2e:
@@ -244,23 +222,30 @@ jobs:
 
   portable-compare:
     name: Same routes on every platform (compare)
+    # Starts the macOS half (mac-routes.yml) and waits for it. GitHub sometimes has no macOS machine to give: that is a warning,
+    # "No Mac available", and passes; a macOS run that failed, or different routes, fail (perf/platform_compare.py).
     needs: portable-fingerprint
-    # Always: without it this job is skipped, and says nothing, when the macOS job got no machine.
-    if: always()
+    # A pull request from a fork may not start a workflow.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: write # to start mac-routes.yml, and to stop it when no machine comes
     steps:
       - uses: actions/checkout@v7
       - name: The verdict's own test
         run: python3 perf/platform_compare.py --selftest
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: portable-*
-      - name: Compare Linux with macOS, or say that no Mac was available
-        shell: bash
+      - name: Run the macOS half
         env:
           GH_TOKEN: ${{ github.token }}
+        run: bash perf/mac_run.sh "$GITHUB_SHA" "$GITHUB_REF" "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" "$ROUTER"
+      - uses: actions/download-artifact@v8
+        with:
+          name: portable-ubuntu-latest
+          path: portable-ubuntu-latest
+      - name: Compare Linux with macOS, or say that no Mac was available
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > jobs.json
           python3 perf/platform_compare.py --jobs jobs.json --linux portable-ubuntu-latest --mac portable-macos-latest \
             --summary "$GITHUB_STEP_SUMMARY"
 

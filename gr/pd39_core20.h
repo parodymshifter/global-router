@@ -435,20 +435,6 @@ template <class T0, class T1> void negotiateViaAssignmentPart1(T0 &laTrace, T1 &
   }
 }
 
-// negotiateViaAssignment, part 2: the next statements of the test
-template <class T0> void negotiateViaAssignmentPart2(T0 &viaAware) {
-  if (const char *r = settings::get("NV2ROUTE_VIA_AWARE"); r) {
-    viaAware = std::string(r) != "0";
-  }
-}
-
-// negotiateViaAssignment, part 3: the next statements of the test
-template <class T0> void negotiateViaAssignmentPart3(T0 &wireAware) {
-  if (const char *r = settings::get("NV2ROUTE_WIRE_AWARE"); r) {
-    wireAware = std::string(r) != "0";
-  }
-}
-
 // negotiateViaAssignmentLambdaKeepSegs2D: the body of the helper keepSegs2D of negotiateViaAssignment.
 template <class T0, class T1, class T2, class T3> auto negotiateViaAssignmentLambdaKeepSegs2D(T0 &nets, T1 &pack16, T2 &segs2D16, T3 &segs2D, size_t i) {
   if (!pack16) {
@@ -542,85 +528,7 @@ template <class T0, class T1, class T2, class T3, class T4> void negotiateViaAss
   }
 }
 
-// negotiateViaAssignmentLambdaAssignRound0: the body of the helper assignRound0 of negotiateViaAssignment.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21, class T22, class T23, class T24, class T25, class T26> auto negotiateViaAssignmentLambdaAssignRound0(T0 &g, T1 &nets, T2 &maxRounds, T3 &viaWeight, T4 &laTrace, T5 &nthu, T6 &pinRange, T7 &lp, T8 &ru, T9 &rvu, T10 &viaCap, T11 &vp, T12 &viaAware, T13 &wireHistH, T14 &wireHistV, T15 &charges, T16 &trees, T17 &pack16, T18 &segs2D16, T19 &segs2D, T20 &usesTreeDP, T21 &laFailTree, T22 &laFailDp, T23 &laFailMu, T24 &laFailNames, T25 &buildLaTree, T26 &laPhase, size_t i) {
-  NetClock netClock(nets[i].net, kNtLayer); // Part 131
-  LayerBiasScope layerBias(nets[i].net);   // Part 133
-  using PhClock = std::chrono::steady_clock;
-  const PhClock::time_point ph0 = laTrace ? PhClock::now() : PhClock::time_point();
-  PhClock::time_point ph1 = ph0, ph2 = ph0;
-  struct PhaseRec {
-    std::function<void()> f;
-    ~PhaseRec() { guardedFlush(f, "a layer-assignment phase time"); }
-  } phaseRec{[&]() {
-    if (!laTrace) {
-      return;
-    }
-    const PhClock::time_point ph3 = PhClock::now();
-    if (ph1 == ph0) {
-      ph1 = ph2 = ph3; // no tree DP: all of it counts as commit
-    } else if (ph2 == ph0) {
-      ph2 = ph3;
-    }
-    laPhase[i] = {static_cast<float>(std::chrono::duration<double>(ph1 - ph0).count()),
-                  static_cast<float>(std::chrono::duration<double>(ph2 - ph1).count()),
-                  static_cast<float>(std::chrono::duration<double>(ph3 - ph2).count())};
-  }};
-  RoutedNet &rn = nets[i];
-  dropDegenerateSegs(rn);
-  if (!viaAware) {
-    for (Seg &s : rn.segs) {
-      assignSegmentLayer(g, ru, lp, rn.net->minWidth, s);
-    }
-    stitchViasForNet(rn);
-    stitchPinAccessForNet(rn);
-    return;
-  }
-  // pd37route: per-thread scratch, reused across nets.
-  static thread_local std::vector<int> edgeLayer;
-  int rootLayer = 0;
-  static thread_local std::vector<std::pair<int, int>> nodeStackRange;
-  static thread_local NetTree laTree;
-  static thread_local std::vector<std::pair<int, int>> laPr;
-  bool built = nthu ? (viaAware && buildLaTree(i, laTree, laPr)) : buildNetTree(rn.segs, trees[i]);
-  // pd37route (memory): with no negotiation rounds a net's packed 2D
-  // route is read only by its own tree build just above; free it now
-  // (its own entry, so safe on any thread).
-  if (nthu && maxRounds <= 0) {
-    negotiateViaAssignmentFreeSegs2D(pack16, segs2D16, segs2D, i);
-  }
-  NetTree &tree = nthu ? laTree : trees[i];
-  const std::vector<std::pair<int, int>> &pr0 = nthu ? laPr : pinRange[i];
-  if (laTrace) {
-    ph1 = PhClock::now();
-  }
-  TreeRowsScope treeRows(rn.net, tree, g.nLayers); // Part 227 (does nothing without PD39ROUTE_TIMING_TREE)
-  const bool dpOk = built && layerAssignDP(g, ru, rvu, viaCap, lp, rn.net->minWidth, tree, edgeLayer, rootLayer,
-                                           nodeStackRange, viaWeight, &vp.hist, wireHistH, wireHistV, nthu,
-                                           pr0.empty() ? nullptr : &pr0);
-  if (laTrace) {
-    ph2 = PhClock::now();
-  }
-  if (!dpOk) { // Part 213: which half failed (the tree, or the DP on a built tree), and a few names
-    negotiateViaAssignmentNoteFailure(built, rn, laFailDp, laFailTree, laFailMu, laFailNames);
-  }
-  if (dpOk) {
-    commitNetTree(g, ru, rvu, rn.net->minWidth, tree, edgeLayer, nodeStackRange, rn,
-                  &charges[i]);
-    stitchPinAccessForNetChargingVias(g, rvu, rn, &charges[i]);
-    chargeViaDemand(g, ru, rn.segs, &charges[i]);
-    usesTreeDP[i] = 1;
-    return;
-  }
-  for (Seg &s : rn.segs) {
-    assignSegmentLayer(g, ru, lp, rn.net->minWidth, s);
-  }
-  stitchViasForNet(rn);
-  stitchPinAccessForNetChargingVias(g, rvu, rn, &charges[i]);
-  // Greedy-fallback nets are never rerouted, so their charge (logged only
-  // for the via demand) is never undone.
-  chargeViaDemand(g, ru, rn.segs, &charges[i]);
-}
+#include "pd39_la_round0.h" // Part 293: the state and round 0
 
 /// Lists the scheduling cells of the GCells x0..x1, y0..y1 and one GCell around them.
 inline void addCellsAround(const RoutingGrid &g, int cell, int x0, int y0, int x1, int y1, std::vector<uint32_t> &out) {

@@ -48,25 +48,23 @@ void RouterRun::routeTwoD() {
   }
 }
 
-// The reclaim fallback's report: how the paths and the portfolio ran and which result was kept.
-void RouterRun::printFallbackReport(const FallbackReport &fr) {
-  if (fr.parallel) {
-    std::cerr << "reclaim fallback: path B ran on a second thread (its per-round trace suppressed)\n";
+/// What became of the speculative variants when path A made them unnecessary.
+static std::string variantsNotRun(const FallbackReport &fr) {
+  if (fr.portfolioCancelled) { // Part 168: they were started and are cancelled rather than never run
+    return "speculative variants cancelled (" + std::to_string(fr.portfolioRunning) + " still running when path A ended)";
   }
-  // Part 168: speculative variants were started and are cancelled rather than never run
-  const std::string notRun = fr.portfolioCancelled ? "speculative variants cancelled (" +
-                                                         std::to_string(fr.portfolioRunning) +
-                                                         " still running when path A ended)"
-                             : fr.portfolioNotStarted // Part 170
-                                 ? std::string("speculative variants not started (path A ended within "
-                                               "PD39ROUTE_PORTFOLIO_DELAY; no copies made)")
-                                 : std::string("variants not run");
+  return fr.portfolioNotStarted // Part 170
+             ? "speculative variants not started (path A ended within PD39ROUTE_PORTFOLIO_DELAY; no copies made)"
+             : "variants not run";
+}
+
+/// Why the late-stage portfolio was skipped, or how its variants ran beside path A.
+static void printPortfolioRun(const FallbackReport &fr, long long aMax) {
   if (fr.portfolioSkipped && fr.regionA.aborted) {
     std::cerr << "late-stage portfolio: path A's region stage stopped without gain (PD39ROUTE_REGION_ABORT), "
-              << notRun << "\n";
+              << variantsNotRun(fr) << "\n";
   } else if (fr.portfolioSkipped) {
-    std::cerr << "late-stage portfolio: path A ended at " << fr.overflowA << " <= " << aMax << ", " << notRun
-              << "\n";
+    std::cerr << "late-stage portfolio: path A ended at " << fr.overflowA << " <= " << aMax << ", " << variantsNotRun(fr) << "\n";
   }
   if (gPortfolioSpec && !fr.portfolio.empty()) {
     std::cerr << "late-stage portfolio: variants ran beside path A ("
@@ -75,41 +73,41 @@ void RouterRun::printFallbackReport(const FallbackReport &fr) {
                                                 : std::string())
               << fr.portfolioRunning << " still running when path A ended)\n";
   }
-  for (size_t i = 0; i < fr.portfolio.size(); ++i) { // Part 135
-    std::cerr << "late-stage portfolio: variant " << i << " (" << fr.portfolio[i].spec << "): region "
-              << fr.portfolio[i].region.before << " -> " << fr.portfolio[i].region.after << " in "
-              << fr.portfolio[i].region.roundsRun << " rounds"
-              << (fr.portfolio[i].region.fallbackFrom >= 0 // Part 167
-                      ? " (sequential, after " + std::to_string(fr.portfolio[i].region.fallbackFrom) +
-                            " batched rounds that reached only " +
-                            std::to_string(fr.portfolio[i].region.fallbackBest) + ")"
-                      : std::string())
-              << ", then 2D overflow " << fr.portfolio[i].overflow
-              << " (refinement: " << refineGains(fr.portfolio[i].refine) << ")"
-              << ", wire " << fr.portfolio[i].wire
-              << (fr.portfolio[i].region.threadsMax > 0
-                      ? ", batched on " + std::to_string(fr.portfolio[i].region.threadsMin) + "-" +
-                            std::to_string(fr.portfolio[i].region.threadsMax) + " threads"
-                      : std::string())
-              << (i == fr.portfolioPick ? "  <- kept" : "") << "\n";
+}
+
+/// One portfolio variant's result (Part 135).
+static void printPortfolioVariant(const FallbackReport &fr, size_t i) {
+  const auto &v = fr.portfolio[i];
+  std::cerr << "late-stage portfolio: variant " << i << " (" << v.spec << "): region " << v.region.before << " -> " << v.region.after
+            << " in " << v.region.roundsRun << " rounds";
+  if (v.region.fallbackFrom >= 0) { // Part 167
+    std::cerr << " (sequential, after " << v.region.fallbackFrom << " batched rounds that reached only " << v.region.fallbackBest << ")";
   }
-  if (region.vcapTracks > 0) {
-    std::cerr << "region virtual capacity: path A " << fr.regionA.vcapEdges << " edges, path B "
-              << fr.regionB.vcapEdges << " edges, " << region.vcapTracks << " tracks (" << fr.regionA.vcapReduction
-              << " units), radius " << region.vcapRadius << "\n";
+  std::cerr << ", then 2D overflow " << v.overflow << " (refinement: " << refineGains(v.refine) << "), wire " << v.wire;
+  if (v.region.threadsMax > 0) {
+    std::cerr << ", batched on " << v.region.threadsMin << "-" << v.region.threadsMax << " threads";
   }
+  std::cerr << (i == fr.portfolioPick ? "  <- kept" : "") << "\n";
+}
+
+/// What paths A and B each reached.
+static void printFallbackPaths(const FallbackReport &fr) {
   std::cerr << "reclaim fallback: path A (standard) region " << fr.regionA.before << " -> " << fr.regionA.after
-            << " (" << fr.regionA.roundsRun << " rounds, " << fr.regionA.seconds << "s"
-            << (fr.regionA.fallbackFrom >= 0 // Part 167
-                    ? "; sequential after " + std::to_string(fr.regionA.fallbackFrom) + " batched rounds, " +
-                          std::to_string(static_cast<long long>(fr.regionA.fallbackSeconds)) + "s"
-                    : std::string())
-            << "), refinement -> "
+            << " (" << fr.regionA.roundsRun << " rounds, " << fr.regionA.seconds << "s";
+  if (fr.regionA.fallbackFrom >= 0) { // Part 167
+    std::cerr << "; sequential after " << fr.regionA.fallbackFrom << " batched rounds, "
+              << static_cast<long long>(fr.regionA.fallbackSeconds) << "s";
+  }
+  std::cerr << "), refinement -> "
             << fr.refineA.after << " (" << refineGains(fr.refineA) << "); path B (reclaim " << fr.reclaim.kept << " of " << fr.reclaim.candidates
             << ", 2D overflow " << fr.reclaim.overflowBefore << " -> " << fr.reclaim.overflowAfter << ") region "
             << fr.regionB.before << " -> " << fr.regionB.after << " (" << fr.regionB.roundsRun << " rounds, "
             << fr.regionB.seconds << "s), refinement -> " << fr.refineB.after << " ("
             << refineGains(fr.refineB) << ")\n";
+}
+
+/// Which path's result was kept, and why.
+static void printFallbackChoice(const FallbackReport &fr) {
   if (!fr.ranB) {
     std::cerr << "reclaim fallback: A overflow " << fr.overflowA << " wire " << fr.wireA
               << " above PD21ROUTE_FALLBACK_A_MAX -> kept A (standard); B not run\n";
@@ -120,6 +118,24 @@ void RouterRun::printFallbackReport(const FallbackReport &fr) {
   } else {
     std::cerr << "reclaim fallback: B overflow 0 wire " << fr.wireB << " -> kept B (reclaim); A not run\n";
   }
+}
+
+/// The reclaim fallback's report: how the paths and the portfolio ran and which result was kept.
+void RouterRun::printFallbackReport(const FallbackReport &fr) {
+  if (fr.parallel) {
+    std::cerr << "reclaim fallback: path B ran on a second thread (its per-round trace suppressed)\n";
+  }
+  printPortfolioRun(fr, aMax);
+  for (size_t i = 0; i < fr.portfolio.size(); ++i) {
+    printPortfolioVariant(fr, i);
+  }
+  if (region.vcapTracks > 0) {
+    std::cerr << "region virtual capacity: path A " << fr.regionA.vcapEdges << " edges, path B "
+              << fr.regionB.vcapEdges << " edges, " << region.vcapTracks << " tracks (" << fr.regionA.vcapReduction
+              << " units), radius " << region.vcapRadius << "\n";
+  }
+  printFallbackPaths(fr);
+  printFallbackChoice(fr);
 }
 
 // The reclaim fallback: path A (standard) and path B (reclaim), each with region and refinement, and the pick of the better.

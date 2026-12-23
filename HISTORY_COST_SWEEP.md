@@ -22063,3 +22063,58 @@ The old build: sha256 adbac1716d1037f0, compiled at 12:48 from the source commit
 Long methods 391 -> 382, deep nesting 278 -> 256, clones still 4, and none of the new functions is long or deep. Over both Parts: 4,387 -> 4,298, long
 methods 401 -> 382, deep nesting 313 -> 256. Up: comments called unrelated 356 -> 369, on the new structs' members. Four of the new functions take more than
 7 parameters (`pickNodeStack` 10; `addStackDemand`, `prepareKeyNode` and `resolveKeyNode` 8).
+
+## Part 293: ten more routing functions to the recommended limits, routes unchanged; "No Mac available" is a warning (2026-12-23)
+
+The user, 2026-12-23: the next ten after Part 292, and make the workflow report a missing Mac correctly. Ranked as before from Teamscale's list at c1ea577,
+again leaving out the file readers, the settings parsers and the score model's set-up. Target: at most 30 source lines and nesting depth 3.
+
+| function before | lines, depth | now |
+|---|---|---|
+| `negotiateViaAssignmentLambdaAssignRound0` | 70, 3 | `LayerNegotiation::assignRound0`, `assignByTree`, `assignGreedily`, `LaPhaseClock` |
+| `negotiateViaAssignment` | 68, 3 | a short driver on `LayerNegotiation`, `negotiateLayerRounds` |
+| `layerAssignDP` | 69, 3 | a short entry on `LayerDp` |
+| `layerAssignDPLambdaWireCostForEdge` | 45, 4 | `LayerDp::wireCost`, `hardWireCost`, `addScoredTile`, `meanWireCost` |
+| `printFallbackReport` | 69, 3 | one function per line of the report |
+| `bendAwareSearch` | 69, 3 | `BendSearch` |
+| `pattern3DNetPart17` | 68, 3 | `p3dDumpKeys`, `p3dDumpPieces`, `p3dDumpAnswer` on `LaDumpFile` |
+| `reclaimDetoursPart5` | 47, 4 | `reclaimCandidates`, `reclaimNet` |
+| the region stage's reroute (`...CasePart5`) | 46, 4 | `rerouteRegionNet`, `tallySpecReroute`, `tallySpecWindows` |
+| `patternColorBatches` | 45, 4 | `PatternCellBits`, `firstFreeBatch` |
+
+Two new files: `pd39_layer_dp.h` (the dynamic program: its costs, tables, solution and way back, in place of 12 numbered parts passed up to 11 references)
+and `pd39_la_round0.h` (layer assignment's state and round 0).
+
+**Checks** (old: the source of 0090b29; `GlobalRouterRuns/p293_ten_functions/`): no warnings; self-test text identical; sanitizer self-test 0 reports;
+`e2e_settings.py` 74 of 74 on both builds, and the 85 routes it writes identical; `settings_check.py` ok; routes as recorded: 2024 `b054d5b1e7c63332`,
+2025 `d59ca236977cfd80`, adaptec1 with 0 and 3 slow rounds `c65d6989a8055a7d`, newblue1 `48b1b7fbdcb6a986`. The routes are byte-identical to ones already
+scored, so `eval2008.pl` was not run again.
+
+`diff.py` (37 small cases that ran: via and wire pricing off, the inherited layer assignment with rounds, no pin layers, whole-net reroutes, the reclaim pass,
+bends, batches, dumps, 2025 ariane): every route identical. Where a trace or a sampled dump differed, `diff2.py` ran the case again on one thread: the
+speculation tallies, dumps, and the fallback and portfolio reports then agree exactly. (Five fallback and variant cases of `diff.py` were refused by both
+builds, a bad setting of mine; `diff2.py` has them corrected.) What is left is measured times, critical paths computed from them, and the search count that
+varies with thread timing in the old build too (Part 291). 8,462 3D instances (`p3d.py`) differ only in their three times.
+
+**Speed: no loss.** Old and new alternating, one router at a time:
+
+| design | old, s | new, s |
+|---|---:|---:|
+| adaptec1 (slow tier off) | 133.6, 136.4 | 133.8, 133.7 |
+| newblue1 | 112.6, 107.5 | 116.3, 107.8 |
+| 2024 mempool_tile_rank, mean of 4 | 2.03 | 2.02 |
+| 2025 ariane, mean of 4 | 2.31 | 2.30 |
+
+**No Mac available.** Four Quality checks runs on 2026-12-23 were marked failed only because GitHub never gave their macOS job a machine (such a job is recorded
+with no runner and no steps, and ends after 15 minutes). First try (cc30c36): `continue-on-error` on that job and a verdict from the job's record. The verdict was
+right, but the run still failed: `continue-on-error` does not cover a job that never starts. Cancelling is no way out either (33a4f66 and c1ea577, whose
+runs were cancelled, are marked failed). A run that no push started does not mark the commit (37d4033 and 3ad8b4c stayed green when later scheduled runs of
+theirs failed or were cancelled). So the macOS half is now a workflow of its own, `mac-routes.yml`; Quality checks starts it, waits, and stops it after 13
+minutes without a machine (`perf/mac_run.sh`). `perf/platform_compare.py` then says "No Mac available ... NOT compared" as a warning and passes; a macOS run that
+failed, a missing file or a different route fails. Tested with a stand-in for `gh` on a Mac that comes, one that never does and one that fails.
+
+`record:` line of the timed new build, made from the working tree committed with this Part (adaptec1 also with `VROUTE_SLOW_ROUNDS=0`):
+```
+record: router pd39 (/Users/bobboyd/Code/GlobalRouterTemp/p293/new/pd39) sha256 076526a76f9fc84f built 2026-12-23 15:05:16; source cc30c367abdd uncommitted: gr/pd39_core07.h, gr/pd39_core08.h, gr/pd39_core11.h, gr/pd39_core15.h, gr/pd39_core16.h, gr/pd39_core17.h, gr/pd39_core19.h, gr/pd39_core20.h, gr/pd39_core21.h, gr/pd39_la_round0.h, gr/pd39_layer_dp.h, gr/pd39_run_work.h; sha256 0b64bb878a6d586c; config @gr/standard.env @gr/fast08.env @gr/speed08.env -> 51 settings sha256 6d461ac9e2658c18
+```
+The old build: sha256 ec5a3000c3039612, Part 292's timed build (its `record:` line is there), on the same settings.

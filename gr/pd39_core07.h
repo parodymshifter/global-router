@@ -221,54 +221,54 @@ void regionNegotiateOncePart12CasePart6Case2Part1CasePart4() {
   gBoxLimited = false;
 }
 
-// regionNegotiateOncePart12CasePart6Case2Part1Case, part 5: Round 0: every piece with wire in the box; later: overflowed ones.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17> void regionNegotiateOncePart12CasePart6Case2Part1CasePart5(T0 &rs, T1 &g, T2 &rep, T3 &usage, T4 &prices, T5 &lp, T6 &region, T7 &r, T8 &rerouted, T9 &spec, T10 &specW, T11 &specRead, T12 &specTiles, T13 &rn, T14 &margin, T15 &specOld, T16 &popsBefore, T17 &done) {
+/// Reroutes one net of the region stage. Round 0: every piece with wire in the box; later: overflowed ones; the whole net when no
+/// piece could be. Returns how many reroutes that was.
+template <class Settings, class Report, class LayerPlanT, class Region>
+int rerouteRegionNet(const RoutingGrid &g, const Settings &rs, Report &rep, Usage &usage, Prices &prices, LayerPlanT &lp, Region &region,
+                     int r, int margin, RoutedNet &rn) {
   if (rs.pieces) {
-    // Round 0: every piece with wire in the box; later: overflowed ones.
-    PieceStats ps = rerouteNetPieces(g, usage, prices, lp, region, rn, margin, AcceptMode::kKeep,
-                                     (r == 0 && !gRegionRound0Over) ? &rep.box : nullptr);
+    const PieceStats ps = rerouteNetPieces(g, usage, prices, lp, region, rn, margin, AcceptMode::kKeep,
+                                           (r == 0 && !gRegionRound0Over) ? &rep.box : nullptr);
     if (ps.ok) {
-      rerouted += ps.pieces;
-      done = true;
+      return ps.pieces;
     }
   }
-  if (!done) {
-    rn.boxMargin = margin;
-    routeNetSlowMSMV(g, prices, usage, lp, region, 0.0, rn);
-    ++rerouted;
-  }
-  gSearchDumpHere = false; // Part 153
-  if (spec) {              // Part 236: did an earlier reroute of this window write a tile this one read?
-    gReadTiles = nullptr;
-    const double p = static_cast<double>(gSearchPops - popsBefore);
+  rn.boxMargin = margin;
+  routeNetSlowMSMV(g, prices, usage, lp, region, 0.0, rn);
+  return 1;
+}
+
+/// Part 236: counts one reroute of `p` expansions in a window size's tally; `read` is what it read, and a conflict is a tile of it
+/// that an earlier reroute of the same window wrote.
+inline void tallySpecReroute(SpecWindow &w, const std::vector<int> &read, double p) {
+  if (w.inWin == w.B) { // the window closes: its parallel phase
     const double T = std::max(1, gThreads);
-    for (SpecWindow &w : specW) {
-      if (w.inWin == w.B) { // the window closes: its parallel phase
-        w.units += std::max(w.winSum / T, w.winMax);
-        ++w.win;
-        w.inWin = 0;
-        w.winSum = w.winMax = 0;
-      }
-      bool conflict = false;
-      for (int t : specRead) {
-        if (w.stamp[static_cast<size_t>(t)] == w.win + 1) {
-          conflict = true;
-          break;
-        }
-      }
-      ++w.nets;
-      ++w.inWin;
-      w.pops += p;
-      w.winSum += p; // every net is searched speculatively
-      w.winMax = std::max(w.winMax, p);
-      if (conflict) { // and searched again, in order, at commit
-        ++w.conflicts;
-        w.conflictPops += p;
-        w.units += p;
-      }
-      specTiles(specOld, [&](int t) { w.stamp[static_cast<size_t>(t)] = w.win + 1; });
-      specTiles(rn.charges, [&](int t) { w.stamp[static_cast<size_t>(t)] = w.win + 1; });
-    }
+    w.units += std::max(w.winSum / T, w.winMax);
+    ++w.win;
+    w.inWin = 0;
+    w.winSum = w.winMax = 0;
+  }
+  ++w.nets;
+  ++w.inWin;
+  w.pops += p;
+  w.winSum += p; // every net is searched speculatively
+  w.winMax = std::max(w.winMax, p);
+  if (std::any_of(read.begin(), read.end(), [&](int t) { return w.stamp[static_cast<size_t>(t)] == w.win + 1; })) {
+    ++w.conflicts; // and searched again, in order, at commit
+    w.conflictPops += p;
+    w.units += p;
+  }
+}
+
+/// Part 236: tallies one reroute in every window size, then marks the tiles of its old and new routes as written.
+template <class SpecTiles>
+void tallySpecWindows(std::vector<SpecWindow> &windows, const std::vector<int> &read, const SpecTiles &specTiles,
+                      const std::vector<ChargeRecord> &oldRoute, const std::vector<ChargeRecord> &newRoute, double p) {
+  for (SpecWindow &w : windows) {
+    tallySpecReroute(w, read, p);
+    auto stamp = [&](int t) { w.stamp[static_cast<size_t>(t)] = w.win + 1; };
+    specTiles(oldRoute, stamp);
+    specTiles(newRoute, stamp);
   }
 }
 
@@ -336,8 +336,12 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   const int haloNow = dump ? netHalo(g, usage, rn, haloH, haloV) : 0;
   const long long popsBefore = gSearchPops;
   regionNegotiateOncePart12CasePart6Case2Part1CasePart4();
-  bool done = false;
-  regionNegotiateOncePart12CasePart6Case2Part1CasePart5(rs, g, rep, usage, prices, lp, region, r, rerouted, spec, specW, specRead, specTiles, rn, margin, specOld, popsBefore, done);
+  rerouted += rerouteRegionNet(g, rs, rep, usage, prices, lp, region, r, margin, rn);
+  gSearchDumpHere = false; // Part 153
+  if (spec) {              // Part 236: did an earlier reroute of this window write a tile this one read?
+    gReadTiles = nullptr;
+    tallySpecWindows(specW, specRead, specTiles, specOld, rn.charges, static_cast<double>(gSearchPops - popsBefore));
+  }
   regionNegotiateOncePart12CasePart6Case2Part1CasePart6(rs, g, rep, usage, members, dump, evCap, evMargin, r, roundLimited, roundGrew, a1Chain, a1Weight, a1MaxChain, a1MaxWeight, a1Nets, a1Pops, a1Seq, k, rn, margin, a1In, a1WIn, a1Old, haloNow, popsBefore);
 }
 

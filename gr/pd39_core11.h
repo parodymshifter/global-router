@@ -492,50 +492,79 @@ std::vector<std::vector<int>> patternColorFirstFit(const std::vector<PatternCell
   }
   return batches;
 }
-std::vector<std::vector<int>> patternColorBatches(const std::vector<PatternCellBox> &bx, int cw, int ch) {
-  const size_t cells = static_cast<size_t>(cw) * ch;
-  size_t W = 4; // words per cell (capacity 64 W batches); doubled as needed
-  std::vector<uint64_t> bits(cells * W, 0);
-  std::vector<std::vector<int>> batches;
-  std::vector<uint64_t> u;
-  for (size_t j = 0; j < bx.size(); ++j) {
-    const PatternCellBox &b = bx[j];
-    const size_t nb = batches.size(), words = nb / 64 + 1;
+/// Per cell of the pattern stage's grid, the batches that already use it, as bits.
+struct PatternCellBits {
+  int cw;                     ///< the grid's width in cells
+  size_t cells;               ///< its cells
+  size_t W = 4;               ///< words per cell (capacity 64 W batches); doubled as needed
+  std::vector<uint64_t> bits; ///< W words per cell
+
+  /// An empty grid.
+  PatternCellBits(int width, int height) : cw(width), cells(static_cast<size_t>(width) * height), bits(cells * W, 0) {}
+
+  /// The first word of a cell.
+  size_t at(int cx, int cy) const { return (static_cast<size_t>(cy) * cw + cx) * W; }
+
+  /// The batches that use any cell of the box, `words` words of them, into `u`.
+  void gather(const PatternCellBox &b, size_t words, std::vector<uint64_t> &u) const {
     u.assign(words, 0);
     for (int cy = b.cy0; cy <= b.cy1; ++cy) {
       for (int cx = b.cx0; cx <= b.cx1; ++cx) {
-        const uint64_t *row = &bits[(static_cast<size_t>(cy) * cw + cx) * W];
+        const uint64_t *row = &bits[at(cx, cy)];
         for (size_t w = 0; w < words && w < W; ++w) {
           u[w] |= row[w];
         }
       }
     }
-    size_t chosen = nb;
-    for (size_t w = 0; w < words; ++w) {
-      if (~u[w]) {
-        size_t bit = static_cast<size_t>(__builtin_ctzll(~u[w]));
-        chosen = std::min(nb, w * 64 + bit);
-        break;
+  }
+
+  /// Gives every cell of the box to a batch.
+  void mark(const PatternCellBox &b, size_t batch) {
+    for (int cy = b.cy0; cy <= b.cy1; ++cy) {
+      for (int cx = b.cx0; cx <= b.cx1; ++cx) {
+        bits[at(cx, cy) + batch / 64] |= uint64_t(1) << (batch % 64);
       }
     }
+  }
+
+  /// Doubles every cell's words, keeping its bits.
+  void grow() {
+    std::vector<uint64_t> wider(cells * W * 2, 0);
+    for (size_t c = 0; c < cells; ++c) {
+      std::copy(bits.begin() + c * W, bits.begin() + (c + 1) * W, wider.begin() + c * W * 2);
+    }
+    bits.swap(wider);
+    W *= 2;
+  }
+};
+
+/// The first of `n` batches whose bit in `used` is clear, or n.
+inline size_t firstFreeBatch(const std::vector<uint64_t> &used, size_t n) {
+  for (size_t w = 0; w < used.size(); ++w) {
+    if (~used[w]) {
+      return std::min(n, w * 64 + static_cast<size_t>(__builtin_ctzll(~used[w])));
+    }
+  }
+  return n;
+}
+
+/// Puts each box in the first batch none of whose boxes shares a cell with it.
+std::vector<std::vector<int>> patternColorBatches(const std::vector<PatternCellBox> &bx, int cw, int ch) {
+  PatternCellBits cellBits(cw, ch);
+  std::vector<std::vector<int>> batches;
+  std::vector<uint64_t> used;
+  for (size_t j = 0; j < bx.size(); ++j) {
+    const size_t nb = batches.size();
+    cellBits.gather(bx[j], nb / 64 + 1, used);
+    const size_t chosen = firstFreeBatch(used, nb);
     if (chosen == nb) {
       batches.emplace_back();
-      if (nb + 1 > W * 64) { // grow every cell's bitset, keeping its bits
-        size_t W2 = W * 2;
-        std::vector<uint64_t> nbits(cells * W2, 0);
-        for (size_t c = 0; c < cells; ++c) {
-          std::copy(&bits[c * W], &bits[c * W] + W, &nbits[c * W2]);
-        }
-        bits.swap(nbits);
-        W = W2;
+      if (nb + 1 > cellBits.W * 64) {
+        cellBits.grow();
       }
     }
     batches[chosen].push_back(static_cast<int>(j));
-    for (int cy = b.cy0; cy <= b.cy1; ++cy) {
-      for (int cx = b.cx0; cx <= b.cx1; ++cx) {
-        bits[(static_cast<size_t>(cy) * cw + cx) * W + chosen / 64] |= uint64_t(1) << (chosen % 64);
-      }
-    }
+    cellBits.mark(bx[j], chosen);
   }
   return batches;
 }
