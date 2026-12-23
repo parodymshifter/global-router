@@ -21812,3 +21812,9 @@ most -0.008%.
 Reading: on adaptec1 batches of 128 and 64 finish 7-15% sooner than either 256 run at equal overflow and wirelength, and 512 is
 slower. Each is a single run, and the two 256 runs differ by 6%. newblue1 shows nothing beyond noise. **Not tested:** the designs
 that depend on the slow tier (newblue3, newblue4, newblue7, bigblue4), and the reorder flow. 256 stays the standard.
+
+**Disk** (2026-12-22, the user: "do A and B"): in `~/Code/GlobalRouterTemp`, 64 route files whose content another file also held
+were deleted (2.24 GB; each is listed with its kept copy in `GlobalRouterTemp/cleanup_2026-12-22/deleted.tsv`), and the 47
+remaining large `.route` files were gzipped, each checked to unpack to the same content before the original was removed
+(9.38 GB saved; folder 37 -> 25 GB). A path quoted in an earlier Part as `.route` may now be `.route.gz`. Also deleted earlier
+that evening: Part 288's four mempool_cluster solutions, Part 286's proof outputs and the session's large test route files.
