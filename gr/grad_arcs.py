@@ -44,45 +44,65 @@ def base(pin):
 TOKEN = re.compile(r'(\w+)\s*\(([^(){};]*)\)\s*\{|(\})|(\w+)\s*:\s*([^;{}]*);')
 
 
+class LibertyTokens:
+    """What the tokens of one Liberty file have said so far: the open groups, the pins' directions, the timing groups."""
+
+    def __init__(self):
+        """Starts outside every group."""
+        self.stack, self.pins, self.groups, self.cur = [], {}, [], None
+
+    def cell(self):
+        """The name of the cell the open groups are in, or None."""
+        return next((n for k, n in self.stack if k == 'cell'), None)
+
+    def open_group(self, kind, name):
+        """A group's head: name (args) {."""
+        self.stack.append((kind, name))
+        if kind == 'timing':
+            self.cur = {'related': [], 'type': None}
+
+    def close_group(self):
+        """A closing brace; a timing group is kept with its cell and pin."""
+        kind, _ = self.stack.pop()
+        if kind != 'timing':
+            return
+        cell = self.cell()
+        pin = next((n for k, n in reversed(self.stack) if k in ('pin', 'bus')), None)
+        if cell and pin:
+            self.groups.append((cell, base(pin), self.cur['related'], self.cur['type']))
+        self.cur = None
+
+    def attribute(self, key, val):
+        """An attribute: a pin's direction, or a timing group's related pins or type."""
+        kind, name = self.stack[-1]
+        if key == 'direction' and kind in ('pin', 'bus'):
+            cell = self.cell()
+            if cell:
+                self.pins[(cell, base(name))] = val
+        elif self.cur is not None and kind == 'timing':
+            if key == 'related_pin':
+                self.cur['related'] = [base(x) for x in val.replace('"', ' ').split()]
+            elif key == 'timing_type':
+                self.cur['type'] = val
+
+
 def lib_arcs(paths):
     """Liberty files -> {cell: (through {output: set(inputs)}, checks set(inputs))}, pins by base name. Read as tokens
     (a group's head "name (args) {", "}", an attribute "name : value ;"); everything else is skipped."""
     cells = {}
     for path in paths:
         text = re.sub(r'/\*.*?\*/', ' ', open(path, errors='replace').read(), flags=re.S).replace('\\\n', ' ')
-        stack, pins, groups, cur = [], {}, [], None
+        lib = LibertyTokens()
         for m in TOKEN.finditer(text):
             if m.group(1):
-                kind, name = m.group(1), m.group(2).strip().strip('"')
-                stack.append((kind, name))
-                if kind == 'timing':
-                    cur = {'related': [], 'type': None}
-            elif m.group(3):
-                if not stack:
-                    continue
-                kind, _ = stack.pop()
-                if kind == 'timing':
-                    cell = next((n for k, n in stack if k == 'cell'), None)
-                    pin = next((n for k, n in reversed(stack) if k in ('pin', 'bus')), None)
-                    if cell and pin:
-                        groups.append((cell, base(pin), cur['related'], cur['type']))
-                    cur = None
-            else:
-                key, val = m.group(4), m.group(5).strip().strip('"').strip()
-                if not stack:
-                    continue
-                if key == 'direction' and stack[-1][0] in ('pin', 'bus'):
-                    cell = next((n for k, n in stack if k == 'cell'), None)
-                    if cell:
-                        pins[(cell, base(stack[-1][1]))] = val
-                elif cur is not None and stack[-1][0] == 'timing':
-                    if key == 'related_pin':
-                        cur['related'] = [base(x) for x in val.replace('"', ' ').split()]
-                    elif key == 'timing_type':
-                        cur['type'] = val
-        for cell, pin, rel, ty in groups:
+                lib.open_group(m.group(1), m.group(2).strip().strip('"'))
+            elif lib.stack and m.group(3):
+                lib.close_group()
+            elif lib.stack:
+                lib.attribute(m.group(4), m.group(5).strip().strip('"').strip())
+        for cell, pin, rel, ty in lib.groups:
             thr, chk = cells.setdefault(cell, ({}, set()))
-            d = pins.get((cell, pin))
+            d = lib.pins.get((cell, pin))
             if d == 'output' and ty in THROUGH:
                 thr.setdefault(pin, set()).update(rel)
             elif d == 'input' and ty and CHECK.match(ty):
@@ -270,130 +290,167 @@ def design_grad(design_dir, lib_dir, gamma, n_end=None):
     return G, gs, st
 
 
-def selftest():
-    """A hand-made netlist (slacks in ns): s1 (a flip-flop) launches n0 to u1/A and u2/A; port in1 drives u1/B; u1 (two
-    inputs) drives f1/D and f2/D; u2 drives f3/D; port in2 drives f4/D (positive). Checked by hand at gamma 0 and 1."""
-    import tempfile
-    lib = ('library (t) {\n'
-           ' cell (INV) { pin (A) { direction : input; capacitance : 1; }\n'
-           '  pin (Z) { direction : output; timing () { related_pin : "A"; } } }\n'
-           ' cell (ND2) { pin (A) { direction : input; }\n pin (B) { direction : input; }\n'
-           '  pin (Z) { direction : output;\n   timing () {\n    related_pin : "A";\n   }\n'
-           '   timing () {\n    related_pin : "B";\n    timing_type : combinational_fall;\n   }\n  }\n }\n'
-           ' cell (DFF) {\n  pin (D) {\n   direction : input;\n   timing () {\n    related_pin : "CK";\n'
-           '    timing_type : setup_rising;\n   }\n   timing () {\n    related_pin : "CK";\n    timing_type : hold_rising;\n'
-           '   }\n  }\n  pin (CK) { direction : input; clock : true; }\n'
-           '  pin (Q) {\n   direction : output;\n   timing () {\n    related_pin : "CK";\n    timing_type : rising_edge;\n'
-           '   }\n  }\n }\n'
-           ' cell (DFFR) {\n  pin (D) { direction : input; timing () { related_pin : "CK"; timing_type : setup_rising; } }\n'
-           '  pin (RN) { direction : input; timing () { related_pin : "CK"; timing_type : recovery_rising; } }\n'
-           '  pin (CK) { direction : input; }\n  pin (Q) { direction : output;\n'
-           '   timing () { related_pin : "CK"; timing_type : rising_edge; }\n'
-           '   timing () { related_pin : "RN"; timing_type : clear; }\n  }\n }\n'
-           ' cell (RAM) {\n  bus (rd_out) {\n   direction : output;\n   timing () {\n    related_pin : "clk" ;\n'
-           '    timing_type : rising_edge;\n   }\n  }\n  bus (addr_in) {\n   direction : input;\n   timing () {\n'
-           '    related_pin : clk;\n    timing_type : setup_rising ;\n   }\n  }\n }\n}\n')
-    t = tempfile.mkdtemp()
-    lp = os.path.join(t, 'a.lib')
-    open(lp, 'w').write(lib)
+TEST_LIB = ('library (t) {\n'
+            ' cell (INV) { pin (A) { direction : input; capacitance : 1; }\n'
+            '  pin (Z) { direction : output; timing () { related_pin : "A"; } } }\n'
+            ' cell (ND2) { pin (A) { direction : input; }\n pin (B) { direction : input; }\n'
+            '  pin (Z) { direction : output;\n   timing () {\n    related_pin : "A";\n   }\n'
+            '   timing () {\n    related_pin : "B";\n    timing_type : combinational_fall;\n   }\n  }\n }\n'
+            ' cell (DFF) {\n  pin (D) {\n   direction : input;\n   timing () {\n    related_pin : "CK";\n'
+            '    timing_type : setup_rising;\n   }\n   timing () {\n    related_pin : "CK";\n    timing_type : hold_rising;\n'
+            '   }\n  }\n  pin (CK) { direction : input; clock : true; }\n'
+            '  pin (Q) {\n   direction : output;\n   timing () {\n    related_pin : "CK";\n    timing_type : rising_edge;\n'
+            '   }\n  }\n }\n'
+            ' cell (DFFR) {\n  pin (D) { direction : input; timing () { related_pin : "CK"; timing_type : setup_rising; } }\n'
+            '  pin (RN) { direction : input; timing () { related_pin : "CK"; timing_type : recovery_rising; } }\n'
+            '  pin (CK) { direction : input; }\n  pin (Q) { direction : output;\n'
+            '   timing () { related_pin : "CK"; timing_type : rising_edge; }\n'
+            '   timing () { related_pin : "RN"; timing_type : clear; }\n  }\n }\n'
+            ' cell (RAM) {\n  bus (rd_out) {\n   direction : output;\n   timing () {\n    related_pin : "clk" ;\n'
+            '    timing_type : rising_edge;\n   }\n  }\n  bus (addr_in) {\n   direction : input;\n   timing () {\n'
+            '    related_pin : clk;\n    timing_type : setup_rising ;\n   }\n  }\n }\n}\n')
+TEST_INST = {'s1': 'DFFR', 'u1': 'ND2', 'u2': 'INV', 'f1': 'DFF', 'f2': 'DFF', 'f3': 'DFF', 'f4': 'DFF', 'm': 'RAM'}
+TEST_NETS = [[('s1/Q', -3.0), ('u1/A', -3.0), ('u2/A', -1.0)],
+             [('in1', -2.0), ('u1/B', -2.0)],
+             [('u1/Z', -3.0), ('f1/D', -3.0), ('f2/D', -2.0)],
+             [('u2/Z', -1.0), ('f3/D', -1.0)],
+             [('in2', 0.5), ('f4/D', 0.5), ('m/addr_in[3]', 0.5)],
+             [('rst', 1e30), ('s1/RN', 1e30)]]  # an untimed reset: no gradient through s1's clear arc
+
+
+def near(got, want, tol=1e-9):
+    """Whether two lists of numbers agree to within tol."""
+    return all(abs(a - b) < tol for a, b in zip(got, want))
+
+
+def selftest_liberty(folder):
+    """The arcs read from the test library: (whether they are right, the arcs)."""
+    lp = os.path.join(folder, 'a.lib')
+    open(lp, 'w').write(TEST_LIB)
     cells = lib_arcs([lp])
     ok = cells.get('INV') == ({'Z': {'A'}}, set()) and cells.get('ND2') == ({'Z': {'A', 'B'}}, set())
     ok &= cells.get('DFF') == ({}, {'D'}) and cells.get('RAM') == ({}, {'addr_in'})
     ok &= cells.get('DFFR') == ({}, {'D', 'RN'})  # the clear arc is not a data arc
     if not ok:
         print('grad_arcs selftest: Liberty FAIL', cells)
-    inst = {'s1': 'DFFR', 'u1': 'ND2', 'u2': 'INV', 'f1': 'DFF', 'f2': 'DFF', 'f3': 'DFF', 'f4': 'DFF', 'm': 'RAM'}
-    nets = [[('s1/Q', -3.0), ('u1/A', -3.0), ('u2/A', -1.0)],
-            [('in1', -2.0), ('u1/B', -2.0)],
-            [('u1/Z', -3.0), ('f1/D', -3.0), ('f2/D', -2.0)],
-            [('u2/Z', -1.0), ('f3/D', -1.0)],
-            [('in2', 0.5), ('f4/D', 0.5), ('m/addr_in[3]', 0.5)],
-            [('rst', 1e30), ('s1/RN', 1e30)]]  # an untimed reset: no gradient through s1's clear arc
-    G, gs, st = backprop(nets, cells, inst, -10.0, -100.0, 4, 0.0)
+    return ok, cells
+
+
+def selftest_gamma0(cells):
+    """Gamma 0: every gradient goes to the worst input; a loop (two inverters in a ring) is left out and counted."""
+    G, gs, st = backprop(TEST_NETS, cells, TEST_INST, -10.0, -100.0, 4, 0.0)
     want = [85.0, 0.0, 60.0, 25.0, 0.0, 0.0]  # seeds f1 10 + 25, f2 25, f3 25; u1/Z 60 -> all to A (worst); s1/Q 60 + 25
-    ok1 = all(abs(a - b) < 1e-9 for a, b in zip(G, want)) and abs(gs[0][0] - 60.0) < 1e-9 and abs(gs[0][1] - 25.0) < 1e-9
-    ok1 &= st['endpoints'] == 6 and st['registers_outputs'] == 6 and st['failing'] == 3 and st['loop_pins'] == 0 and abs(st['seed'] - 85.0) < 1e-9
-    if not ok1:
+    ok = near(G, want) and near(gs[0][:2], [60.0, 25.0])
+    ok &= st['endpoints'] == 6 and st['registers_outputs'] == 6 and st['failing'] == 3 and st['loop_pins'] == 0
+    ok &= abs(st['seed'] - 85.0) < 1e-9
+    if not ok:
         print('grad_arcs selftest: gamma 0 FAIL', G, gs, st)
-    ok &= ok1
-    # gamma 1 (a fraction of |WNS| = 3, so 3 ns): WNS soft-min over f1 -3, f2 -2, f3 -1; u1 splits A -3 / B -2
-    G, gs, st = backprop(nets, cells, inst, -10.0, -100.0, 4, 1.0 / 3.0)
+    ring = [[('r1/Z', -3.0), ('r2/A', -3.0)], [('r2/Z', -3.0), ('r1/A', -3.0)]]
+    G2, _, st2 = backprop(TEST_NETS + ring, cells, dict(TEST_INST, r1='INV', r2='INV'), -10.0, -100.0, 4, 0.0)
+    return ok and st2['loop_pins'] == 4 and abs(G2[0] - 85.0) < 1e-9
+
+
+def selftest_gamma1(cells):
+    """Gamma 1 (a fraction of |WNS| = 3, so 3 ns): WNS soft-min over f1 -3, f2 -2, f3 -1; u1 splits A -3 / B -2."""
+    G, gs, _ = backprop(TEST_NETS, cells, TEST_INST, -10.0, -100.0, 4, 1.0 / 3.0)
     e = [math.exp(3), math.exp(2), math.exp(1)]
-    p = [x / sum(e) for x in e]
-    seed = [10 * p[0] + 25, 10 * p[1] + 25, 10 * p[2] + 25]
+    seed = [10 * x / sum(e) + 25 for x in e]
     z = seed[0] + seed[1]
-    a, b = math.exp(3) / (math.exp(3) + math.exp(2)), math.exp(2) / (math.exp(3) + math.exp(2))
+    a, b = e[0] / (e[0] + e[1]), e[1] / (e[0] + e[1])
     want = [z * a + seed[2], z * b, z, seed[2], 0.0, 0.0]
-    ok2 = all(abs(x - y) < 1e-9 for x, y in zip(G, want)) and abs(G[0] + G[1] - 85.0) < 1e-9  # conserved
-    ok2 &= abs(gs[2][0] - seed[0]) < 1e-9 and abs(gs[2][1] - seed[1]) < 1e-9
-    if not ok2:
+    ok = near(G, want) and abs(G[0] + G[1] - 85.0) < 1e-9 and near(gs[2][:2], seed[:2])  # conserved
+    if not ok:
         print('grad_arcs selftest: gamma 1 FAIL', G, want)
-    ok &= ok2
-    # a loop (two inverters in a ring) is left out and counted; the rest is unchanged
-    G2, _, st2 = backprop(nets + [[('r1/Z', -3.0), ('r2/A', -3.0)], [('r2/Z', -3.0), ('r1/A', -3.0)]],
-                          cells, dict(inst, r1='INV', r2='INV'), -10.0, -100.0, 4, 0.0)
-    ok &= st2['loop_pins'] == 4 and abs(G2[0] - 85.0) < 1e-9
-    # net_weights: ref the largest (q 1): 85 -> 1, 60 -> 0.706, 25 -> 0.294; G 0 nets are not listed
-    G, gs, _ = backprop(nets, cells, inst, -10.0, -100.0, 4, 0.0)
+    return ok
+
+
+def selftest_weights(cells):
+    """net_weights: ref the largest (q 1): 85 -> 1, 60 -> 0.706, 25 -> 0.294; G 0 nets are not listed."""
+    G, gs, _ = backprop(TEST_NETS, cells, TEST_INST, -10.0, -100.0, 4, 0.0)
     nw, ref = net_weights(G, gs, 1.0, 0.01)
-    ok3 = ref == 85.0 and sorted(nw) == [0, 2, 3] and abs(nw[2][0] - 60 / 85) < 1e-12
-    ok3 &= abs(sum(nw[0][1]) - 1.0) < 1e-12 and abs(nw[0][1][0] - 60 / 85) < 1e-12
+    ok = ref == 85.0 and sorted(nw) == [0, 2, 3] and abs(nw[2][0] - 60 / 85) < 1e-12
+    ok &= abs(sum(nw[0][1]) - 1.0) < 1e-12 and abs(nw[0][1][0] - 60 / 85) < 1e-12
     nw, _ = net_weights(G, gs, 1.0, 0.5)  # the floor drops net 3 (0.294)
-    ok3 &= sorted(nw) == [0, 2]
+    ok &= sorted(nw) == [0, 2]
     nw, ref = net_weights(G, gs, 1.0, 0.01, 170.0)  # Part 254: ref_min above the quantile -- 85 -> 0.5, 25 -> 0.147
-    ok3 &= ref == 170.0 and abs(nw[0][0] - 0.5) < 1e-12 and abs(nw[3][0] - 25 / 170) < 1e-12
+    ok &= ref == 170.0 and abs(nw[0][0] - 0.5) < 1e-12 and abs(nw[3][0] - 25 / 170) < 1e-12
     nw, ref = net_weights(G, gs, 1.0, 0.01, 10.0)  # below it: the quantile, unchanged
-    ok3 &= ref == 85.0 and nw[0][0] == 1.0
-    if not ok3:
+    ok &= ref == 85.0 and nw[0][0] == 1.0
+    if not ok:
         print('grad_arcs selftest: net_weights FAIL', nw, ref)
-    ok &= ok3
+    return ok
+
+
+def selftest():
+    """A hand-made netlist (slacks in ns): s1 (a flip-flop) launches n0 to u1/A and u2/A; port in1 drives u1/B; u1 (two
+    inputs) drives f1/D and f2/D; u2 drives f3/D; port in2 drives f4/D (positive). Checked by hand at gamma 0 and 1."""
+    import tempfile
+    t = tempfile.mkdtemp()
+    ok, cells = selftest_liberty(t)
+    ok &= selftest_gamma0(cells)
+    ok &= selftest_gamma1(cells)
+    ok &= selftest_weights(cells)
     # read_net: the .net's own format
-    np_ = os.path.join(t, 'x.net')
-    open(np_, 'w').write('a\n(\ns1/Q, -3e-10, [(0, 1, 2)]\nu\\/1/A, 1e-10, [(0, 1, 3), (1, 1, 3)]\n)\n')
-    ok &= read_net(np_) == [[('s1/Q', -3e-10), ('u/1/A', 1e-10)]]
+    net = os.path.join(t, 'x.net')
+    open(net, 'w').write('a\n(\ns1/Q, -3e-10, [(0, 1, 2)]\nu\\/1/A, 1e-10, [(0, 1, 3), (1, 1, 3)]\n)\n')
+    ok &= read_net(net) == [[('s1/Q', -3e-10), ('u/1/A', 1e-10)]]
     print('grad_arcs selftest:', 'pass' if ok else 'FAIL')
     return ok
+
+
+def number_option(opts, name, default, kind, valid, rule, p):
+    """The option's value as `kind`, or the default if it is not given; a bad one is added to the problems p."""
+    if name not in opts:
+        return default
+    try:
+        v = kind(opts[name])
+        if valid(v):
+            return v
+    except ValueError:
+        pass
+    p.add(f"{name} must be {rule} (got '{opts[name]}')")
+    return default
+
+
+def read_command_line(argv):
+    """The checked command line: (design folder, library folder, gamma, endpoints, output file or None)."""
+    import flowcheck
+    opts, a, p = flowcheck.parse_options(argv, {'--lib-dir': 'value', '--gamma': 'value', '--endpoints': 'value',
+                                                '--out': 'value'}, 1, 'grad_arcs.py')
+    here = os.path.dirname(os.path.abspath(__file__))
+    lib_dir = opts.get('--lib-dir', os.path.join(here, 'bench', 'ispd25', 'ISPD2025_benchmarks', 'NanGate45', 'lib'))
+    d = a[0].rstrip('/') if a else ''
+    if a and p.need_dir(d, 'DESIGN_DIR'):
+        for ext in ('.def', '.net', '.cap'):
+            p.need_file(os.path.join(d, os.path.basename(d) + ext), f"the design's {ext} file")
+    p.need_dir(lib_dir, '--lib-dir')
+    gamma = number_option(opts, '--gamma', 0.05, float, lambda v: v >= 0, 'a number >= 0', p)
+    n_end = number_option(opts, '--endpoints', None, int, lambda v: v >= 1, 'a positive integer', p)
+    if '--out' in opts:
+        p.need_output(opts['--out'], '--out')
+    p.stop_if_any(__doc__)
+    return a[0], lib_dir, gamma, n_end, opts.get('--out')
+
+
+def main(argv):
+    """The command line: the gradient of one design's nets, printed as quantiles and written to --out."""
+    design, lib_dir, gamma, n_end, out = read_command_line(argv)
+    G, gs, st = design_grad(design, lib_dir, gamma, n_end)
+    stats = ' '.join(f'{k} {v}' for k, v in st.items())
+    print(stats)
+    pos = sorted(x for x in G if x > 0)
+    print(f'nets with G > 0: {len(pos)} of {len(G)}; G quantiles 50/90/99/100%: '
+          + ' '.join(f'{pos[min(len(pos) - 1, int(q * len(pos)))]:.4g}' for q in (0.5, 0.9, 0.99, 1.0)) if pos else '')
+    if out is None:
+        return
+    with open(out, 'w') as f:
+        f.write(f'# grad_arcs.py {design} gamma {gamma}: {stats}\n')
+        for i, (x, s) in enumerate(zip(G, gs)):
+            if x > 0:
+                f.write(f'{i} {x:.9g} ' + ' '.join(f'{v:.9g}' for v in s) + '\n')
 
 
 if __name__ == '__main__':
     if sys.argv[1:] == ['--selftest']:
         sys.exit(0 if selftest() else 1)
-    import flowcheck
-    opts, a, p = flowcheck.parse_options(sys.argv[1:], {'--lib-dir': 'value', '--gamma': 'value', '--endpoints': 'value',
-                                                        '--out': 'value'}, 1, 'grad_arcs.py')
-    here = os.path.dirname(os.path.abspath(__file__))
-    lib_dir = opts.get('--lib-dir', os.path.join(here, 'bench', 'ispd25', 'ISPD2025_benchmarks', 'NanGate45', 'lib'))
-    if a:
-        d = a[0].rstrip('/')
-        if p.need_dir(d, 'DESIGN_DIR'):
-            for ext in ('.def', '.net', '.cap'):
-                p.need_file(os.path.join(d, os.path.basename(d) + ext), f"the design's {ext} file")
-    p.need_dir(lib_dir, '--lib-dir')
-    gamma, n_end = 0.05, None
-    try:
-        gamma = float(opts.get('--gamma', 0.05))
-        if not gamma >= 0:
-            raise ValueError
-    except ValueError:
-        p.add(f"--gamma must be a number >= 0 (got '{opts.get('--gamma')}')")
-    if '--endpoints' in opts:
-        try:
-            n_end = int(opts['--endpoints'])
-            if n_end < 1:
-                raise ValueError
-        except ValueError:
-            p.add(f"--endpoints must be a positive integer (got '{opts['--endpoints']}')")
-    if '--out' in opts:
-        p.need_output(opts['--out'], '--out')
-    p.stop_if_any(__doc__)
-    G, gs, st = design_grad(a[0], lib_dir, gamma, n_end)
-    print(' '.join(f'{k} {v}' for k, v in st.items()))
-    pos = sorted(x for x in G if x > 0)
-    print(f'nets with G > 0: {len(pos)} of {len(G)}; G quantiles 50/90/99/100%: '
-          + ' '.join(f'{pos[min(len(pos) - 1, int(q * len(pos)))]:.4g}' for q in (0.5, 0.9, 0.99, 1.0)) if pos else '')
-    if '--out' in opts:
-        with open(opts['--out'], 'w') as f:
-            f.write(f'# grad_arcs.py {a[0]} gamma {gamma}: ' + ' '.join(f'{k} {v}' for k, v in st.items()) + '\n')
-            for i, (x, s) in enumerate(zip(G, gs)):
-                if x > 0:
-                    f.write(f'{i} {x:.9g} ' + ' '.join(f'{v:.9g}' for v in s) + '\n')
+    main(sys.argv[1:])

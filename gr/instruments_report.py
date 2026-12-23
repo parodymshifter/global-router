@@ -60,6 +60,19 @@ def resolve(e):
     return BY_ID[r] if r is not None else e
 
 
+def closing_paren(name, i):
+    """The index of the ')' that closes the '(' at i; the end of the name if there is none."""
+    depth = 0
+    for j in range(i, len(name)):
+        if name[j] == '(':
+            depth += 1
+        elif name[j] == ')':
+            depth -= 1
+            if depth == 0:
+                return j
+    return len(name)
+
+
 def short(name):
     """A readable C++ name: no std::__1::, no ABI tags, argument lists shown as (...)."""
     name = name.replace('std::__1::', 'std::')
@@ -72,15 +85,7 @@ def short(name):
         elif c == '>':
             depth_angle = max(0, depth_angle - 1)
         if c == '(' and depth_angle == 0 and not name.startswith('()', i) and not name.startswith('(anonymous', i):
-            depth, j = 0, i
-            while j < len(name):
-                if name[j] == '(':
-                    depth += 1
-                elif name[j] == ')':
-                    depth -= 1
-                    if depth == 0:
-                        break
-                j += 1
+            j = closing_paren(name, i)
             out.append('(...)' if j > i + 1 else '()')
             i = j + 1
             continue
@@ -176,30 +181,34 @@ def read_samples(trace):
     return samples, procs
 
 
+def read_marks(trace):
+    """Yields each marker once: (time, identifier, kind, name, message); the export lists each more than once."""
+    seen = set()
+    for r in rows(export(trace, 'os-signpost')):
+        cols = {c.tag: c for c in r}
+        name = cols.get('signpost-name')
+        if name is None:
+            continue
+        mark = (text_int(cols['event-time']),
+                cols['os-signpost-identifier'].get('fmt', '') if 'os-signpost-identifier' in cols else '',
+                cols['event-type'].get('fmt', ''), name.get('fmt'),
+                cols['os-log-metadata'].get('fmt', '') if 'os-log-metadata' in cols else '')
+        if mark not in seen:
+            seen.add(mark)
+            yield mark
+
+
 def read_stages(trace, t0, t1):
     """Stage intervals [begin, end, name] from the markers (Begin/End pairs by identifier; the End carries the name),
     and the round events (time, text). Without markers the whole run is one stage."""
-    begins, stages, events, seen_marks = {}, [], [], set()
+    begins, stages, events = {}, [], []
     try:
-        for r in rows(export(trace, 'os-signpost')):
-            cols = {c.tag: c for c in r}
-            name = cols.get('signpost-name')
-            if name is None:
-                continue
-            kind = cols['event-type'].get('fmt', '')
-            t = text_int(cols['event-time'])
-            ident = cols['os-signpost-identifier'].get('fmt', '') if 'os-signpost-identifier' in cols else ''
-            msg = cols['os-log-metadata'].get('fmt', '') if 'os-log-metadata' in cols else ''
-            mark = t, ident, kind, name.get('fmt'), msg
-            if mark in seen_marks:  # the export lists each marker more than once
-                continue
-            seen_marks.add(mark)
-            if name.get('fmt') == 'stage':
-                if kind == 'Begin':
-                    begins[ident] = t
-                elif kind == 'End':
-                    stages.append([begins.pop(ident, None), t, msg])
-            elif name.get('fmt') == 'round':
+        for t, ident, kind, name, msg in read_marks(trace):
+            if name == 'stage' and kind == 'Begin':
+                begins[ident] = t
+            elif name == 'stage' and kind == 'End':
+                stages.append([begins.pop(ident, None), t, msg])
+            elif name == 'round':
                 events.append((t, msg.rsplit(' ', 1)[0] if ' ' in msg else msg))
     except subprocess.CalledProcessError:
         pass
@@ -222,20 +231,18 @@ def assign_samples(samples, stages, binary):
     per = collections.defaultdict(lambda: {'cpu': 0, 'p': 0, 'self': collections.Counter(),
                                           'incl': collections.Counter(), 'threads': set()})
     total = per['__all__']
-    for _t, _thread, _pcore, w, fr, _ in samples:
+    for t, thread, pcore, w, fr, _ in samples:
+        leaf, lb, _ = fr[0]
+        self_name = short(leaf) if lb == binary else f'{short(leaf)}  [{lb}]'
+        inclusive = dict.fromkeys(short(name) for name, b, _ in fr if b == binary)  # each name once, in order
         k = min(bisect.bisect_left(ends, t), len(stages) - 1)
         for d in (per[k], total):
             d['cpu'] += w
             d['p'] += w if pcore else 0
             d['threads'].add(thread)
-            leaf, lb, _ = fr[0]
-            d['self'][short(leaf) if lb == binary else f'{short(leaf)}  [{lb}]'] += w
-            seen = set()
-            for name, b, _ in fr:
-                n = short(name)
-                if b == binary and n not in seen:
-                    seen.add(n)
-                    d['incl'][n] += w
+            d['self'][self_name] += w
+            for n in inclusive:
+                d['incl'][n] += w
     return per
 
 
@@ -331,6 +338,18 @@ def print_line_profile(a, samples, binary):
     print()
 
 
+def print_stages(stages, per, top):
+    """Prints the tables of every stage that took at least 2% of the CPU time."""
+    print('## By stage\n')
+    for k, (b, e, name) in enumerate(stages):
+        d = per[k]
+        if d['cpu'] < 0.02 * per['__all__']['cpu']:
+            continue
+        print(f'### {name} ({ms(e - b):.2f} s wall, {ms(d["cpu"]):.2f} s CPU)\n')
+        print_table('Self time', d['self'], d['cpu'], top)
+        print_table('Inclusive, router functions', d['incl'], d['cpu'], top)
+
+
 def main():
     """Reads the trace and prints the per-stage report, the whole-run tables and each stage's tables."""
     a = parse_args()
@@ -357,14 +376,7 @@ def main():
     print_table('Inclusive time, router functions', total['incl'], total['cpu'], a.top)
     if a.lines:
         print_line_profile(a, samples, binary)
-    print('## By stage\n')
-    for k, (b, e, name) in enumerate(stages):
-        d = per[k]
-        if d['cpu'] < 0.02 * total['cpu']:
-            continue
-        print(f'### {name} ({ms(e - b):.2f} s wall, {ms(d["cpu"]):.2f} s CPU)\n')
-        print_table('Self time', d['self'], d['cpu'], a.top)
-        print_table('Inclusive, router functions', d['incl'], d['cpu'], a.top)
+    print_stages(stages, per, a.top)
 
 
 if __name__ == '__main__':

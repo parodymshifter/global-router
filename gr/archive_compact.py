@@ -105,23 +105,13 @@ def candidates():
             continue
         for d, dirs, files in os.walk(os.path.join(ROOT, top)):
             dirs[:] = [x for x in dirs if not x.endswith('.trace')]
-            for f in files:
-                p = os.path.join(d, f)
-                if f.endswith(SUFFIXES) and not os.path.islink(p) and not in_progress(p):
-                    out.append(p)
+            paths = [os.path.join(d, f) for f in files if f.endswith(SUFFIXES)]
+            out += [p for p in paths if not os.path.islink(p) and not in_progress(p)]
     return sorted(out)
 
 
-def main():
-    """Hashes the files, removes duplicates and compresses the rest (see the top of the file)."""
-    known = {}
-    if os.path.exists(HASHES):
-        for line in open(HASHES):
-            p, size, mtime, h = line.rstrip('\n').split('\t')
-            known[p] = int(size), float(mtime), h
-    files = candidates()
-    log(f'start{" (dry run)" if DRY else ""}: {len(files)} files, {len(known)} already hashed')
-    # 1. hashes
+def hash_files(files, known):
+    """Step 1: hashes every file not hashed since it last changed, into known and the hash list."""
     for i, p in enumerate(files):
         st = os.stat(p)
         k = known.get(p)
@@ -133,7 +123,16 @@ def main():
             f.write(f'{p}\t{st.st_size}\t{st.st_mtime}\t{h}\n')
         if i % 25 == 0:
             log(f'hashed {i + 1}/{len(files)}')
-    # 2. duplicates: keep the earliest file of each content (an archived .gz before a raw copy)
+
+
+def add_to_manifest(line):
+    """Adds one line to the manifest."""
+    with open(MANIFEST, 'a') as f:
+        f.write(line + '\n')
+
+
+def drop_duplicates(files, known):
+    """Step 2: keeps the earliest file of each content (an archived .gz before a raw copy); returns the files kept."""
     groups = {}
     for p in files:
         groups.setdefault(known[p][2], []).append(p)
@@ -147,36 +146,59 @@ def main():
         for p in ps[1:]:
             freed += known[p][0]
             if not DRY:
-                with open(MANIFEST, 'a') as f:
-                    f.write(f'{p}\t{h}\t{keep}\n')
+                add_to_manifest(f'{p}\t{h}\t{keep}')
                 os.remove(p)
     log(f'duplicates: {sum(len(v) - 1 for v in groups.values())} files removed, {freed / 1e9:.1f} GB')
-    if DRY:
-        return
-    # 3. re-compress the kept files to .xz, verified
+    return kept
+
+
+def recompress(p, h):
+    """Writes p as .xz and removes it once the copy's content hash is h: (size before, size after), or None."""
+    dst = stem(p) + kind(p) + '.xz'
+    tmp = dst + '.tmp'
+    src = subprocess.Popen(['gunzip', '-c', p] if p.endswith('.gz') else ['cat', p], stdout=subprocess.PIPE)
+    with open(tmp, 'wb') as out:
+        subprocess.run(['xz', '-6', '-T4', '-c'], stdin=src.stdout, stdout=out, check=True)
+    if src.wait() != 0 or content_hash(tmp, xz=True) != h:
+        os.remove(tmp)
+        log('VERIFY FAILED, kept the original: ' + p)
+        return None
+    os.replace(tmp, dst)
+    sizes = os.path.getsize(p), os.path.getsize(dst)
+    os.remove(p)
+    add_to_manifest(f'{p}\t{h}\t{dst}\t(re-compressed)')
+    return sizes
+
+
+def recompress_all(kept, known):
+    """Step 3: re-compresses the kept files to .xz, each verified."""
     before = after = 0
     for i, p in enumerate(sorted(kept)):
         if p.endswith('.xz'):
             continue
-        h = known[p][2]
-        dst = stem(p) + kind(p) + '.xz'
-        tmp = dst + '.tmp'
-        src = subprocess.Popen(['gunzip', '-c', p] if p.endswith('.gz') else ['cat', p], stdout=subprocess.PIPE)
-        with open(tmp, 'wb') as out:
-            subprocess.run(['xz', '-6', '-T4', '-c'], stdin=src.stdout, stdout=out, check=True)
-        if src.wait() != 0 or content_hash(tmp, xz=True) != h:
-            os.remove(tmp)
-            log('VERIFY FAILED, kept the original: ' + p)
+        sizes = recompress(p, known[p][2])
+        if sizes is None:
             continue
-        os.replace(tmp, dst)
-        before += os.path.getsize(p)
-        after += os.path.getsize(dst)
-        os.remove(p)
-        with open(MANIFEST, 'a') as f:
-            f.write(f'{p}\t{h}\t{dst}\t(re-compressed)\n')
+        before += sizes[0]
+        after += sizes[1]
         if i % 10 == 0:
             log(f'compressed {i + 1}/{len(kept)}: {before / 1e9:.1f} GB -> {after / 1e9:.1f} GB so far')
     log(f'done: re-compressed {before / 1e9:.1f} GB -> {after / 1e9:.1f} GB')
+
+
+def main():
+    """Hashes the files, removes duplicates and compresses the rest (see the top of the file)."""
+    known = {}
+    if os.path.exists(HASHES):
+        for line in open(HASHES):
+            p, size, mtime, h = line.rstrip('\n').split('\t')
+            known[p] = int(size), float(mtime), h
+    files = candidates()
+    log(f'start{" (dry run)" if DRY else ""}: {len(files)} files, {len(known)} already hashed')
+    hash_files(files, known)
+    kept = drop_duplicates(files, known)
+    if not DRY:
+        recompress_all(kept, known)
 
 
 if __name__ == '__main__':

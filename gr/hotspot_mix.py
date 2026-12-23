@@ -29,19 +29,37 @@ import time
 from collections import defaultdict
 
 
+class NonBlankLines:
+    """A design file read line by line, without its blank lines (they carry nothing in a .gr)."""
+
+    def __init__(self, raw):
+        """Wraps the open file."""
+        self.raw = raw
+
+    def readline(self):
+        """The next line that is not blank; an empty string at the end."""
+        while True:
+            line = self.raw.readline()
+            if not line or line.strip():
+                return line
+
+
+def read_adjustments(f):
+    """The capacity adjustments that end a design file: {(dir, x, y, layer): capacity}."""
+    adj = {}
+    line = f.readline()
+    for _ in range(int(line.split()[0]) if line.strip() else 0):
+        c1, r1, l1, c2, r2, _, cap = (int(v) for v in f.readline().split())
+        if r1 == r2:
+            adj[(0, min(c1, c2), r1, l1 - 1)] = cap
+        else:
+            adj[(1, c1, min(r1, r2), l1 - 1)] = cap
+    return adj
+
+
 def read_gr(path):
     """Reads an ISPD 2008 design's header and capacity adjustments."""
-    raw = open(path)
-
-    class Lines:  # blank lines carry nothing in a .gr
-        def readline(self):
-            """The next line that is not blank; an empty string at the end."""
-            while True:
-                line = raw.readline()
-                if not line or line.strip():
-                    return line
-
-    f = Lines()
+    f = NonBlankLines(open(path))
     nx, ny, nl = (int(v) for v in f.readline().split()[1:4])
     vcap = [int(v) for v in f.readline().split()[2:]]
     hcap = [int(v) for v in f.readline().split()[2:]]
@@ -56,17 +74,8 @@ def read_gr(path):
         width[a[0]] = int(a[3]) if len(a) > 3 else 1
         for _ in range(int(a[2])):
             f.readline()
-    adj = {}
-    line = f.readline()
-    for _ in range(int(line.split()[0]) if line.strip() else 0):
-        a = f.readline().split()
-        c1, r1, l1, c2, r2, l2, cap = (int(v) for v in a)
-        if r1 == r2:
-            adj[(0, min(c1, c2), r1, l1 - 1)] = cap
-        else:
-            adj[(1, c1, min(r1, r2), l1 - 1)] = cap
     return {'nx': nx, 'ny': ny, 'nl': nl, 'vcap': vcap, 'hcap': hcap, 'spacing': spacing, 'llx': llx, 'lly': lly,
-            'tw': tw, 'th': th, 'width': width, 'adj': adj}
+            'tw': tw, 'th': th, 'width': width, 'adj': read_adjustments(f)}
 
 
 def nets_of(path):
@@ -203,56 +212,59 @@ class Mix:
         const = sum(max(0, use[e] - cap_of(g, e)) for e in use if e not in hot)
         return hot, const
 
+    def add_first_route(self, load, n, eid):
+        """Adds to `load` the use that net n's first candidate makes of the hot edges."""
+        for e, a_ in self.cand[n][0][0].items():
+            if e in eid:
+                load[eid[e]] += a_
+
+    def write_objective(self, f, multi, eid, vid):
+        """Writes the objective and fills vid; returns, per hot edge, the (use, variable) pairs that cross it."""
+        rows = defaultdict(list)
+        f.write('Minimize\n obj:')
+        f.writelines(f' + o{i}' for i in eid.values())
+        for ni, n in enumerate(multi):
+            for k, c in enumerate(self.cand[n]):
+                v = vid[(n, k)] = f'x{ni}_{k}'
+                f.write(f' + {1e-6 * c[3]:.6f} {v}')
+                for e in [e for e in c[0] if e in eid]:
+                    rows[eid[e]].append((c[0][e], v))
+        return rows
+
     def write_lp(self, relax, multi, eid, vid):
         """Writes the program over the current candidates (filling vid); returns the file name and, per hot edge, the
         usage of the nets that have only one route."""
-        g, cand, use = self.g, self.cand, self.use
         lp = self.out + ('.relax.lp' if relax else '.lp')
-        rows = defaultdict(list)
+        fixed = defaultdict(int)
+        for n in self.movable:
+            if len(self.cand[n]) == 1:
+                self.add_first_route(fixed, n, eid)
         with open(lp, 'w') as f:
-            f.write('Minimize\n obj:')
-            f.writelines(f' + o{i}' for i in eid.values())
-            for ni, n in enumerate(multi):
-                for k, c in enumerate(cand[n]):
-                    vid[(n, k)] = f'x{ni}_{k}'
-                    f.write(f' + {1e-6 * c[3]:.6f} x{ni}_{k}')
-                    for e, a_ in c[0].items():
-                        if e in eid:
-                            rows[eid[e]].append((a_, f'x{ni}_{k}'))
+            rows = self.write_objective(f, multi, eid, vid)
             f.write('\nSubject To\n')
-            fixed = defaultdict(int)
-            for n in self.movable:
-                if len(cand[n]) == 1:
-                    for e, a_ in cand[n][0][0].items():
-                        if e in eid:
-                            fixed[eid[e]] += a_
             for e, i in eid.items():
-                f.write(f' c{i}: o{i}' + ''.join(f' - {a_} {v}' for a_, v in rows[i]) + f' >= {use[e] + fixed[i] - cap_of(g, e)}\n')
+                f.write(f' c{i}: o{i}' + ''.join(f' - {a_} {v}' for a_, v in rows[i])
+                        + f' >= {self.use[e] + fixed[i] - cap_of(self.g, e)}\n')
             for ni, n in enumerate(multi):
-                f.write(f' s{ni}:' + ''.join(f' + x{ni}_{k}' for k in range(len(cand[n]))) + ' = 1\n')
+                f.write(f' s{ni}:' + ''.join(f' + x{ni}_{k}' for k in range(len(self.cand[n]))) + ' = 1\n')
             f.write('Bounds\n')
-            for i in eid.values():
-                f.write(f' o{i} >= 0\n')
+            f.writelines(f' o{i} >= 0\n' for i in eid.values())
             if not relax:
                 f.write('Binary\n')
-                for v in vid.values():
-                    f.write(f' {v}\n')
+                f.writelines(f' {v}\n' for v in vid.values())
             f.write('End\n')
         return lp, fixed
 
     def write_start(self, multi, eid, fixed):
         """The integer program's start: every net on its first candidate (the base's route), with the overflow it has."""
-        g, cand, use = self.g, self.cand, self.use
         start = self.out + '.start.sol'
+        load = defaultdict(int)
+        for n in multi:
+            self.add_first_route(load, n, eid)
         with open(start, 'w') as f:
-            load = defaultdict(int)
-            for ni, n in enumerate(multi):
-                f.write(f'x{ni}_0 1\n')
-                for e, a_ in cand[n][0][0].items():
-                    if e in eid:
-                        load[eid[e]] += a_
+            f.writelines(f'x{ni}_0 1\n' for ni in range(len(multi)))
             for e, i in eid.items():
-                o = use[e] + fixed[i] + load[i] - cap_of(g, e)
+                o = self.use[e] + fixed[i] + load[i] - cap_of(self.g, e)
                 if o > 0:
                     f.write(f'o{i} {o}\n')
         return start
@@ -345,12 +357,19 @@ class Mix:
                 best_d, best_k = d, k
         return best_d, best_k
 
+    def switch_route(self, n, choice, k, load):
+        """Moves net n to its candidate k, in choice and in the load of the edges."""
+        for e, a_ in self.cand[n][choice.get(n, 0)][0].items():
+            load[e] -= a_
+        for e, b_ in self.cand[n][k][0].items():
+            load[e] += b_
+        choice[n] = k
+
     def local_run(self, choice, label, free, edges, capd, rng):
         """One start of the local search: sweeps until 60 sweeps without a gain or --time seconds."""
-        cand, movable = self.cand, self.movable
         load = {e: self.use[e] for e in edges}
-        for n in movable:
-            for e, a_ in cand[n][choice.get(n, 0)][0].items():
+        for n in self.movable:
+            for e, a_ in self.cand[n][choice.get(n, 0)][0].items():
                 load[e] += a_
         obj = start = sum(max(0, load[e] - capd[e]) for e in edges)
         t1, sweeps, idle, moves = time.time(), 0, 0, 0
@@ -360,11 +379,7 @@ class Mix:
             for n in free:
                 best_d, best_k = self.best_move(n, choice, load, capd)
                 if best_k >= 0 and (best_d < 0 or (best_d == 0 and rng.random() < 0.3)):
-                    for e, a_ in cand[n][choice.get(n, 0)][0].items():
-                        load[e] -= a_
-                    for e, b_ in cand[n][best_k][0].items():
-                        load[e] += b_
-                    choice[n] = best_k
+                    self.switch_route(n, choice, best_k, load)
                     obj += best_d
                     moves += 1
             sweeps += 1

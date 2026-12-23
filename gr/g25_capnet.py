@@ -50,12 +50,7 @@ XF = {'R0': lambda w, h, x, y: (x, y), 'R180': lambda w, h, x, y: (w - x, h - y)
       'MX': lambda w, h, x, y: (x, h - y), 'R90': lambda w, h, x, y: (h - y, x), 'R270': lambda w, h, x, y: (y, w - x),
       'MXR90': lambda w, h, x, y: (y, x), 'MYR90': lambda w, h, x, y: (h - y, w - x)}
 
-def tcl_script():
-    """The contest's design load (timing_slack.tcl's lines), the pin dump, then global_route -capacity_file."""
-    src = open(os.path.join(HERE, 'timing_slack.tcl')).read().split('\n')
-    a = next(i for i, ln in enumerate(src) if ln.startswith('proc load_design'))
-    b = next(i for i, ln in enumerate(src) if ln.startswith('set sta_report_default_digits'))
-    return '\n'.join(src[a:b + 1]) + r'''
+DUMP_TCL = r'''
 load_design $LIB_FILES $LEF_FILES $::env(G25_DEF) $::env(G25_SDC)
 source "./NanGate45/setRC.tcl"
 estimate_parasitics -placement
@@ -102,6 +97,14 @@ global_route -capacity_file $::env(G25_CAP)
 puts "G25 cap done"
 exit
 '''
+
+
+def tcl_script():
+    """The contest's design load (timing_slack.tcl's lines), the pin dump, then global_route -capacity_file."""
+    src = open(os.path.join(HERE, 'timing_slack.tcl')).read().split('\n')
+    a = next(i for i, ln in enumerate(src) if ln.startswith('proc load_design'))
+    b = next(i for i, ln in enumerate(src) if ln.startswith('set sta_report_default_digits'))
+    return '\n'.join(src[a:b + 1]) + DUMP_TCL
 
 def read_dump(path):
     """Reads the pin dump: the die, each layer's tracks, the pin shapes and the nets with their pins."""

@@ -225,64 +225,88 @@ def flow(design, base, work, out=None, router='./pd39route', settings=None, sets
     return best, recs, wall
 
 
-def selftest():
-    """The self test of the flow, on made-up runs."""
-    ok = True
+SHORT_RUN = ['VROUTE_FAST_ROUNDS=6', 'VROUTE_SLOW_ROUNDS=30', 'PD5ROUTE_REGION_ROUNDS=40', 'PD4ROUTE_REFINE_ITERS=6']
 
-    def check(cond, what):
+
+class SelfTest:
+    """The self test of the flow, on made-up runs and on a small synthetic design."""
+
+    def __init__(self):
+        """Starts with nothing failed."""
+        self.ok = True
+
+    def check(self, cond, what):
         """Prints one check's result and notes a failure."""
-        nonlocal ok
         print(('  ok   ' if cond else '  FAIL ') + what)
-        ok = ok and cond
+        self.ok = self.ok and cond
 
-    recs = [{'name': 'base', 'status': 'OK', 'of': '22', 'max': '2', 'wl': '100'},
-            {'name': 'repair', 'status': 'OK', 'of': '22', 'max': '2', 'wl': '90'},
-            {'name': 'late_rough', 'status': 'OK', 'of': '0', 'max': '0', 'wl': '120'},
-            {'name': 'late_repair', 'status': 'DISAGREE', 'of': '0', 'max': '0', 'wl': '80'}]
-    b = best_of(recs)
-    check(b is not None and b['name'] == 'late_rough', 'selection: overflow first, then max, then wirelength, among '
-          'candidates that passed their checks only')
-    check(best_of(recs[1:2])['name'] == 'repair' and best_of(recs[3:]) is None,
-          'selection: a single candidate; nothing kept when none passed')
-    # end to end on a small synthetic design: route it, then the flow from that route
-    router = './pd39route'
-    for cand in sorted((f for f in os.listdir(GR) if re.fullmatch(r'pd39route(\.p\d+\w*)?', f)), reverse=True):
-        if os.access(os.path.join(GR, cand), os.X_OK):
-            router = './' + cand
-            break
-    short = ['VROUTE_FAST_ROUNDS=6', 'VROUTE_SLOW_ROUNDS=30', 'PD5ROUTE_REGION_ROUNDS=40', 'PD4ROUTE_REFINE_ITERS=6']
-    with tempfile.TemporaryDirectory(prefix='hotspot_flow_') as tmp:
-        if ' ' in tmp:
-            print('  skip end-to-end: the temporary folder has a space in its path')
-            return ok
+    def selection(self):
+        """The choice of the kept candidate."""
+        recs = [{'name': 'base', 'status': 'OK', 'of': '22', 'max': '2', 'wl': '100'},
+                {'name': 'repair', 'status': 'OK', 'of': '22', 'max': '2', 'wl': '90'},
+                {'name': 'late_rough', 'status': 'OK', 'of': '0', 'max': '0', 'wl': '120'},
+                {'name': 'late_repair', 'status': 'DISAGREE', 'of': '0', 'max': '0', 'wl': '80'}]
+        b = best_of(recs)
+        self.check(b is not None and b['name'] == 'late_rough', 'selection: overflow first, then max, then wirelength, among '
+                   'candidates that passed their checks only')
+        self.check(best_of(recs[1:2])['name'] == 'repair' and best_of(recs[3:]) is None,
+                   'selection: a single candidate; nothing kept when none passed')
+
+    def route_synthetic(self, tmp, router):
+        """Makes the small synthetic design and routes it: the design's path."""
         gr = os.path.join(tmp, 'residue.gr')
         with open(gr, 'w') as f:
             subprocess.run([sys.executable, os.path.join(GR, '..', 'perf', 'gen_synth.py'), '60', '60', '4', '2200', '11'],
                            stdout=f, check=True)
         jobs = os.path.join(tmp, 'first.jobs')
         with open(jobs, 'w') as f:
-            f.write(' '.join(['first', gr, router] + DEFAULT_SETTINGS + short) + '\n')
+            f.write(' '.join(['first', gr, router] + DEFAULT_SETTINGS + SHORT_RUN) + '\n')
         subprocess.run([os.path.join(GR, 'run_batch.sh'), jobs, tmp], cwd=GR, stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, check=True)
         first = parse_summary(open(jobs + '.summary').readline())
-        check(first.get('status') == 'OK' and int(first['of']) > 0, f"the synthetic design ends above zero ({first.get('of')})")
+        self.check(first.get('status') == 'OK' and int(first['of']) > 0, f"the synthetic design ends above zero ({first.get('of')})")
+        return gr
+
+    def end_to_end(self, tmp):
+        """The flow from a route of the synthetic design: its candidates, the kept one and flow.tsv."""
+        router = newest_router()
+        gr = self.route_synthetic(tmp, router)
         out = os.path.join(tmp, 'best.route')
         best, recs, _ = flow(gr, os.path.join(tmp, 'first.route.gz'), os.path.join(tmp, 'work'), out=out, router=router,
-                             sets=short, cg_args='--margin 4 --rounds 4 --spare 2 --union --time 60',
+                             sets=SHORT_RUN, cg_args='--margin 4 --rounds 4 --spare 2 --union --time 60',
                              log=lambda s: print('    ' + s))
         names = [r['name'] for r in recs]
-        check(names[0] == 'base' and any(n.startswith('late_') for n in names),
-              'the flow scores the base and runs the late stages from at least one start: ' + ', '.join(names))
-        check(best is not None and key(best) <= key(recs[0]) and os.path.exists(out),
-              f"the kept candidate is no worse than the base ({best['of'] if best else '?'} vs {recs[0]['of']}) and --out "
-              'is written')
+        self.check(names[0] == 'base' and any(n.startswith('late_') for n in names),
+                   'the flow scores the base and runs the late stages from at least one start: ' + ', '.join(names))
+        self.check(best is not None and key(best) <= key(recs[0]) and os.path.exists(out),
+                   f"the kept candidate is no worse than the base ({best['of'] if best else '?'} vs {recs[0]['of']}) and --out "
+                   'is written')
         rescored = score(gr, out, 'out') if best else {}
-        check(bool(best) and rescored.get('status') == 'OK' and rescored['of'] == best['of'],
-              '--out re-scores as the kept candidate (gr_verify = eval2008.pl, legal)')
+        self.check(bool(best) and rescored.get('status') == 'OK' and rescored['of'] == best['of'],
+                   '--out re-scores as the kept candidate (gr_verify = eval2008.pl, legal)')
         rows = [ln.split('\t') for ln in open(os.path.join(tmp, 'work', 'flow.tsv')).read().splitlines()[1:]
                 if not ln.startswith('#')]
-        check(len(rows) == len(recs) and sum(r[-1] == 'kept' for r in rows) == 1, 'flow.tsv lists every candidate, one kept')
-    return ok
+        self.check(len(rows) == len(recs) and sum(r[-1] == 'kept' for r in rows) == 1, 'flow.tsv lists every candidate, one kept')
+
+
+def newest_router():
+    """The newest pd39route built in gr/, for the self test."""
+    for cand in sorted((f for f in os.listdir(GR) if re.fullmatch(r'pd39route(\.p\d+\w*)?', f)), reverse=True):
+        if os.access(os.path.join(GR, cand), os.X_OK):
+            return './' + cand
+    return './pd39route'
+
+
+def selftest():
+    """The self test: the selection, then the whole flow on a small synthetic design."""
+    test = SelfTest()
+    test.selection()
+    with tempfile.TemporaryDirectory(prefix='hotspot_flow_') as tmp:
+        if ' ' in tmp:
+            print('  skip end-to-end: the temporary folder has a space in its path')
+        else:
+            test.end_to_end(tmp)
+    return test.ok
 
 
 def main():

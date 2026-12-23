@@ -461,61 +461,64 @@ inline void testFastReadersMatchIostream() {
   std::remove(net.c_str());
 }
 
-// Part 131: per-net time. A clock inside another on the same thread counts
-// nothing; the outer one counts the whole span in its own kind; a net
-// outside the table and a null net are ignored; with the table off, clocks
-// do nothing at all.
-inline void testNetClock() {
-  std::vector<Net> fake(3);
-  const Net *savedBase = gNetBase;
-  std::vector<std::array<float, 4>> saved;
-  saved.swap(gNetTime);
-  // Part 133: spin for 2 ms of this thread's CPU time (an elapsed-time spin can get less CPU than that on
-  // a loaded machine, now that the clock counts CPU time)
-  auto spin = [] {
-    const double t = threadCpuSeconds();
-    while (threadCpuSeconds() - t < 0.002) {
-    }
-  };
+/// Spins for 2 ms of this thread's CPU time (Part 133: an elapsed-time spin can get less CPU than that on a loaded
+/// machine, now that the net clock counts CPU time).
+inline void spinTwoMs() {
+  const double t = threadCpuSeconds();
+  while (threadCpuSeconds() - t < 0.002) {
+  }
+}
+
+/// Per-net time: a clock inside another on the same thread counts nothing; the outer one counts the whole span in its
+/// own kind; a net outside the table and a null net are ignored; with the table off, clocks do nothing at all.
+inline void testNetClockNesting(const std::vector<Net> &fake) {
   {
     NetClock off(&fake[0], kNtMaze);
-    spin();
+    spinTwoMs();
   }
-  bool offOk = gNetTime.empty();
+  const bool offOk = gNetTime.empty();
   gNetBase = fake.data();
   gNetTime.assign(fake.size(), std::array<float, 4>{0, 0, 0, 0});
   {
     NetClock outer(&fake[1], kNtLayer);
-    spin();
+    spinTwoMs();
     {
       NetClock inner(&fake[2], kNtMaze);
-      spin();
+      spinTwoMs();
     }
   }
   {
     NetClock none(nullptr, kNt3D);
-    spin();
+    spinTwoMs();
   }
   addNetTime(&fake[0], kNtPattern, 0.5);
-  bool ok = gNetTime[1][kNtLayer] >= 0.004f && gNetTime[2][kNtMaze] == 0.0f && gNetTime[0][kNtPattern] == 0.5f &&
-            gNetTime[0][kNtMaze] == 0.0f && tNetClockDepth == 0;
-  gNetTime.swap(saved);
-  gNetBase = savedBase;
-  // Part 133: CPU time, not elapsed -- 50 ms asleep inside a clock records
-  // (nearly) nothing; the old elapsed-time clock recorded 0.05 s
-  gNetBase = fake.data();
-  saved.swap(gNetTime);
+  const bool ok = gNetTime[1][kNtLayer] >= 0.004f && gNetTime[2][kNtMaze] == 0.0f &&
+                  gNetTime[0][kNtPattern] == 0.5f && gNetTime[0][kNtMaze] == 0.0f && tNetClockDepth == 0;
+  check(offOk, "per-net time: with the table off a clock records nothing");
+  check(ok, "per-net time: the outer clock counts both spans in its kind, the nested one nothing; explicit shares add");
+}
+
+/// Per-net time is CPU time, not elapsed (Part 133): 50 ms asleep inside a clock records (nearly) nothing; the old
+/// elapsed-time clock recorded 0.05 s.
+inline void testNetClockAsleep(const std::vector<Net> &fake) {
   gNetTime.assign(fake.size(), std::array<float, 4>{0, 0, 0, 0});
   {
     NetClock nap(&fake[0], kNtMaze);
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
   }
-  bool cpuOnly = gNetTime[0][kNtMaze] < 0.01f;
+  check(gNetTime[0][kNtMaze] < 0.01f, "per-net time is thread CPU time: 50 ms asleep records under 10 ms");
+}
+
+/// Part 131: per-net time, on a table of its own; the run's table is put back afterwards.
+inline void testNetClock() {
+  const std::vector<Net> fake(3);
+  const Net *savedBase = gNetBase;
+  std::vector<std::array<float, 4>> saved;
+  saved.swap(gNetTime);
+  testNetClockNesting(fake);
+  testNetClockAsleep(fake);
   gNetTime.swap(saved);
   gNetBase = savedBase;
-  check(offOk, "per-net time: with the table off a clock records nothing");
-  check(ok, "per-net time: the outer clock counts both spans in its kind, the nested one nothing; explicit shares add");
-  check(cpuOnly, "per-net time is thread CPU time: 50 ms asleep records under 10 ms");
 }
 
 // Part 127: concurrent work runs on the persistent pool. runOnThreads calls

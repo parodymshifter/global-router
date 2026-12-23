@@ -225,6 +225,32 @@ class Design:
         return not self.ready and not self.running
 
 
+def launch(ex, runner, designs, jobs, running, order, stagger):
+    """Starts the next runs until `jobs` are running or none is ready, noting each in `running` and `order`."""
+    while len(running) < jobs:
+        cand = [(d, it) for d in designs for it in d.ready]
+        if not cand:
+            break
+        d, it = min(cand, key=lambda c: (c[1][0], -c[0].estimate(), c[0].index))
+        d.ready.remove(it)
+        d.running += 1
+        if d.t0 is None:
+            d.t0 = time.time()
+        if running and stagger:
+            time.sleep(stagger)
+        order.append((d.tag, it[1]))
+        running[ex.submit(runner, d, it, jobs)] = d, it
+
+
+def collect(running, f, jobs):
+    """Takes a finished run off `running`; ends its design's portfolio if it was the last."""
+    d, it = running.pop(f)
+    d.running -= 1
+    d.ended(it, f.result())
+    if d.done():
+        d.result = finish(d.work, d.tag, d.recs, d.t0, jobs, d.out, d.log)
+
+
 def schedule(designs, jobs, log=print, runner=None, stagger=6.0):
     """Run every design's portfolio through one queue of `jobs` router slots (Part 255).
 
@@ -243,29 +269,12 @@ def schedule(designs, jobs, log=print, runner=None, stagger=6.0):
     running = {}
     order = []  # (design tag, label) in launch order, for the self-test
     with ThreadPoolExecutor(jobs) as ex:
-        while True:
-            while len(running) < jobs:
-                cand = [(d, it) for d in designs for it in d.ready]
-                if not cand:
-                    break
-                d, it = min(cand, key=lambda c: (c[1][0], -c[0].estimate(), c[0].index))
-                d.ready.remove(it)
-                d.running += 1
-                if d.t0 is None:
-                    d.t0 = time.time()
-                if running and stagger:
-                    time.sleep(stagger)
-                order.append((d.tag, it[1]))
-                running[ex.submit(runner, d, it, jobs)] = d, it
-            if not running:
-                break
+        launch(ex, runner, designs, jobs, running, order, stagger)
+        while running:
             finished, _ = wait(running, return_when=FIRST_COMPLETED)
             for f in finished:
-                d, it = running.pop(f)
-                d.running -= 1
-                d.ended(it, f.result())
-                if d.done():
-                    d.result = finish(d.work, d.tag, d.recs, d.t0, jobs, d.out, d.log)
+                collect(running, f, jobs)
+            launch(ex, runner, designs, jobs, running, order, stagger)
     return order
 
 

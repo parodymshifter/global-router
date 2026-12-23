@@ -74,63 +74,65 @@ def dijkstra(inst):
     return math.inf, pops
 
 
-def delta_stepping(inst, delta):
-    """Simulates delta-stepping: edges scanned per phase, their sum, nodes settled, and the cost found."""
-    adj = inst['adj']
-    dist = {}
-    buckets = {}
+class DeltaStepping:
+    """One simulated delta-stepping search: nodes are settled bucket by bucket, each `delta` wide."""
 
-    def relax(u, d):
+    def __init__(self, inst, delta):
+        """Starts with the sources in the first bucket."""
+        self.adj, self.delta = inst['adj'], delta
+        self.dist, self.buckets = {}, {}
+        self.phases = []  # edges scanned in each parallel phase
+        for s in inst['src']:
+            self.relax(s, 0.0)
+
+    def relax(self, u, d):
         """Lowers node u's distance to d, moving it to its new bucket."""
-        old = dist.get(u, math.inf)
+        old = self.dist.get(u, math.inf)
         if d < old:
             if old < math.inf:
-                buckets.get(int(old // delta), set()).discard(u)
-            dist[u] = d
-            buckets.setdefault(int(d // delta), set()).add(u)
+                self.buckets.get(int(old // self.delta), set()).discard(u)
+            self.dist[u] = d
+            self.buckets.setdefault(int(d // self.delta), set()).add(u)
 
-    for s in inst['src']:
-        relax(s, 0.0)
-    phases, work, settled = [], 0, 0
-    best_sink = math.inf
-    while buckets:
-        i = min(k for k, v in buckets.items() if v) if any(buckets.values()) else None
-        if i is None:
-            break
+    def scan(self, nodes, light):
+        """One phase: relaxes the light (cost at most delta) or the heavy edges of the nodes."""
+        scanned = 0
+        for v in nodes:
+            dv = self.dist[v]
+            for u, c in self.adj[v]:
+                if (c <= self.delta) == light:
+                    scanned += 1
+                    self.relax(u, dv + c)
+        self.phases.append(scanned)
+
+    def settle(self, i):
+        """Empties bucket i: light edges until it stays empty, then the heavy edges once; returns the nodes settled."""
+        S = set()
+        while self.buckets.get(i):
+            R = self.buckets.pop(i)
+            S |= R
+            self.scan(R, True)
+        self.scan(S, False)
+        self.buckets = {k: v for k, v in self.buckets.items() if v}
+        return S
+
+
+def delta_stepping(inst, delta):
+    """Simulates delta-stepping: edges scanned per phase, their sum, nodes settled, and the cost found."""
+    search = DeltaStepping(inst, delta)
+    settled, best_sink = 0, math.inf
+    while search.buckets:
+        i = min(search.buckets)
         if best_sink < i * delta:  # the cheapest sink is settled: stop, as the router does
             break
-        S = set()
-        while buckets.get(i):
-            R = buckets.pop(i)
-            S |= R
-            ph = 0
-            for v in R:
-                dv = dist[v]
-                for u, c in adj[v]:
-                    if c <= delta:
-                        ph += 1
-                        relax(u, dv + c)
-            phases.append(ph)
-            work += ph
-        ph = 0
-        for v in S:
-            dv = dist[v]
-            for u, c in adj[v]:
-                if c > delta:
-                    ph += 1
-                    relax(u, dv + c)
-        phases.append(ph)
-        work += ph
+        S = search.settle(i)
         settled += len(S)
-        for v in S:
-            if v in inst['snk']:
-                best_sink = min(best_sink, dist[v])
-        buckets = {k: v for k, v in buckets.items() if v}
-    return phases, work, settled, best_sink
+        best_sink = min([best_sink] + [search.dist[v] for v in S if v in inst['snk']])
+    return search.phases, sum(search.phases), settled, best_sink
 
 
-def main():
-    """The command line: simulates every dumped search and prints the speedups."""
+def parse_args():
+    """The command line."""
     ap = argparse.ArgumentParser()
     ap.add_argument('pattern')
     ap.add_argument('--threads', type=int, default=8)
@@ -138,36 +140,46 @@ def main():
     ap.add_argument('--edge-ns', type=float, default=60.0)
     ap.add_argument('--pop-ns', type=float, default=150.0)
     ap.add_argument('--limit', type=int, default=0)
-    a = ap.parse_args()
+    return ap.parse_args()
+
+
+def simulate_file(f, a, totals):
+    """Simulates one dumped search for each bucket width, adds to totals and prints its line: (whether the found cost is
+    reproduced, the sequential time)."""
+    inst = load(f)
+    d, dpops = dijkstra(inst)
+    ok = abs(d - inst['C']) <= 1e-9 * max(1.0, inst['C'])
+    cs = sorted(inst['costs'])
+    med = cs[len(cs) // 2]
+    seq = inst['pops'] * a.pop_ns * 1e-9
+    line = f'{f.rsplit("/", 1)[-1]}: box {inst["w"]}x{inst["h"]}, A* pops {inst["pops"]}, Dijkstra pops {dpops}, cost {"ok" if ok else "MISMATCH"}'
+    for name, delta in [('med', med), ('4med', 4 * med), ('C/100', inst['C'] / 100), ('C/20', inst['C'] / 20)]:
+        if not delta > 0:
+            continue
+        phases, work, _, _ = delta_stepping(inst, delta)
+        par = sum(math.ceil(p / a.threads) * a.edge_ns * 1e-9 + a.sync_us * 1e-6 for p in phases)
+        t = totals.setdefault(name, [0.0, 0, 0])
+        t[0] += par
+        t[1] += len(phases)
+        t[2] += work
+        line += f'; {name}: {len(phases)} phases, {work} edges, x{seq / par:.2f}'
+    print('  ' + line)
+    return ok, seq
+
+
+def main():
+    """The command line: simulates every dumped search and prints the speedups."""
+    a = parse_args()
     files = sorted(glob.glob(a.pattern), key=lambda f: int(f.rsplit('.', 2)[-2]))
     if a.limit:
         files = files[:: max(1, len(files) // a.limit)][: a.limit]
-    totals = {}
-    seq_total = 0.0
-    bad = 0
     print(f'{len(files)} instances; threads {a.threads}, sync {a.sync_us} us, edge {a.edge_ns} ns, pop {a.pop_ns} ns')
+    totals, good, seq_total = {}, 0, 0.0
     for f in files:
-        inst = load(f)
-        d, dpops = dijkstra(inst)
-        ok = abs(d - inst['C']) <= 1e-9 * max(1.0, inst['C'])
-        bad += not ok
-        cs = sorted(inst['costs'])
-        med = cs[len(cs) // 2]
-        seq = inst['pops'] * a.pop_ns * 1e-9
+        ok, seq = simulate_file(f, a, totals)
+        good += ok
         seq_total += seq
-        line = f'{f.rsplit("/", 1)[-1]}: box {inst["w"]}x{inst["h"]}, A* pops {inst["pops"]}, Dijkstra pops {dpops}, cost {"ok" if ok else "MISMATCH"}'
-        for name, delta in [('med', med), ('4med', 4 * med), ('C/100', inst['C'] / 100), ('C/20', inst['C'] / 20)]:
-            if not delta > 0:
-                continue
-            phases, work, settled, sink = delta_stepping(inst, delta)
-            par = sum(math.ceil(p / a.threads) * a.edge_ns * 1e-9 + a.sync_us * 1e-6 for p in phases)
-            t = totals.setdefault(name, [0.0, 0, 0])
-            t[0] += par
-            t[1] += len(phases)
-            t[2] += work
-            line += f'; {name}: {len(phases)} phases, {work} edges, x{seq / par:.2f}'
-        print('  ' + line)
-    print(f'\ncost check: {len(files) - bad} of {len(files)} reproduce the found cost')
+    print(f'\ncost check: {good} of {len(files)} reproduce the found cost')
     for name, (par, nph, work) in totals.items():
         print(f'Delta {name}: phases {nph}, edges {work}, modelled speedup over the sequential A* x{seq_total / par:.2f}')
 

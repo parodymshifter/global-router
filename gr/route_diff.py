@@ -17,24 +17,33 @@ def nets(path):
         for ln, line in enumerate(f, 1):
             s = line.strip()
             if s == '(':
-                if segs is not None or name is None:
-                    raise ValueError(f'{path}:{ln}: "(" without a net name before it')
+                _check_start(name, segs, f'{path}:{ln}')
                 segs = []
             elif s == ')':
-                if segs is None:
-                    raise ValueError(f'{path}:{ln}: ")" without "("')
-                if name in out:
-                    raise ValueError(f'{path}:{ln}: net {name} routed twice')
+                _check_end(out, name, segs, f'{path}:{ln}')
                 out[name] = segs
                 name, segs = None, None
-            elif segs is None:
-                if s:
-                    name = s
+            elif s and segs is None:
+                name = s
             elif s:
                 segs.append(s)
     if segs is not None:
         raise ValueError(f'{path}: net {name} has no ")"')
     return out
+
+
+def _check_start(name, segs, where):
+    """Stops if a "(" at `where` does not follow a net's name."""
+    if segs is not None or name is None:
+        raise ValueError(f'{where}: "(" without a net name before it')
+
+
+def _check_end(out, name, segs, where):
+    """Stops if a ")" at `where` ends no net, or a net already read."""
+    if segs is None:
+        raise ValueError(f'{where}: ")" without "("')
+    if name in out:
+        raise ValueError(f'{where}: net {name} routed twice')
 
 
 def diff(old_path, new_path, out_path):

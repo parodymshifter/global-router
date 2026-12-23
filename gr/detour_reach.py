@@ -146,6 +146,35 @@ def classify_path(path):
     return OTHER if seen & 3 == 3 or seen & 12 == 12 else MONO
 
 
+def _component_count(adj):
+    """How many connected pieces the graph has."""
+    seen, comps = set(), 0
+    for v in adj:
+        if v in seen:
+            continue
+        comps += 1
+        seen.add(v)
+        stack = [v]
+        while stack:
+            new = [w for w in adj[stack.pop()] if w not in seen]
+            seen.update(new)
+            stack += new
+    return comps
+
+
+def _path_from(adj, key, s, w, used):
+    """The path that leaves key tile s towards w, up to the next key tile; its edges are added to used."""
+    path, prev, cur = [s], s, w
+    used.add((s, w) if s < w else (w, s))
+    while True:
+        path.append(cur)
+        if cur in key:
+            return path
+        nxt = adj[cur][0] if adj[cur][0] != prev else adj[cur][1]
+        used.add((cur, nxt) if cur < nxt else (nxt, cur))
+        prev, cur = cur, nxt
+
+
 def classify_net(edges, pins):
     """(net class, [path classes], wire length, Manhattan length of its paths)."""
     adj = defaultdict(list)
@@ -155,51 +184,24 @@ def classify_net(edges, pins):
     if not adj:
         return None
     # a connected tree has |V| - 1 edges; more means a cycle
-    seen, stack, comps = set(), [], 0
-    for v in adj:
-        if v in seen:
-            continue
-        comps += 1
-        seen.add(v)
-        stack.append(v)
-        while stack:
-            u = stack.pop()
-            for w in adj[u]:
-                if w not in seen:
-                    seen.add(w)
-                    stack.append(w)
-    if len(edges) > len(adj) - comps:
+    if len(edges) > len(adj) - _component_count(adj):
         return CYCLIC, [], len(edges), 0
     key = {v for v in adj if len(adj[v]) != 2 or v in pins}
     used, classes, manh = set(), [], 0
     for s in key:
         for w in adj[s]:
-            e = (s, w) if s < w else (w, s)
-            if e in used:
+            if ((s, w) if s < w else (w, s)) in used:
                 continue
-            path, prev, cur = [s], s, w
-            used.add(e)
-            while True:
-                path.append(cur)
-                if cur in key:
-                    break
-                nxt = adj[cur][0] if adj[cur][0] != prev else adj[cur][1]
-                used.add((cur, nxt) if cur < nxt else (nxt, cur))
-                prev, cur = cur, nxt
+            path = _path_from(adj, key, s, w, used)
             classes.append(classify_path(path))
             manh += abs(path[0][0] - path[-1][0]) + abs(path[0][1] - path[-1][1])
     return max(classes), classes, len(edges), manh
 
 
-def main(argv):
-    """The command line: classifies the detours of a routed design and prints the table."""
-    if len(argv) < 4:
-        raise SystemExit(__doc__)
-    top = 0
-    if '--top' in argv:
-        top = int(argv[argv.index('--top') + 1])
-    g, nets = read_design(argv[1])
-    nt = read_net_times(argv[3])
+def _nets_with_times(design, times):
+    """The design's grid and nets, and the net times that go with them."""
+    g, nets = read_design(design)
+    nt = read_net_times(times)
     if len(nt) != len(nets):  # PD39ROUTE_SKIP_GIANT (Part 212) drops nets above 1000 pins from the router's order
         kept = [n for n in nets if n[2] <= 1000]
         if len(kept) == len(nt):
@@ -207,42 +209,59 @@ def main(argv):
             nets = kept
     if len(nt) != len(nets):
         raise SystemExit('net times hold %d nets, the design %d' % (len(nt), len(nets)))
+    return g, nets, nt
+
+
+def _print_classes(rows, path_n, nt):
+    """Prints each class's nets, maze time and detour, and the counts of path classes; returns the maze time of all."""
+    mt = 0.0
+    for c in range(5):
+        mt += sum(r[0] for r in rows if r[2] == NAMES[c])
+    mt = mt or 1.0
+    for name in NAMES[:5]:
+        mine = [r for r in rows if r[2] == name]
+        t, wire, manh = sum(r[0] for r in mine), sum(r[3] for r in mine), sum(r[4] for r in mine)
+        print('  %-10s %8d nets (%5.1f%%)  maze %10.1f s (%5.1f%% of maze time)  wire over path Manhattan +%.1f%%' %
+              (name, len(mine), 100.0 * len(mine) / max(len(rows), 1), t, 100.0 * t / mt,
+               (wire / manh - 1) * 100 if manh else 0.0))
+    print('  paths: pattern %d, one-detour %d, monotone %d, other %d; all net time maze share %.4f' %
+          (*path_n, sum(t[1] for t in nt) / max(sum(sum(t) for t in nt), 1e-12)))
+    return mt
+
+
+def _print_top(rows, top, mt):
+    """Prints the `top` nets that took the most maze time."""
+    rows.sort(reverse=True)
+    acc = 0.0
+    for t, name, c, wire, manh in rows[:top]:
+        acc += t
+        print('  top %-14s %9.2f s (cum %5.1f%%) %-10s wire %d, path Manhattan %d' %
+              (name, t, 100.0 * acc / mt, c, wire, manh))
+
+
+def main(argv):
+    """The command line: classifies the detours of a routed design and prints the table."""
+    if len(argv) < 4:
+        raise SystemExit(__doc__)
+    top = int(argv[argv.index('--top') + 1]) if '--top' in argv else 0
+    g, nets, nt = _nets_with_times(argv[1], argv[3])
     maze = {nets[i][0]: (nt[i][1], i) for i in range(len(nets)) if nt[i][1] > 0}
-    total_maze = sum(t[1] for t in nt)
-    cls_n, cls_t, cls_wire, cls_manh = [0] * 5, [0.0] * 5, [0] * 5, [0] * 5
-    path_n = [0] * 4
-    found, rows = 0, []
+    path_n, rows = [0] * 4, []
     for name, segs in route_blocks(argv[2], maze):
-        r = classify_net(edges_2d(g, segs), nets[maze[name][1]][1])
+        t, i = maze[name]
+        r = classify_net(edges_2d(g, segs), nets[i][1])
         if r is None:
             continue
-        found += 1
         c, pcs, wire, manh = r
-        t = maze[name][0]
-        cls_n[c] += 1
-        cls_t[c] += t
-        cls_wire[c] += wire
-        cls_manh[c] += manh
         for p in pcs:
             path_n[p] += 1
         rows.append((t, name, NAMES[c], wire, manh))
     print('design %s: %d nets, %d maze-searched (maze %.1f s of %.1f s net time), %d with 2D wire in the route' %
           (os.path.basename(argv[1]), len(nets), len(maze), sum(v[0] for v in maze.values()),
-           sum(sum(t) for t in nt), found))
-    mt = sum(cls_t) or 1.0
-    for c in range(5):
-        detour = (cls_wire[c] / cls_manh[c] - 1) * 100 if cls_manh[c] else 0.0
-        print('  %-10s %8d nets (%5.1f%%)  maze %10.1f s (%5.1f%% of maze time)  wire over path Manhattan +%.1f%%' %
-              (NAMES[c], cls_n[c], 100.0 * cls_n[c] / max(found, 1), cls_t[c], 100.0 * cls_t[c] / mt, detour))
-    print('  paths: pattern %d, one-detour %d, monotone %d, other %d; all net time maze share %.4f' %
-          (path_n[0], path_n[1], path_n[2], path_n[3], (total_maze / max(sum(sum(t) for t in nt), 1e-12))))
+           sum(sum(t) for t in nt), len(rows)))
+    mt = _print_classes(rows, path_n, nt)
     if top:
-        rows.sort(reverse=True)
-        acc = 0.0
-        for t, name, c, wire, manh in rows[:top]:
-            acc += t
-            print('  top %-14s %9.2f s (cum %5.1f%%) %-10s wire %d, path Manhattan %d' %
-                  (name, t, 100.0 * acc / mt, c, wire, manh))
+        _print_top(rows, top, mt)
 
 
 def selftest():

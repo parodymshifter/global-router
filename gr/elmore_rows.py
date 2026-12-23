@@ -57,49 +57,68 @@ def layer_rc(env_path=os.path.join(HERE, 'standard25.env')):
             [float(x) for x in vals['PD39ROUTE_LAYER_C'].split(',')])
 
 
+class LibertyLines:
+    """What the lines of a Liberty file have said so far: the cell and pin being read, the delay table being read, and
+    the slopes and capacitances found."""
+
+    def __init__(self):
+        """Starts outside every cell."""
+        self.cell = self.pin = self.table = self.direction = None
+        self.idx2, self.rows = None, []
+        self.acc, self.caps = {}, {}
+
+    def head(self, s):
+        """Whether the line opens a cell, a pin or a delay table, or gives a pin's direction or capacitance; notes it."""
+        m = re.match(r'(cell|pin) \((\w+)\)', s)
+        if m and m.group(1) == 'cell':
+            self.cell, self.pin = m.group(2), None
+            return True
+        if m:
+            self.pin, self.direction = m.group(2), None
+            return True
+        m = re.match(r'direction\s*:\s*(\w+)', s)
+        if m:
+            self.direction = m.group(1)
+            return True
+        m = re.match(r'capacitance\s*:\s*([\d.eE+-]+)', s)
+        if m and self.cell and self.pin and self.direction == 'input':
+            self.caps.setdefault(self.cell, {})[self.pin] = float(m.group(1))
+            return True
+        m = re.match(r'(cell_rise|cell_fall)\s*\(', s)
+        if m:
+            self.table, self.idx2, self.rows = m.group(1), None, []
+        return bool(m)
+
+    def table_line(self, s):
+        """A line inside a delay table: its loads, its values, or its end."""
+        if s.startswith('index_2'):
+            self.idx2 = [float(v) for v in re.search(r'"([^"]*)"', s).group(1).split(',')]
+        elif s.startswith('values') or s.startswith('"'):
+            for q in re.findall(r'"([^"]*)"', s):
+                self.rows.append([float(v) for v in q.split(',')])
+        if s.endswith('}'):
+            self.end_table()
+
+    def end_table(self):
+        """Notes the slope of the table's middle row against the load."""
+        idx2, r = self.idx2, self.rows[len(self.rows) // 2] if self.rows else []
+        if idx2 and len(r) == len(idx2) and idx2[-1] > idx2[0]:
+            self.acc.setdefault((self.cell, self.pin), []).append(1000.0 * (r[-1] - r[0]) / (idx2[-1] - idx2[0]))
+        self.table = None
+
+
 def liberty(path):
     """({cell: {output pin: kOhm}}, {cell: {input pin: fF}}) -- drive resistance from the delay tables' slope against
     load (ns per fF x 1000 = kOhm; NanGate45: time 1 ns, capacitance 1 fF), input pin capacitance."""
-    acc, caps = {}, {}
-    cell = pin = table = direction = None
-    idx2, rows = None, []
+    lib = LibertyLines()
     for line in open(path):
         s = line.strip()
-        m = re.match(r'cell \((\w+)\)', s)
-        if m:
-            cell, pin = m.group(1), None
-            continue
-        m = re.match(r'pin \((\w+)\)', s)
-        if m:
-            pin, direction = m.group(1), None
-            continue
-        m = re.match(r'direction\s*:\s*(\w+)', s)
-        if m:
-            direction = m.group(1)
-            continue
-        m = re.match(r'capacitance\s*:\s*([\d.eE+-]+)', s)
-        if m and cell and pin and direction == 'input':
-            caps.setdefault(cell, {})[pin] = float(m.group(1))
-            continue
-        m = re.match(r'(cell_rise|cell_fall)\s*\(', s)
-        if m:
-            table, idx2, rows = m.group(1), None, []
-            continue
-        if table:
-            if s.startswith('index_2'):
-                idx2 = [float(v) for v in re.search(r'"([^"]*)"', s).group(1).split(',')]
-            elif s.startswith('values') or s.startswith('"'):
-                for q in re.findall(r'"([^"]*)"', s):
-                    rows.append([float(v) for v in q.split(',')])
-            if s.endswith('}'):
-                if idx2 and rows and len(rows[len(rows) // 2]) == len(idx2) and idx2[-1] > idx2[0]:
-                    r = rows[len(rows) // 2]
-                    acc.setdefault((cell, pin), []).append(1000.0 * (r[-1] - r[0]) / (idx2[-1] - idx2[0]))
-                table = None
+        if not lib.head(s) and lib.table:
+            lib.table_line(s)
     drive = {}
-    for (c, p), v in acc.items():
+    for (c, p), v in lib.acc.items():
         drive.setdefault(c, {})[p] = sum(v) / len(v)
-    return drive, caps
+    return drive, lib.caps
 
 
 def components(def_path):
@@ -323,89 +342,118 @@ def build(design_dir, slack_file, mode, out, K, kp, lib=LIBERTY, rc=None, tree=N
             + (f'; {len(gw)} weighted by the arc gradient, {len(cdown) - len(gw)} power term only' if gw is not None else ''))
 
 
-def selftest():
-    """A hand-made 3-layer design: two nets, one critical (class 3) with a known driver and sink, one with positive
-    slack (unlisted); the row matches the formula by hand."""
-    import tempfile
-    t = tempfile.mkdtemp()
-    d = os.path.join(t, 'tiny')
-    os.makedirs(d)
-    lib = os.path.join(t, 'tiny.lib')
-    open(lib, 'w').write('cell (BUF) {\n pin (A) {\n  direction : input;\n  capacitance : 2.0;\n }\n'
-                         ' pin (Z) {\n  direction : output;\n  timing () {\n   cell_rise (t) {\n'
-                         '    index_1 ("0.1, 0.2, 0.3");\n    index_2 ("0, 10");\n'
-                         '    values ("0.01, 0.03", \\\n     "0.02, 0.05", \\\n     "0.03, 0.07");\n   }\n  }\n }\n}\n')
-    # Part 277: u2 written the way OpenROAD's write_def does (indented); the sink's capacitance and the rows depend on it
-    open(os.path.join(d, 'tiny.def'), 'w').write('COMPONENTS 2 ;\n- u1 BUF ;\n    - u2 BUF + PLACED ( 0 0 ) N ;\nEND COMPONENTS\n')
-    open(os.path.join(d, 'tiny.cap'), 'w').write('3 4 4\n0.5 4 5 5 5 -1 -10 100 0.000001\n4200 4200 4200\n4200 4200 4200\n')
-    open(os.path.join(d, 'tiny.net'), 'w').write(
-        'a\n(\nu1/Z, -2e-10, [(0, 0, 0)]\nu2/A, -2e-10, [(0, 3, 1)]\n)\nb\n(\nu2/Z, 1e-10, [(0, 1, 1)]\nu1/A, 1e-10, [(0, 2, 1)]\n)\n')
-    out = os.path.join(t, 'tiny.rows')
+TEST_LIB = ('cell (BUF) {\n pin (A) {\n  direction : input;\n  capacitance : 2.0;\n }\n'
+            ' pin (Z) {\n  direction : output;\n  timing () {\n   cell_rise (t) {\n'
+            '    index_1 ("0.1, 0.2, 0.3");\n    index_2 ("0, 10");\n'
+            '    values ("0.01, 0.03", \\\n     "0.02, 0.05", \\\n     "0.03, 0.07");\n   }\n  }\n }\n}\n')
+TEST_NET = ('a\n(\nu1/Z, -2e-10, [(0, 0, 0)]\nu2/A, -2e-10, [(0, 3, 1)]\n)\n'
+            'b\n(\nu2/Z, 1e-10, [(0, 1, 1)]\nu1/A, 1e-10, [(0, 2, 1)]\n)\n')
+
+
+class TinyDesign:
+    """The self test's hand-made 3-layer design: two nets, one critical (class 3) with a known driver and sink, one with
+    positive slack (unlisted), and the numbers its rows are made of."""
+
     R, C = [3.0, 2.0, 1.0], [0.1, 0.2, 0.05]
-    build(d, 'none', 'min', out, 10.0, 1.0, lib, (R, C))
-    rows = [ln.split() for ln in open(out) if not ln.startswith('#')]
     rd = 1000.0 * (0.05 - 0.02) / 10.0           # the middle row's slope: 3 kOhm
     cdown = 2.0 * 1.0 + (3 + 1) * 2.1 * statistics.mean(C[1:]) / 2.0
-    want = [10.0 * 1.0 * (rd * C[ln] + R[ln] * cdown) + 1.0 * C[ln] / 0.2 for ln in range(3)]
-    ok = len(rows) == 1 and rows[0][0] == '0' and all(abs(float(rows[0][1 + ln]) - want[ln]) < 1e-3 * want[ln] for ln in range(3))
-    ok &= classes({0: -1.0, 1: -0.5, 2: -0.2, 3: -0.05, 4: 0.3}) == {0: 3, 1: 2, 2: 1}
-    # --tree: the same net, its one sink (pin 1) with the whole criticality; a second sink with no negative slack
-    # gets none, and a net whose sinks have none splits it equally
-    tr = os.path.join(t, 'tiny.tree')
-    build(d, 'none', 'min', out, 10.0, 1.0, lib, (R, C), tr)
-    lines = [ln.split() for ln in open(tr) if not ln.startswith('#')]
-    ok &= lines[0] == ['tree', f'{2.1:.9g}', '1'] and len(lines) == 2
-    ok &= lines[1][:4] == ['0', '10', f'{rd:.9g}', '1'] and lines[1][4:] == ['1', '2', '1']
-    open(os.path.join(d, 'tiny.net'), 'w').write(
-        'a\n(\nu1/Z, -2e-10, [(0, 0, 0)]\nu2/A, -2e-10, [(0, 3, 1)]\nu1/A, 1e-10, [(0, 1, 1)]\n)\n'
-        'b\n(\nu2/Z, -1e-10, [(0, 1, 1)]\nu1/A, 0, [(0, 2, 1)]\nu2/A, 1e-10, [(0, 2, 2)]\n)\n')
-    build(d, 'none', 'min', out, 10.0, 1.0, lib, (R, C), tr)
-    lines = [ln.split() for ln in open(tr) if not ln.startswith('#')]
+    cdown_b = 2.0 * 1.0 + 1 * 2.1 * statistics.mean(C[1:]) / 2.0  # net b: pins (1, 1) and (2, 1), one GCell of 2.1 um
+
+    def __init__(self, folder):
+        """Writes the design and its library into the folder."""
+        self.dir = os.path.join(folder, 'tiny')
+        os.makedirs(self.dir)
+        self.lib, self.out, self.tree = (os.path.join(folder, 'tiny.' + x) for x in ('lib', 'rows', 'tree'))
+        self.mult, self.grad = os.path.join(folder, 'tiny.mult'), os.path.join(folder, 'tiny.grad')
+        open(self.lib, 'w').write(TEST_LIB)
+        # Part 277: u2 written the way OpenROAD's write_def does (indented); the sink's capacitance and the rows depend on it
+        self.write('def', 'COMPONENTS 2 ;\n- u1 BUF ;\n    - u2 BUF + PLACED ( 0 0 ) N ;\nEND COMPONENTS\n')
+        self.write('cap', '3 4 4\n0.5 4 5 5 5 -1 -10 100 0.000001\n4200 4200 4200\n4200 4200 4200\n')
+        self.write('net', TEST_NET)
+
+    def write(self, ext, text):
+        """Writes the design's file with this extension."""
+        open(os.path.join(self.dir, 'tiny.' + ext), 'w').write(text)
+
+    def build(self, *tree, **more):
+        """Runs build on the design: ({net: its row}, the tree file's lines or [])."""
+        build(self.dir, 'none', 'min', self.out, 10.0, 1.0, self.lib, (self.R, self.C), *tree, **more)
+        rows = {int(ln.split()[0]): [float(x) for x in ln.split()[1:]] for ln in open(self.out) if not ln.startswith('#')}
+        return rows, [ln.split() for ln in open(self.tree) if not ln.startswith('#')] if tree else []
+
+    def want(self, w=1.0, power=1.0, cdown=cdown):
+        """The row by hand: timing weight w, power multiplier `power`, capacitance below the driver."""
+        return [10.0 * w * (self.rd * self.C[ln] + self.R[ln] * cdown) + power * 1.0 * self.C[ln] / 0.2 for ln in range(3)]
+
+
+def row_near(got, want):
+    """Whether a row matches the one worked out by hand, to one part in a thousand."""
+    return all(abs(got[ln] - want[ln]) < 1e-3 * want[ln] for ln in range(3))
+
+
+def selftest_tree(t):
+    """--tree: the one sink (pin 1) with the whole criticality; a second sink with no negative slack gets none, and a net
+    whose sinks have none splits it equally."""
+    _, lines = t.build(t.tree)
+    ok = lines[0] == ['tree', f'{2.1:.9g}', '1'] and len(lines) == 2
+    ok &= lines[1][:4] == ['0', '10', f'{t.rd:.9g}', '1'] and lines[1][4:] == ['1', '2', '1']
+    t.write('net', 'a\n(\nu1/Z, -2e-10, [(0, 0, 0)]\nu2/A, -2e-10, [(0, 3, 1)]\nu1/A, 1e-10, [(0, 1, 1)]\n)\n'
+            'b\n(\nu2/Z, -1e-10, [(0, 1, 1)]\nu1/A, 0, [(0, 2, 1)]\nu2/A, 1e-10, [(0, 2, 2)]\n)\n')
+    _, lines = t.build(t.tree)
+    t.write('net', TEST_NET)
     ok &= len(lines) == 3 and lines[1][3:] == ['2', '1', '2', '1', '2', '2', '0']
-    ok &= lines[2][3:] == ['2', '1', '2', '0.5', '2', '2', '0.5']
-    # --power-mult (Part 250): net 0's power part times its multiplier (2.5), the timing part unchanged; an unlisted net
-    # keeps 1, and a multiplier of 0 drops the power part
-    open(os.path.join(d, 'tiny.net'), 'w').write(
-        'a\n(\nu1/Z, -2e-10, [(0, 0, 0)]\nu2/A, -2e-10, [(0, 3, 1)]\n)\nb\n(\nu2/Z, 1e-10, [(0, 1, 1)]\nu1/A, 1e-10, [(0, 2, 1)]\n)\n')
+    return ok and lines[2][3:] == ['2', '1', '2', '0.5', '2', '2', '0.5']
+
+
+def selftest_power_mult(t):
+    """--power-mult (Part 250): net 0's power part times its multiplier (2.5), the timing part unchanged; an unlisted net
+    keeps 1, and a multiplier of 0 drops the power part."""
+    ok = True
     for mfile, pm in (('0 2.5\n', 2.5), ('# none\n1 3\n', 1.0), ('0 0\n', 0.0)):
-        mf = os.path.join(t, 'tiny.mult')
-        open(mf, 'w').write(mfile)
-        build(d, 'none', 'min', out, 10.0, 1.0, lib, (R, C), pmult=read_mult(mf))
-        got = [ln.split() for ln in open(out) if not ln.startswith('#')]
-        wantm = [10.0 * 1.0 * (rd * C[ln] + R[ln] * cdown) + pm * 1.0 * C[ln] / 0.2 for ln in range(3)]
-        okm = len(got) == 1 and all(abs(float(got[0][1 + ln]) - wantm[ln]) < 1e-3 * wantm[ln] for ln in range(3))
+        open(t.mult, 'w').write(mfile)
+        got, _ = t.build(pmult=read_mult(t.mult))
+        okm = list(got) == [0] and row_near(got[0], t.want(power=pm))
         if not okm:
-            print('elmore_rows selftest: --power-mult FAIL', mfile.strip(), got, wantm)
+            print('elmore_rows selftest: --power-mult FAIL', mfile.strip(), got, t.want(power=pm))
         ok &= okm
-    # --grad (Part 253): weights from the gradient file -- ref the q-quantile of the listed G (here 4), net 1 (positive
-    # slack, unclassed) weighted 1 and listed; net 0 (classed) weighted 1/4 with its own sink share; then net 0 left
-    # out of the file: its row is the power term alone and the tree skips it
-    gf = os.path.join(t, 'tiny.grad')
-    hpb = 1 * 2.1  # net b: pins (1, 1) and (2, 1), one GCell of 2.1 um
-    cdb = 2.0 * 1.0 + hpb * statistics.mean(C[1:]) / 2.0
+    return ok
+
+
+def selftest_grad(t):
+    """--grad (Part 253): weights from the gradient file -- ref the q-quantile of the listed G (here 4), net 1 (positive
+    slack, unclassed) weighted 1 and listed; net 0 (classed) weighted 1/4 with its own sink share; then net 0 left out of
+    the file: its row is the power term alone and the tree skips it. Part 254: ref at least 8 -- net 1's weight 4 / 8."""
+    ok = True
     for gtext, w0 in (('# x\n0 1 1\n1 4 4\n', 0.25), ('1 4 4\n', 0.0)):
-        open(gf, 'w').write(gtext)
-        build(d, 'none', 'min', out, 10.0, 1.0, lib, (R, C), tr, grad=gf)
-        got = {int(ln.split()[0]): [float(x) for x in ln.split()[1:]] for ln in open(out) if not ln.startswith('#')}
-        wa = [10.0 * w0 * (rd * C[ln] + R[ln] * cdown) + 1.0 * C[ln] / 0.2 for ln in range(3)]
-        wb = [10.0 * 1.0 * (rd * C[ln] + R[ln] * cdb) + 1.0 * C[ln] / 0.2 for ln in range(3)]
-        okg = sorted(got) == [0, 1] and all(abs(got[0][ln] - wa[ln]) < 1e-3 * wa[ln] for ln in range(3))
-        okg &= all(abs(got[1][ln] - wb[ln]) < 1e-3 * wb[ln] for ln in range(3))
-        tl = [ln.split() for ln in open(tr) if not ln.startswith('#')]
-        want_t = ([['0', f'{10 * w0:.9g}', f'{rd:.9g}', '1', '1', '2', '1']] if w0 else []) + \
-            [['1', '10', f'{rd:.9g}', '1', '1', '2', '1']]
+        open(t.grad, 'w').write(gtext)
+        got, tl = t.build(t.tree, grad=t.grad)
+        wa, wb = t.want(w0), t.want(cdown=t.cdown_b)
+        okg = sorted(got) == [0, 1] and row_near(got[0], wa) and row_near(got[1], wb)
+        want_t = ([['0', f'{10 * w0:.9g}', f'{t.rd:.9g}', '1', '1', '2', '1']] if w0 else []) + \
+            [['1', '10', f'{t.rd:.9g}', '1', '1', '2', '1']]
         okg &= tl[1:] == want_t
         if not okg:
             print('elmore_rows selftest: --grad FAIL', gtext.strip(), got, wa, wb, tl)
         ok &= okg
-    open(gf, 'w').write('1 4 4\n')  # Part 254: ref at least 8 -- net 1's weight 4 / 8
-    build(d, 'none', 'min', out, 10.0, 1.0, lib, (R, C), tr, grad=gf, gref=8.0)
-    tl = [ln.split() for ln in open(tr) if not ln.startswith('#')]
-    okr = tl[1:] == [['1', '5', f'{rd:.9g}', '1', '1', '2', '1']]
+    open(t.grad, 'w').write('1 4 4\n')
+    _, tl = t.build(t.tree, grad=t.grad, gref=8.0)
+    okr = tl[1:] == [['1', '5', f'{t.rd:.9g}', '1', '1', '2', '1']]
     if not okr:
         print('elmore_rows selftest: --grad-ref-min FAIL', tl)
-    ok &= okr
-    print('elmore_rows selftest:', 'pass' if ok else f'FAIL {rows} vs {want}')
+    return ok and okr
+
+
+def selftest():
+    """A hand-made 3-layer design (TinyDesign): each row and tree line matches the formula worked out by hand."""
+    import tempfile
+    t = TinyDesign(tempfile.mkdtemp())
+    rows, _ = t.build()
+    ok = list(rows) == [0] and row_near(rows[0], t.want())
+    ok &= classes({0: -1.0, 1: -0.5, 2: -0.2, 3: -0.05, 4: 0.3}) == {0: 3, 1: 2, 2: 1}
+    ok &= selftest_tree(t)
+    ok &= selftest_power_mult(t)
+    ok &= selftest_grad(t)
+    print('elmore_rows selftest:', 'pass' if ok else f'FAIL {rows} vs {t.want()}')
     return ok
 
 

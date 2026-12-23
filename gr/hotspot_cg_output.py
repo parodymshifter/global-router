@@ -61,32 +61,42 @@ def net_block(g, header, wire, pintiles):
     return '\n'.join(lines) + '\n!\n'
 
 
-def rebalance(g, gr_path, src, dst):
-    """Layer rebalancing of a route file: where a layer of a 2D edge is over capacity and another layer of the same
-    edge has room for a net, one net's wire on that edge moves to the layer with room (its vias rebuilt as in
-    net_block). Vias have no capacity in ISPD 2008, so every move takes that net's units off the overflow. Needed
-    after --out: re-wiring opens room on upper layers of edges whose bottom layer the base left over capacity
-    (bigblue4: 12 edges, 24 units)."""
-    t0 = time.time()
-    nl, sp = g['nl'], g['spacing']
+def layer_usage(g, route):
+    """The use of every 3D edge by a route file's wire."""
     use3 = defaultdict(int)
-    for name, _, segs in hm.nets_of(src):
+    for name, _, segs in hm.nets_of(route):
         w = g['width'].get(name, 1)
         for e in hm.edges_of(g, segs):
-            use3[e] += w + sp[e[3]]
-    before = sum(u - hm.cap_of(g, e) for e, u in use3.items() if u > hm.cap_of(g, e))
+            use3[e] += w + g['spacing'][e[3]]
+    return use3
+
+
+def total_overflow(g, use3):
+    """The units above capacity over every 3D edge."""
+    return sum(u - hm.cap_of(g, e) for e, u in use3.items() if u > hm.cap_of(g, e))
+
+
+def movable_wire(g, use3, room, route):
+    """The over-capacity edges that have room on another layer: {edge: the nets with wire on it}."""
+    want = {}
+    for e, u in use3.items():
+        if u > hm.cap_of(g, e) and any(room(e[:3] + (ln,)) > 0 for ln in range(g['nl']) if ln != e[3]):
+            want[e] = []
+    if want:
+        for name, _, segs in hm.nets_of(route):
+            for e in want.keys() & set(hm.edges_of(g, segs)):
+                want[e].append(name)
+    return want
+
+
+def layer_moves(g, use3, route):
+    """Moves wire off over-capacity layers while another layer of the edge has room, keeping use3 up to date:
+    {net: [(edge, the edge it moves to)]}."""
     def room(e):
         """The free capacity of an edge."""
         return hm.cap_of(g, e) - use3.get(e, 0)
-    want = {}
-    for e, u in use3.items():
-        if u > hm.cap_of(g, e) and any(room(e[:3] + (ln,)) > 0 for ln in range(nl) if ln != e[3]):
-            want[e] = []
-    if want:
-        for name, _, segs in hm.nets_of(src):
-            for e in set(hm.edges_of(g, segs)):
-                if e in want:
-                    want[e].append(name)
+    nl, sp = g['nl'], g['spacing']
+    want = movable_wire(g, use3, room, route)
     moves = defaultdict(list)
     for e in sorted(want):
         for name in want[e]:
@@ -99,7 +109,19 @@ def rebalance(g, gr_path, src, dst):
             use3[e] -= w + sp[e[3]]
             use3[to] += w + sp[to[3]]
             moves[name].append((e, to))
-    after = sum(u - hm.cap_of(g, e) for e, u in use3.items() if u > hm.cap_of(g, e))
+    return moves
+
+
+def rebalance(g, gr_path, src, dst):
+    """Layer rebalancing of a route file: where a layer of a 2D edge is over capacity and another layer of the same
+    edge has room for a net, one net's wire on that edge moves to the layer with room (its vias rebuilt as in
+    net_block). Vias have no capacity in ISPD 2008, so every move takes that net's units off the overflow. Needed
+    after --out: re-wiring opens room on upper layers of edges whose bottom layer the base left over capacity
+    (bigblue4: 12 edges, 24 units)."""
+    t0 = time.time()
+    use3 = layer_usage(g, src)
+    before = total_overflow(g, use3)
+    moves = layer_moves(g, use3, src)
     pins = pins_of(gr_path, g, moves) if moves else {}
     with open(dst, 'w') as f:
         for name, block, segs in hm.nets_of(src):
@@ -112,7 +134,7 @@ def rebalance(g, gr_path, src, dst):
                 wire.add(to)
             f.write(net_block(g, block.split('\n', 1)[0], wire, pins.get(name, {})))
     print(f'layer rebalancing: {sum(len(v) for v in moves.values())} wire edges of {len(moves)} nets moved to a layer with '
-          f'room; predicted 3D overflow {before} -> {after}; wrote {dst} ({time.time() - t0:.0f} s)', flush=True)
+          f'room; predicted 3D overflow {before} -> {total_overflow(g, use3)}; wrote {dst} ({time.time() - t0:.0f} s)', flush=True)
 
 
 def straight_runs(es):

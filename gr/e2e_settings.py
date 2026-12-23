@@ -233,51 +233,65 @@ class E2E:
                                                                          same_light, 'started after it ended' in e, same_res))
 
     def check_region_stage(self):
-        """Region-stage settings: each changes the stage's own trace or reaches it (dump headers)."""
-        work, off = self.work, self.off
-        # region-stage settings on the residue design: each changes the region stage's own trace.
-        base_res = self.run('residue', off, 'base')
-        rr0 = lines(base_res, 'region round ')
-        self.base_res, self.rr0 = base_res, rr0
+        """Region-stage settings on the residue design: each changes the stage's own trace or reaches it (dump headers)."""
+        self.base_res = self.run('residue', self.off, 'base')
+        self.rr0 = lines(self.base_res, 'region round ')
+        self.check_region_costs()
+        self.check_region_searches()
+        self.check_region_dump()
+        self.check_slow_tasks()
+
+    def check_region_costs(self):
+        """The region stage's cost settings: each changes the stage's own trace."""
         # (a Lagrangian step of 0.5 changes nothing on this small design in 40 rounds -- the region stage did receive
         # it, per its dump header -- so the check uses a strong step; the dump-header check below covers arrival)
         for var, val in [('PD39ROUTE_REGION_LAGRANGE', '20'), ('PD39ROUTE_REGION_DAMP', '0.5'),
                          ('PD39ROUTE_REGION_COOLDOWN', '1'), ('PD39ROUTE_REGION_WL_FLOOR', '0.2'),
                          ('PD39ROUTE_REGION_OVER', '0')]:
-            b = self.run('residue', {**off, var: val}, var.lower())
-            self.check(f'{var} changes the region stage', lines(b, 'region round ') != rr0 and len(rr0) > 0)
-        b = self.run('residue', {**off, 'PD39ROUTE_REGION_WALL_H': '8'}, 'wallh')
+            b = self.run('residue', {**self.off, var: val}, var.lower())
+            self.check(f'{var} changes the region stage', lines(b, 'region round ') != self.rr0 and len(self.rr0) > 0)
+
+    def check_region_searches(self):
+        """The region stage's search settings: the walled bound, the box evidence and the search trace."""
         def pops(t):
             """Total pops over the region rounds of a trace."""
             return sum(int(m.group(1)) for m in re.finditer(r'^region round \d+: .*?pops (\d+)\)', t, re.MULTILINE))
+        b = self.run('residue', {**self.off, 'PD39ROUTE_REGION_WALL_H': '8'}, 'wallh')
         self.check('PD39ROUTE_REGION_WALL_H runs in the region stage and cuts its search work',
-              any(' wall-h B 8 ' in ln for ln in lines(b, 'region round ')) and pops(b) < pops(base_res),
-              f'region pops {pops(b)} vs {pops(base_res)}')
-        b = self.run('residue', {**off, 'PD39ROUTE_REGION_BOX_EVIDENCE': '2'}, 'evidence')
+              any(' wall-h B 8 ' in ln for ln in lines(b, 'region round ')) and pops(b) < pops(self.base_res),
+              f'region pops {pops(b)} vs {pops(self.base_res)}')
+        b = self.run('residue', {**self.off, 'PD39ROUTE_REGION_BOX_EVIDENCE': '2'}, 'evidence')
         self.check('PD39ROUTE_REGION_BOX_EVIDENCE runs (box evidence in the region rounds)',
               any('box evidence: limited' in ln for ln in lines(b, 'region round ')))
-        b = self.run('residue', {**off, 'PD39ROUTE_SEARCH_TRACE': '1'}, 'searchtrace')
+        b = self.run('residue', {**self.off, 'PD39ROUTE_SEARCH_TRACE': '1'}, 'searchtrace')
         self.check('PD39ROUTE_SEARCH_TRACE counts the region searches',
               any(re.search(r' searches [1-9]', ln) for ln in lines(b, 'region round ')))
-        prefix = os.path.join(work, 'dump')
-        b = self.run('residue', {**off, 'PD39ROUTE_REGION_DUMP': prefix}, 'dump')
+
+    def dump_header(self, tag, settings):
+        """Runs the residue design with a region dump and these settings; the first line of the dump, '' if none."""
+        prefix = os.path.join(self.work, tag)
+        self.run('residue', {**self.off, 'PD39ROUTE_REGION_DUMP': prefix, **settings}, tag)
+        return open(prefix + '.A.txt').readline() if os.path.exists(prefix + '.A.txt') else ''
+
+    def check_region_dump(self):
+        """The region stage's dump: a line per round, and the cost settings in its header."""
+        prefix = os.path.join(self.work, 'dump')
+        b = self.run('residue', {**self.off, 'PD39ROUTE_REGION_DUMP': prefix}, 'dump')
         nR = 0
         if os.path.exists(prefix + '.A.txt'):
             nR = sum(1 for ln in open(prefix + '.A.txt') if ln.startswith('R '))
         self.check('PD39ROUTE_REGION_DUMP writes one R line per region round', nR > 0 and nR == len(lines(b, 'region round ')),
               f'{nR} R lines')
-        prefix2 = os.path.join(work, 'dumplag')
-        self.run('residue', {**off, 'PD39ROUTE_REGION_DUMP': prefix2, 'PD39ROUTE_REGION_LAGRANGE': '0.5'}, 'dumplag')
-        head = open(prefix2 + '.A.txt').readline() if os.path.exists(prefix2 + '.A.txt') else ''
+        head = self.dump_header('dumplag', {'PD39ROUTE_REGION_LAGRANGE': '0.5'})
         self.check('PD39ROUTE_REGION_LAGRANGE reaches the region stage (its dump header)', ' lagrange 0.5 ' in head, head.strip())
         # Part 179: the over-capacity cost reaches the region stage (its dump header), from the setting and from a variant
-        prefix4 = os.path.join(work, 'dumpover')
-        self.run('residue', {**off, 'PD39ROUTE_REGION_DUMP': prefix4, 'PD39ROUTE_REGION_OVER': '0.25'}, 'dumpover')
-        head = open(prefix4 + '.A.txt').readline() if os.path.exists(prefix4 + '.A.txt') else ''
+        head = self.dump_header('dumpover', {'PD39ROUTE_REGION_OVER': '0.25'})
         self.check('PD39ROUTE_REGION_OVER reaches the region stage (its dump header)', head.rstrip().endswith(' over 0.25'), head.strip())
-        # Part 192 (trace only): PD39ROUTE_SLOW_TASKS writes one B line per slow-tier batch, for every slow round run.
-        tfile = os.path.join(work, 'slowtasks.txt')
-        b = self.run('residue', {**off, 'PD39ROUTE_SLOW_TASKS': tfile}, 'slowtasks')
+
+    def check_slow_tasks(self):
+        """Part 192 (trace only): PD39ROUTE_SLOW_TASKS writes one B line per slow-tier batch, for every slow round run."""
+        tfile = os.path.join(self.work, 'slowtasks.txt')
+        b = self.run('residue', {**self.off, 'PD39ROUTE_SLOW_TASKS': tfile}, 'slowtasks')
         rounds = set()
         if os.path.exists(tfile):
             rounds = {ln.split()[1] for ln in open(tfile) if ln.startswith('B ')}
@@ -461,36 +475,56 @@ class E2E:
               len(rep) == 1 and any(ln.startswith('region A1 round 0 sequential') for ln in b.splitlines()) and same,
               (rep[0] if rep else 'no replay line') + ('' if same else ' -- ROUTES DIFFER'))
 
+    def same_routes(self, a, b):
+        """Whether the residue design's runs tagged a and b wrote the same bytes."""
+        ra, rb = (open(os.path.join(self.work, f'residue.{t}.route'), 'rb').read() for t in (a, b))
+        return ra == rb
+
     def check_region_batch(self):
         """PD39ROUTE_REGION_BATCH and its _UNTIL, _ADAPT, _ROUNDS, _MAX and _FALLBACK."""
-        work, off, rr0 = self.work, self.off, self.rr0
-        # PD39ROUTE_REGION_BATCH (Part 159): the round lines report batches; the same routes on 1 thread as on 8.
-        b = self.run('residue', {**off, 'PD39ROUTE_REGION_BATCH': '4,8'}, 'batch')
-        c = self.run('residue', {**off, 'PD39ROUTE_REGION_BATCH': '4,8', 'PD37ROUTE_THREADS': '1'}, 'batch1')
-        rb = [ln for ln in lines(b, 'region round ') if ' batched B 4 spread 8: ' in ln]
-        same = open(os.path.join(work, 'residue.batch.route'), 'rb').read() == open(os.path.join(work, 'residue.batch1.route'), 'rb').read()
+        self.check_batch_threads()
+        self.check_batch_until()
+        self.check_batch_box_rule()
+        self.check_batch_adapt()
+        self.check_batch_rounds()
+        self.check_batch_max()
+        self.check_batch_fallback()
+
+    def check_batch_threads(self):
+        """PD39ROUTE_REGION_BATCH (Part 159): the round lines report batches; the same routes on 1 thread as on 8."""
+        b = self.run('residue', {**self.off, 'PD39ROUTE_REGION_BATCH': '4,8'}, 'batch')
+        self.run('residue', {**self.off, 'PD39ROUTE_REGION_BATCH': '4,8', 'PD37ROUTE_THREADS': '1'}, 'batch1')
+        rl = lines(b, 'region round ')
+        rb = [ln for ln in rl if ' batched B 4 spread 8: ' in ln]
+        same = self.same_routes('batch', 'batch1')
         self.check('PD39ROUTE_REGION_BATCH batches the region rounds, the same routes on 1 and 8 threads',
-              len(rb) > 0 and len(rb) == len(lines(b, 'region round ')) and lines(b, 'region round ') != rr0 and same,
+              len(rb) > 0 and len(rb) == len(rl) and rl != self.rr0 and same,
               (rb[0][:150] if rb else 'no batched round line') + ('' if same else ' -- 1 AND 8 THREADS DIFFER'))
-        # PD39ROUTE_REGION_BATCH_UNTIL (Part 160): batched rounds before K only.
-        b = self.run('residue', {**off, 'PD39ROUTE_REGION_BATCH': '4,8', 'PD39ROUTE_REGION_BATCH_UNTIL': '3'}, 'batchuntil')
+
+    def check_batch_until(self):
+        """PD39ROUTE_REGION_BATCH_UNTIL (Part 160): batched rounds before K only."""
+        b = self.run('residue', {**self.off, 'PD39ROUTE_REGION_BATCH': '4,8', 'PD39ROUTE_REGION_BATCH_UNTIL': '3'}, 'batchuntil')
         rl = lines(b, 'region round ')
         self.check('PD39ROUTE_REGION_BATCH_UNTIL batches rounds before K only',
               len(rl) > 3 and all(' batched B ' in ln for ln in rl[:3]) and not any(' batched B ' in ln for ln in rl[3:]),
               f'{sum(" batched B " in ln for ln in rl)} of {len(rl)} rounds batched')
-        # the box conflict rule (Part 160): reported, carries more than the plain rule, the same on 1 and 8 threads.
-        b = self.run('residue', {**off, 'PD39ROUTE_REGION_BATCH': '4,8,1'}, 'batchbox')
-        c = self.run('residue', {**off, 'PD39ROUTE_REGION_BATCH': '4,8,1', 'PD37ROUTE_THREADS': '1'}, 'batchbox1')
+
+    def check_batch_box_rule(self):
+        """The box conflict rule (Part 160): reported, carries more than the plain rule, the same on 1 and 8 threads."""
         def carried(t):
             """Total nets carried over the region rounds of a trace."""
             return sum(int(m.group(1)) for ln in lines(t, 'region round ') for m in [re.search(r' carried (\d+)', ln)] if m)
-        plain = self.run('residue', {**off, 'PD39ROUTE_REGION_BATCH': '4,8'}, 'batch')
-        same = open(os.path.join(work, 'residue.batchbox.route'), 'rb').read() == open(os.path.join(work, 'residue.batchbox1.route'), 'rb').read()
+        b = self.run('residue', {**self.off, 'PD39ROUTE_REGION_BATCH': '4,8,1'}, 'batchbox')
+        self.run('residue', {**self.off, 'PD39ROUTE_REGION_BATCH': '4,8,1', 'PD37ROUTE_THREADS': '1'}, 'batchbox1')
+        plain = self.run('residue', {**self.off, 'PD39ROUTE_REGION_BATCH': '4,8'}, 'batch')
+        same = self.same_routes('batchbox', 'batchbox1')
         self.check('PD39ROUTE_REGION_BATCH box rule carries more nets, the same routes on 1 and 8 threads',
               any(' box rule: ' in ln for ln in lines(b, 'region round ')) and carried(b) > carried(plain) and same,
               f'carried {carried(b)} vs {carried(plain)}' + ('' if same else ' -- 1 AND 8 THREADS DIFFER'))
-        # PD39ROUTE_REGION_BATCH_ADAPT (Part 161): a batched stage that plateaus switches to sequential rounds.
-        b = self.run('residue', {**off, 'PD39ROUTE_REGION_BATCH': '4,8', 'PD39ROUTE_REGION_BATCH_ADAPT': '2',
+
+    def check_batch_adapt(self):
+        """PD39ROUTE_REGION_BATCH_ADAPT (Part 161): a batched stage that plateaus switches to sequential rounds."""
+        b = self.run('residue', {**self.off, 'PD39ROUTE_REGION_BATCH': '4,8', 'PD39ROUTE_REGION_BATCH_ADAPT': '2',
                             'PD12ROUTE_REGION_PLATEAU': '3'}, 'batchadapt')
         rl = lines(b, 'region round ')
         sw = [ln for ln in b.splitlines() if ln.startswith('region stage: batched rounds stopped improving')]
@@ -498,27 +532,32 @@ class E2E:
         self.check('PD39ROUTE_REGION_BATCH_ADAPT switches a plateaued batched stage to sequential rounds',
               len(sw) == 1 and 0 < k < len(rl) and not any(' batched B ' in ln for ln in rl[k:]),
               (sw[0][:120] if sw else 'no switch line') + f'; {k} batched then {len(rl) - k} sequential rounds')
-        # PD39ROUTE_REGION_BATCH_ROUNDS (Part 163): the batched stage gets F x the rounds (here 2 x 40), all batched.
-        b = self.run('residue', {**off, 'PD39ROUTE_REGION_BATCH': '4,8', 'PD39ROUTE_REGION_BATCH_ROUNDS': '2'}, 'batchrounds')
+
+    def check_batch_rounds(self):
+        """PD39ROUTE_REGION_BATCH_ROUNDS (Part 163): the batched stage gets F x the rounds (here 2 x 40), all batched."""
+        b = self.run('residue', {**self.off, 'PD39ROUTE_REGION_BATCH': '4,8', 'PD39ROUTE_REGION_BATCH_ROUNDS': '2'}, 'batchrounds')
         rl = lines(b, 'region round ')
         self.check('PD39ROUTE_REGION_BATCH_ROUNDS doubles the batched stage\'s rounds', region_rounds(b) == 80 and
               len(rl) == 80 and all(' batched B ' in ln for ln in rl), f'region rounds {region_rounds(b)}')
-        # PD39ROUTE_REGION_BATCH_MAX (Part 165): above it the stage runs sequentially -- the plain sequential routes.
-        b = self.run('residue', {**off, 'PD39ROUTE_REGION_BATCH': '4,8', 'PD39ROUTE_REGION_BATCH_ROUNDS': '2',
+
+    def check_batch_max(self):
+        """PD39ROUTE_REGION_BATCH_MAX (Part 165): above it the stage runs sequentially -- the plain sequential routes."""
+        b = self.run('residue', {**self.off, 'PD39ROUTE_REGION_BATCH': '4,8', 'PD39ROUTE_REGION_BATCH_ROUNDS': '2',
                             'PD39ROUTE_REGION_BATCH_MAX': '1'}, 'batchmax')
-        same = open(os.path.join(work, 'residue.batchmax.route'), 'rb').read() == open(os.path.join(work, 'residue.base.route'), 'rb').read()
+        same = self.same_routes('batchmax', 'base')
         self.check('PD39ROUTE_REGION_BATCH_MAX runs a stage entering above it sequentially (the sequential routes)',
               'sequential rounds (above PD39ROUTE_REGION_BATCH_MAX 1)' in b and
               not any(' batched B ' in ln for ln in lines(b, 'region round ')) and same, '' if same else 'ROUTES DIFFER')
-        # PD39ROUTE_REGION_BATCH_FALLBACK (Part 167): a batched stage that gains less than G reruns sequentially --
+
+    def check_batch_fallback(self):
+        """PD39ROUTE_REGION_BATCH_FALLBACK (Part 167): a batched stage that gains less than G reruns sequentially."""
         # with a G no stage can reach, the plain sequential routes; with G 1 a stage that beats its start keeps its
         # own (the batched routes).
-        b = self.run('residue', {**off, 'PD39ROUTE_REGION_BATCH': '4,8', 'PD39ROUTE_REGION_BATCH_FALLBACK': '1000000000'},
+        b = self.run('residue', {**self.off, 'PD39ROUTE_REGION_BATCH': '4,8', 'PD39ROUTE_REGION_BATCH_FALLBACK': '1000000000'},
                 'batchfb')
-        c = self.run('residue', {**off, 'PD39ROUTE_REGION_BATCH': '4,8', 'PD39ROUTE_REGION_BATCH_FALLBACK': '1'}, 'batchfb1')
+        c = self.run('residue', {**self.off, 'PD39ROUTE_REGION_BATCH': '4,8', 'PD39ROUTE_REGION_BATCH_FALLBACK': '1'}, 'batchfb1')
         rerun = [ln for ln in b.splitlines() if ln.startswith('region stage: ') and 'rerunning the stage with sequential' in ln]
-        same = open(os.path.join(work, 'residue.batchfb.route'), 'rb').read() == open(os.path.join(work, 'residue.base.route'), 'rb').read()
-        kept = open(os.path.join(work, 'residue.batchfb1.route'), 'rb').read() == open(os.path.join(work, 'residue.batch.route'), 'rb').read()
+        same, kept = self.same_routes('batchfb', 'base'), self.same_routes('batchfb1', 'batch')
         self.check('PD39ROUTE_REGION_BATCH_FALLBACK reruns a short batched stage sequentially (the sequential routes)',
               len(rerun) == 1 and any(' batched B ' in ln for ln in lines(b, 'region round ')) and same and kept and
               'rerunning the stage' not in c,
@@ -817,35 +856,39 @@ class E2E:
                            capture_output=True, text=True)
         self.check('a run without a seal says so in its log', p.returncode == 0 and 'settings: unsealed, ' in p.stderr)
 
+    def steps(self):
+        """Every group of checks, in the order they run (later ones reuse earlier runs)."""
+        return (self.check_slow_tier,
+                self.check_region_abort,
+                self.check_portfolio,
+                self.check_region_stage,
+                self.check_region_expmult,
+                self.check_cost_bidir,
+                self.check_price_seed,
+                self.check_round0_giant,
+                self.check_probe_spec,
+                self.check_refine_keep,
+                self.check_slow_searches,
+                self.check_dumps,
+                self.check_region_batch,
+                self.check_batch_pf_forced,
+                self.check_refused_combos,
+                self.check_refine,
+                self.check_box_cap_b,
+                self.check_rows25,
+                self.check_la_first_p3d,
+                self.check_pin25,
+                self.check_tree,
+                self.check_power,
+                self.check_table,
+                self.check_cmdline,
+                self.check_ignored,
+                self.check_sealed)
+
     def run_all(self):
         """Runs every check in order, prints the tally and returns the exit code."""
         print(f'end-to-end settings check: {self.router}\n  work dir {self.work}')
-        for step in (self.check_slow_tier,
-                     self.check_region_abort,
-                     self.check_portfolio,
-                     self.check_region_stage,
-                     self.check_region_expmult,
-                     self.check_cost_bidir,
-                     self.check_price_seed,
-                     self.check_round0_giant,
-                     self.check_probe_spec,
-                     self.check_refine_keep,
-                     self.check_slow_searches,
-                     self.check_dumps,
-                     self.check_region_batch,
-                     self.check_batch_pf_forced,
-                     self.check_refused_combos,
-                     self.check_refine,
-                     self.check_box_cap_b,
-                     self.check_rows25,
-                     self.check_la_first_p3d,
-                     self.check_pin25,
-                     self.check_tree,
-                     self.check_power,
-                     self.check_table,
-                     self.check_cmdline,
-                     self.check_ignored,
-                     self.check_sealed):
+        for step in self.steps():
             step()
         failed = [n for n, ok, _ in self.checks if not ok]
         print(f'\n{len(self.checks) - len(failed)} of {len(self.checks)} passed' + (': FAILED ' + ', '.join(failed) if failed else ''))

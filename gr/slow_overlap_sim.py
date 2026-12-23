@@ -70,43 +70,42 @@ def simulate(batches, T, look):
     return (commit[-1] if commit else 0.0), stale, total
 
 
+def replay(b, T, looks):
+    """One round's batches under every rule: ({rule: seconds}, the stale share of the task time for each lookahead)."""
+    bar, _, task = simulate(b, T, 0)
+    ideal, _, _ = simulate([(w, sorted(d, reverse=True)) for w, d in b], T, 0)
+    longest = max((max(d) for _, d in b if d), default=0.0)
+    t = {'measured': sum(w for w, _ in b), 'barrier': bar, 'barrier, ideal order': ideal, 'task': task,
+         'no gates': simulate(b, T, None)[0], 'bound': max(task / T, longest), 'longest': longest}
+    stales = []
+    for ln in looks:
+        t[f'L{ln}'], st, _ = simulate(b, T, ln)
+        stales.append(st / task if task else 0.0)
+    return t, stales
+
+
 def main():
     """The command line: replays every round under each rule and prints the table."""
     path = sys.argv[1]
     T = int(sys.argv[2]) if len(sys.argv) > 2 else 8
     looks = [int(x) for x in (sys.argv[3] if len(sys.argv) > 3 else '1,2,4').split(',')]
     rounds, stats = read(path)
-    hdr = ['round', 'batches', 'tasks', 'measured', 'barrier'] + [f'L{ln}' for ln in looks] + ['no gates', 'bound',
-           'longest task', 'carried share of task time'] + [f'stale L{ln}' for ln in looks]
-    print('\t'.join(hdr))
+    ahead = [f'L{ln}' for ln in looks]
+    print('\t'.join(['round', 'batches', 'tasks', 'measured', 'barrier'] + ahead + ['no gates', 'bound', 'longest task',
+                    'carried share of task time'] + [f'stale {ln}' for ln in ahead]))
     tot = defaultdict(float)
     for r in sorted(rounds):
         b = rounds[r]
-        meas = sum(w for w, _ in b)
-        bar, _, task = simulate(b, T, 0)
-        row = [r, len(b), sum(len(d) for _, d in b), meas, bar]
-        tot['measured'] += meas
-        tot['barrier'] += bar
-        stales = []
-        for ln in looks:
-            m, st, _ = simulate(b, T, ln)
-            row.append(m)
-            tot[f'L{ln}'] += m
-            stales.append(st / task if task else 0.0)
-        ideal, _, _ = simulate([(w, sorted(d, reverse=True)) for w, d in b], T, 0)
-        tot['barrier, ideal order'] += ideal
-        ng, _, _ = simulate(b, T, None)
-        longest = max((max(d) for _, d in b if d), default=0.0)
-        bound = max(task / T, longest)
-        row += [ng, bound, longest, stats[r]['xs'] / task if task else 0.0] + stales
-        tot['no gates'] += ng
-        tot['bound'] += bound
-        tot['task'] += task
+        t, stales = replay(b, T, looks)
+        for k, v in t.items():
+            tot[k] += v
+        row = [r, len(b), sum(len(d) for _, d in b)] + [t[k] for k in ['measured', 'barrier'] + ahead + ['no gates', 'bound', 'longest']]
+        row += [stats[r]['xs'] / t['task'] if t['task'] else 0.0] + stales
         print('\t'.join(f'{x:.3f}' if isinstance(x, float) else str(x) for x in row))
     print()
     print(f'all dumped rounds, {T} threads: measured {tot["measured"]:.1f} s, barrier model {tot["barrier"]:.1f} s '
           f'({100 * (tot["barrier"] / tot["measured"] - 1):+.1f}% vs measured), task time {tot["task"]:.1f} s')
-    for k in ['barrier, ideal order'] + [f'L{ln}' for ln in looks] + ['no gates', 'bound']:
+    for k in ['barrier, ideal order'] + ahead + ['no gates', 'bound']:
         print(f'  {k:21s} {tot[k]:9.1f} s  {tot["barrier"] / tot[k]:.2f}x vs barrier  '
               f'({100 * (1 - tot[k] / tot["barrier"]):.1f}% less)')
 

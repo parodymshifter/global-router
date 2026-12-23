@@ -42,6 +42,21 @@ def prune(es, owner):
         es = es - set(leaves)
 
 
+def follow_path(adj, key, v, e, seen_e):
+    """The edges of the key path that starts with edge e towards node v; each is added to seen_e."""
+    path = [e]
+    seen_e.add(e)
+    cur = v
+    while cur not in key:
+        nxt = [(w, f) for w, f in adj[cur] if f not in seen_e]
+        if not nxt:
+            break
+        cur, f = nxt[0]
+        path.append(f)
+        seen_e.add(f)
+    return path
+
+
 def key_paths(es, owner):
     """The key paths of a tree as (key node, edges): a key node is a part node or a node of degree other than 2."""
     adj = adjacency(es)
@@ -50,20 +65,8 @@ def key_paths(es, owner):
     paths = []
     for k in key:
         for v, e in adj[k]:
-            if e in seen_e:
-                continue
-            path = [e]
-            seen_e.add(e)
-            cur = v
-            while cur not in key:
-                nxt = [(w, f) for w, f in adj[cur] if f not in seen_e]
-                if not nxt:
-                    break
-                w, f = nxt[0]
-                path.append(f)
-                seen_e.add(f)
-                cur = w
-            paths.append((k, path))
+            if e not in seen_e:
+                paths.append((k, follow_path(adj, key, v, e, seen_e)))
     return paths
 
 
@@ -102,6 +105,22 @@ def split_sides(ps, rest, pth, k0, owner):
     return {n for n in nodes if find(n) == side}, {n for n in nodes if find(n) != side}
 
 
+def steps_from(n):
+    """The four steps from tile n: (the tile reached, the edge crossed)."""
+    x, y = n
+    return (((x + 1, y), (0, x, y)), ((x - 1, y), (0, x - 1, y)), ((x, y + 1), (1, x, y)), ((x, y - 1), (1, x, y - 1)))
+
+
+def trace_back(prev, n, stop):
+    """The path a search found, from n back to a tile of stop: [(tile, the edge it was reached by)]."""
+    path = []
+    while n not in stop:
+        before, e = prev[n]
+        path.append((n, e))
+        n = before
+    return path
+
+
 def cheaper_path(price, src, dst, old, box, win):
     """The cheapest path from src to dst under price, inside the box and the window, if it costs less than old."""
     bx0, bx1, by0, by1 = box
@@ -119,9 +138,7 @@ def cheaper_path(price, src, dst, old, box, win):
         if n in dst:
             hit = n
             break
-        x, y = n
-        for q, e in (((x + 1, y), (0, x, y)), ((x - 1, y), (0, x - 1, y)), ((x, y + 1), (1, x, y)),
-                     ((x, y - 1), (1, x, y - 1))):
+        for q, e in steps_from(n):
             if not (bx0 <= q[0] <= bx1 and by0 <= q[1] <= by1) or (win is not None and q not in win):
                 continue
             nd = d + price(e)
@@ -131,12 +148,7 @@ def cheaper_path(price, src, dst, old, box, win):
                 heapq.heappush(heap, (nd, q))
     if hit is None or dist[hit] >= old - 1e-9:
         return None
-    newp = []
-    n = hit
-    while n not in src:
-        n, e = prev[n]
-        newp.append(e)
-    return newp
+    return [e for _, e in trace_back(prev, hit, src)]
 
 
 def exchange_once(es, ps, owner, price, box, win):
@@ -211,22 +223,21 @@ class Columns:
         d = u - T
         return 0 if d <= 0 else max((d + 1) // 2, d - M)
 
+    def unit_price(self, pi, e):
+        """The price of one unit of demand on an edge (see price_arrays); 0 outside the window."""
+        if not self.inside(e):
+            return 0.0
+        v = pi.get(e)
+        if v is None:
+            T, M, _ = self.edge_info(e)
+            v = 0.0 if T > 0 else 0.5 if M > 0 else 1.0
+        return v
+
     def price_arrays(self, pi):
         """Per window edge, the price of one unit of demand: the master's dual where the edge is in it; elsewhere 1
         on an edge with no room left, 0.5 where only odd remainders are left, else 0."""
-        ph = [[0.0] * self.H for _ in range(self.W)]
-        pv = [[0.0] * self.H for _ in range(self.W)]
-        for x in range(self.W):
-            for y in range(self.H):
-                for d, arr in ((0, ph), (1, pv)):
-                    e = d, x + self.x0, y + self.y0
-                    if not self.inside(e):
-                        continue
-                    v = pi.get(e)
-                    if v is None:
-                        T, M, _ = self.edge_info(e)
-                        v = 0.0 if T > 0 else 0.5 if M > 0 else 1.0
-                    arr[x][y] = v
+        ph, pv = ([[self.unit_price(pi, (d, x + self.x0, y + self.y0)) for y in range(self.H)] for x in range(self.W)]
+                  for d in (0, 1))
         return ph, pv
 
     def col_cost(self, c, ph, pv):
@@ -236,74 +247,85 @@ class Columns:
             s += (ph if e[0] == 0 else pv)[e[1] - self.x0][e[2] - self.y0] * dem
         return s
 
+    def nearest_part(self, name, tree, targets, ph, pv):
+        """The cheapest path under the prices from the tree to a tile of targets, as trace_back gives it, or None."""
+        a, win, x0, y0 = self.unit[name], self.win, self.x0, self.y0
+        bx0, bx1, by0, by1 = self.box_of(name)
+        dist = {n: 0.0 for n in tree}
+        prev = {}
+        heap = [(0.0, n) for n in tree]
+        heapq.heapify(heap)
+        while heap:
+            d, n = heapq.heappop(heap)
+            if d > dist.get(n, 1e30):
+                continue
+            if n in targets:
+                return trace_back(prev, n, tree)
+            for q, e in steps_from(n):
+                if not (bx0 <= q[0] <= bx1 and by0 <= q[1] <= by1) or (win is not None and q not in win):
+                    continue
+                nd = d + EPS + a * (pv if e[0] else ph)[e[1] - x0][e[2] - y0]
+                if nd < dist.get(q, 1e30):
+                    dist[q] = nd
+                    prev[q] = n, e
+                    heapq.heappush(heap, (nd, q))
+        return None
+
     def regrow(self, name, ph, pv, first=0):
         """The net's parts joined again by cheapest paths under the prices: grow from the first part to the nearest
         other, add it and the path, repeat. Returns the set of inside edges, or None if a part cannot be reached."""
         ps = self.parts[name]
-        a = self.unit[name]
-        bx0, bx1, by0, by1 = self.box_of(name)
-        owner = {}
-        for i, p in enumerate(ps):
-            for n in p:
-                owner[n] = i
+        owner = {n: i for i, p in enumerate(ps) for n in p}
         tree = set(ps[first])
-        joined = {first}
+        targets = {n for n, i in owner.items() if i != first}
         edges = set()
-        while len(joined) < len(ps):
-            dist = {n: 0.0 for n in tree}
-            prev = {}
-            heap = [(0.0, n) for n in tree]
-            heapq.heapify(heap)
-            hit = None
-            while heap:
-                d, n = heapq.heappop(heap)
-                if d > dist.get(n, 1e30):
-                    continue
-                o = owner.get(n)
-                if o is not None and o not in joined:
-                    hit = n
-                    break
-                x, y = n
-                if x < bx1 and (self.win is None or (x + 1, y) in self.win):
-                    nd = d + EPS + a * ph[x - self.x0][y - self.y0]
-                    q = x + 1, y
-                    if nd < dist.get(q, 1e30):
-                        dist[q] = nd
-                        prev[q] = n, (0, x, y)
-                        heapq.heappush(heap, (nd, q))
-                if x > bx0 and (self.win is None or (x - 1, y) in self.win):
-                    nd = d + EPS + a * ph[x - 1 - self.x0][y - self.y0]
-                    q = x - 1, y
-                    if nd < dist.get(q, 1e30):
-                        dist[q] = nd
-                        prev[q] = n, (0, x - 1, y)
-                        heapq.heappush(heap, (nd, q))
-                if y < by1 and (self.win is None or (x, y + 1) in self.win):
-                    nd = d + EPS + a * pv[x - self.x0][y - self.y0]
-                    q = x, y + 1
-                    if nd < dist.get(q, 1e30):
-                        dist[q] = nd
-                        prev[q] = n, (1, x, y)
-                        heapq.heappush(heap, (nd, q))
-                if y > by0 and (self.win is None or (x, y - 1) in self.win):
-                    nd = d + EPS + a * pv[x - self.x0][y - 1 - self.y0]
-                    q = x, y - 1
-                    if nd < dist.get(q, 1e30):
-                        dist[q] = nd
-                        prev[q] = n, (1, x, y - 1)
-                        heapq.heappush(heap, (nd, q))
-            if hit is None:
+        while targets:
+            path = self.nearest_part(name, tree, targets, ph, pv)
+            if path is None:
                 return None
-            n = hit
-            while n not in tree:
-                p_, e = prev[n]
+            for n, e in path:
                 edges.add(e)
                 tree.add(n)
-                n = p_
-            o = owner[hit]
-            joined.add(o)
-            tree.update(ps[o])
+            part = owner[path[0][0]]
+            tree.update(ps[part])
+            targets = {n for n in targets if owner[n] != part}
         return edges
+
+    def tree_cost(self, es, a, ph, pv):
+        """The price of a tree's edges for a net that uses `a` units, with the wirelength tie-break."""
+        return sum(EPS + a * (ph if e[0] == 0 else pv)[e[1] - self.x0][e[2] - self.y0] for e in es)
+
+    def cheapest_tree(self, n, ph, pv):
+        """The cheapest tree the growth rule finds for net n under the prices: (its edges or None, its cost)."""
+        a, many = self.unit[n], len(self.parts[n]) > 2
+        es, cost = None, 1e30
+        for first in range(min(self.starts, len(self.parts[n])) if many else 1):
+            # --starts K: the growth begun from each of the first K parts, the cheapest tree kept (the tree a
+            # growth rule finds depends on where it starts; two parts have one answer)
+            t_ = self.regrow(n, ph, pv, first)
+            if t_ is None:
+                continue
+            c_ = self.tree_cost(t_, a, ph, pv)
+            if c_ < cost - 1e-12:
+                es, cost = t_, c_
+        if es is not None and self.kpe and many:
+            es = self.improve(n, es, ph, pv)
+            cost = self.tree_cost(es, a, ph, pv)
+        return es, cost
+
+    def add_column(self, n, es, free):
+        """Makes the tree a candidate of net n, allowed in free[n] if free is given; False if it was one already."""
+        cs = self.cols[n]
+        d = {e: self.unit[n] for e in es}
+        same = next((k for k, c in enumerate(cs) if c[0] == d), None)
+        if same is None:
+            cs.append((d, len(d)))
+            same = len(cs) - 1
+        elif free is None or same in free[n]:
+            return False
+        if free is not None:
+            free[n].append(same)
+        return True
 
     def price_round(self, pi, which, free):
         """One new candidate per net of `which` under the prices, where it beats the net's best (among the columns
@@ -311,7 +333,6 @@ class Columns:
         ph, pv = self.price_arrays(pi)
         added = tried = 0
         for n in which:
-            a = self.unit[n]
             cs = self.cols[n]
             ks = free[n] if free is not None else range(len(cs))
             pay = [self.col_cost(cs[k], ph, pv) for k in ks]
@@ -319,32 +340,9 @@ class Columns:
                 continue  # it already has a route that pays nothing
             sigma = min(v + EPS * cs[k][1] for v, k in zip(pay, ks))
             tried += 1
-            es, cost = None, 1e30
-            for first in range(min(self.starts, len(self.parts[n])) if len(self.parts[n]) > 2 else 1):
-                # --starts K: the growth begun from each of the first K parts, the cheapest tree kept (the tree a
-                # growth rule finds depends on where it starts; two parts have one answer)
-                t_ = self.regrow(n, ph, pv, first)
-                if t_ is None:
-                    continue
-                c_ = sum(EPS + a * (ph if e[0] == 0 else pv)[e[1] - self.x0][e[2] - self.y0] for e in t_)
-                if c_ < cost - 1e-12:
-                    es, cost = t_, c_
-            if es is None:
-                continue
-            if self.kpe and len(self.parts[n]) > 2:
-                es = self.improve(n, es, ph, pv)
-                cost = sum(EPS + a * (ph if e[0] == 0 else pv)[e[1] - self.x0][e[2] - self.y0] for e in es)
-            if cost < sigma - 1e-7:
-                d = {e: a for e in es}
-                same = next((k for k, c in enumerate(cs) if c[0] == d), None)
-                if same is None:
-                    cs.append((d, len(d)))
-                    same = len(cs) - 1
-                elif free is None or same in free[n]:
-                    continue
-                if free is not None:
-                    free[n].append(same)
-                added += 1
+            es, cost = self.cheapest_tree(n, ph, pv)
+            if es is not None and cost < sigma - 1e-7:
+                added += self.add_column(n, es, free)
         return tried, added
 
     def box_of(self, name):

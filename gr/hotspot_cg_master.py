@@ -69,23 +69,23 @@ class Master:
         self.program_margin = margin  # units of the mix inside the margin (reported, not part of the overflow)
         return (None if obj is None or not x else obj + const - tie - self.spare_w * margin), dict(pi), weights, status, len(hot), len(names)
 
+    def most_demand(self, n, ks):
+        """The most that net n can add to each edge over its columns ks."""
+        most = {}
+        for k in ks:
+            for e, a in self.cols[n][k][0].items():
+                most[e] = max(a, most.get(e, 0))
+        return most
+
     def program_loads(self, free, choice):
         """The demand of the nets that do not move, the edges the free nets could overflow (hot) with their index, and
         the constant part of the objective."""
         load = defaultdict(int)   # demand of the nets that do not move
         worst = defaultdict(int)  # the most the free nets could add
         for n in self.nets:
-            if n in free:
-                mx = {}
-                for k in free[n]:
-                    for e, a in self.cols[n][k][0].items():
-                        if a > mx.get(e, 0):
-                            mx[e] = a
-                for e, a in mx.items():
-                    worst[e] += a
-            else:
-                for e, a in self.cols[n][choice.get(n, 0)][0].items():
-                    load[e] += a
+            total, add = (worst, self.most_demand(n, free[n])) if n in free else (load, self.cols[n][choice.get(n, 0)][0])
+            for e, a in add.items():
+                total[e] += a
         hot = sorted(e for e, a in worst.items() if load[e] + a > self.edge_info(e)[0] - self.spare)
         eid = {e: i for i, e in enumerate(hot)}
         const = float(self.of_out) + sum(self.edge_info(e)[2] for e in self.fix_edges)
@@ -123,9 +123,8 @@ class Master:
             for k in free[n]:
                 c = self.cols[n][k]
                 v = names[(n, k)] = f'x{ni}_{k}'
-                for e, a in c[0].items():
-                    if e in eid:
-                        rows[eid[e]].append((a, v))
+                for e in [e for e in c[0] if e in eid]:
+                    rows[eid[e]].append((c[0][e], v))
                 f.write(f' + {EPS * c[1]:.6f} {v}')
             f.write('\n')
 

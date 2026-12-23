@@ -135,52 +135,70 @@ def indent_of(line):
     return len(line) - len(line.lstrip(' '))
 
 
+def skip_comment(lines, i):
+    """The line after the HTML comment that starts at line i."""
+    while i < len(lines) and '-->' not in lines[i]:
+        i += 1
+    return i + 1
+
+
+def code_block(lines, i):
+    """The fenced code block starting at line i, and the line after it."""
+    j = i + 1
+    while j < len(lines) and not lines[j].startswith('```'):
+        j += 1
+    return '<pre><code>' + html.escape('\n'.join(lines[i + 1:j]), quote=False) + '</code></pre>', j + 1
+
+
+def heading(m, here, used, toc):
+    """A heading from its match; a second-level one is also noted in toc."""
+    level, text = len(m.group(1)), inline(m.group(2), here)
+    ident = slug(text, used)
+    if level == 2:
+        toc.append((ident, text))
+    return f'<h{level} id="{ident}">{text}</h{level}>'
+
+
+def table_block(lines, i, here):
+    """The table starting at line i, and the line after it."""
+    j = i
+    while j < len(lines) and lines[j].startswith('|'):
+        j += 1
+    return table(lines[i:j], here), j
+
+
+def paragraph(lines, i, here):
+    """The paragraph starting at line i, and the line after it."""
+    j = i
+    while (j < len(lines) and lines[j].strip() and not lines[j].startswith(('#', '|', '```'))
+           and not ITEM.match(lines[j]) and not lines[j].lstrip().startswith('<!--')):
+        j += 1
+    return '<p>' + inline(' '.join(x.strip() for x in lines[i:j]), here) + '</p>', j
+
+
 def blocks(lines, here, used, toc):
     """Turns Markdown lines into a list of HTML blocks; headings are also noted in toc."""
-    out, i, n = [], 0, len(lines)
-    while i < n:
+    out, i = [], 0
+    while i < len(lines):
         line = lines[i]
         if not line.strip():
             i += 1
             continue
         if line.lstrip().startswith('<!--'):
-            while i < n and '-->' not in lines[i]:
-                i += 1
-            i += 1
-            continue
-        if line.startswith('```'):
-            j = i + 1
-            while j < n and not lines[j].startswith('```'):
-                j += 1
-            out.append('<pre><code>' + html.escape('\n'.join(lines[i + 1:j]), quote=False) + '</code></pre>')
-            i = j + 1
+            i = skip_comment(lines, i)
             continue
         m = re.match(r'^(#{1,4})\s+(.*)$', line)
-        if m:
-            level, text = len(m.group(1)), inline(m.group(2), here)
-            ident = slug(text, used)
-            if level == 2:
-                toc.append((ident, text))
-            out.append(f'<h{level} id="{ident}">{text}</h{level}>')
-            i += 1
-            continue
-        if line.startswith('|'):
-            j = i
-            while j < n and lines[j].startswith('|'):
-                j += 1
-            out.append(table(lines[i:j], here))
-            i = j
-            continue
-        if ITEM.match(line):
-            html_list, i = parse_list(lines, i, here, used, toc)
-            out.append(html_list)
-            continue
-        j = i
-        while (j < n and lines[j].strip() and not lines[j].startswith(('#', '|', '```')) and not ITEM.match(lines[j])
-               and not lines[j].lstrip().startswith('<!--')):
-            j += 1
-        out.append('<p>' + inline(' '.join(x.strip() for x in lines[i:j]), here) + '</p>')
-        i = j
+        if line.startswith('```'):
+            block, i = code_block(lines, i)
+        elif m:
+            block, i = heading(m, here, used, toc), i + 1
+        elif line.startswith('|'):
+            block, i = table_block(lines, i, here)
+        elif ITEM.match(line):
+            block, i = parse_list(lines, i, here, used, toc)
+        else:
+            block, i = paragraph(lines, i, here)
+        out.append(block)
     return out
 
 
@@ -207,36 +225,49 @@ def table(rows, here):
     return '\n'.join(t)
 
 
-def parse_list(lines, i, here, used, toc):
-    """Reads the list starting at line i: its HTML and the line after it."""
-    n = len(lines)
-    base = indent_of(lines[i])
-    ordered = ITEM.match(lines[i]).group(2)[0].isdigit()
+def after_blank(lines, i, base):
+    """Whether a list indented by `base` goes on after the blank line i, and the line to read next."""
+    j = i
+    while j < len(lines) and not lines[j].strip():
+        j += 1
+    if j == len(lines):
+        return False, i
+    indent = indent_of(lines[j])
+    if indent > base:
+        return True, i + 1
+    return indent == base and bool(ITEM.match(lines[j])), j if indent == base else i
+
+
+def list_items(lines, i, base, ordered):
+    """The lines of each item of the list starting at line i, and the line after the list."""
     items = []
-    while i < n:
+    while i < len(lines):
         line = lines[i]
-        if not line.strip():
-            j = i
-            while j < n and not lines[j].strip():
-                j += 1
-            if j < n and (indent_of(lines[j]) > base or (ITEM.match(lines[j]) and indent_of(lines[j]) == base)):
-                if items:
-                    items[-1].append('')
-                i = j if indent_of(lines[j]) == base else i + 1
-                continue
-            break
         m = ITEM.match(line)
+        if not line.strip():
+            more, j = after_blank(lines, i, base)
+            if not more:
+                break
+            if items:
+                items[-1].append('')
+            i = j
+            continue
         if m and indent_of(line) == base:
             if m.group(2)[0].isdigit() != ordered:
                 break
             items.append([m.group(3)])
-            i += 1
-            continue
-        if indent_of(line) > base and items:
+        elif indent_of(line) > base and items:
             items[-1].append(line[min(indent_of(line), base + 2):])
-            i += 1
-            continue
-        break
+        else:
+            break
+        i += 1
+    return items, i
+
+
+def parse_list(lines, i, here, used, toc):
+    """Reads the list starting at line i: its HTML and the line after it."""
+    ordered = ITEM.match(lines[i]).group(2)[0].isdigit()
+    items, i = list_items(lines, i, indent_of(lines[i]), ordered)
     tag = 'ol' if ordered else 'ul'
     parts = [f'<{tag}>']
     for item in items:
@@ -301,32 +332,40 @@ def glossary_links(body):
     return body
 
 
-def render(md_name):
-    """The whole HTML page of one Markdown file."""
-    here = HTML_OF[md_name]
-    text = open(os.path.join(ROOT, md_name)).read()
-    used, toc = set(), []
-    body = blocks(text.split('\n'), here, used, toc)
-    title = next((re.sub(r'<[^>]+>', '', b.split('>', 1)[1].rsplit('<', 1)[0]) for b in body
-                  if b.startswith('<h1')), md_name)
-    title = html.unescape(title)
+def page_bar(md_name, here):
+    """The bar naming every page, on top of each."""
     bar = ['<nav class="bar"><span class="proj">Global Router</span>']
     for _md, out, label in PAGES:
         cls = ' class="here"' if out == here else ''
         bar.append(f'<a href="{out}"{cls}>{label}</a>')
     bar.append('<a href="SETTINGS.html#glossary">Glossary</a>')
     bar.append(f'<a href="{md_name}">Markdown source</a></nav>')
-    toc_html = ''
-    if toc:
-        toc_html = ('<nav class="toc"><p>On this page</p><ul>'
-                    + ''.join(f'<li><a href="#{a}">{t}</a></li>' for a, t in toc) + '</ul></nav>')
+    return ''.join(bar)
+
+
+def with_contents(body, toc):
+    """The blocks with the table of contents after the first heading and its opening paragraphs."""
+    if not toc:
+        return body
+    toc_html = ('<nav class="toc"><p>On this page</p><ul>'
+                + ''.join(f'<li><a href="#{a}">{t}</a></li>' for a, t in toc) + '</ul></nav>')
+    first_h2 = next((k for k, b in enumerate(body) if b.startswith('<h2')), len(body))
+    return body[:first_h2] + [toc_html] + body[first_h2:]
+
+
+def render(md_name):
+    """The whole HTML page of one Markdown file."""
+    here = HTML_OF[md_name]
+    text = open(os.path.join(ROOT, md_name)).read()
+    toc = []
+    body = blocks(text.split('\n'), here, set(), toc)
+    title = next((re.sub(r'<[^>]+>', '', b.split('>', 1)[1].rsplit('<', 1)[0]) for b in body
+                  if b.startswith('<h1')), md_name)
+    title = html.unescape(title)
     if here == 'SETTINGS.html':
         body = glossary_links(body)
     elif here == 'INTRODUCTION.html':
         body = link_italics(body, glossary_aliases(), 'SETTINGS.html')
-    # the contents go after the first heading and its opening paragraphs
-    first_h2 = next((k for k, b in enumerate(body) if b.startswith('<h2')), len(body))
-    body = body[:first_h2] + ([toc_html] if toc_html else []) + body[first_h2:]
     return '\n'.join([
         '<!doctype html>', '<html lang="en">', '<head>', '<meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
@@ -336,8 +375,8 @@ def render(md_name):
         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700&'
         'family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">',
-        '<style>' + CSS + '</style>', '</head>', '<body>', ''.join(bar), '<main>'] + body
-        + ['</main>', '</body>', '</html>', ''])
+        '<style>' + CSS + '</style>', '</head>', '<body>', page_bar(md_name, here), '<main>']
+        + with_contents(body, toc) + ['</main>', '</body>', '</html>', ''])
 
 
 def stale():
@@ -357,14 +396,8 @@ def write():
     return [out for _, out, _ in PAGES]
 
 
-def selftest():
-    """The self test: small pieces of Markdown and the HTML they must give."""
-    fails = []
-
-    def check(name, got, want):
-        """Notes a failure if `want` is not in `got`."""
-        if want not in got:
-            fails.append(f'{name}: {want!r} not in {got!r}')
+def check_inline(check):
+    """The self test of text inside a line: code, links, bold and italics."""
     check('code literal', inline('`<id> *x*`', 'USAGE.html'), '<code>&lt;id&gt; *x*</code>')
     check('other page', inline('see [`SETTINGS.md`](SETTINGS.md)', 'USAGE.html'),
           '<a href="SETTINGS.html"><code>SETTINGS.md</code></a>')
@@ -378,12 +411,20 @@ def selftest():
           '<strong><code>.net</code></strong> (the nets file) has <em>access points</em>')
     check('external link', inline('[ISPD](https://www.ispd.cc/x.html)', 'USAGE.html'),
           '<a href="https://www.ispd.cc/x.html">ISPD</a>')
+
+
+def check_blocks(check):
+    """The self test of lists, tables and headings."""
     lst = blocks(['- one', '  - nested', '', '  more', '- two', 'after'], 'USAGE.html', set(), [])
     check('nested list', '\n'.join(lst), '<li><p>one</p>\n<ul>\n<li>nested</li>\n</ul>\n<p>more</p></li>')
     check('list ends', '\n'.join(lst), '<li>two</li>\n</ul>\n<p>after</p>')
     tb = table(['| a | b |', '|---|---|', '| `VROUTE_EPS` | x<br>y |'], 'SETTINGS.html')
     check('row anchor', tb, '<tr id="VROUTE_EPS">')
     check('heading ids unique', '\n'.join(blocks(['## A', '## A'], 'USAGE.html', set(), [])), 'id="a-2"')
+
+
+def check_pages(check):
+    """The self test of the real pages: the links between them and into the glossary."""
     for md, out, _ in PAGES:
         page = render(md)
         other = [o for _, o, _ in PAGES if o != out][0]
@@ -400,6 +441,19 @@ def selftest():
     check('glossary entry anchor', g[1], '<p id="g-net-and-pin">')
     check('glossary plural link', g[1], '<a href="#g-net-and-pin"><em>pins</em></a>')
     check('glossary unknown word', g[1], ' <em>x</em>')
+
+
+def selftest():
+    """The self test: small pieces of Markdown and the HTML they must give."""
+    fails = []
+
+    def check(name, got, want):
+        """Notes a failure if `want` is not in `got`."""
+        if want not in got:
+            fails.append(f'{name}: {want!r} not in {got!r}')
+    check_inline(check)
+    check_blocks(check)
+    check_pages(check)
     if fails:
         print('docs_html selftest: FAIL\n  ' + '\n  '.join(fails))
         return 1

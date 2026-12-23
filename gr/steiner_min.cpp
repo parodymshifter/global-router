@@ -373,90 +373,104 @@ static vector<P> dedup(vector<P> p) {
   return p;
 }
 
-static int selftest() {
-  int bad = 0;
-  auto chk = [&](bool ok, const char *what) {
-    if (!ok) {
-      printf("FAIL %s\n", what);
-      bad++;
-    }
-  };
-  vector<P> star = {P(0, 0), P(4, 0), P(2, 2)};
-  chk(exact(star) == 6 && mst(star) == 8 && one_steiner(star) == 6, "three-point star 6 / 8");
-  vector<P> plus = {P(0, 1), P(2, 1), P(1, 0), P(1, 2)};
-  chk(exact(plus) == 4 && mst(plus) == 6 && one_steiner(plus) == 4, "plus sign 4 / 6");
+/// Reports one check of the self-test; returns 1 if it failed, else 0.
+static int chk(bool ok, const char *what) {
+  if (!ok) {
+    printf("FAIL %s\n", what);
+  }
+  return ok ? 0 : 1;
+}
+
+/// Up to k distinct random points with coordinates below side.
+static vector<P> randomPoints(mt19937 &rng, int k, int side) {
+  vector<P> p;
+  for (int i = 0; i < k; i++) {
+    p.push_back(P(rng() % side, rng() % side));
+  }
+  return dedup(p);
+}
+
+/// Self-test: small sets whose answers are known; returns the number of failures.
+static int testKnownSets() {
+  const vector<P> star = {P(0, 0), P(4, 0), P(2, 2)};
+  int bad = chk(exact(star) == 6 && mst(star) == 8 && one_steiner(star) == 6, "three-point star 6 / 8");
+  const vector<P> plus = {P(0, 1), P(2, 1), P(1, 0), P(1, 2)};
+  bad += chk(exact(plus) == 4 && mst(plus) == 6 && one_steiner(plus) == 4, "plus sign 4 / 6");
   vector<P> lat;
   for (int x = 0; x < 3; x++) {
     for (int y = 0; y < 3; y++) {
       lat.push_back(P(x, y));
     }
   }
-  chk(exact(lat) == 8, "3 x 3 lattice 8");
-  chk(exact({P(5, 5)}) == 0 && exact({P(1, 1), P(4, 3)}) == 5, "one and two points");
-  mt19937 rng(239);
+  bad += chk(exact(lat) == 8, "3 x 3 lattice 8");
+  bad += chk(exact({P(5, 5)}) == 0 && exact({P(1, 1), P(4, 3)}) == 5, "one and two points");
+  return bad + chk(batched(star) == 6 && batched(plus) == 4, "batched on the star and the plus sign");
+}
+
+/// Self-test: the exact solver against brute force on random sets of 4 and 5 points; returns the number of failures.
+static int testExactAgainstBrute(mt19937 &rng) {
+  int bad = 0;
   for (int k : {4, 5}) {
-    for (int r = 0; r < 200; r++) {
-      vector<P> p;
-      for (int i = 0; i < k; i++) {
-        p.push_back(P(rng() % 7, rng() % 7));
-      }
-      p = dedup(p);
-      if (exact(p) != brute(p)) {
-        chk(false, "exact == brute force");
-        break;
-      }
-    }
-  }
-  for (int r = 0; r < 100; r++) {
-    vector<P> p;
-    for (int i = 0; i < 8; i++) {
-      p.push_back(P(rng() % 20, rng() % 20));
-    }
-    p = dedup(p);
-    long h = hpwl(p), e = exact(p), s = one_steiner(p), m = mst(p);
-    long b = batched(p);
-    if (!(h <= e && e <= s && s <= m && 3 * e >= 2 * m)) {
-      chk(false, "hpwl <= exact <= 1-Steiner <= mst, 3 exact >= 2 mst");
-      break;
-    }
-    if (!(e <= b && b <= m)) {
-      chk(false, "exact <= batched <= mst");
-      break;
-    }
-  }
-  chk(batched(star) == 6 && batched(plus) == 4, "batched on the star and the plus sign");
-  {  // mst_with against a full MST, on random sets
     bool ok = true;
     for (int r = 0; r < 200 && ok; r++) {
-      vector<P> p;
-      for (int i = 0; i < 12; i++) {
-        p.push_back(P(rng() % 30, rng() % 30));
-      }
-      p = dedup(p);
-      P c(rng() % 30, rng() % 30);
-      vector<P> q = p;
-      q.push_back(c);
-      ok = mst_with(p, mst_edges(p), c) == mst(q);
+      const vector<P> p = randomPoints(rng, k, 7);
+      ok = exact(p) == brute(p);
     }
-    chk(ok, "mst_with == mst of the set with the point added");
+    bad += chk(ok, "exact == brute force");
   }
-  {  // on 20-40 random points: batched within the bounds, and within 3% of iterated 1-Steiner on the sum
-    long sb = 0, sh = 0;
-    bool ok = true;
-    for (int r = 0; r < 30; r++) {
-      vector<P> p;
-      int k = 20 + r % 21;
-      for (int i = 0; i < k; i++) {
-        p.push_back(P(rng() % 60, rng() % 60));
-      }
-      p = dedup(p);
-      long b = batched(p), h1 = one_steiner(p), m = mst(p);
-      ok &= b <= m && 3 * b >= 2 * m && b >= hpwl(p);
-      sb += b, sh += h1;
-    }
-    chk(ok && sb <= sh * 103 / 100, "batched within bounds and within 3% of 1-Steiner");
-    printf("  batched / 1-Steiner on 30 random nets of 20-40 points: %ld / %ld\n", sb, sh);
+  return bad;
+}
+
+/// Self-test: the order of the bounds and the heuristics on random sets of 8 points; returns the number of failures.
+static int testBoundOrder(mt19937 &rng) {
+  bool order = true, batchOk = true;
+  for (int r = 0; r < 100 && order && batchOk; r++) {
+    const vector<P> p = randomPoints(rng, 8, 20);
+    const long h = hpwl(p), e = exact(p), s = one_steiner(p), m = mst(p);
+    const long b = batched(p);
+    order = h <= e && e <= s && s <= m && 3 * e >= 2 * m;
+    batchOk = e <= b && b <= m;
   }
+  return chk(order, "hpwl <= exact <= 1-Steiner <= mst, 3 exact >= 2 mst") + chk(batchOk, "exact <= batched <= mst");
+}
+
+/// Self-test: mst_with against a full minimum spanning tree, on random sets; returns the number of failures.
+static int testMstWith(mt19937 &rng) {
+  bool ok = true;
+  for (int r = 0; r < 200 && ok; r++) {
+    const vector<P> p = randomPoints(rng, 12, 30);
+    const P c(rng() % 30, rng() % 30);
+    vector<P> q = p;
+    q.push_back(c);
+    ok = mst_with(p, mst_edges(p), c) == mst(q);
+  }
+  return chk(ok, "mst_with == mst of the set with the point added");
+}
+
+/// Self-test: on 20-40 random points, batched within the bounds and within 3% of iterated 1-Steiner on the sum;
+/// returns the number of failures.
+static int testBatchedQuality(mt19937 &rng) {
+  long sb = 0, sh = 0;
+  bool ok = true;
+  for (int r = 0; r < 30; r++) {
+    const vector<P> p = randomPoints(rng, 20 + r % 21, 60);
+    const long b = batched(p), h1 = one_steiner(p), m = mst(p);
+    ok &= b <= m && 3 * b >= 2 * m && b >= hpwl(p);
+    sb += b, sh += h1;
+  }
+  const int bad = chk(ok && sb <= sh * 103 / 100, "batched within bounds and within 3% of 1-Steiner");
+  printf("  batched / 1-Steiner on 30 random nets of 20-40 points: %ld / %ld\n", sb, sh);
+  return bad;
+}
+
+/// Runs every self-test; returns the program's exit code.
+static int selftest() {
+  mt19937 rng(239);
+  int bad = testKnownSets();
+  bad += testExactAgainstBrute(rng);
+  bad += testBoundOrder(rng);
+  bad += testMstWith(rng);
+  bad += testBatchedQuality(rng);
   printf("steiner_min selftest %s\n", bad ? "FAIL" : "PASS");
   return bad ? 1 : 0;
 }

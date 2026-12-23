@@ -69,18 +69,17 @@ def read_dump(path):
     with open(path) as f:
         for line in f:
             t = line.split()
-            if not t:
-                continue
-            if t[0] == 'N':
+            kind = t[0] if t else ''
+            if kind == 'O' and cur is None:
+                raise SystemExit(f'{path}: an O line before the first R line')
+            if kind == 'N':
                 reroutes.append((int(t[1]), int(t[3]), int(t[4]), int(t[5]), int(t[6])))
-            elif t[0] == 'O':
-                if cur is None:
-                    raise SystemExit(f'{path}: an O line before the first R line')
+            elif kind == 'O':
                 over[t[1] + t[2]][cur] = int(t[3])
-            elif t[0] == 'R':
+            elif kind == 'R':
                 cur = int(t[1])
                 totals[cur] = int(t[2])
-            elif t[0] == 'G':
+            elif kind == 'G':
                 head = line.strip()
     return head, totals, over, reroutes
 

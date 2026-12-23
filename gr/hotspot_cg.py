@@ -35,7 +35,7 @@ import random
 import subprocess
 import sys
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hotspot_mix as hm
@@ -44,42 +44,55 @@ from hotspot_cg_master import Master
 from hotspot_cg_output import Output, pins_of, rebalance
 
 
+PIN_BINS = 2, 3, 5, 10, 20, 50, 100, 1000000  # the upper ends of --stats's groups of nets by pin tiles
+
+
+def pin_bin(v):
+    """The label of the PIN_BINS group a number of pin tiles falls in."""
+    return next(f'<={b}' if b < 1000000 else '>100' for b in PIN_BINS if v <= b)
+
+
+def option_text(name):
+    """The word after an option on the command line."""
+    return sys.argv[sys.argv.index(name) + 1]
+
+
+def box_option(name):
+    """The box x0,y0,x1,y1 an option gives, or None without it."""
+    if name not in sys.argv:
+        return None
+    box = [int(v) for v in option_text(name).split(',')]
+    if len(box) != 4:
+        sys.exit(f'{name} takes x0,y0,x1,y1')
+    return box
+
+
+def lns_size(text):
+    """--lns-size's R,N,T as three whole numbers."""
+    r, n, t = (int(v) for v in text.split(','))
+    return r, n, t
+
+
 class Hotspot(Columns, Master, Output):
     """One run: the base route, its window and nets, the candidate routes and the whole-route searches."""
 
     def read_options(self):
         """Reads the command line: the three paths, the options with values and the flags."""
+        self.opt = {'--margin': 30, '--box': 10, '--rounds': 15, '--time': 600, '--starts': 1}
         args = [a for a in sys.argv[1:] if not a.startswith('--')]
-        if '--dive-frac' in sys.argv:
-            args.remove(sys.argv[sys.argv.index('--dive-frac') + 1])
-        if '--lns-size' in sys.argv:
-            args.remove(sys.argv[sys.argv.index('--lns-size') + 1])
-        if '--prices-out' in sys.argv:
-            args.remove(sys.argv[sys.argv.index('--prices-out') + 1])
-        for k in ('--out', '--alt-out', '--only', '--dwalk', '--wl'):
+        for k in ('--dive-frac', '--lns-size', '--prices-out', '--out', '--alt-out', '--only', '--dwalk', '--wl', '--spare', *self.opt):
             if k in sys.argv:
-                args.remove(sys.argv[sys.argv.index(k) + 1])
-        self.wl = None  # --wl x0,y0,x1,y1 (Part 214): wirelength mode -- this box is the window, overflow may not rise, wire falls
-        if '--wl' in sys.argv:
-            self.wl = [int(v) for v in sys.argv[sys.argv.index('--wl') + 1].split(',')]
-            if len(self.wl) != 4:
-                sys.exit('--wl takes x0,y0,x1,y1')
-        self.only = None  # --only x0,y0,x1,y1 (Part 213): work on the over-capacity edges inside this box only
-        if '--only' in sys.argv:
-            self.only = [int(v) for v in sys.argv[sys.argv.index('--only') + 1].split(',')]
-            if len(self.only) != 4:
-                sys.exit('--only takes x0,y0,x1,y1')
+                args.remove(option_text(k))
+        self.wl = box_option('--wl')  # Part 214: wirelength mode -- this box is the window, overflow may not rise, wire falls
+        self.only = box_option('--only')  # Part 213: work on the over-capacity edges inside this box only
         self.spare, self.spare_w = 0, 0.05
         if '--spare' in sys.argv:  # --spare S[,g]: the last S units of every edge's capacity cost g per unit in the mix
-            v = sys.argv[sys.argv.index('--spare') + 1]
-            args.remove(v)
+            v = option_text('--spare')
             self.spare = int(v.split(',')[0])
             self.spare_w = float(v.split(',')[1]) if ',' in v else 0.05
-        self.opt = {'--margin': 30, '--box': 10, '--rounds': 15, '--time': 600, '--starts': 1}
         for k in list(self.opt):
             if k in sys.argv:
-                self.opt[k] = int(sys.argv[sys.argv.index(k) + 1])
-                args.remove(sys.argv[sys.argv.index(k) + 1])
+                self.opt[k] = int(option_text(k))
         self.gr, self.base, self.prefix = args[0], args[1], args[2]
         self.starts = self.opt['--starts']
         self.kpe = '--kpe' in sys.argv
@@ -113,33 +126,33 @@ class Hotspot(Columns, Master, Output):
             c = self.capc[e] = sum(hm.cap_of(self.g, (e[0], e[1], e[2], ln)) for ln in range(self.nl))
         return c
 
+    def near_tiles(self):
+        """--union: the tiles within the margin of an over-capacity edge."""
+        win = set()
+        for d, x, y in self.over:
+            xs = range(max(0, x - self.m), min(self.g['nx'], x + self.m + (2 if d == 0 else 1)))
+            ys = range(max(0, y - self.m), min(self.g['ny'], y + self.m + (2 if d == 1 else 1)))
+            win.update((a, b) for a in xs for b in ys)
+        return win
+
     def set_window(self):
         """Sets the window (the over-capacity edges grown by the margin, or --wl's box, or --union's tiles). True when the base has no 2D overflow."""
         if self.only is not None:  # the other hotspots stay as they are (their overflow counts as outside the window)
             self.over = {e: v for e, v in self.over.items() if self.only[0] <= e[1] <= self.only[2] and self.only[1] <= e[2] <= self.only[3]}
+        self.m = self.opt['--margin']
         if self.wl is not None:
             self.x0, self.y0, self.x1, self.y1 = max(0, self.wl[0]), max(0, self.wl[1]), min(self.g['nx'] - 1, self.wl[2]), min(self.g['ny'] - 1, self.wl[3])
-            self.m = self.opt['--margin']
+        elif not self.over:
+            print('the base has no 2D overflow')
+            return True
         else:
-            if not self.over:
-                print('the base has no 2D overflow')
-                return True
-            self.m = self.opt['--margin']
             self.x0 = max(0, min(e[1] for e in self.over) - self.m)
             self.x1 = min(self.g['nx'] - 1, max(e[1] + (e[0] == 0) for e in self.over) + self.m)
             self.y0 = max(0, min(e[2] for e in self.over) - self.m)
             self.y1 = min(self.g['ny'] - 1, max(e[2] + (e[0] == 1) for e in self.over) + self.m)
-
         # --union: the window is the tiles within the margin of an over-capacity edge (several hotspots: one box around
         # newblue7's holds most of the design), not their bounding box
-        self.win = None
-        if '--union' in sys.argv:
-            self.win = set()
-            for d, x, y in self.over:
-                for dx in range(-self.m, self.m + 2 if d == 0 else self.m + 1):
-                    for dy in range(-self.m, self.m + 2 if d == 1 else self.m + 1):
-                        if 0 <= x + dx < self.g['nx'] and 0 <= y + dy < self.g['ny']:
-                            self.win.add((x + dx, y + dy))
+        self.win = self.near_tiles() if '--union' in sys.argv else None
         return False
 
     def in_win(self, n):
@@ -166,22 +179,44 @@ class Hotspot(Columns, Master, Output):
         self.route2 = {}
         self.base3 = {}  # a movable net's 3D wire edges in the base (for --out)
         for name, _, segs in hm.nets_of(self.base):
-            d2 = None
+            es = hm.edges_of(self.g, segs)
+            if not any(self.inside(e[:3]) for e in es):
+                continue
             w = self.g['width'].get(name, 1)
-            for e in hm.edges_of(self.g, segs):
-                e2 = e[:3]
-                if d2 is None:
-                    if not self.inside(e2):
-                        continue
-                    d2 = defaultdict(int)
-                    for f_ in hm.edges_of(self.g, segs):
-                        d2[f_[:3]] += w + self.sp[f_[3]]
-                    break
-            if d2 is not None:
-                self.route2[name] = dict(d2)
-                self.base3[name] = hm.edges_of(self.g, segs)
+            d2 = defaultdict(int)
+            for e in es:
+                d2[e[:3]] += w + self.sp[e[3]]
+            self.route2[name] = dict(d2)
+            self.base3[name] = es
         self.pins = pins_of(self.gr, self.g, self.route2)
         print(f'{len(self.route2)} nets with wire inside the window ({time.time() - self.t0:.0f} s)', flush=True)
+
+    def parts_of(self, name, d2, ins):
+        """The parts of a net inside the window: its pins and the ends of its outside wire (d2 without ins), grouped by
+        what that wire joins; one list of tiles per part."""
+        par = {}
+
+        def find(a):
+            """The root of a node's set (path halving)."""
+            while par[a] != a:
+                par[a] = par[par[a]]
+                a = par[a]
+            return a
+
+        for p in self.pins.get(name, ()):
+            par.setdefault(p, p)
+        for e in [e for e in d2 if e not in ins]:
+            a, b = ends(e)
+            par.setdefault(a, a)
+            par.setdefault(b, b)
+            ra, rb = find(a), find(b)
+            if ra != rb:
+                par[ra] = rb
+        comp = defaultdict(list)
+        for node in par:
+            if self.in_win(node):
+                comp[find(node)].append(node)
+        return list(comp.values())
 
     def build_nets(self):
         """Per net with more than one part inside the window: the parts to join again and the base's inside route as its first column."""
@@ -190,90 +225,63 @@ class Hotspot(Columns, Master, Output):
         self.parts = {}     # name -> list of lists of nodes inside the window, one list per part
         self.cols = {}      # name -> [ (dict edge -> demand, edge count) ]
         self.unit = {}
-        self.fix3 = {}      # 3D usage of the wire that stays, inside the window
-        for e, u in self.use3.items():
-            if self.inside(e[:3]):
-                self.fix3[e] = u
-        kept = 0
+        self.fix3 = {e: u for e, u in self.use3.items() if self.inside(e[:3])}  # 3D usage of the wire that stays, inside the window
         for name, d2 in self.route2.items():
             ins = {e: a for e, a in d2.items() if self.inside(e)}
-            par = {}
-
-            def find(a):
-                """The root of a node's set (path halving)."""
-                while par[a] != a:
-                    par[a] = par[par[a]]
-                    a = par[a]
-                return a
-
-            for p in self.pins.get(name, ()):
-                par.setdefault(p, p)
-            for e in d2:
-                if e not in ins:
-                    a, b = ends(e)
-                    par.setdefault(a, a)
-                    par.setdefault(b, b)
-                    ra, rb = find(a), find(b)
-                    if ra != rb:
-                        par[ra] = rb
-            comp = defaultdict(list)
-            for node in par:
-                if self.in_win(node):
-                    comp[find(node)].append(node)
-            if len(comp) < 2:  # nothing to join inside: its inside wire (if any) stays as it is
-                kept += 1
+            parts = self.parts_of(name, d2, ins)
+            if len(parts) < 2:  # nothing to join inside: its inside wire (if any) stays as it is
                 continue
             self.nets.append(name)
-            self.parts[name] = list(comp.values())
+            self.parts[name] = parts
             self.cols[name] = [(ins, len(ins))]
             w = self.g['width'].get(name, 1)
             self.unit[name] = w + self.sp[0]
             for e in self.base3[name]:
                 if self.inside(e[:3]):
                     self.fix3[e] -= w + self.sp[e[3]]
+        kept = len(self.route2) - len(self.nets)
         del self.route2
         print(f'{len(self.nets)} movable nets ({kept} others keep their inside wire: one part only); '
               f'{sum(len(p) for p in self.parts.values())} part nodes ({time.time() - self.t0:.0f} s)', flush=True)
 
+    def print_parts(self, hot_edges, on_hot):
+        """How many parts the movable nets have, all of them and those on the over-capacity edges, and their wire."""
+        cnt = Counter(min(len(self.parts[n]), 9) for n in self.nets)
+        cnt_hot = Counter(min(len(self.parts[n]), 9) for n in on_hot)
+        wire = Counter()
+        for n in self.nets:
+            wire[min(len(self.parts[n]), 9)] += self.cols[n][0][1]
+        tot = sum(wire.values())
+        print('parts per movable net (9 = 9 or more): ' + ', '.join(f'{k}: {cnt[k]}' for k in sorted(cnt)), flush=True)
+        print(f'  on the {len(hot_edges)} over-capacity edges inside ({len(on_hot)} nets): '
+              + ', '.join(f'{k}: {cnt_hot[k]}' for k in sorted(cnt_hot)), flush=True)
+        print('  share of the inside wire: ' + ', '.join(f'{k}: {100 * wire[k] / tot:.1f}%' for k in sorted(wire)), flush=True)
+
+    def print_pins(self, hot_edges, on_hot):
+        """The nets on the over-capacity edges: their pin tiles over the whole design, and how many of their parts inside
+        the window hold a pin (the others are only points where the net's outside wire meets the window)."""
+        bins = [pin_bin(b) for b in PIN_BINS]
+        pc = Counter(pin_bin(len(self.pins.get(n, {}))) for n in on_hot)
+        print(f'  pin tiles of those {len(on_hot)} nets (whole design): ' + ', '.join(f'{b}: {pc[b]}' for b in bins if pc[b]), flush=True)
+        pin_parts = sum(1 for n in on_hot for p in self.parts[n] if any(t in self.pins.get(n, {}) for t in p))
+        all_parts = sum(len(self.parts[n]) for n in on_hot)
+        dem = Counter()
+        for e in hot_edges:
+            for n in self.nets:
+                if e in self.cols[n][0][0]:
+                    dem[pin_bin(len(self.pins.get(n, {})))] += self.cols[n][0][0][e]
+        dt = sum(dem.values())
+        print(f'  their parts: {all_parts}, of which {pin_parts} hold a pin ({100 * pin_parts / max(1, all_parts):.0f}%); '
+              f'demand on the over-capacity edges by pin tiles: ' + ', '.join(
+                  f'{b}: {100 * dem[b] / dt:.0f}%' for b in bins if dem[b]), flush=True)
+
     def print_stats(self):
         """Part 211: how many parts the movable nets have, and how much wire the multi-part ones carry. True with --stats-only."""
-        if '--stats' in sys.argv:  # Part 211: how many parts the movable nets have, and how much wire the multi-part ones carry
-            from collections import Counter
-            cnt = Counter(min(len(self.parts[n]), 9) for n in self.nets)
-            hot_edges = {e for e in self.over if self.inside(e)}
-            on_hot = [n for n in self.nets if any(e in hot_edges for e in self.cols[n][0][0])]
-            cnt_hot = Counter(min(len(self.parts[n]), 9) for n in on_hot)
-            wire = Counter()
-            for n in self.nets:
-                wire[min(len(self.parts[n]), 9)] += self.cols[n][0][1]
-            tot = sum(wire.values())
-            print('parts per movable net (9 = 9 or more): ' + ', '.join(f'{k}: {cnt[k]}' for k in sorted(cnt)), flush=True)
-            print(f'  on the {len(hot_edges)} over-capacity edges inside ({len(on_hot)} nets): '
-                  + ', '.join(f'{k}: {cnt_hot[k]}' for k in sorted(cnt_hot)), flush=True)
-            print('  share of the inside wire: ' + ', '.join(f'{k}: {100 * wire[k] / tot:.1f}%' for k in sorted(wire)), flush=True)
-            # the nets on the over-capacity edges: their pin tiles over the whole design, and how many of their parts
-            # inside the window hold a pin (the others are only points where the net's outside wire meets the window)
-            bins = 2, 3, 5, 10, 20, 50, 100, 1000000
-            def lab(v):
-                """The label of the bin a value falls in."""
-                return next(f'<={b}' if b < 1000000 else '>100' for b in bins if v <= b)
-            pc = Counter(lab(len(self.pins.get(n, {}))) for n in on_hot)
-            print(f'  pin tiles of those {len(on_hot)} nets (whole design): ' + ', '.join(
-                f'{b}: {pc[b]}' for b in [lab(b) for b in bins] if pc[b]), flush=True)
-            pin_parts = sum(1 for n in on_hot for p in self.parts[n] if any(t in self.pins.get(n, {}) for t in p))
-            all_parts = sum(len(self.parts[n]) for n in on_hot)
-            dem = Counter()
-            for e in hot_edges:
-                for n in self.nets:
-                    if e in self.cols[n][0][0]:
-                        dem[lab(len(self.pins.get(n, {})))] += self.cols[n][0][0][e]
-            dt = sum(dem.values())
-            print(f'  their parts: {all_parts}, of which {pin_parts} hold a pin ({100 * pin_parts / max(1, all_parts):.0f}%); '
-                  f'demand on the over-capacity edges by pin tiles: ' + ', '.join(
-                      f'{b}: {100 * dem[b] / dt:.0f}%' for b in [lab(b) for b in bins] if dem[b]), flush=True)
-            if '--stats-only' in sys.argv:
-                return True
-        return False
+        hot_edges = {e for e in self.over if self.inside(e)}
+        on_hot = [n for n in self.nets if any(e in hot_edges for e in self.cols[n][0][0])]
+        self.print_parts(hot_edges, on_hot)
+        self.print_pins(hot_edges, on_hot)
+        return '--stats-only' in sys.argv
 
     def cost_setup(self):
         """The exact 2D cost of an edge: the unit every movable net takes, the cache of edge_info and the window size."""
@@ -378,6 +386,48 @@ class Hotspot(Columns, Master, Output):
                 es.update(c[0])
         return es
 
+    def change_of(self, n, k, k0, load):
+        """What moving net n from its column k0 to its column k adds to the objective."""
+        cur, new, d = self.cols[n][k0][0], self.cols[n][k][0], 0
+        for e, a in cur.items():
+            b = new.get(e, 0)
+            if a != b:
+                d += self.cost_e(e, load[e] - a + b) - self.cost_e(e, load[e])
+        for e, b in new.items():
+            if e not in cur:
+                d += self.cost_e(e, load[e] + b) - self.cost_e(e, load[e])
+        if self.wl is not None:
+            d += EPS * (self.cols[n][k][1] - self.cols[n][k0][1])
+        return d
+
+    def best_column(self, n, k0, load):
+        """The column of net n, other than its present k0, that changes the objective least: (change, column or -1)."""
+        best_d, best_k = 1, -1
+        for k in range(len(self.cols[n])):
+            if k == k0:
+                continue
+            d = self.change_of(n, k, k0, load)
+            if d < best_d:
+                best_d, best_k = d, k
+        return best_d, best_k
+
+    def sweep(self, choice, load):
+        """One sweep of single-net moves in random order: (the objective's change, the number of moves)."""
+        self.rng.shuffle(self.free_nets)
+        change, moves = [], 0
+        for n in self.free_nets:
+            k0 = choice.get(n, 0)
+            best_d, best_k = self.best_column(n, k0, load)
+            if best_k >= 0 and (best_d < -1e-12 or (abs(best_d) <= 1e-12 and self.rng.random() < 0.3)):
+                for e, a in self.cols[n][k0][0].items():
+                    load[e] -= a
+                for e, b in self.cols[n][best_k][0].items():
+                    load[e] += b
+                choice[n] = best_k
+                change.append(best_d)
+                moves += 1
+        return change, moves
+
     def search(self, choice, label):
         """Single-net moves with plateau walks (Part 206's --local) on the exact 2D cost."""
         load = dict.fromkeys(self.edges, 0)
@@ -389,40 +439,22 @@ class Hotspot(Columns, Master, Output):
             obj = start = obj + EPS * sum(self.cols[n][choice.get(n, 0)][1] for n in self.nets)
         t1, sweeps, idle, moves = time.time(), 0, 0, 0
         while idle < 60 and time.time() - t1 < self.opt['--time']:
-            self.rng.shuffle(self.free_nets)
             before = obj
-            for n in self.free_nets:
-                k0 = choice.get(n, 0)
-                cur = self.cols[n][k0][0]
-                best_d, best_k = 1, -1
-                for k, c in enumerate(self.cols[n]):
-                    if k == k0:
-                        continue
-                    new, d = c[0], 0
-                    for e, a in cur.items():
-                        b = new.get(e, 0)
-                        if a != b:
-                            d += self.cost_e(e, load[e] - a + b) - self.cost_e(e, load[e])
-                    for e, b in new.items():
-                        if e not in cur:
-                            d += self.cost_e(e, load[e] + b) - self.cost_e(e, load[e])
-                    if self.wl is not None:
-                        d += EPS * (c[1] - self.cols[n][k0][1])
-                    if d < best_d:
-                        best_d, best_k = d, k
-                if best_k >= 0 and (best_d < -1e-12 or (abs(best_d) <= 1e-12 and self.rng.random() < 0.3)):
-                    for e, a in cur.items():
-                        load[e] -= a
-                    for e, b in self.cols[n][best_k][0].items():
-                        load[e] += b
-                    choice[n] = best_k
-                    obj += best_d
-                    moves += 1
+            change, moved = self.sweep(choice, load)
+            for d in change:
+                obj += d
+            moves += moved
             sweeps += 1
             idle = 0 if obj < before else idle + 1
         print(f'whole routes from {label}: overflow {start} -> {obj} in {sweeps} sweeps, {moves} moves '
               f'({time.time() - t1:.0f} s)', flush=True)
         return obj, choice
+
+    def keep(self, o, ch):
+        """Notes a search's end state for --force-out, and makes it the best if it is."""
+        self.alt.append((o, dict(ch)))
+        if o < self.best_of:
+            self.best_of, self.best = o, ch
 
     def base_start(self):
         """The first whole-route search, from the base."""
@@ -432,32 +464,20 @@ class Hotspot(Columns, Master, Output):
     def heavy_start(self):
         """A whole-route search from the mix's heaviest routes."""
         self.heavy = {n: max(w_, key=w_.get) for n, w_ in self.weights.items()}
-        o, ch = self.search(dict(self.heavy), "the mix's heaviest routes")
-        self.alt.append((o, dict(ch)))
-        if o < self.best_of:
-            self.best_of, self.best = o, ch
+        self.keep(*self.search(dict(self.heavy), "the mix's heaviest routes"))
 
-    def dwalk_starts(self):
-        """Part 213: random-walk rounding of the split nets by gr/dwalk, K seeds, each finished by the same single-net search."""
-        # Part 213: random-walk (discrepancy-style) rounding of the split nets by gr/dwalk, K seeds, each finished
-        # by the same single-net search
-        K = int(sys.argv[sys.argv.index('--dwalk') + 1])
-        split = sorted(n for n, w_ in self.weights.items() if max(w_.values()) < 0.999)
-        ks = {n: [k for k, v in sorted(self.weights[n].items()) if v > 1e-6] for n in split}
+    def write_walk(self, dump, split, ks):
+        """Writes gr/dwalk's input: the edges of the split nets' routes with the load the other nets put on them, then
+        each net's routes ks with their weights; returns the number of edges."""
         fixed_load = defaultdict(int)
-        for n in self.nets:
-            if n not in ks:
-                for e, a in self.cols[n][self.heavy.get(n, 0)][0].items():
-                    fixed_load[e] += a
-        eidx = {}
-        for n in split:
-            for k in ks[n]:
-                for e in self.cols[n][k][0]:
-                    eidx.setdefault(e, len(eidx))
-        dump = f'{self.prefix}.dwalk.in'
+        for n in [n for n in self.nets if n not in ks]:
+            for e, a in self.cols[n][self.heavy.get(n, 0)][0].items():
+                fixed_load[e] += a
+        used = dict.fromkeys(e for n in split for k in ks[n] for e in self.cols[n][k][0])
+        eidx = {e: i for i, e in enumerate(used)}
         with open(dump, 'w') as f:
             f.write(f'dwalk 1 {len(split)} {len(eidx)}\n')
-            for e in sorted(eidx, key=eidx.get):
+            for e in eidx:
                 T, M, _ = self.edge_info(e)
                 f.write(f'E {T} {M} {fixed_load.get(e, 0)}\n')
             for n in split:
@@ -466,7 +486,17 @@ class Hotspot(Columns, Master, Output):
                 for k in ks[n]:
                     c = self.cols[n][k][0]
                     f.write(f'C {self.weights[n][k] / tot:.12f} {len(c)} ' + ' '.join(f'{eidx[e]} {a}' for e, a in c.items()) + '\n')
-        print(f'random walk: {len(split)} split nets, {sum(len(v) for v in ks.values())} routes, {len(eidx)} edges '
+        return len(eidx)
+
+    def dwalk_starts(self):
+        """Part 213: random-walk (discrepancy-style) rounding of the split nets by gr/dwalk, K seeds, each finished by the
+        same single-net search."""
+        K = int(option_text('--dwalk'))
+        split = sorted(n for n, w_ in self.weights.items() if max(w_.values()) < 0.999)
+        ks = {n: [k for k, v in sorted(self.weights[n].items()) if v > 1e-6] for n in split}
+        dump = f'{self.prefix}.dwalk.in'
+        nedges = self.write_walk(dump, split, ks)
+        print(f'random walk: {len(split)} split nets, {sum(len(v) for v in ks.values())} routes, {nedges} edges '
               f'({dump})', flush=True)
         exe = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dwalk')
         for seed in range(1, K + 1):
@@ -481,10 +511,7 @@ class Hotspot(Columns, Master, Output):
             for n, j in zip(split, picks):
                 ch[n] = ks[n][j]
             print(f'random walk seed {seed}: {last[0][7:] if last else "?"}', flush=True)
-            o, ch = self.search(ch, f'the random walk (seed {seed})')
-            self.alt.append((o, dict(ch)))
-            if o < self.best_of:
-                self.best_of, self.best = o, ch
+            self.keep(*self.search(ch, f'the random walk (seed {seed})'))
 
     def integer_start(self):
         """The split nets settled exactly: the integer program over them with the whole nets fixed, then single-net moves over every net."""
@@ -504,54 +531,60 @@ class Hotspot(Columns, Master, Output):
                 exact[n] = max(w_, key=w_.get)
             print(f'integer program over the {len(free)} split nets ({ncols} routes, {nhot} edges): {status}; overflow '
                   f'{obj:.2f} ({time.time() - t1:.0f} s)', flush=True)
-            o, ch = self.search(exact, 'the integer program\'s solution')
-            self.alt.append((o, dict(ch)))
-            if o < self.best_of:
-                self.best_of, self.best = o, ch
+            self.keep(*self.search(exact, 'the integer program\'s solution'))
+
+    def fix_heaviest(self, free, fixed, w_now, frac):
+        """Fixes every free net that is whole in the mix and the share `frac` of the split ones with the largest weight
+        on one route: they leave free for fixed."""
+        top = sorted(((max(w_.values()), n) for n, w_ in w_now.items() if n in free), reverse=True)
+        whole = [n for v, n in top if v >= 0.999]
+        split = [n for v, n in top if v < 0.999]
+        for n in whole + split[:max(1, int(len(split) * frac + 0.999))]:
+            fixed[n] = max(w_now[n], key=w_now[n].get)
+            del free[n]
+
+    def dive_solve(self, free, fixed, floor):
+        """The relaxation over the free nets; with --dive-price up to two more, each after pricing new routes: (overflow or
+        None, weights, status, relaxations solved, routes priced)."""
+        obj, pi_d, w_new, status, _, _ = self.program(free, fixed, False, 'dive')
+        solves, priced = 1, 0
+        for _ in range(2 if obj is not None and '--dive-price' in sys.argv else 0):
+            # the nets still free get new routes priced against the fixed ones (a dive that only re-mixes the
+            # routes made for the full mix ended near 400 on newblue1)
+            if obj < floor + 0.5:
+                break
+            _, more = self.price_round(pi_d, sorted(free), free)
+            priced += more
+            if not more:
+                break
+            obj2, pi2, w2, status, _, _ = self.program(free, fixed, False, 'dive')
+            solves += 1
+            if obj2 is None:
+                break
+            obj, pi_d, w_new = obj2, pi2, w2
+        return obj, w_new, status, solves, priced
 
     def dive(self):
-        """A dive through the relaxation: fix the whole nets and a quarter of the split nets, solve again over the rest, repeat."""
-        # a dive through the relaxation: fix every net that is whole in the mix and the quarter of the split nets
-        # with the largest weight on one route, solve the relaxation over the rest again, repeat until none is left
-        # (the integer program above settles the split nets against one fixed context; the dive lets the rest of
-        # the mix answer each batch that is fixed)
+        """A dive through the relaxation: fix the whole nets and a quarter of the split nets, solve again over the rest,
+        repeat until none is left (the integer program settles the split nets against one fixed context; the dive lets
+        the rest of the mix answer each batch that is fixed)."""
         t1 = time.time()
         fixed = {n: 0 for n in self.nets if n not in self.weights}
         w_now = self.weights
         free = {n: list(range(len(self.cols[n]))) for n in self.weights}
         solves = priced = 0
-        dive_frac = float(sys.argv[sys.argv.index('--dive-frac') + 1]) if '--dive-frac' in sys.argv else 0.25
+        frac = float(option_text('--dive-frac')) if '--dive-frac' in sys.argv else 0.25
         last = None
-        base_floor = self.history[-1] if self.history else 0.0  # the full mix's overflow: no need to price below it
+        floor = self.history[-1] if self.history else 0.0  # the full mix's overflow: no need to price below it
         while free:
-            top = sorted(((max(w_.values()), n) for n, w_ in w_now.items() if n in free), reverse=True)
-            whole = [n for v, n in top if v >= 0.999]
-            split = [n for v, n in top if v < 0.999]
-            for n in whole + split[:max(1, int(len(split) * dive_frac + 0.999))]:
-                fixed[n] = max(w_now[n], key=w_now[n].get)
-                del free[n]
+            self.fix_heaviest(free, fixed, w_now, frac)
             if not free:
                 break
-            obj, pi_d, w_new, status, _, _ = self.program(free, fixed, False, 'dive')
-            solves += 1
-            for _ in range(2 if obj is not None and '--dive-price' in sys.argv else 0):
-                # the nets still free get new routes priced against the fixed ones (a dive that only re-mixes the
-                # routes made for the full mix ended near 400 on newblue1)
-                if obj < base_floor + 0.5:
-                    break
-                _, more = self.price_round(pi_d, sorted(free), free)
-                priced += more
-                if not more:
-                    break
-                obj2, pi2, w2, status, _, _ = self.program(free, fixed, False, 'dive')
-                solves += 1
-                if obj2 is None:
-                    break
-                obj, pi_d, w_new = obj2, pi2, w2
+            obj, w_new, status, solved, more = self.dive_solve(free, fixed, floor)
+            solves, priced = solves + solved, priced + more
             if obj is None:
                 print(f'dive: {status} with {len(free)} nets left; the rest take their heaviest routes', flush=True)
-                for n in free:
-                    fixed[n] = max(w_now[n], key=w_now[n].get)
+                fixed.update({n: max(w_now[n], key=w_now[n].get) for n in free})
                 break
             last = obj
             w_now = w_new
@@ -559,10 +592,7 @@ class Hotspot(Columns, Master, Output):
               f'{last if last is None else round(last, 2)} ({time.time() - t1:.0f} s)', flush=True)
         self.edges = self.all_edges()
         self.free_nets = sorted(n for n in self.nets if len(self.cols[n]) > 1)
-        o, ch = self.search(fixed, 'the dive')
-        self.alt.append((o, dict(ch)))
-        if o < self.best_of:
-            self.best_of, self.best = o, ch
+        self.keep(*self.search(fixed, 'the dive'))
 
     def evaluate(self, choice):
         """The whole design's 2D overflow when each net takes the column choice gives it, and the edge loads."""
@@ -576,17 +606,50 @@ class Hotspot(Columns, Master, Output):
         """The nets using an edge within lns_r tiles of an over-capacity edge, nearest first, up to lns_n of them, each
         free over all its candidates."""
         users = defaultdict(list)
-        for n in self.nets:
-            if len(self.cols[n]) > 1:
-                for e in self.cols[n][self.best.get(n, 0)][0]:
-                    if abs(e[1] - seed[1]) <= lns_r and abs(e[2] - seed[2]) <= lns_r:
-                        users[max(abs(e[1] - seed[1]), abs(e[2] - seed[2]))].append(n)
+        for n in [n for n in self.nets if len(self.cols[n]) > 1]:
+            for e in self.cols[n][self.best.get(n, 0)][0]:
+                far = max(abs(e[1] - seed[1]), abs(e[2] - seed[2]))
+                if far <= lns_r:
+                    users[far].append(n)
         free = {}
         for r in range(lns_r + 1):  # nearest first, up to lns_n nets
             for n in users[r]:
                 if n not in free and len(free) < lns_n:
                     free[n] = list(range(len(self.cols[n])))
         return free
+
+    def resolve_around(self, seed, size, cur):
+        """The best choice with the nets around an over-capacity edge chosen again together by the integer program (size:
+        radius in tiles, nets, seconds): (programs solved, the new choice or None if it cannot gain)."""
+        free = self.neighbourhood(seed, size[0], size[1])
+        if not free:
+            return 0, None
+        obj, _, wi, status, _, _ = self.program(free, self.best, True, 'lns', size[2])
+        print(f'  neighbourhood around {seed}: {len(free)} nets, {status}; objective '
+              f'{"none" if obj is None else round(obj, 3)} (current {cur})', flush=True)
+        if obj is None or obj > cur - 0.5:
+            return 1, None
+        trial = dict(self.best)
+        for n, w_ in wi.items():
+            trial[n] = max(w_, key=w_.get)
+        return 1, trial
+
+    def lns_sweep(self, cur, load, size, stop):
+        """One pass over the over-capacity edges, dearest first, until time `stop`: (overflow, load, programs, wins)."""
+        solves = wins = 0
+        seeds = sorted((e for e, u in load.items() if self.cost_e(e, u) > 0), key=lambda e: (-self.cost_e(e, load[e]), e))
+        for seed in seeds:
+            if self.cost_e(seed, load[seed]) <= 0 or time.time() > stop:
+                continue
+            solved, trial = self.resolve_around(seed, size, cur)
+            solves += solved
+            if trial is None:
+                continue
+            o, l_ = self.evaluate(trial)
+            if o < cur:
+                self.best, cur, load = trial, o, l_
+                wins += 1
+        return cur, load, solves, wins
 
     def lns(self):
         """--lns: neighbourhoods re-solved exactly. Around each over-capacity edge of the best whole-route solution,
@@ -596,36 +659,16 @@ class Hotspot(Columns, Master, Output):
         nets against each other; fixing the mix's whole nets fixes too much (the integer program over the split
         nets has a bound well above the mix); this moves a neighbourhood's nets together from a whole-route start."""
         t1 = time.time()
-        lns_r, lns_n, lns_t = 4, 250, 20  # --lns-size R,N,T: radius in tiles, nets per neighbourhood, seconds per solve
+        size = 4, 250, 20  # --lns-size R,N,T: radius in tiles, nets per neighbourhood, seconds per solve
         if '--lns-size' in sys.argv:
-            lns_r, lns_n, lns_t = (int(v) for v in sys.argv[sys.argv.index('--lns-size') + 1].split(','))
+            size = lns_size(option_text('--lns-size'))
         solves = wins = 0
         cur, load = self.evaluate(self.best)
         start = cur
         for _ in range(6):
-            gained = False
-            seeds = sorted((e for e, u in load.items() if self.cost_e(e, u) > 0), key=lambda e: (-self.cost_e(e, load[e]), e))
-            for seed in seeds:
-                if self.cost_e(seed, load[seed]) <= 0 or time.time() - t1 > 6 * self.opt['--time']:
-                    continue
-                free = self.neighbourhood(seed, lns_r, lns_n)
-                if not free:
-                    continue
-                obj, _, wi, status, _, _ = self.program(free, self.best, True, 'lns', lns_t)
-                solves += 1
-                print(f'  neighbourhood around {seed}: {len(free)} nets, {status}; objective '
-                      f'{"none" if obj is None else round(obj, 3)} (current {cur})', flush=True)
-                if obj is None or obj > cur - 0.5:
-                    continue
-                trial = dict(self.best)
-                for n, w_ in wi.items():
-                    trial[n] = max(w_, key=w_.get)
-                o, l_ = self.evaluate(trial)
-                if o < cur:
-                    self.best, cur, load = trial, o, l_
-                    wins += 1
-                    gained = True
-            if not gained:
+            cur, load, solved, won = self.lns_sweep(cur, load, size, t1 + 6 * self.opt['--time'])
+            solves, wins = solves + solved, wins + won
+            if not won:
                 break
         print(f'neighbourhoods re-solved: overflow {start} -> {cur} in {solves} integer programs, {wins} kept '
               f'({time.time() - t1:.0f} s)', flush=True)

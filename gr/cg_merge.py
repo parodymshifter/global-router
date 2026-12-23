@@ -26,26 +26,36 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hotspot_mix as hm
 
 
+def net_pins(f):
+    """The nets of a design file from its 'num net' line on: (name, the words of each pin line)."""
+    for line in f:
+        if line.startswith('num net'):
+            break
+    for line in f:
+        t = line.split()
+        if len(t) == 4 and not t[0][0].isdigit():
+            yield t[0], [f.readline().split() for _ in range(int(t[2]))]
+        elif t and len(t) == 1:
+            break
+
+
 def pin_tiles(gr_path, g, want):
     """name -> set of pin tiles, for the nets in `want`."""
     out = {}
     with open(gr_path) as f:
-        for line in f:
-            if line.startswith('num net'):
-                break
-        for line in f:
-            t = line.split()
-            if len(t) == 4 and not t[0][0].isdigit():
-                name, n = t[0], int(t[2])
-                tiles = set()
-                for _ in range(n):
-                    a = f.readline().split()
-                    tiles.add(((int(a[0]) - g['llx']) // g['tw'], (int(a[1]) - g['lly']) // g['th']))
-                if name in want:
-                    out[name] = tiles
-            elif t and len(t) == 1:
-                break
+        for name, pins in net_pins(f):
+            if name in want:
+                out[name] = {((int(a[0]) - g['llx']) // g['tw'], (int(a[1]) - g['lly']) // g['th']) for a in pins}
     return out
+
+
+def region_of(a):
+    """The region (x0, x1, y0, y1) named by the words of a header line, or None."""
+    if 'region' not in a:
+        return None
+    i = a.index('region')
+    xs, ys = a[i + 2].rstrip(','), a[i + 4].rstrip(',')
+    return tuple(int(v) for v in xs.split('-')) + tuple(int(v) for v in ys.split('-'))
 
 
 def read_export(path):
@@ -53,21 +63,12 @@ def read_export(path):
     region, trees = None, {}
     with open(path) as f:
         for line in f:
-            if line.startswith('#'):
-                a = line.split()
-                if 'region' in a:
-                    i = a.index('region')
-                    xs, ys = a[i + 2].rstrip(','), a[i + 4].rstrip(',')
-                    region = tuple(int(v) for v in xs.split('-')) + tuple(int(v) for v in ys.split('-'))
-                continue
             a = line.split()
-            if a and a[0] == 'net':
-                name, k = a[1], int(a[2])
-                es = set()
-                for _ in range(k):
-                    x, y, d = f.readline().split()
-                    es.add((0 if d == 'H' else 1, int(x), int(y)))
-                trees[name] = es
+            if line.startswith('#'):
+                region = region_of(a) or region
+            elif a and a[0] == 'net':
+                steps = [f.readline().split() for _ in range(int(a[2]))]
+                trees[a[1]] = {(0 if d == 'H' else 1, int(x), int(y)) for x, y, d in steps}
     if region is None:
         sys.exit(f'{path}: no region line')
     x0, x1, y0, y1 = region
@@ -80,74 +81,88 @@ def ends(e):
     return ((x, y), (x + 1, y)) if d == 0 else ((x, y), (x, y + 1))
 
 
-def join_and_prune(edges, pins, nx, ny, margin=8):
-    """Join the pieces of `edges` + `pins` by shortest grid paths, then prune wire that serves no pin."""
-    edges = set(edges)
-    par = {}
+class Pieces:
+    """The pieces of a net's wire: a union-find over tiles."""
 
-    def find(a):
+    def __init__(self):
+        """Starts with no tile."""
+        self.par = {}
+
+    def find(self, a):
         """The union-find's root of a."""
+        par = self.par
         par.setdefault(a, a)
         while par[a] != a:
             par[a] = par[par[a]]
             a = par[a]
         return a
 
-    def union(a, b):
+    def union(self, a, b):
         """Joins the sets of a and b."""
-        ra, rb = find(a), find(b)
+        ra, rb = self.find(a), self.find(b)
         if ra != rb:
-            par[ra] = rb
+            self.par[ra] = rb
 
-    nodes = set(pins)
+
+def search_box(nodes, nx, ny, margin):
+    """The nodes' bounding box grown by the margin, inside the grid: (x0, x1, y0, y1)."""
+    xs = [n[0] for n in nodes]
+    ys = [n[1] for n in nodes]
+    return (max(0, min(xs) - margin), min(nx - 1, max(xs) + margin),
+            max(0, min(ys) - margin), min(ny - 1, max(ys) + margin))
+
+
+def path_to_other_piece(nodes, pieces, root, box):
+    """Breadth first from root's piece to the nearest tile of another: the tiles of the path, from its far end."""
+    bx0, bx1, by0, by1 = box
+    src = [n for n in nodes if pieces.find(n) == root]
+    prev = {n: None for n in src}
+    q = deque(src)
+    while q:
+        v = q.popleft()
+        if v in nodes and pieces.find(v) != root:
+            path = [v]
+            while prev[path[-1]] is not None:
+                path.append(prev[path[-1]])
+            return path
+        x, y = v
+        for u in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if bx0 <= u[0] <= bx1 and by0 <= u[1] <= by1 and u not in prev:
+                prev[u] = v
+                q.append(u)
+    raise RuntimeError('pieces cannot be joined inside the box')
+
+
+def join_pieces(edges, pins, nx, ny, margin):
+    """Adds to `edges` the shortest grid paths that join its pieces and the pins; returns how many it took."""
+    pieces, nodes = Pieces(), set(pins)
     for e in edges:
         a, b = ends(e)
         nodes.update((a, b))
-        union(a, b)
+        pieces.union(a, b)
     for p in pins:
-        find(p)
-    xs = [n[0] for n in nodes]
-    ys = [n[1] for n in nodes]
-    bx0, bx1 = max(0, min(xs) - margin), min(nx - 1, max(xs) + margin)
-    by0, by1 = max(0, min(ys) - margin), min(ny - 1, max(ys) + margin)
+        pieces.find(p)
+    box = search_box(nodes, nx, ny, margin)
     joins = 0
-    while len({find(n) for n in nodes}) > 1:
-        root = find(next(iter(pins)) if pins else next(iter(nodes)))
-        src = [n for n in nodes if find(n) == root]
-        prev = {n: None for n in src}
-        q = deque(src)
-        hit = None
-        while q:
-            v = q.popleft()
-            if v in nodes and find(v) != root:
-                hit = v
-                break
-            x, y = v
-            for u in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-                if bx0 <= u[0] <= bx1 and by0 <= u[1] <= by1 and u not in prev:
-                    prev[u] = v
-                    q.append(u)
-        if hit is None:
-            raise RuntimeError('pieces cannot be joined inside the box')
-        v = hit
-        while prev[v] is not None:
-            u = prev[v]
-            e = (0, min(u[0], v[0]), u[1]) if u[1] == v[1] else (1, u[0], min(u[1], v[1]))
-            edges.add(e)
+    while len({pieces.find(n) for n in nodes}) > 1:
+        root = pieces.find(next(iter(pins)) if pins else next(iter(nodes)))
+        path = path_to_other_piece(nodes, pieces, root, box)
+        for v, u in zip(path, path[1:]):
+            edges.add((0, min(u[0], v[0]), u[1]) if u[1] == v[1] else (1, u[0], min(u[1], v[1])))
             nodes.update((u, v))
-            union(u, v)
-            v = u
+            pieces.union(u, v)
         joins += 1
-    # prune: an edge ending at a tile with no pin and no other wire serves nothing
-    deg = defaultdict(int)
+    return joins
+
+
+def prune(edges, pins):
+    """Removes from `edges` wire that serves nothing: an edge ending at a tile with no pin and no other wire."""
+    deg, inc = defaultdict(int), defaultdict(set)
     for e in edges:
         for n in ends(e):
             deg[n] += 1
-    stack = [n for n, k in deg.items() if k == 1 and n not in pins]
-    inc = defaultdict(set)
-    for e in edges:
-        for n in ends(e):
             inc[n].add(e)
+    stack = [n for n, k in deg.items() if k == 1 and n not in pins]
     pruned = 0
     while stack:
         n = stack.pop()
@@ -161,7 +176,54 @@ def join_and_prune(edges, pins, nx, ny, margin=8):
             deg[m] -= 1
             if deg[m] == 1 and m not in pins:
                 stack.append(m)
-    return edges, joins, pruned
+    return pruned
+
+
+def join_and_prune(edges, pins, nx, ny, margin=8):
+    """Join the pieces of `edges` + `pins` by shortest grid paths, then prune wire that serves no pin."""
+    edges = set(edges)
+    joins = join_pieces(edges, pins, nx, ny, margin)
+    return edges, joins, prune(edges, pins)
+
+
+def in_region(region, n):
+    """Whether tile n lies inside the region."""
+    x0, y0, x1, y1 = region
+    return x0 <= n[0] <= x1 and y0 <= n[1] <= y1
+
+
+def write_tree(f, g, header, es, layers):
+    """Writes one net's 2D tree as route segments, horizontal ones on layers[0] and vertical ones on layers[1]."""
+    f.write(header + '\n')
+    for d, x, y in sorted(es):
+        xa, ya = g['llx'] + x * g['tw'], g['lly'] + y * g['th']
+        xb, yb = (xa + g['tw'], ya) if d == 0 else (xa, ya + g['th'])
+        f.write(f'({xa},{ya},{layers[d]})-({xb},{yb},{layers[d]})\n')
+    f.write('!\n')
+
+
+def merge(g, region, trees, pins, seed, out):
+    """Writes the seed route with the exported nets replaced: (use of each 2D edge, counts for the report)."""
+    layers = [next(ln for ln in range(g['nl']) if g[cap][ln] > 0) + 1 for cap in ('hcap', 'vcap')]
+    sp = g['spacing']
+    use, stats = defaultdict(int), defaultdict(int)
+    with open(out, 'w') as f:
+        for name, block, segs in hm.nets_of(seed):
+            if name in trees:
+                outside = {e[:3] for e in hm.edges_of(g, segs) if not any(in_region(region, n) for n in ends(e[:3]))}
+                es, joins, pruned = join_and_prune(trees[name] | outside, pins.get(name, set()), g['nx'], g['ny'])
+                stats['nets'] += 1
+                stats['joined'] += joins > 0
+                stats['joins'] += joins
+                stats['pruned'] += pruned
+                write_tree(f, g, block.split('\n', 1)[0], es, layers)
+                spaced = [(e, sp[0]) for e in es]
+            else:
+                f.write(block)
+                spaced = [(e[:3], sp[e[3]]) for e in set(hm.edges_of(g, segs))]
+            for e, spacing in spaced:
+                use[e] += g['width'].get(name, 1) + spacing
+    return use, stats
 
 
 def main():
@@ -170,54 +232,15 @@ def main():
         return selftest()
     gr, seed, export, out = sys.argv[1:5]
     g = hm.read_gr(gr)
-    (x0, y0, x1, y1), trees = read_export(export)
-    def inn(n):
-        """Whether a node lies inside the window."""
-        return x0 <= n[0] <= x1 and y0 <= n[1] <= y1
+    region, trees = read_export(export)
     pins = pin_tiles(gr, g, set(trees))
-    hl = next(ln for ln in range(g['nl']) if g['hcap'][ln] > 0) + 1
-    vl = next(ln for ln in range(g['nl']) if g['vcap'][ln] > 0) + 1
-    def X(c):
-        """The x coordinate of a tile column."""
-        return g['llx'] + c * g['tw']
-    def Y(r):
-        """The y coordinate of a tile row."""
-        return g['lly'] + r * g['th']
-    sp = g['spacing']
-    use = defaultdict(int)
-    stats = defaultdict(int)
-    with open(out, 'w') as f:
-        for name, block, segs in hm.nets_of(seed):
-            w = g['width'].get(name, 1)
-            if name not in trees:
-                f.write(block)
-                for e in set(hm.edges_of(g, segs)):
-                    use[e[:3]] += w + sp[e[3]]
-                continue
-            outside = {e[:3] for e in hm.edges_of(g, segs) if not any(inn(n) for n in ends(e[:3]))}
-            es, joins, pruned = join_and_prune(trees[name] | outside, pins.get(name, set()), g['nx'], g['ny'])
-            stats['nets'] += 1
-            stats['joined'] += joins > 0
-            stats['joins'] += joins
-            stats['pruned'] += pruned
-            header = block.split('\n', 1)[0]
-            f.write(header + '\n')
-            for d, x, y in sorted(es):
-                if d == 0:
-                    f.write(f'({X(x)},{Y(y)},{hl})-({X(x + 1)},{Y(y)},{hl})\n')
-                else:
-                    f.write(f'({X(x)},{Y(y)},{vl})-({X(x)},{Y(y + 1)},{vl})\n')
-                use[(d, x, y)] += w + sp[0]
-            f.write('!\n')
+    use, stats = merge(g, region, trees, pins, seed, out)
     missing = set(trees) - set(pins)
-    def cap2(e):
-        """The capacity of a 2D edge: the sum over its layers."""
-        return sum(hm.cap_of(g, e + (ln,)) for ln in range(g['nl']))
-    of = sum(max(0, u - cap2(e)) for e, u in use.items())
-    ofin = sum(max(0, u - cap2(e)) for e, u in use.items() if all(inn(n) for n in ends(e)))
+    over = {e: max(0, u - sum(hm.cap_of(g, e + (ln,)) for ln in range(g['nl']))) for e, u in use.items()}
+    ofin = sum(v for e, v in over.items() if all(in_region(region, n) for n in ends(e)))
     print(f'{stats["nets"]} nets from the export ({len(missing)} not in the design: {sorted(missing)[:3]}); '
           f'{stats["joined"]} needed joining ({stats["joins"]} paths), {stats["pruned"]} edges pruned; '
-          f'2D overflow {of} ({ofin} on edges inside the region); wrote {out}', flush=True)
+          f'2D overflow {sum(over.values())} ({ofin} on edges inside the region); wrote {out}', flush=True)
 
 
 def selftest():

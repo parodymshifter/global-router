@@ -113,20 +113,21 @@ def loo_q2(cols, y, lam=2.0):
     return 1 - press / sst
 
 
+def number_or_text(v):
+    """The value as a number if it is one, else as it is."""
+    try:
+        return float(v)
+    except ValueError:
+        return v
+
+
 def read_features(path):
     """The FEATURES.txt lines that start with set=, as {(set, design): {key: number or text}}."""
     spec = {}
     for line in open(path):
         if not line.startswith('set='):
             continue
-        d = {}
-        for tok in line.split():
-            if '=' in tok:
-                k, v = tok.split('=', 1)
-                try:
-                    d[k] = float(v)
-                except ValueError:
-                    d[k] = v
+        d = {k: number_or_text(v) for k, v in (tok.split('=', 1) for tok in line.split() if '=' in tok)}
         spec[(d['set'], d['design'])] = d
     return spec
 

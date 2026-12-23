@@ -69,113 +69,123 @@ def stage_of(path):
     return int(struct.unpack_from('d', b, o + 24)[0]) if len(b) >= o + 32 else -1
 
 
+def neighbours(w, h, hc, vc, u):
+    """The nodes next to u in the box, each with the cost of the edge to it; blocked edges (cost below 0) left out."""
+    x, y = u % w, u // w
+    near = []
+    if x + 1 < w:
+        near.append((u + 1, hc[y * (w - 1) + x]))
+    if x > 0:
+        near.append((u - 1, hc[y * (w - 1) + x - 1]))
+    if y + 1 < h:
+        near.append((u + w, vc[y * w + x]))
+    if y > 0:
+        near.append((u - w, vc[(y - 1) * w + x]))
+    return [(v, c) for v, c in near if c >= 0]
+
+
 def dijkstra(w, h, hc, vc, starts):
     """The distance of every node of the box from the nearest start."""
-    n = w * h
-    dist = [INF] * n
+    dist = [INF] * (w * h)
     pq = []
     for s in starts:
         dist[s] = 0.0
         pq.append((0.0, s))
     heapq.heapify(pq)
-    w1 = w - 1
     while pq:
         d, u = heapq.heappop(pq)
         if d > dist[u]:
             continue
-        x, y = u % w, u // w
-        if x + 1 < w:
-            c = hc[y * w1 + x]
-            if c >= 0 and d + c < dist[u + 1]:
-                dist[u + 1] = d + c
-                heapq.heappush(pq, (d + c, u + 1))
-        if x > 0:
-            c = hc[y * w1 + x - 1]
-            if c >= 0 and d + c < dist[u - 1]:
-                dist[u - 1] = d + c
-                heapq.heappush(pq, (d + c, u - 1))
-        if y + 1 < h:
-            c = vc[y * w + x]
-            if c >= 0 and d + c < dist[u + w]:
-                dist[u + w] = d + c
-                heapq.heappush(pq, (d + c, u + w))
-        if y > 0:
-            c = vc[(y - 1) * w + x]
-            if c >= 0 and d + c < dist[u - w]:
-                dist[u - w] = d + c
-                heapq.heappush(pq, (d + c, u - w))
+        for v, c in neighbours(w, h, hc, vc, u):
+            if d + c < dist[v]:
+                dist[v] = d + c
+                heapq.heappush(pq, (d + c, v))
     return dist
+
+
+def running_sums(costs):
+    """0, then the sum of the first 1, 2, ... costs."""
+    sums = [0.0]
+    for c in costs:
+        sums.append(sums[-1] + c)
+    return sums
+
+
+def outside(v, lo, hi):
+    """How far v lies outside the range lo to hi; 0 inside it."""
+    return lo - v if v < lo else v - hi if v > hi else 0
+
+
+def tiles_box(w, nodes):
+    """The bounding box of some nodes: lowest and highest x, lowest and highest y."""
+    xs = [v % w for v in nodes]
+    ys = [v // w for v in nodes]
+    return min(xs), max(xs), min(ys), max(ys)
+
+
+def manh_colrow(w, h, hc, vc, T, hs):
+    """The bounds manh and colrow, as lists over nodes."""
+    w1 = w - 1
+    # colrow: column c's cheapest horizontal edge x=c..c+1 over the box's rows; row r's cheapest vertical edge
+    P = running_sums(min((hc[y * w1 + x] for y in range(h) if hc[y * w1 + x] >= 0), default=0.0) for x in range(w1))
+    Q = running_sums(min((vc[y * w + x] for x in range(w) if vc[y * w + x] >= 0), default=0.0) for y in range(h - 1))
+    # per x: min over sinks of |P[x] - P[sx]| is not separable with y, so take the min over sinks of the sum
+    sinks = sorted({(t % w, t // w) for t in T})
+    many = len(sinks) > 64  # many sink tiles (a whole component): the bounding box form, as the router's boxHeuristic
+    bx0, bx1, by0, by1 = tiles_box(w, T)
+    manh, colrow = [], []
+    for y in range(h):
+        for x in range(w):
+            near = [(min(max(x, bx0), bx1), min(max(y, by0), by1))] if many else sinks
+            manh.append(hs * min(abs(x - sx) + abs(y - sy) for sx, sy in near))
+            colrow.append(min(abs(P[x] - P[sx]) + abs(Q[y] - Q[sy]) for sx, sy in near))
+    return manh, colrow
+
+
+def ring_bound(w, h, hc, vc, T):
+    """The bound ring, as a list over nodes: the cheapest edge between each pair of Chebyshev rings around the sinks'
+    bounding box, summed."""
+    bx0, bx1, by0, by1 = tiles_box(w, T)
+    R = [max(outside(i // w, by0, by1), outside(i % w, bx0, bx1)) for i in range(w * h)]
+    m = [INF] * (max(R) + 1)  # m[r]: cheapest edge between ring r and ring r - 1
+    across = [(y * w + x, y * w + x + 1, hc[y * (w - 1) + x]) for y in range(h) for x in range(w - 1)]
+    down = [(y * w + x, (y + 1) * w + x, vc[y * w + x]) for y in range(h - 1) for x in range(w)]
+    for u, v, c in across + down:
+        if c >= 0 and R[u] != R[v]:
+            r = max(R[u], R[v])
+            m[r] = min(m[r], c)
+    pref = running_sums(c if c < INF else 0.0 for c in m[1:])
+    return [pref[r] for r in R]
 
 
 def heuristics(w, h, hc, vc, T, hs):
     """manh, colrow, ring as lists over nodes."""
-    n = w * h
-    w1 = w - 1
-    tx = [t % w for t in T]
-    ty = [t // w for t in T]
-    # colrow: column c's cheapest horizontal edge x=c..c+1 over the box's rows; row r's cheapest vertical edge
-    colmin = [min((hc[y * w1 + x] for y in range(h) if hc[y * w1 + x] >= 0), default=0.0) for x in range(w1)]
-    rowmin = [min((vc[y * w + x] for x in range(w) if vc[y * w + x] >= 0), default=0.0) for y in range(h - 1)]
-    P = [0.0]
-    for c in colmin:
-        P.append(P[-1] + c)
-    Q = [0.0]
-    for c in rowmin:
-        Q.append(Q[-1] + c)
-    # per x: min over sinks of |P[x] - P[sx]| is not separable with y, so take the min over sinks of the sum
-    pairs = sorted(set(zip(tx, ty)))
-    if len(pairs) > 64:  # many sink tiles (a whole component): the bounding box form, as the router's boxHeuristic
-        bx0, bx1, by0, by1 = min(tx), max(tx), min(ty), max(ty)
-        pairs = None
-    manh, colrow = [0.0] * n, [0.0] * n
-    for y in range(h):
-        for x in range(w):
-            if pairs is None:
-                dx = bx0 - x if x < bx0 else x - bx1 if x > bx1 else 0
-                dy = by0 - y if y < by0 else y - by1 if y > by1 else 0
-                m = dx + dy
-                cr = (P[bx0] - P[x] if x < bx0 else P[x] - P[bx1] if x > bx1 else 0.0) + \
-                     (Q[by0] - Q[y] if y < by0 else Q[y] - Q[by1] if y > by1 else 0.0)
-            else:
-                m, cr = 1 << 60, INF
-                for sx, sy in pairs:
-                    d = abs(x - sx) + abs(y - sy)
-                    m = min(m, d)
-                    v = abs(P[x] - P[sx]) + abs(Q[y] - Q[sy])
-                    cr = min(cr, v)
-            manh[y * w + x] = hs * m
-            colrow[y * w + x] = cr
-    # ring: Chebyshev distance to the sinks' bounding box
-    bx0, bx1, by0, by1 = min(tx), max(tx), min(ty), max(ty)
+    return (*manh_colrow(w, h, hc, vc, T, hs), ring_bound(w, h, hc, vc, T))
 
-    def ringof(x, y):
-        """The ring of tile (x, y): its Chebyshev distance to the sinks' box."""
-        dx = bx0 - x if x < bx0 else x - bx1 if x > bx1 else 0
-        dy = by0 - y if y < by0 else y - by1 if y > by1 else 0
-        return max(dy, dx)
 
-    R = [ringof(i % w, i // w) for i in range(n)]
-    maxr = max(R)
-    m = [INF] * (maxr + 1)  # m[r]: cheapest edge between ring r and ring r - 1
-    for y in range(h):
-        for x in range(w1):
-            c = hc[y * w1 + x]
-            if c >= 0:
-                a, z = R[y * w + x], R[y * w + x + 1]
-                if a != z and c < m[max(a, z)]:
-                    m[max(a, z)] = c
-    for y in range(h - 1):
-        for x in range(w):
-            c = vc[y * w + x]
-            if c >= 0:
-                a, z = R[y * w + x], R[(y + 1) * w + x]
-                if a != z and c < m[max(a, z)]:
-                    m[max(a, z)] = c
-    pref = [0.0] * (maxr + 1)
-    for r in range(1, maxr + 1):
-        pref[r] = pref[r - 1] + (m[r] if m[r] < INF else 0.0)
-    ring = [pref[r] for r in R]
-    return manh, colrow, ring
+def perimeter(w, h, hs, hstar, manh, T_):
+    """The perimeter bound: h* where it is below the threshold T_; outside that set the larger of manh and T_ plus the
+    distance to the set's box grown by one tile."""
+    bx0, bx1, by0, by1 = tiles_box(w, [v for v in range(w * h) if hstar[v] < T_])
+    bx0, bx1, by0, by1 = max(0, bx0 - 1), min(w - 1, bx1 + 1), max(0, by0 - 1), min(h - 1, by1 + 1)
+    hp = []
+    for v in range(w * h):
+        away = outside(v % w, bx0, bx1) + outside(v // w, by0, by1)
+        hp.append(hstar[v] if hstar[v] < T_ else max(manh[v], T_ + hs * away))
+    return hp
+
+
+def expansions(g, hh, hstar, Cs, tol):
+    """What A* with the bound hh expands: (must expand, may expand, nodes where the bound is inadmissible)."""
+    lo = hi = bad = 0
+    for v, gv in enumerate(g):
+        if gv == INF:
+            continue
+        f = gv + hh[v]
+        lo += f < Cs - tol
+        hi += f <= Cs + tol
+        bad += hh[v] > hstar[v] + tol  # admissibility check
+    return lo, hi, bad
 
 
 def analyse(path):
@@ -186,53 +196,21 @@ def analyse(path):
     g = dijkstra(w, h, hc, vc, S)
     hstar = dijkstra(w, h, hc, vc, T)
     Cs = min(g[t] for t in T)
-    ok = abs(Cs - C) <= 1e-9 * max(1.0, abs(C))
     manh, colrow, ring = heuristics(w, h, hc, vc, T, hs)
-    n = sum(1 for d in g if d < INF)
-    tol = 1e-12 * max(1.0, Cs)
-    out = {'file': path.rsplit('/', 1)[-1], 'w': w, 'h': h, 'reach': n, 'C': Cs, 'ok': ok, 'pops': pops, 'hs': hs,
+    out = {'file': path.rsplit('/', 1)[-1], 'w': w, 'h': h, 'reach': sum(1 for d in g if d < INF), 'C': Cs,
+           'ok': abs(Cs - C) <= 1e-9 * max(1.0, abs(C)), 'pops': pops, 'hs': hs,
            'manh_share': hs * min(abs(s % w - t % w) + abs(s // w - t // w) for s in S for t in T[:64]) / Cs if Cs > 0 else 0.0}
-    zero = [0.0] * (w * h)
-    hmin = min([c for c in hc if c >= 0] + [c for c in vc if c >= 0])
-    out['below_hs'] = sum(1 for c in hc if 0 <= c < hs * (1 - 1e-12)) + sum(1 for c in vc if 0 <= c < hs * (1 - 1e-12))
-    out['hmin'] = hmin
-    cands = [('none', zero), ('manh', manh), ('colrow', colrow), ('ring', ring), ('perfect', hstar)]
+    edges = [c for c in hc if c >= 0] + [c for c in vc if c >= 0]
+    out['below_hs'] = sum(1 for c in edges if c < hs * (1 - 1e-12))
+    out['hmin'] = min(edges)
+    cands = [('none', [0.0] * (w * h)), ('manh', manh), ('colrow', colrow), ('ring', ring), ('perfect', hstar)]
     order = sorted(d for d in hstar if d < INF)
-    for b in BUD:
-        if b >= len(order):
-            continue
-        T_ = order[b]
-        xs = [v % w for v in range(w * h) if hstar[v] < T_]
-        ys = [v // w for v in range(w * h) if hstar[v] < T_]
-        bx0, bx1, by0, by1 = max(0, min(xs) - 1), min(w - 1, max(xs) + 1), max(0, min(ys) - 1), min(h - 1, max(ys) + 1)
-        hp = [0.0] * (w * h)
-        for v in range(w * h):
-            if hstar[v] < T_:
-                hp[v] = hstar[v]
-            else:
-                x, y = v % w, v // w
-                dx = bx0 - x if x < bx0 else x - bx1 if x > bx1 else 0
-                dy = by0 - y if y < by0 else y - by1 if y > by1 else 0
-                e = T_ + hs * (dx + dy)
-                hp[v] = max(manh[v], e)
-        cands.append((f'perim{b}', hp))
-        out[f'perim{b}_T'] = T_ / Cs if Cs > 0 else 0.0
+    for b in [b for b in BUD if b < len(order)]:
+        cands.append((f'perim{b}', perimeter(w, h, hs, hstar, manh, order[b])))
+        out[f'perim{b}_T'] = order[b] / Cs if Cs > 0 else 0.0
     for name, hh in cands:
-        lo = hi = 0
-        bad = 0
-        for v in range(w * h):
-            gv = g[v]
-            if gv == INF:
-                continue
-            f = gv + hh[v]
-            if f < Cs - tol:
-                lo += 1
-            if f <= Cs + tol:
-                hi += 1
-            if hh[v] > hstar[v] + tol:  # admissibility check
-                bad += 1
+        lo, hi, out[name + '_bad'] = expansions(g, hh, hstar, Cs, 1e-12 * max(1.0, Cs))
         out[name] = lo, hi
-        out[name + '_bad'] = bad
     out['prof'] = [sum(1 for v in range(w * h) if g[v] < INF and g[v] + hstar[v] <= Cs * (1 + e)) for e in EPS]
     out['gprof'] = [sum(1 for v in range(w * h) if g[v] < t * Cs) for t in TH]
     out['hprof'] = [sum(1 for v in range(w * h) if g[v] < INF and hstar[v] < t * Cs) for t in TH]
@@ -245,6 +223,53 @@ def med(xs):
     return xs[len(xs) // 2] if xs else 0.0
 
 
+NAMES = ['none', 'manh', 'colrow', 'ring', 'perfect'] + [f'perim{b}' for b in BUD]
+
+
+def write_table(path, rows):
+    """Writes one line per instance."""
+    with open(path, 'w') as f:
+        f.write('file\tw\th\treach\tC\tok\trouter_pops\thscale\tmin_edge\t' +
+                '\t'.join(f'{k}_{s_}' for k in NAMES for s_ in ('lo', 'hi')) + '\t' +
+                '\t'.join(f'nearopt_{e:g}' for e in EPS) + '\t' + '\t'.join(f'g_below_{t:g}' for t in TH) + '\t' +
+                '\t'.join(f'h_below_{t:g}' for t in TH) + '\n')
+        for r in rows:
+            f.write(f"{r['file']}\t{r['w']}\t{r['h']}\t{r['reach']}\t{r['C']:.9g}\t{int(r['ok'])}\t{r['pops']:.0f}\t{r['hs']:.6g}\t{r['hmin']:.6g}\t" +
+                    '\t'.join(f"{r[k][0]}\t{r[k][1]}" if k in r else '\t' for k in NAMES) + '\t' +
+                    '\t'.join(str(x) for x in r['prof'] + r['gprof'] + r['hprof']) + '\n')
+
+
+def print_bounds(rows):
+    """Prints what each bound would expand over the instances it applies to, and the perimeter bounds' thresholds."""
+    print('inadmissible values (must be 0): ' + ', '.join(f"{k} {sum(r.get(k + '_bad', 0) for r in rows)}" for k in NAMES if k not in ('none', 'perfect')))
+    print('bound\tinstances\tmust expand (lo)\tat most (hi)\tbackward\twork at most, share of box\tmedian instance, hi + backward')
+    for k in NAMES:
+        rs = [r for r in rows if k in r]
+        if not rs:
+            continue
+        t_ = sum(r['reach'] for r in rs)
+        back = int(k[5:]) if k.startswith('perim') else 0
+        lo, hi = sum(r[k][0] for r in rs), sum(r[k][1] for r in rs)
+        print(f"{k}\t{len(rs)}\t{lo} ({100 * lo / t_:.1f}%)\t{hi} ({100 * hi / t_:.1f}%)\t{back * len(rs)}\t"
+              f"{100 * (hi + back * len(rs)) / t_:.1f}%\t{100 * med([(r[k][1] + back) / r['reach'] for r in rs]):.1f}%")
+    for b in BUD:
+        ts = [r[f'perim{b}_T'] for r in rows if f'perim{b}' in r]
+        if ts:
+            print(f"perim{b}: threshold T over C, median {med(ts):.6f}, min {min(ts):.6f}")
+
+
+def print_profiles(rows, tot):
+    """Prints where the cost is, and how many nodes lie on near-optimal routes."""
+    print('where the cost is: share of box nodes cheap to reach (g* < t C) / cheap to finish from (h* < t C)')
+    for i_, t in enumerate(TH):
+        print(f"  t {t:g}\t{100 * sum(r['gprof'][i_] for r in rows) / tot:.2f}%\t{100 * sum(r['hprof'][i_] for r in rows) / tot:.2f}%"
+              f"\tmedian instance {100 * med([r['gprof'][i_] / r['reach'] for r in rows]):.2f}% / {100 * med([r['hprof'][i_] / r['reach'] for r in rows]):.2f}%")
+    print('near-optimal profile: share of box nodes with f* <= C x (1 + eps)')
+    for i_, e in enumerate(EPS):
+        print(f"  eps {e:g}\t{100 * sum(r['prof'][i_] for r in rows) / tot:.2f}%\tmedian instance {100 * med([r['prof'][i_] / r['reach'] for r in rows]):.2f}%")
+    print(f"median share of the found cost that hScale x Manhattan explains: {100 * med([r['manh_share'] for r in rows]):.4f}%")
+
+
 def main():
     """The command line: analyses every dumped search and prints the table."""
     ap = argparse.ArgumentParser()
@@ -255,54 +280,18 @@ def main():
     files = sorted(glob.glob(a.pattern), key=lambda p: (len(p), p))
     if a.limit:
         files = files[:a.limit]
-    names = ['none', 'manh', 'colrow', 'ring', 'perfect'] + [f'perim{b}' for b in BUD]
-    rows = []
-    for p in files:
-        r = analyse(p)
-        if r:
-            rows.append(r)
-    n = len(rows)
-    if not n:
+    rows = [r for r in map(analyse, files) if r]
+    if not rows:
         print('no instances')
         return
     if a.out:
-        with open(a.out, 'w') as f:
-            f.write('file\tw\th\treach\tC\tok\trouter_pops\thscale\tmin_edge\t' +
-                    '\t'.join(f'{k}_{s_}' for k in names for s_ in ('lo', 'hi')) + '\t' +
-                    '\t'.join(f'nearopt_{e:g}' for e in EPS) + '\t' + '\t'.join(f'g_below_{t:g}' for t in TH) + '\t' +
-                    '\t'.join(f'h_below_{t:g}' for t in TH) + '\n')
-            for r in rows:
-                f.write(f"{r['file']}\t{r['w']}\t{r['h']}\t{r['reach']}\t{r['C']:.9g}\t{int(r['ok'])}\t{r['pops']:.0f}\t{r['hs']:.6g}\t{r['hmin']:.6g}\t" +
-                        '\t'.join(f"{r[k][0]}\t{r[k][1]}" if k in r else '\t' for k in names) + '\t' +
-                        '\t'.join(str(x) for x in r['prof'] + r['gprof'] + r['hprof']) + '\n')
+        write_table(a.out, rows)
     tot = sum(r['reach'] for r in rows)
-    print(f"{n} instances, {sum(r['ok'] for r in rows)} reproduce the found cost; box nodes {tot}, router pops "
+    print(f"{len(rows)} instances, {sum(r['ok'] for r in rows)} reproduce the found cost; box nodes {tot}, router pops "
           f"{sum(r['pops'] for r in rows):.0f} ({100 * sum(r['pops'] for r in rows) / tot:.1f}% of box nodes); "
           f"edges cheaper than hScale: {sum(r['below_hs'] for r in rows)}")
-    print('inadmissible values (must be 0): ' + ', '.join(f"{k} {sum(r.get(k + '_bad', 0) for r in rows)}" for k in names if k not in ('none', 'perfect')))
-    print('bound\tinstances\tmust expand (lo)\tat most (hi)\tbackward\twork at most, share of box\tmedian instance, hi + backward')
-    for k in names:
-        rs = [r for r in rows if k in r]
-        if not rs:
-            continue
-        t_ = sum(r['reach'] for r in rs)
-        back = int(k[5:]) if k.startswith('perim') else 0
-        lo, hi = sum(r[k][0] for r in rs), sum(r[k][1] for r in rs)
-        print(f"{k}\t{len(rs)}\t{lo} ({100 * lo / t_:.1f}%)\t{hi} ({100 * hi / t_:.1f}%)\t{back * len(rs)}\t"
-              f"{100 * (hi + back * len(rs)) / t_:.1f}%\t{100 * med([(r[k][1] + back) / r['reach'] for r in rs]):.1f}%")
-    for b in BUD:
-        rs = [r for r in rows if f'perim{b}' in r]
-        if rs:
-            print(f"perim{b}: threshold T over C, median {med([r[f'perim{b}_T'] for r in rs]):.6f}, "
-                  f"min {min(r[f'perim{b}_T'] for r in rs):.6f}")
-    print('where the cost is: share of box nodes cheap to reach (g* < t C) / cheap to finish from (h* < t C)')
-    for i_, t in enumerate(TH):
-        print(f"  t {t:g}\t{100 * sum(r['gprof'][i_] for r in rows) / tot:.2f}%\t{100 * sum(r['hprof'][i_] for r in rows) / tot:.2f}%"
-              f"\tmedian instance {100 * med([r['gprof'][i_] / r['reach'] for r in rows]):.2f}% / {100 * med([r['hprof'][i_] / r['reach'] for r in rows]):.2f}%")
-    print('near-optimal profile: share of box nodes with f* <= C x (1 + eps)')
-    for i_, e in enumerate(EPS):
-        print(f"  eps {e:g}\t{100 * sum(r['prof'][i_] for r in rows) / tot:.2f}%\tmedian instance {100 * med([r['prof'][i_] / r['reach'] for r in rows]):.2f}%")
-    print(f"median share of the found cost that hScale x Manhattan explains: {100 * med([r['manh_share'] for r in rows]):.4f}%")
+    print_bounds(rows)
+    print_profiles(rows, tot)
 
 
 if __name__ == '__main__':
