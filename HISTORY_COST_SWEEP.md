@@ -21934,3 +21934,10 @@ Because the routes are byte-identical to ones already scored, `eval2008.pl` was 
 **Teamscale after the push** (`GlobalRouterRuns/p290_clones/findings_after.json`): 4,387 findings, all yellow, none red (4,543 before). Clones 127 -> 4, the
 two groups left on purpose. Along the way: long methods 453 -> 401, deep nesting 341 -> 313, long files 81 -> 80. Up, mostly from the new shared headers:
 missing doc comments 1,837 -> 1,851, methods defined in a header 559 -> 581, comments called unrelated 315 -> 332, includes after code 13 -> 21.
+
+**Follow-up (same day): a null reference, found by CI's sanitizers.** Batch 5's merged `wireCost` took a reference to the live usage before looking at the price model;
+under the older lambda price (used by some self-tests, not by the standard flows) that pointer is null. The reference was never read, so no route
+changed, but binding it is undefined behaviour. The lambda case now comes first. The proof set of batch 5 had no sanitizer run; one was run now with CI's
+flags: the self-tests of `pd39route`, `sroute` and `grdiag`, and the synthetic design routed, 0 reports. Fixed build: no warnings, self-test text
+identical, 2024, 2025, adaptec1 (slow tier off) and newblue1 hashes as before, `e2e_settings.py` 74 of 74; adaptec1 134 s and newblue1 115 s (one run
+each, newblue1 beside the end-to-end check). **For later router batches:** run the sanitizer self-test (about a minute here) before the push.

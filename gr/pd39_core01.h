@@ -692,12 +692,12 @@ template <bool kH> GR_INLINE inline double demandWireCost(const Prices &pr, cons
 
 /// The cost of one more net of width `amount` on horizontal (kH) or vertical edge e.
 template <bool kH> GR_INLINE inline double wireCost(const Prices &pr, size_t e, int amount) {
+  if (pr.model == CostModel::kLambda) { // first: this price has no live usage (the pointer below is null)
+    return edgeCost(byDir<kH>(pr.h, pr.v)[e], byDir<kH>(pr.histH, pr.histV)[e], amount);
+  }
   const Usage &lv = *liveOf(pr);
   if (pr.model == CostModel::kRefine) {
     return refineCost(byDir<kH>(lv.h, lv.v)[e], byDir<kH>(lv.capH, lv.capV)[e], amount);
-  }
-  if (pr.model == CostModel::kLambda) {
-    return edgeCost(byDir<kH>(pr.h, pr.v)[e], byDir<kH>(pr.histH, pr.histV)[e], amount);
   }
   return gScore2D.on ? scoreWireCost<kH>(pr, lv, e, amount) : demandWireCost<kH>(pr, lv, e, amount);
 }
