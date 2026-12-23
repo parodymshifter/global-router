@@ -61,7 +61,7 @@ td:first-child code { white-space: nowrap; }
 <nav class="bar"><span class="proj">Global Router</span><a href="INTRODUCTION.html">Introduction</a><a href="USAGE.html">Using the router</a><a href="SETTINGS.html" class="here">Settings reference</a><a href="SETTINGS.html#glossary">Glossary</a><a href="SETTINGS.md">Markdown source</a></nav>
 <main>
 <h1 id="pd39route-settings-reference">pd39route settings reference</h1>
-<p>Every setting <code>pd39route</code> reads: 197 in all. All are environment variables. A settings file (<code>gr/*.env</code>) is a list of them, one <code>NAME=value</code> per line. <a href="USAGE.html"><code>USAGE.md</code></a> explains how the flows load them; load a file line by line, never by sourcing it in a shell (<code>fast08.env</code>'s <a href="#PD39ROUTE_PORTFOLIO"><code>PD39ROUTE_PORTFOLIO</code></a> holds <code>;</code>).</p>
+<p>Every setting <code>pd39route</code> reads: 198 in all. All are environment variables. A settings file (<code>gr/*.env</code>) is a list of them, one <code>NAME=value</code> per line. <a href="USAGE.html"><code>USAGE.md</code></a> explains how the flows load them; load a file line by line, never by sourcing it in a shell (<code>fast08.env</code>'s <a href="#PD39ROUTE_PORTFOLIO"><code>PD39ROUTE_PORTFOLIO</code></a> holds <code>;</code>).</p>
 <ul>
 <li><strong>Checked before any work.</strong> A name with a known prefix that is not in this table, an <code>int</code> or <code>real</code> value that is not a number, a <code>flag</code> that is not 0 or 1, or a <code>text</code> word outside its set: each stops the run before it starts, with every problem listed (<code>gr/pd39_run.h</code>).</li>
 <li><strong>Default</strong> is the value used when the setting is unset. "unset (off)" means the mechanism runs only when the setting is given.</li>
@@ -429,6 +429,7 @@ td:first-child code { white-space: nowrap; }
 <tr id="PD39ROUTE_REGION_COST_REROUTES"><td><a href="#PD39ROUTE_REGION_COST_REROUTES"><code>PD39ROUTE_REGION_COST_REROUTES</code></a></td><td>number</td><td>0 (off)</td><td>region stage's work-gated stop counted in reroutes (Part 199)</td><td><code>speed08.env</code>: <code>1600000</code></td></tr>
 <tr id="PD39ROUTE_REGION_DAMP"><td><a href="#PD39ROUTE_REGION_DAMP"><code>PD39ROUTE_REGION_DAMP</code></a></td><td>number</td><td>0 (off)</td><td>region stage: damping (Part 144)</td><td></td></tr>
 <tr id="PD39ROUTE_REGION_DUMP"><td><a href="#PD39ROUTE_REGION_DUMP"><code>PD39ROUTE_REGION_DUMP</code></a></td><td>text</td><td>unset (off)</td><td>region stage dump (Part 140, trace only)</td><td></td></tr>
+<tr id="PD39ROUTE_REGION_EXPMULT"><td><a href="#PD39ROUTE_REGION_EXPMULT"><code>PD39ROUTE_REGION_EXPMULT</code></a></td><td>text</td><td>unset (off)</td><td>region stage: exponential multipliers rate[,start], lagr then unused (Part 289)</td><td></td></tr>
 <tr id="PD39ROUTE_REGION_LAGRANGE"><td><a href="#PD39ROUTE_REGION_LAGRANGE"><code>PD39ROUTE_REGION_LAGRANGE</code></a></td><td>number</td><td>0 (off)</td><td>region stage's Lagrangian multiplier step (Part 135)</td><td></td></tr>
 <tr id="PD39ROUTE_REGION_OVER"><td><a href="#PD39ROUTE_REGION_OVER"><code>PD39ROUTE_REGION_OVER</code></a></td><td>number</td><td>unset (off)</td><td>region stage's over-capacity cost: slack (Part 179)</td><td></td></tr>
 <tr id="PD39ROUTE_REGION_ROUND0"><td><a href="#PD39ROUTE_REGION_ROUND0"><code>PD39ROUTE_REGION_ROUND0</code></a></td><td>text</td><td>all</td><td>region stage's first round: all or over (Part 210)</td><td></td></tr>
@@ -464,7 +465,7 @@ td:first-child code { white-space: nowrap; }
 <li><strong>Replaced by a later settings file</strong>: a standard file deliberately changes an earlier file's value, on a line marked <code>override</code> (Part 258). Any other repeat of a setting in a later file stops loading.</li>
 <li>A <code>NAME=value</code> given after the settings files (a job line, <code>--set</code>, the command line) replaces any file's value, and the log reports it.</li>
 </ul>
-<p>64 settings have direct interactions.</p>
+<p>66 settings have direct interactions.</p>
 <h3 id="nv2route-via-rounds"><a href="#NV2ROUTE_VIA_ROUNDS"><code>NV2ROUTE_VIA_ROUNDS</code></a></h3>
 <ul>
 <li><strong>Replaced by a later settings file:</strong> <code>fast24.env</code> sets <code>0</code> over <code>standard.env</code>'s <code>200</code> (an <code>override</code> line), when the files are layered as <code>@standard.env @standard24.env @fast24.env @standard25.env</code>.</li>
@@ -643,6 +644,14 @@ td:first-child code { white-space: nowrap; }
 <ul>
 <li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_REGION_WALL_H cannot be combined with PD39ROUTE_REGION_DAMP (the bound would not hold)"</li>
 <li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_REGION_BATCH cannot be combined with PD39ROUTE_REGION_BOX_EVIDENCE, _COOLDOWN, _DAMP or _WALL_H (they keep per-net state the batched round does not carry)"</li>
+</ul>
+<h3 id="pd39route-region-expmult"><a href="#PD39ROUTE_REGION_EXPMULT"><code>PD39ROUTE_REGION_EXPMULT</code></a></h3>
+<ul>
+<li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_REGION_EXPMULT cannot be combined with PD39ROUTE_REGION_LAGRANGE (one rule prices the edges)"</li>
+</ul>
+<h3 id="pd39route-region-lagrange"><a href="#PD39ROUTE_REGION_LAGRANGE"><code>PD39ROUTE_REGION_LAGRANGE</code></a></h3>
+<ul>
+<li><strong>Refused combination</strong> -- the run stops before any work with: "PD39ROUTE_REGION_EXPMULT cannot be combined with PD39ROUTE_REGION_LAGRANGE (one rule prices the edges)"</li>
 </ul>
 <h3 id="pd39route-region-wall-h"><a href="#PD39ROUTE_REGION_WALL_H"><code>PD39ROUTE_REGION_WALL_H</code></a></h3>
 <ul>

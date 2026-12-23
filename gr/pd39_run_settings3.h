@@ -118,6 +118,22 @@ void RouterRun::readSettingsGroup7e() {
   });
 }
 
+// Group 7, the exponential multipliers (Part 289), read after the additive step they replace.
+void RouterRun::readSettingsExpMult() {
+  step([&] {
+    const char *v = settings::get("PD39ROUTE_REGION_EXPMULT");
+    if (!v) {
+      return;
+    }
+    if (!parseExpMult(v, region.expMult)) {
+      fail(std::string("PD39ROUTE_REGION_EXPMULT must be rate[,start], rate >= 0, start > 0 (got '") + v + "')");
+    }
+    if (region.expMult.rho > 0 && region.lagrange > 0) {
+      fail("PD39ROUTE_REGION_EXPMULT cannot be combined with PD39ROUTE_REGION_LAGRANGE (one rule prices the edges)");
+    }
+  });
+}
+
 // Group 8 of 9: 22 steps, from PD39ROUTE_REGION_OVER to (none).
 void RouterRun::readSettingsGroup8() {
   readSettingsGroup8a();

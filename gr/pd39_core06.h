@@ -460,6 +460,7 @@ struct RegionSettings {
   int vcapTracks = 0;         // pd22route: PD22ROUTE_VCAP (0 = off)
   int vcapRadius = 5;         // pd22route: PD22ROUTE_VCAP_RADIUS
   double lagrange = 0;        // pd39route (Part 135): PD39ROUTE_REGION_LAGRANGE, the multipliers' step (0 = off)
+  ExpMult expMult;            // Part 289: PD39ROUTE_REGION_EXPMULT, replaces that step when on
   double overSlack = -1;      // Part 179: PD39ROUTE_REGION_OVER, the over-capacity cost's slack (< 0 = off)
   // Part 138: PD39ROUTE_REGION_BOX_EVIDENCE = step (0 = off): each net keeps its own margin, from boxInit,
   // grown by `step` (to boxCap) after a reroute whose search was box-limited and left the net overflowed,

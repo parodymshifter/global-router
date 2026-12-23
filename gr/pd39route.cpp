@@ -1424,6 +1424,7 @@
 #include "pd39_settings.h" // Part 215 (2026-11-24): every setting, and the checks on them
 
 #include "pd39_core01.h"
+#include "pd39_expmult.h" // Part 289
 #include "pd39_core02.h"
 #include "pd39_core03.h"
 #include "pd39_core04.h"

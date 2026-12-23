@@ -562,6 +562,7 @@ void RouterRun::readSettingsGroup7() {
   readSettingsGroup7c();
   readSettingsGroup7d();
   readSettingsGroup7e();
+  readSettingsExpMult();
 }
 
 // Group 7, part a of 5: 3 steps, from PD22ROUTE_VCAP to PD39ROUTE_REGION_WALL_H.

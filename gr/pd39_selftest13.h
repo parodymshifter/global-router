@@ -716,6 +716,7 @@ void runTests4() {
   testRefineKeepAbove();
   testRouterScoreOnePlane();
   testLagrangeAndPortfolio();
+  testExpMultiplier();
   testTimingLayerBiasPicksUpperMetal();
   testThreadedLayerAssignmentIsExact();
   testPatternIncrementalRefreshIsExact();

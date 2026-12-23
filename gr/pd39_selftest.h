@@ -22,6 +22,7 @@ namespace selftest {
 #include "pd39_selftest10.h"
 #include "pd39_selftest11.h"
 #include "pd39_selftest12.h"
+#include "pd39_selftest14.h" // Part 289
 #include "pd39_selftest13.h"
 
 } // namespace selftest

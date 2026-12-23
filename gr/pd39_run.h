@@ -226,6 +226,7 @@ struct RouterRun {
   void readSettingsGroup7c();
   void readSettingsGroup7d();
   void readSettingsGroup7e();
+  void readSettingsExpMult();
   void readRegionBatchChildren();
   void printRegionBatch(int B, int sp);
   void readSettingsGroup8();

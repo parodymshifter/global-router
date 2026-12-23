@@ -293,6 +293,13 @@ class E2E:
         self.check('PD39ROUTE_SLOW_TASKS dumps every slow round\'s batches', nslow > 0 and len(rounds) == nslow,
               f'{len(rounds)} rounds dumped, {nslow} slow round lines')
 
+    def check_region_expmult(self):
+        """PD39ROUTE_REGION_EXPMULT changes the region stage."""
+        var = 'PD39ROUTE_REGION_EXPMULT'
+        b = self.run('residue', {**self.off, var: '0.5'}, 'expmult')
+        self.check(f'{var} changes the region stage',
+                   'region exponential multipliers: rate 0.5' in b and lines(b, 'region round ') != self.rr0)
+
     def check_cost_bidir(self):
         """PD39ROUTE_REGION_COST_REROUTES and PD39ROUTE_SEARCH_BIDIR."""
         off = self.off
@@ -558,7 +565,8 @@ class E2E:
         # before BOX_EVIDENCE was parsed and could not fire)
         for combo, needle in [({'PD39ROUTE_REGION_WALL_H': '8', 'PD39ROUTE_REGION_BOX_EVIDENCE': '2'}, 'WALL_H cannot be combined with PD39ROUTE_REGION_BOX_EVIDENCE'),
                               ({'PD39ROUTE_REGION_BATCH': '4', 'PD39ROUTE_REGION_DAMP': '0.5'}, 'REGION_BATCH cannot be combined'),
-                              ({'PD39ROUTE_SEARCH_BIDIR': '1', 'PD39ROUTE_REGION_WALL_H': '8'}, 'SEARCH_BIDIR cannot be combined')]:
+                              ({'PD39ROUTE_SEARCH_BIDIR': '1', 'PD39ROUTE_REGION_WALL_H': '8'}, 'SEARCH_BIDIR cannot be combined'),
+                              ({'PD39ROUTE_REGION_EXPMULT': '0.5', 'PD39ROUTE_REGION_LAGRANGE': '1'}, 'EXPMULT cannot be combined')]:
             env = dict(base)
             env.update({**off, **combo})
             p = subprocess.run([router, os.path.join(work, 'residue.gr'), os.path.join(work, 'refused.route')], env=sealed(env),
@@ -824,6 +832,7 @@ class E2E:
                      self.check_region_abort,
                      self.check_portfolio,
                      self.check_region_stage,
+                     self.check_region_expmult,
                      self.check_cost_bidir,
                      self.check_price_seed,
                      self.check_round0_giant,

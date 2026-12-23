@@ -22,11 +22,9 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
 
 // regionNegotiateOnce, part 5: the next statements of the test
 template <class T0, class T1, class T2, class T3, class T4, class T5> void regionNegotiateOncePart5(T0 &rs, T1 &trace, T2 &usage, T3 &prices, T4 &lagH, T5 &lagV) {
-  if (rs.lagrange > 0) {
-    lagH.assign(usage.h.size(), 0.0);
-    lagV.assign(usage.v.size(), 0.0);
-    prices.lagH = &lagH;
-    prices.lagV = &lagV;
+  startMultipliers(rs.expMult, rs.lagrange, usage, prices, lagH, lagV);
+  if (rs.expMult.rho > 0 && trace) {
+    std::cerr << "region exponential multipliers: rate " << rs.expMult.rho << " start " << rs.expMult.start << "\n";
   }
   prices.overSlack = rs.overSlack; // Part 179
   if (rs.overSlack >= 0 && trace) {
@@ -392,10 +390,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   rep.evLimited += roundLimited;
   rep.evGrew += roundGrew;
   advancePresentDemand(prices, usage);
-  if (rs.lagrange > 0) {
-    advanceLagrange(lagH, usage.h, usage.capH, rs.lagrange);
-    advanceLagrange(lagV, usage.v, usage.capV, rs.lagrange);
-  }
+  stepMultipliers(rs.expMult, rs.lagrange, usage, lagH, lagV);
 }
 
 // regionNegotiateOncePart12Case, part 8: the next statements of the test
