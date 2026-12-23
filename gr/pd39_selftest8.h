@@ -417,9 +417,8 @@ void testLateralShifts() {
   check(o2.shifted >= 1 && Lmoved && segsConnected(nets[2].segs) && totalOverflow(d.grid, u2) == ov0,
         "lateral shifts (k 2): the first net can now move two rows, still connected, overflow unchanged");
   // no overflow anywhere: A and B removed
-  std::vector<RoutedNet> two = {nets[2], nets[3]};
   setup(d, nets);
-  two = {nets[2], nets[3]};
+  std::vector<RoutedNet> two = {nets[2], nets[3]};
   Usage u3 = usageFromCharges(d.grid, two);
   ShiftOutcome o3 = shiftLegalPieces(d.grid, u3, two, 2, 2);
   check(o3.candidates == 0 && o3.shifted == 0, "lateral shifts: no overflow, no candidates");

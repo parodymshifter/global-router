@@ -175,8 +175,8 @@ WalkState initWalk(Problem problem, WalkStats &st) {
   }
   s.edgeVars.assign(s.nE, {});
   for (int i = 0; i < s.nV; ++i) {
-    for (auto [e, a] : s.p.vars[i].use) {
-      s.edgeVars[e].push_back(i);
+    for (const auto &use : s.p.vars[i].use) {
+      s.edgeVars[use.first].push_back(i);
     }
   }
   return s;

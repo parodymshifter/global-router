@@ -21941,3 +21941,14 @@ changed, but binding it is undefined behaviour. The lambda case now comes first.
 flags: the self-tests of `pd39route`, `sroute` and `grdiag`, and the synthetic design routed, 0 reports. Fixed build: no warnings, self-test text
 identical, 2024, 2025, adaptec1 (slow tier off) and newblue1 hashes as before, `e2e_settings.py` 74 of 74; adaptec1 134 s and newblue1 115 s (one run
 each, newblue1 beside the end-to-end check). **For later router batches:** run the sanitizer self-test (about a minute here) before the push.
+
+**Follow-up (same day): Teamscale's unused variables and file permissions.** Of the 39 "unused variable" findings, 3 were real, all harmless, and are fixed:
+the unused half of a pair in `dwalk.cpp`, an empty string `w` in `pd39_settings_checks.h`, and a list in the lateral-shift self-test (`pd39_selftest8.h`)
+that was filled and then refilled before anything read it. The other 36 are false alarms and stay: scope guards and timers (`NetClock`, `LayerBiasScope`,
+`TreeRowsScope`, the piece bias), which work through their destructors; values read inside a lambda (`lineNo` and `line` in `loadTimingTree`'s error message,
+`ph1` and `ph2` in the layer-assignment phase record); names used on the same or the next lines (`i`, `off`, `pb`); and settings structs passed straight to a call. The 2 file-permission
+findings (B103, `os.chmod(fake, 0o755)` in `settings_env.py` and `timing_loop_selftest.py`) are self-tests making their own stand-in router executable in
+a temporary folder: 755 lets others read and run it, not change it. No change.
+Checks (`pd39h` against the build of bb4597c): no warnings; self-test text identical (993 lines); sanitizer self-test 0 reports; start-up output identical
+over 657 runs (all 198 settings, 69 of them refusals of a wrong word); `e2e_settings.py` 74 of 74; 2024 and 2025 routes `b054d5b1e7c63332` and
+`d59ca236977cfd80` as before; `dwalk` self-test text identical. The 2008 designs were not rerun: no routing code changed.

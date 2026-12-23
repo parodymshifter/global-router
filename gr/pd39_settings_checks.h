@@ -272,7 +272,7 @@ inline std::vector<std::string> problems(char *const *envp) {
     }
     if (i->allowed) {
       bool ok = false;
-      std::string words = i->allowed, w;
+      const std::string words = i->allowed;
       for (size_t a = 0, b; a <= words.size(); a = b + 1) {
         b = words.find('|', a);
         b = b == std::string::npos ? words.size() : b;
