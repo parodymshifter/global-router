@@ -154,20 +154,22 @@ netNorm 2 2 1
 0
 )";
 
+/// The report's net of that name (null: none).
+const RoutedNet *netNamed(const RunReport &rep, const std::string &name) {
+  for (const RoutedNet &rn : rep.nets) {
+    if (rn.net->name == name) {
+      return &rn;
+    }
+  }
+  return nullptr;
+}
+
 void testPriorityWeightIgnoresCongestion() {
   setenv("SROUTE_CLEANUP_PASSES", "0", 1);
   Design d = parse("sroute_selftest_priority.gr", kPriorityGr);
   RunReport rep = route(d, 1, 0, 0.1);
   check(rep.nets.size() == 18, "netCrit, netNorm, and all 16 filler/padding nets produced a route");
-  const RoutedNet *netCrit = nullptr, *netNorm = nullptr;
-  for (const RoutedNet &rn : rep.nets) {
-    if (rn.net->name == "netCrit") {
-      netCrit = &rn;
-    }
-    if (rn.net->name == "netNorm") {
-      netNorm = &rn;
-    }
-  }
+  const RoutedNet *netCrit = netNamed(rep, "netCrit"), *netNorm = netNamed(rep, "netNorm");
   check(netCrit != nullptr && netNorm != nullptr, "both netCrit and netNorm are present in the report");
   check(netCrit && netCrit->priorityWeight == kPriorityWeights[4],
         "netCrit's synthetic detour-freedom score lands it in the most-critical bucket");
@@ -496,15 +498,7 @@ void testEscalationOrderChangesJogPosition() {
   Design d = parse("sroute_selftest_escorder.gr", kEscalationOrderGr);
   RunReport rep = route(d, 30, 5, 0.02);
   check(rep.nets.size() == 7, "netX, netY, and all five filler nets produced a route");
-  const RoutedNet *netX = nullptr, *netY = nullptr;
-  for (const RoutedNet &rn : rep.nets) {
-    if (rn.net->name == "netX") {
-      netX = &rn;
-    }
-    if (rn.net->name == "netY") {
-      netY = &rn;
-    }
-  }
+  const RoutedNet *netX = netNamed(rep, "netX"), *netY = netNamed(rep, "netY");
   check(netX != nullptr && netY != nullptr, "both netX and netY are present in the report");
   check(netX && segsConnected(netX->segs), "netX is one connected component");
   check(netY && segsConnected(netY->segs), "netY is one connected component");

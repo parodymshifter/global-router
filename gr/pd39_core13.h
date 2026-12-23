@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include "pd39_slow_reroute.h"
+
 // routePart11CasePart1Part1Case, part 3: the next statements of the test
 template <class T0, class T1, class T2, class T3, class T4, class T5> void routePart11CasePart1Part1CasePart3(T0 &box, T1 &g, T2 &nets, T3 &round, T4 &cand, T5 &wt) {
   for (size_t k = 0; k < cand.size(); ++k) {
@@ -34,49 +36,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
           Mark(int r) { gSlowTaskRoundHere = r; }
           ~Mark() { gSlowTaskRoundHere = -1; }
         } mark(round);
-        assignBoxMarginForSearch(box, round, rn);
-        o.ran = true;
-        o.margin = rn.boxMargin;
-        if (slowPieces && useMSMV) {
-          PieceStats ps = rerouteNetPieces(g, u, prices, lp, reg, rn, rn.boxMargin >= 1 ? rn.boxMargin : 6,
-                                           accept, nullptr);
-          if (ps.ok) {
-            o.accepted += ps.pieces - ps.reverted;
-            o.rejected += ps.reverted;
-            if (box.mode == BoxMode::PerNet) {
-              growBoxMarginIfStillOverflowed(box, netOverflowed(g, u, rn), rn);
-            }
-            return;
-          }
-        }
-        std::vector<ChargeRecord> oldCharges = rn.charges;
-        std::vector<Seg> oldSegs = rn.segs;
-        long long localBefore = overflowOverUnion(g, u, oldCharges, oldCharges);
-        if (useMSMV) {
-          routeNetSlowMSMV(g, prices, u, lp, reg, epsilon, rn);
-        } else {
-          routeNetSlow(g, prices, u, lp, reg, epsilon, rn);
-        }
-        long long localAfter = overflowOverUnion(g, u, oldCharges, rn.charges);
-        if (revertReroute(accept, localBefore, localAfter)) {
-          for (const ChargeRecord &c : rn.charges) {
-            undoCharge(g, u, c);
-          }
-          rn.charges = oldCharges;
-          rn.segs = oldSegs;
-          for (const ChargeRecord &c : rn.charges) {
-            addCharge2D(g, u, c);
-          }
-          ++o.rejected;
-        } else {
-          ++o.accepted;
-          if (localAfter > localBefore) {
-            ++o.keptWorse;
-          }
-        }
-        if (box.mode == BoxMode::PerNet) {
-          growBoxMarginIfStillOverflowed(box, netOverflowed(g, u, rn), rn);
-        }
+        slowRerouteNet(SlowReroute{g, prices, lp, box, accept, epsilon, round, useMSMV, slowPieces}, u, reg, rn, o, false);
       },
       [&](size_t i) {
         if (deltaBest) {
@@ -176,52 +136,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
     std::lock_guard<std::mutex> lk(saveM);
     slowBest.save(nets, i);
   }
-  assignBoxMarginForSearch(box, round, rn);
-  o.ran = true;
-  o.margin = rn.boxMargin;
-  if (slowPieces && useMSMV) {
-    PieceStats ps = rerouteNetPieces(g, usage, prices, lp, reg, rn, rn.boxMargin >= 1 ? rn.boxMargin : 6,
-                                     accept, nullptr);
-    if (ps.ok) {
-      o.accepted += ps.pieces - ps.reverted;
-      o.rejected += ps.reverted;
-      if (box.mode == BoxMode::PerNet) {
-        growBoxMarginIfStillOverflowed(box, netOverflowed(g, usage, rn), rn);
-      }
-      return;
-    }
-  }
-  std::vector<ChargeRecord> oldCharges = rn.charges;
-  std::vector<Seg> oldSegs = rn.segs;
-  long long localBefore = overflowOverUnion(g, usage, oldCharges, oldCharges);
-  if (useMSMV) {
-    routeNetSlowMSMV(g, prices, usage, lp, reg, epsilon, rn);
-  } else {
-    routeNetSlow(g, prices, usage, lp, reg, epsilon, rn);
-  }
-  if (gSearchWantedOut) {
-    return; // put back by the caller
-  }
-  long long localAfter = overflowOverUnion(g, usage, oldCharges, rn.charges);
-  if (revertReroute(accept, localBefore, localAfter)) {
-    for (const ChargeRecord &c : rn.charges) {
-      undoCharge(g, usage, c);
-    }
-    rn.charges = oldCharges;
-    rn.segs = oldSegs;
-    for (const ChargeRecord &c : rn.charges) {
-      addCharge2D(g, usage, c);
-    }
-    ++o.rejected;
-  } else {
-    ++o.accepted;
-    if (localAfter > localBefore) {
-      ++o.keptWorse;
-    }
-  }
-  if (box.mode == BoxMode::PerNet) {
-    growBoxMarginIfStillOverflowed(box, netOverflowed(g, usage, rn), rn);
-  }
+  slowRerouteNet(SlowReroute{g, prices, lp, box, accept, epsilon, round, useMSMV, slowPieces}, usage, reg, rn, o, true);
 }
 
 // routePart11CasePart1Part1Case2, part 3: the next statements of the test

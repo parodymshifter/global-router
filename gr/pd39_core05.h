@@ -18,20 +18,8 @@ int stageMargin(int init, int step, int k, int cap) {
 // pd13route: PD13ROUTE_REGION_BOX_CAP and PD13ROUTE_REFINE_BOX_CAP, integers
 // >= 0 (0 = uncapped). Unset leaves a value as it is.
 bool parseBoxCaps(const char *region, const char *refine, int &regionCap, int &refineCap, std::string &err) {
-  auto one = [&](const char *v, const char *name, int &dst) {
-    if (!v) {
-      return true;
-    }
-    char *end = nullptr;
-    long x = std::strtol(v, &end, 10);
-    if (end == v || *end != '\0' || x < 0 || x > 1000000) {
-      err = std::string(name) + " must be an integer >= 0 (got '" + v + "')";
-      return false;
-    }
-    dst = static_cast<int>(x);
-    return true;
-  };
-  return one(region, "PD13ROUTE_REGION_BOX_CAP", regionCap) && one(refine, "PD13ROUTE_REFINE_BOX_CAP", refineCap);
+  return parseAtLeast(region, "PD13ROUTE_REGION_BOX_CAP", 0, regionCap, err) &&
+         parseAtLeast(refine, "PD13ROUTE_REFINE_BOX_CAP", 0, refineCap, err);
 }
 
 struct RefineReport {
@@ -82,21 +70,8 @@ bool plateauReached(const std::vector<long long> &bestAfter, int window, double 
 bool parsePlateauSettings(const char *region, const char *refine, const char *gain, const char *minOverflow,
                           int &regionWindow, int &refineWindow, double &gainFrac, long long &minOut,
                           std::string &err) {
-  auto window = [&](const char *v, const char *name, int &dst) {
-    if (!v) {
-      return true;
-    }
-    char *end = nullptr;
-    long x = std::strtol(v, &end, 10);
-    if (end == v || *end != '\0' || x < 0 || x > 1000000) {
-      err = std::string(name) + " must be an integer >= 0 (got '" + v + "')";
-      return false;
-    }
-    dst = static_cast<int>(x);
-    return true;
-  };
-  if (!window(region, "PD12ROUTE_REGION_PLATEAU", regionWindow) ||
-      !window(refine, "PD12ROUTE_REFINE_PLATEAU", refineWindow)) {
+  if (!parseAtLeast(region, "PD12ROUTE_REGION_PLATEAU", 0, regionWindow, err) ||
+      !parseAtLeast(refine, "PD12ROUTE_REFINE_PLATEAU", 0, refineWindow, err)) {
     return false;
   }
   if (gain) {
@@ -300,8 +275,15 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   st.probeNs += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
 }
 
+/// A net's tiles as sorted keys.
+struct TileList {
+  std::vector<long long> keys;
+  /// 1 when tile t is in the list, else 0.
+  size_t count(long long t) const { return std::binary_search(keys.begin(), keys.end(), t) ? 1 : 0; }
+};
+
 void detourProbe(const RoutingGrid &g, const Usage &usage, const Prices &prices, int amount, Point a, Point b,
-                 int margin, const std::set<long long> &tree, const std::vector<std::array<int, 3>> &mazeEdges,
+                 int margin, const TileList &tree, const std::vector<std::array<int, 3>> &mazeEdges,
                  long long mazeNs) {
   auto t0 = std::chrono::steady_clock::now();
   auto key = [](int x, int y) { return (static_cast<long long>(x) << 32) | static_cast<unsigned>(y); };

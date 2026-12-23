@@ -5,6 +5,19 @@
 
 #pragma once
 
+/// Sorts the ranges in `order` by base[range], keeping the order of equals: an insertion sort (Part 264's timing below).
+template <class Order, class Base> inline void sortByBase(Order &order, const Base &base) {
+  for (size_t i = 1; i < order.size(); ++i) {
+    const int v = order[i];
+    const double b = base[v];
+    size_t j = i;
+    for (; j > 0 && b < base[order[j - 1]]; --j) {
+      order[j] = order[j - 1];
+    }
+    order[j] = v;
+  }
+}
+
 // layerAssignDPLambdaWireCostForEdge: the body of the helper wireCostForEdge of layerAssignDP.
 template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> auto layerAssignDPLambdaWireCostForEdge(T0 &g, T1 &ru, T2 &lp, T3 &width, T4 &t, T5 &historyWireH, T6 &historyWireV, T7 &nthuCost, T8 &L, T9 &kInf, int ei, int l) -> double {
   const NetTree::Edge &e = t.edges[static_cast<size_t>(ei)];
@@ -182,15 +195,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   // stable insertion sort by base (at most L (L + 1) / 2 ranges): std::stable_sort's order. Part 264 timed three
   // orderings on 38377 dumped instances (gr/gpu/la_metal_bench.mm, LA_ORDER): insertion 0.753 s, std::stable_sort
   // 0.770 s, a heap popped only as far as each parent layer reads 0.828 s.
-  for (size_t i = 1; i < rangeOrder.size(); ++i) {
-    const int v = rangeOrder[i];
-    const double b = rangeBase[v];
-    size_t j = i;
-    for (; j > 0 && b < rangeBase[rangeOrder[j - 1]]; --j) {
-      rangeOrder[j] = rangeOrder[j - 1];
-    }
-    rangeOrder[j] = v;
-  }
+  sortByBase(rangeOrder, rangeBase);
 }
 
 // layerAssignDPLambdaResolveNode: the body of the helper resolveNode of layerAssignDP.

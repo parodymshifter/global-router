@@ -9,20 +9,16 @@
 // and A* fixes that brought it from 105s to 20s per round on adaptec1).
 // ---------------------------------------------------------------------------
 
-struct SearchRegion {
-  int x0 = 0, y0 = 0, w = 0, h = 0, nLayers = 0;
+#include "search_region_shared.h"
+
+struct SearchRegion : RegionBox {
   std::vector<double> dist;
   std::vector<int> parent;
   std::vector<int> stamp;
   int generation = 0;
 
   void reset(int x0_, int y0_, int w_, int h_, int nLayers_) {
-    x0 = x0_;
-    y0 = y0_;
-    w = w_;
-    h = h_;
-    nLayers = nLayers_;
-    size_t needed = static_cast<size_t>(w) * h * nLayers;
+    const size_t needed = place(x0_, y0_, w_, h_, nLayers_);
     if (dist.size() < needed) {
       dist.resize(needed);
       parent.resize(needed);
@@ -31,14 +27,6 @@ struct SearchRegion {
     ++generation;
   }
 
-  bool inRegion(int x, int y) const { return x >= x0 && x < x0 + w && y >= y0 && y < y0 + h; }
-  int idx(int x, int y, int l) const { return (l * h + (y - y0)) * w + (x - x0); }
-  void coordsOf(int i, int &x, int &y, int &l) const {
-    l = i / (w * h);
-    int rem = i % (w * h);
-    y = y0 + rem / w;
-    x = x0 + rem % w;
-  }
 
   double distAt(int i) {
     if (stamp[i] != generation) {
@@ -53,14 +41,6 @@ struct SearchRegion {
     dist[i] = d;
     parent[i] = p;
   }
-};
-
-struct PathNode {
-  int x, y, l;
-};
-struct DijkstraResult {
-  bool found = false;
-  std::vector<PathNode> path;
 };
 
 // An entry of the search queue: A* priority, distance so far, node index.
@@ -221,48 +201,12 @@ void commitPath(const RoutingGrid &g, Prices &prices, Usage &usage, double epsil
                 bool longRange, const std::vector<double> &alphaH,
                 const std::vector<double> &alphaV, const std::vector<PathNode> &path,
                 std::vector<Seg> &segs, std::vector<ChargeRecord> &charges) {
-  size_t i = 0;
-  while (i + 1 < path.size()) {
-    const PathNode &a = path[i];
-    const PathNode &b = path[i + 1];
-    if (a.l != b.l) {
-      segs.push_back({a.x, a.y, a.l, b.x, b.y, b.l});
-      ++i;
-      continue;
-    }
-    bool horizontal = a.y == b.y;
-    int l = a.l;
-    size_t j = i + 1;
-    while (j + 1 < path.size() && path[j + 1].l == l &&
-           (horizontal ? (path[j + 1].y == a.y) : (path[j + 1].x == a.x))) {
-      ++j;
-    }
-    int aCoord = horizontal ? a.x : a.y;
-    int bCoord = horizontal ? path[j].x : path[j].y;
-    int lo = std::min(aCoord, bCoord), hi = std::max(aCoord, bCoord);
-    int amount = width + g.minSpacing[l];
-    ChargeRecord c{horizontal, horizontal ? a.y : a.x, lo, hi, l, amount, longRange};
-    if (horizontal) {
-      for (int x = lo; x < hi; ++x) {
-        usage.h[g.hIndex(x, c.cross, l)] += amount;
-        if (longRange) {
-          usage.longRangeH[g.hIndex(x, c.cross, l)] += amount;
-        }
-      }
-    } else {
-      for (int y = lo; y < hi; ++y) {
-        usage.v[g.vIndex(c.cross, y, l)] += amount;
-        if (longRange) {
-          usage.longRangeV[g.vIndex(c.cross, y, l)] += amount;
-        }
-      }
-    }
+  layPath(path, segs, [&](bool horizontal, int cross, int lo, int hi, int l) {
+    const ChargeRecord c{horizontal, cross, lo, hi, l, width + g.minSpacing[l], longRange};
+    chargeWire(g, usage, c);
     charges.push_back(c);
     negotiateWire(g, prices, usage, c, epsilon, defaultThreshold(), alphaH, alphaV);
-    segs.push_back({horizontal ? lo : a.x, horizontal ? a.y : lo, l, horizontal ? hi : a.x,
-                     horizontal ? a.y : hi, l});
-    i = j;
-  }
+  });
 }
 
 // Routes one net with the slow tier: same shape as mroute's routeNet.

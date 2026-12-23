@@ -144,7 +144,6 @@ static bool pattern3DNetCommit(const RoutingGrid &g, RealUsage &ru, RealViaUsage
   }
   pattern3DNetPart21(ru, rvu, rn, charge, gainOut, segs, fresh, sNew, sOld);
   return true;
-  return true;
 }
 
 bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const RealLayerPlan &lp, RoutedNet &rn,

@@ -625,78 +625,87 @@ size_t dropGiantNets(Design &d, std::set<long long> &ids) {
 thread_local const Usage *gLiveOverride = nullptr;
 inline const Usage *liveOf(const Prices &pr) { return gLiveOverride ? gLiveOverride : pr.live; }
 
-double wireCostH(const Prices &pr, size_t e, int amount) {
-  const Usage *lv = liveOf(pr);
-  if (pr.model == CostModel::kRefine) {
-    return refineCost(lv->h[e], lv->capH[e], amount);
+/// The horizontal or the vertical one of a pair of per-direction values, chosen when compiled (Part 290).
+template <bool kH, class T> inline const T &byDir(const T &h, const T &v) {
+  if constexpr (kH) {
+    return h;
+  } else {
+    return v;
   }
-  if (pr.model == CostModel::kLambda) {
-    return edgeCost(pr.h[e], pr.histH[e], amount);
+}
+template <bool kH, class T> inline T &byDir(T &h, T &v) {
+  if constexpr (kH) {
+    return h;
+  } else {
+    return v;
   }
-  if (gScore2D.on) {
-    double C = gScore2D.capH[e];
-    if (!gPinResH.empty() && gPinResH[e] > 0) { // Part 269: the pin-density reservation on the 2024 / 2025 cost
-      C = pinResCapTracks(C, gPinResH[e], gPinResUnit);
-      countRead(gPinResReads, gPinResAny, gPinResLocal);
-    }
-    return score2dCost(gScore2D.wlH[e], C, gScore2D.nH[e], gScore2D.w, lv->h[e], amount,
-                       pr.pdHistH[e]);
+}
+
+/// The parts of the edge cost are compiled into it: the searches price every edge they reach, and as calls of their own
+/// the parts cost 2-3% of a run (Part 290).
+#define GR_INLINE __attribute__((always_inline))
+
+/// wireCost under the contest's 2024 / 2025 score (gScore2D).
+template <bool kH> GR_INLINE inline double scoreWireCost(const Prices &pr, const Usage &lv, size_t e, int amount) {
+  const auto &res = byDir<kH>(gPinResH, gPinResV);
+  double C = byDir<kH>(gScore2D.capH, gScore2D.capV)[e];
+  if (!res.empty() && res[e] > 0) { // Part 269: the pin-density reservation on the 2024 / 2025 cost
+    C = pinResCapTracks(C, res[e], gPinResUnit);
+    countRead(gPinResReads, gPinResAny, gPinResLocal);
   }
-  int red = pr.vredH ? (*pr.vredH)[e] : 0;
-  if (!gPinResH.empty() && gPinResH[e] > 0) { // Part 266: the pin-density reservation
-    red += gPinResH[e];
+  return score2dCost(byDir<kH>(gScore2D.wlH, gScore2D.wlV)[e], C, byDir<kH>(gScore2D.nH, gScore2D.nV)[e], gScore2D.w,
+                     byDir<kH>(lv.h, lv.v)[e], amount, byDir<kH>(pr.pdHistH, pr.pdHistV)[e]);
+}
+
+/// The capacity the present-demand cost prices against: the edge's own less the virtual and pin-density reductions.
+template <bool kH> GR_INLINE inline int pricedCap(const Prices &pr, const Usage &lv, size_t e) {
+  const auto *vred = byDir<kH>(pr.vredH, pr.vredV);
+  const auto &res = byDir<kH>(gPinResH, gPinResV);
+  int red = vred ? (*vred)[e] : 0;
+  if (!res.empty() && res[e] > 0) { // Part 266: the pin-density reservation
+    red += res[e];
     countRead(gPinResReads, gPinResAny, gPinResLocal); // trace (per-thread blocks)
   }
-  int cap = virtualCap(lv->capH[e], red);
-  const long long d = pr.overSlack < 0 ? lv->h[e] : overClampDemand(lv->h[e], lv->capH[e], pr.overSlack); // Part 179
-  const double c = presentDemandCost(d, cap, amount, pr.pdHistH[e], pr.pdIter, pr.pdFactor, pdWl(pr));
-  double t = pr.lagH ? c + (*pr.lagH)[e] * amount : c;
-  if (!gSeedH.empty() && gSeedH[e] > 0.0f) { // Part 210: the price seed
-    t = std::min(kForbiddenPrice, t + gSeedScale * gSeedH[e] * amount);
+  return virtualCap(byDir<kH>(lv.capH, lv.capV)[e], red);
+}
+
+/// wireCost under the present-demand price, with the terms that settings add to it.
+template <bool kH> GR_INLINE inline double demandWireCost(const Prices &pr, const Usage &lv, size_t e, int amount) {
+  const int cap = pricedCap<kH>(pr, lv, e);
+  const int use = byDir<kH>(lv.h, lv.v)[e];
+  const long long d = pr.overSlack < 0 ? use : overClampDemand(use, byDir<kH>(lv.capH, lv.capV)[e], pr.overSlack); // Part 179
+  const double c = presentDemandCost(d, cap, amount, byDir<kH>(pr.pdHistH, pr.pdHistV)[e], pr.pdIter, pr.pdFactor, pdWl(pr));
+  const auto *lag = byDir<kH>(pr.lagH, pr.lagV);
+  const auto &seed = byDir<kH>(gSeedH, gSeedV);
+  const auto *inc = byDir<kH>(pr.incH, pr.incV);
+  double t = lag ? c + (*lag)[e] * amount : c;
+  if (!seed.empty() && seed[e] > 0.0f) { // Part 210: the price seed
+    t = std::min(kForbiddenPrice, t + gSeedScale * seed[e] * amount);
     countRead(gSeedReads, gSeedAny, gSeedLocal); // trace (Part 268: per-thread blocks)
   }
-  if (pr.incH && (*pr.incH)[e] == pr.incStamp) { // Part 144: damping on the net's previous route
+  if (inc && (*inc)[e] == pr.incStamp) { // Part 144: damping on the net's previous route
     const double wl = pdWl(pr);
     return wl + (1.0 - pr.incBeta) * (t - wl);
   }
   return t;
 }
-double wireCostV(const Prices &pr, size_t e, int amount) {
-  const Usage *lv = liveOf(pr);
+
+/// The cost of one more net of width `amount` on horizontal (kH) or vertical edge e.
+template <bool kH> GR_INLINE inline double wireCost(const Prices &pr, size_t e, int amount) {
+  const Usage &lv = *liveOf(pr);
   if (pr.model == CostModel::kRefine) {
-    return refineCost(lv->v[e], lv->capV[e], amount);
+    return refineCost(byDir<kH>(lv.h, lv.v)[e], byDir<kH>(lv.capH, lv.capV)[e], amount);
   }
   if (pr.model == CostModel::kLambda) {
-    return edgeCost(pr.v[e], pr.histV[e], amount);
+    return edgeCost(byDir<kH>(pr.h, pr.v)[e], byDir<kH>(pr.histH, pr.histV)[e], amount);
   }
-  if (gScore2D.on) {
-    double C = gScore2D.capV[e];
-    if (!gPinResV.empty() && gPinResV[e] > 0) { // Part 269: the pin-density reservation on the 2024 / 2025 cost
-      C = pinResCapTracks(C, gPinResV[e], gPinResUnit);
-      countRead(gPinResReads, gPinResAny, gPinResLocal);
-    }
-    return score2dCost(gScore2D.wlV[e], C, gScore2D.nV[e], gScore2D.w, lv->v[e], amount,
-                       pr.pdHistV[e]);
-  }
-  int red = pr.vredV ? (*pr.vredV)[e] : 0;
-  if (!gPinResV.empty() && gPinResV[e] > 0) { // Part 266: the pin-density reservation
-    red += gPinResV[e];
-    countRead(gPinResReads, gPinResAny, gPinResLocal); // trace (per-thread blocks)
-  }
-  int cap = virtualCap(lv->capV[e], red);
-  const long long d = pr.overSlack < 0 ? lv->v[e] : overClampDemand(lv->v[e], lv->capV[e], pr.overSlack); // Part 179
-  const double c = presentDemandCost(d, cap, amount, pr.pdHistV[e], pr.pdIter, pr.pdFactor, pdWl(pr));
-  double t = pr.lagV ? c + (*pr.lagV)[e] * amount : c;
-  if (!gSeedV.empty() && gSeedV[e] > 0.0f) { // Part 210: the price seed
-    t = std::min(kForbiddenPrice, t + gSeedScale * gSeedV[e] * amount);
-    countRead(gSeedReads, gSeedAny, gSeedLocal); // trace (Part 268: per-thread blocks)
-  }
-  if (pr.incV && (*pr.incV)[e] == pr.incStamp) { // Part 144: damping on the net's previous route
-    const double wl = pdWl(pr);
-    return wl + (1.0 - pr.incBeta) * (t - wl);
-  }
-  return t;
+  return gScore2D.on ? scoreWireCost<kH>(pr, lv, e, amount) : demandWireCost<kH>(pr, lv, e, amount);
 }
+
+/// wireCost of horizontal edge e.
+double wireCostH(const Prices &pr, size_t e, int amount) { return wireCost<true>(pr, e, amount); }
+/// wireCost of vertical edge e.
+double wireCostV(const Prices &pr, size_t e, int amount) { return wireCost<false>(pr, e, amount); }
 
 // A* multiplies its Manhattan heuristic by a lower bound on any one edge's
 // cost, which keeps it admissible and consistent. kLambda: every edge costs
@@ -877,101 +886,75 @@ constexpr double kHistoryCap = 1e6; // defensive ceiling; never reached in
 // own arithmetic-edge-case discipline (CLAUDE.md) asks for a stated bound on
 // any quantity that changes over many rounds. `relaxEnabled=false`
 // reproduces iroute's exact permanent, non-decreasing behavior.
-// updateHistory, part 1: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10> void updateHistoryPart1(T0 &g, T1 &pr, T2 &u, T3 &histStep, T4 &mode, T5 &histFactor, T6 &streakThreshold, T7 &scaleByOverflow, T8 &relaxEnabled, T9 &ratioExponent, T10 &exponentEscalation) {
-  (void)g;
-  for (size_t i = 0; i < u.h.size(); ++i) {
-    if (u.capH[i] <= 0) {
+/// How updateHistory grows an edge's history (its parameters below).
+struct HistGrowth {
+  double step;
+  HistMode mode;
+  double factor;
+  int streakThreshold;
+  bool scaleByOverflow, relaxEnabled;
+  double ratioExponent, exponentEscalation;
+};
+
+/// Grows an overflowed edge's history by one round, and records what was applied when relaxation can undo it.
+template <bool kH> void growHistory(Prices &pr, const HistGrowth &hg, size_t i, int use, int cap) {
+  double &hist = byDir<kH>(pr.histH, pr.histV)[i];
+  OpStacks &ops = byDir<kH>(pr.histOpsH, pr.histOpsV);
+  const double ratio = hg.scaleByOverflow ? static_cast<double>(use) / cap : 1.0;
+  const double before = hist;
+  if (hg.mode == HistMode::kAdditive) {
+    hist = std::min(kHistoryCap, hist + hg.step * ratio);
+  } else if (hg.mode == HistMode::kMultiplicative) {
+    hist = std::min(kHistoryCap, hist * (1.0 + (hg.factor - 1.0) * ratio));
+  } else {
+    const double effExponent = hg.ratioExponent + hg.exponentEscalation * static_cast<double>(ops.size(i));
+    hist = std::min(kHistoryCap, hist * detmath::pow(static_cast<double>(use) / cap, effExponent));
+  }
+  if (hg.relaxEnabled) {
+    const bool additive = hg.mode == HistMode::kAdditive;
+    ops.push(i, {additive ? hist - before : hist / before, !additive});
+  }
+}
+
+/// Undoes the last growth of an edge that is no longer overflowed.
+template <bool kH> void relaxHistory(Prices &pr, size_t i) {
+  OpStacks &ops = byDir<kH>(pr.histOpsH, pr.histOpsV);
+  if (ops.empty(i)) {
+    return;
+  }
+  double &hist = byDir<kH>(pr.histH, pr.histV)[i];
+  const HistOp op = ops.pop(i);
+  hist = std::max(1.0, op.multiplicative ? hist / op.amountOrFactor : hist - op.amountOrFactor);
+}
+
+/// updateHistory for the horizontal (kH) or the vertical edges.
+template <bool kH> void updateHistoryDir(Prices &pr, const Usage &u, const HistGrowth &hg) {
+  const std::vector<int> &use = byDir<kH>(u.h, u.v), &cap = byDir<kH>(u.capH, u.capV);
+  std::vector<int> &streak = byDir<kH>(pr.streakH, pr.streakV);
+  for (size_t i = 0; i < use.size(); ++i) {
+    if (cap[i] <= 0) {
       continue;
     }
-    if (u.h[i] > u.capH[i]) {
-      ++pr.streakH[i];
-      if (pr.streakH[i] < streakThreshold) {
-        continue;
-      }
-      double ratio = scaleByOverflow ? static_cast<double>(u.h[i]) / u.capH[i] : 1.0;
-      double before = pr.histH[i];
-      if (mode == HistMode::kAdditive) {
-        pr.histH[i] = std::min(kHistoryCap, pr.histH[i] + histStep * ratio);
-        if (relaxEnabled) {
-          pr.histOpsH.push(i, {pr.histH[i] - before, false});
-        }
-      } else if (mode == HistMode::kMultiplicative) {
-        pr.histH[i] = std::min(kHistoryCap, pr.histH[i] * (1.0 + (histFactor - 1.0) * ratio));
-        if (relaxEnabled) {
-          pr.histOpsH.push(i, {pr.histH[i] / before, true});
-        }
-      } else {
-        double effExponent =
-            ratioExponent + exponentEscalation * static_cast<double>(pr.histOpsH.size(i));
-        pr.histH[i] = std::min(
-            kHistoryCap,
-            pr.histH[i] * detmath::pow(static_cast<double>(u.h[i]) / u.capH[i], effExponent));
-        if (relaxEnabled) {
-          pr.histOpsH.push(i, {pr.histH[i] / before, true});
-        }
+    if (use[i] > cap[i]) {
+      if (++streak[i] >= hg.streakThreshold) {
+        growHistory<kH>(pr, hg, i, use[i], cap[i]);
       }
     } else {
-      pr.streakH[i] = 0;
-      if (relaxEnabled && !pr.histOpsH.empty(i)) {
-        HistOp op = pr.histOpsH.pop(i);
-        pr.histH[i] = op.multiplicative ? std::max(1.0, pr.histH[i] / op.amountOrFactor)
-                                         : std::max(1.0, pr.histH[i] - op.amountOrFactor);
+      streak[i] = 0;
+      if (hg.relaxEnabled) {
+        relaxHistory<kH>(pr, i);
       }
     }
   }
 }
 
-// updateHistory, part 2: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> void updateHistoryPart2(T0 &pr, T1 &u, T2 &histStep, T3 &mode, T4 &histFactor, T5 &streakThreshold, T6 &scaleByOverflow, T7 &relaxEnabled, T8 &ratioExponent, T9 &exponentEscalation) {
-  for (size_t i = 0; i < u.v.size(); ++i) {
-    if (u.capV[i] <= 0) {
-      continue;
-    }
-    if (u.v[i] > u.capV[i]) {
-      ++pr.streakV[i];
-      if (pr.streakV[i] < streakThreshold) {
-        continue;
-      }
-      double ratio = scaleByOverflow ? static_cast<double>(u.v[i]) / u.capV[i] : 1.0;
-      double before = pr.histV[i];
-      if (mode == HistMode::kAdditive) {
-        pr.histV[i] = std::min(kHistoryCap, pr.histV[i] + histStep * ratio);
-        if (relaxEnabled) {
-          pr.histOpsV.push(i, {pr.histV[i] - before, false});
-        }
-      } else if (mode == HistMode::kMultiplicative) {
-        pr.histV[i] = std::min(kHistoryCap, pr.histV[i] * (1.0 + (histFactor - 1.0) * ratio));
-        if (relaxEnabled) {
-          pr.histOpsV.push(i, {pr.histV[i] / before, true});
-        }
-      } else {
-        double effExponent =
-            ratioExponent + exponentEscalation * static_cast<double>(pr.histOpsV.size(i));
-        pr.histV[i] = std::min(
-            kHistoryCap,
-            pr.histV[i] * detmath::pow(static_cast<double>(u.v[i]) / u.capV[i], effExponent));
-        if (relaxEnabled) {
-          pr.histOpsV.push(i, {pr.histV[i] / before, true});
-        }
-      }
-    } else {
-      pr.streakV[i] = 0;
-      if (relaxEnabled && !pr.histOpsV.empty(i)) {
-        HistOp op = pr.histOpsV.pop(i);
-        pr.histV[i] = op.multiplicative ? std::max(1.0, pr.histV[i] / op.amountOrFactor)
-                                         : std::max(1.0, pr.histV[i] - op.amountOrFactor);
-      }
-    }
-  }
-}
-
-void updateHistory(const RoutingGrid &g, Prices &pr, const Usage &u, double histStep,
+void updateHistory(const RoutingGrid &, Prices &pr, const Usage &u, double histStep,
                     HistMode mode, double histFactor, int streakThreshold = 1,
                     bool scaleByOverflow = false, bool relaxEnabled = true,
                     double ratioExponent = 1.0, double exponentEscalation = 0.0) {
-  updateHistoryPart1(g, pr, u, histStep, mode, histFactor, streakThreshold, scaleByOverflow, relaxEnabled, ratioExponent, exponentEscalation);
-  updateHistoryPart2(pr, u, histStep, mode, histFactor, streakThreshold, scaleByOverflow, relaxEnabled, ratioExponent, exponentEscalation);
+  const HistGrowth hg{histStep, mode, histFactor, streakThreshold, scaleByOverflow, relaxEnabled, ratioExponent, exponentEscalation};
+  updateHistoryDir<true>(pr, u, hg);
+  updateHistoryDir<false>(pr, u, hg);
 }
 
 // This file's own new mechanism: the 2D collapse means there is exactly

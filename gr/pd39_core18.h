@@ -5,129 +5,111 @@
 
 #pragma once
 
-// wlRecoverNetPart6Case, part 9: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5> void wlRecoverNetPart6CasePart9(T0 &ue, T1 &add, T2 &improved, T3 &inPiece, T4 &p, T5 &next) {
-  for (int i = 0; i < static_cast<int>(ue.size()); ++i) {
-    if (!inPiece[i]) {
-      next.push_back(ue[i]);
-    }
+/// The bend cost's count of a piece: tiles strictly inside it where a horizontal and a vertical edge meet.
+int pieceCorners(const std::vector<UnitEdge> &ue, const Piece &piece) {
+  std::map<long long, int> orient; // tile -> bit 1 = has H piece edge, bit 2 = has V
+  for (int e : piece.edges) {
+    const auto [a, b] = endKeys(ue[e]);
+    orient[a] |= ue[e].h ? 1 : 2;
+    orient[b] |= ue[e].h ? 1 : 2;
   }
-  for (size_t k = 1; k < p.size(); ++k) {
-    WlRecoverNetUE u = p[k].y == p[k - 1].y ? WlRecoverNetUE{true, std::min(p[k].x, p[k - 1].x), p[k].y}
-                                : WlRecoverNetUE{false, p[k].x, std::min(p[k].y, p[k - 1].y)};
-    add(u, +1);
-    next.push_back(u);
+  int corners = 0;
+  for (const auto &[t, o] : orient) {
+    corners += o == 3 && t != piece.endA && t != piece.endB;
   }
-  ue = std::move(next);
-  ++improved;
+  return corners;
 }
 
-// wlRecoverNetPart6Case: the body of a loop of wlRecoverNetPart6.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10> bool wlRecoverNetPart6Case(T0 &g, T1 &usage, T2 &ws, T3 &ue, T4 &amount, T5 &add, T6 &key, T7 &ends, T8 &pins, T9 &tried, T10 &improved) {
-  std::map<long long, std::vector<int>> adj;
-  wlRecoverNetPart6CasePart1(ue, key, ends, adj);
-  auto isKey = [&](long long t) { return pins.count(t) || adj[t].size() != 2; };
-  std::vector<char> used(ue.size(), 0);
-  std::vector<int> piece;
-  long long endA = 0, endB = 0;
-  wlRecoverNetPart6CasePart2(ue, key, ends, tried, adj, isKey, used, piece, endA, endB);
-  if (piece.empty()) {
-    return true;
+/// The unit edges of a path of neighbouring tiles.
+std::vector<UnitEdge> pathEdges(const std::vector<Point> &p) {
+  std::vector<UnitEdge> out;
+  for (size_t k = 1; k < p.size(); ++k) {
+    out.push_back(p[k].y == p[k - 1].y ? UnitEdge{true, std::min(p[k].x, p[k - 1].x), p[k].y}
+                                       : UnitEdge{false, p[k].x, std::min(p[k].y, p[k - 1].y)});
   }
-  wlRecoverNetPart6CasePart3(tried, endA, endB);
-  std::map<long long, int> orient; // tile -> bit 1 = has H piece edge, bit 2 = has V
-  wlRecoverNetPart6CasePart4(ue, key, ends, piece, orient);
-  int corners = 0;
-  wlRecoverNetPart6CasePart5(endA, endB, orient, corners);
-  double oldCost = static_cast<double>(piece.size()) + ws.bend * corners;
-  std::vector<char> inPiece(ue.size(), 0);
-  wlRecoverNetPart6CasePart6(piece, inPiece);
-  std::map<long long, long long> uf;
-  std::function<long long(long long)> find = [&](long long a) {
-    auto it = uf.find(a);
-    if (it == uf.end() || it->second == a) {
-      return a;
-    }
-    return it->second = find(it->second);
-  };
-  wlRecoverNetPart6CasePart7(ue, key, ends, inPiece, uf, find);
-  long long rootA = find(endA), rootB = find(endB);
-  if (rootA == rootB) {
-    return false;
-  }
+  return out;
+}
+
+/// The cheapest reconnection of the two parts a piece's removal leaves, over edges that `amount` more still fits on.
+std::vector<Point> reconnectPiece(const RoutingGrid &g, const Usage &usage, const WlSettings &ws, int amount,
+                                  PieceCut &cut, double &cost) {
   std::vector<Point> src, snk;
-  std::set<long long> seenT;
   int bx0 = g.nx, by0 = g.ny, bx1 = -1, by1 = -1;
-  auto addTile = [&](long long t) { return wlRecoverNetPart6CaseLambdaAddTile(find, rootA, rootB, src, snk, seenT, bx0, by0, bx1, by1, t); };
-  wlRecoverNetPart6CasePart8(ue, add, key, ends, piece, endA, endB, inPiece, addTile);
+  cut.eachTile([&](const Point &t, bool inA) {
+    (inA ? src : snk).push_back(t);
+    bx0 = std::min(bx0, t.x);
+    bx1 = std::max(bx1, t.x);
+    by0 = std::min(by0, t.y);
+    by1 = std::max(by1, t.y);
+  });
   auto usable = [&](bool hz, int x, int y) {
     size_t i = hz ? g.hIndex(x, y, 0) : g.vIndex(x, y, 0);
     return hz ? usage.h[i] + amount <= usage.capH[i] : usage.v[i] + amount <= usage.capV[i];
   };
+  return bendAwareSearch(std::max(0, bx0 - ws.margin), std::max(0, by0 - ws.margin), std::min(g.nx - 1, bx1 + ws.margin),
+                         std::min(g.ny - 1, by1 + ws.margin), src, snk, ws.bend, usable, cost);
+}
+
+/// wlRecoverNet, one piece: replaces the next untried piece if a cheaper one fits. True when no piece is left.
+template <class Add>
+bool wlRecoverNextPiece(const RoutingGrid &g, const Usage &usage, const WlSettings &ws, std::vector<UnitEdge> &ue, int amount,
+                        Add &add, const std::set<long long> &pins, std::set<std::pair<long long, long long>> &tried,
+                        int &improved) {
+  const Piece piece = PieceFinder(ue, pins).next(tried, [](const std::vector<int> &) { return true; });
+  if (piece.edges.empty()) {
+    return true;
+  }
+  tried.insert(std::minmax(piece.endA, piece.endB));
+  const double oldCost = static_cast<double>(piece.edges.size()) + ws.bend * pieceCorners(ue, piece);
+  PieceCut cut(ue, piece);
+  if (cut.rootA == cut.rootB) {
+    return false;
+  }
+  for (int e : piece.edges) {
+    add(ue[e], -1);
+  }
   double newCost = 0;
-  std::vector<Point> p = bendAwareSearch(std::max(0, bx0 - ws.margin), std::max(0, by0 - ws.margin),
-                                         std::min(g.nx - 1, bx1 + ws.margin), std::min(g.ny - 1, by1 + ws.margin),
-                                         src, snk, ws.bend, usable, newCost);
+  const std::vector<Point> p = reconnectPiece(g, usage, ws, amount, cut, newCost);
   if (p.empty() || newCost >= oldCost - 1e-9) {
-    for (int e : piece) {
+    for (int e : piece.edges) {
       add(ue[e], +1);
     }
     return false;
   }
-  std::vector<WlRecoverNetUE> next;
-  wlRecoverNetPart6CasePart9(ue, add, improved, inPiece, p, next);
+  const std::vector<UnitEdge> fresh = pathEdges(p);
+  for (const UnitEdge &u : fresh) {
+    add(u, +1);
+  }
+  ue = cut.joined(ue, fresh);
+  ++improved;
   return false;
 }
 
-// wlRecoverNet, part 6: Old cost: length + bend per interior corner.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10> void wlRecoverNetPart6(T0 &g, T1 &usage, T2 &ws, T3 &ue, T4 &amount, T5 &add, T6 &key, T7 &ends, T8 &pins, T9 &tried, T10 &improved) {
+/// One net: every piece once, in the net's current state. Returns how many pieces were replaced.
+int wlRecoverNet(const RoutingGrid &g, Usage &usage, RoutedNet &rn, const WlSettings &ws) {
+  std::vector<UnitEdge> ue;
+  std::set<long long> pins;
+  if (!netUnitEdges(rn, ue, pins)) {
+    return 0;
+  }
+  const int amount = rn.net->minWidth + g.minSpacing[0];
+  auto add = [&](const UnitEdge &u, int sign) {
+    (u.h ? usage.h[g.hIndex(u.x, u.y, 0)] : usage.v[g.vIndex(u.x, u.y, 0)]) += sign * amount;
+  };
+  for (const ChargeRecord &c : rn.charges) {
+    undoCharge(g, usage, c);
+  }
+  for (const UnitEdge &u : ue) {
+    add(u, +1);
+  }
+  std::set<std::pair<long long, long long>> tried;
+  int improved = 0;
   for (int guard = 0; guard < 100000; ++guard) {
-    if (wlRecoverNetPart6Case(g, usage, ws, ue, amount, add, key, ends, pins, tried, improved)) {
+    if (wlRecoverNextPiece(g, usage, ws, ue, amount, add, pins, tried, improved)) {
       break;
     }
   }
-}
-
-// wlRecoverNet, part 7: the next statements of the test
-template <class T0, class T1, class T2> void wlRecoverNetPart7(T0 &rn, T1 &ue, T2 &amount) {
-  rn.segs.clear();
-  rn.charges.clear();
-  for (const WlRecoverNetUE &u : ue) {
-    rn.charges.push_back({u.h, u.h ? u.y : u.x, u.h ? u.x : u.y, (u.h ? u.x : u.y) + 1, 0, amount});
-    rn.segs.push_back(u.h ? Seg{u.x, u.y, 0, u.x + 1, u.y, 0} : Seg{u.x, u.y, 0, u.x, u.y + 1, 0});
-  }
-}
-
-int wlRecoverNet(const RoutingGrid &g, Usage &usage, RoutedNet &rn, const WlSettings &ws) {
-  std::vector<Point> pinTiles;
-  wlRecoverNetPart1(rn, pinTiles);
-  NetTree legs, tree;
-  if (!buildNetTree(rn.segs, legs, true, &pinTiles) || legs.edges.empty()) {
-    return 0;
-  }
-  wlRecoverNetPart2(legs, tree);
-  std::vector<WlRecoverNetUE> ue;
-  wlRecoverNetPart3(tree, ue);
-  const int amount = rn.net->minWidth + g.minSpacing[0];
-  auto idx = [&](const WlRecoverNetUE &u) { return u.h ? g.hIndex(u.x, u.y, 0) : g.vIndex(u.x, u.y, 0); };
-  auto add = [&](const WlRecoverNetUE &u, int sign) {
-    if (u.h) {
-      usage.h[idx(u)] += sign * amount;
-    } else {
-      usage.v[idx(u)] += sign * amount;
-    }
-  };
-  wlRecoverNetPart4(g, usage, rn, ue, add);
-  auto key = [](int x, int y) { return (static_cast<long long>(x) << 32) | static_cast<unsigned>(y); };
-  auto ends = [](const WlRecoverNetUE &u) {
-    return std::make_pair(Point{u.x, u.y}, u.h ? Point{u.x + 1, u.y} : Point{u.x, u.y + 1});
-  };
-  std::set<long long> pins;
-  wlRecoverNetPart5(pinTiles, key, pins);
-  std::set<std::pair<long long, long long>> tried;
-  int improved = 0;
-  wlRecoverNetPart6(g, usage, ws, ue, amount, add, key, ends, pins, tried, improved);
-  wlRecoverNetPart7(rn, ue, amount);
+  storeUnitEdges(rn, ue, amount);
   return improved;
 }
 
@@ -180,12 +162,6 @@ struct RebuildSettings {
   bool enabled = true; // PD8ROUTE_REBUILD
   int margin = 16;     // PD8ROUTE_REBUILD_MARGIN: tiles around the pins' bbox (adaptec1: 8 -> 5991122, 16 -> 5958029)
   int maxPins = 32;    // PD8ROUTE_REBUILD_MAX_PINS: larger nets are left alone (cost)
-};
-
-struct UnitEdge {
-  bool h;
-  int x, y; // h: (x,y)-(x+1,y); else (x,y)-(x,y+1)
-  bool operator<(const UnitEdge &o) const { return std::tie(h, x, y) < std::tie(o.h, o.x, o.y); }
 };
 
 std::set<UnitEdge> unitEdgesOf(const std::vector<Seg> &segs) {

@@ -47,6 +47,7 @@
 #include <vector>
 
 #include "gr_io.h"
+#include "prim_length.h"
 
 using gr_io::Design;
 using gr_io::fail;
@@ -143,31 +144,9 @@ struct Result {
 
 // Rectilinear MST length over distinct points (Prim, O(k^2)).
 long long rmst(const std::vector<std::pair<int, int>> &p) {
-  size_t k = p.size();
-  if (k < 2) {
-    return 0;
-  }
-  std::vector<long long> d(k, LLONG_MAX);
-  std::vector<char> in(k, 0);
-  d[0] = 0;
-  long long total = 0;
-  for (size_t it = 0; it < k; ++it) {
-    size_t u = k;
-    for (size_t i = 0; i < k; ++i) {
-      if (!in[i] && (u == k || d[i] < d[u])) {
-        u = i;
-      }
-    }
-    in[u] = 1;
-    total += d[u];
-    for (size_t i = 0; i < k; ++i) {
-      if (!in[i]) {
-        long long w = std::abs(p[i].first - p[u].first) + std::abs(p[i].second - p[u].second);
-        d[i] = std::min(d[i], w);
-      }
-    }
-  }
-  return total;
+  return primLength(p.size(), [&](size_t i, size_t j) {
+    return std::abs(p[i].first - p[j].first) + std::abs(p[i].second - p[j].second);
+  });
 }
 
 using NameIndex = std::unordered_map<std::string, const Net *>;

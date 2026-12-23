@@ -43,3 +43,14 @@ std::vector<std::pair<int, int>> mstEdges(const std::vector<Point> &pts) {
   }
   return edges;
 }
+
+/// The net's pin tiles, each once, in the order the net lists them.
+std::vector<Point> distinctPins(const Net &n) {
+  std::vector<Point> pts;
+  for (const Pin &p : n.pins) {
+    if (std::none_of(pts.begin(), pts.end(), [&](const Point &q) { return q.x == p.x && q.y == p.y; })) {
+      pts.push_back({p.x, p.y});
+    }
+  }
+  return pts;
+}

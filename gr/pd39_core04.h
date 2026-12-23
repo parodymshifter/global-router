@@ -537,29 +537,13 @@ bool netOverflowed(const RoutingGrid &g, const Usage &u, const RoutedNet &rn) {
   return false;
 }
 
+#include "charged_edges_shared.h"
+
 long long overflowOverUnion(const RoutingGrid &g, const Usage &u,
                              const std::vector<ChargeRecord> &a,
                              const std::vector<ChargeRecord> &b) {
-  std::vector<std::pair<bool, size_t>> edges;
-  auto add = [&](const std::vector<ChargeRecord> &charges) {
-    for (const ChargeRecord &c : charges) {
-      if (c.horizontal) {
-        for (int x = c.a; x < c.b; ++x) {
-          edges.push_back({true, g.hIndex(x, c.cross, c.layer)});
-        }
-      } else {
-        for (int y = c.a; y < c.b; ++y) {
-          edges.push_back({false, g.vIndex(c.cross, y, c.layer)});
-        }
-      }
-    }
-  };
-  add(a);
-  add(b);
-  std::sort(edges.begin(), edges.end());
-  edges.erase(std::unique(edges.begin(), edges.end()), edges.end());
   long long total = 0;
-  for (auto &e : edges) {
+  for (const EdgeRef &e : chargedEdges(g, a, b)) {
     if (e.first) {
       total += std::max(0, u.h[e.second] - u.capH[e.second]);
     } else {
@@ -645,45 +629,13 @@ bool parseRefineSettings(const char *enabled, const char *iters, const char *box
                          const char *boxInc, const char *accept, RefineSettings &out,
                          std::string &err) {
   RefineSettings r;
-  if (enabled) {
-    std::string e(enabled);
-    if (e == "1") {
-      r.enabled = true;
-    } else if (e == "0") {
-      r.enabled = false;
-    } else {
-      err = "PD4ROUTE_REFINE must be 0 or 1 (got '" + e + "')";
-      return false;
-    }
-  }
-  auto parseInt = [&](const char *v, const char *name, int lo, int &dst) {
-    if (!v) {
-      return true;
-    }
-    char *end = nullptr;
-    long x = std::strtol(v, &end, 10);
-    if (end == v || *end != '\0' || x < lo || x > 1000000) {
-      err = std::string(name) + " must be an integer >= " + std::to_string(lo) + " (got '" + v + "')";
-      return false;
-    }
-    dst = static_cast<int>(x);
-    return true;
-  };
-  if (!parseInt(iters, "PD4ROUTE_REFINE_ITERS", 0, r.iters) ||
-      !parseInt(boxInit, "PD4ROUTE_REFINE_BOX_INIT", 1, r.boxInit) ||
-      !parseInt(boxInc, "PD4ROUTE_REFINE_BOX_INC", 0, r.boxInc)) {
+  if (!parseFlag01(enabled, "PD4ROUTE_REFINE", r.enabled, err) ||
+      !parseAtLeast(iters, "PD4ROUTE_REFINE_ITERS", 0, r.iters, err) ||
+      !parseAtLeast(boxInit, "PD4ROUTE_REFINE_BOX_INIT", 1, r.boxInit, err) ||
+      !parseAtLeast(boxInc, "PD4ROUTE_REFINE_BOX_INC", 0, r.boxInc, err) ||
+      !parseWord<AcceptMode>(accept, "PD4ROUTE_REFINE_ACCEPT", {"keep", AcceptMode::kKeep}, {"revert", AcceptMode::kRevert},
+                             r.accept, err)) {
     return false;
-  }
-  if (accept) {
-    std::string a(accept);
-    if (a == "keep") {
-      r.accept = AcceptMode::kKeep;
-    } else if (a == "revert") {
-      r.accept = AcceptMode::kRevert;
-    } else {
-      err = "PD4ROUTE_REFINE_ACCEPT must be keep or revert (got '" + a + "')";
-      return false;
-    }
   }
   out = r;
   return true;

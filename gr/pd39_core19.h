@@ -167,15 +167,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
       rOrder.push_back(rs);
     }
   }
-  for (size_t a = 1; a < rOrder.size(); ++a) { // stable insertion sort by base
-    const int v = rOrder[a];
-    const double b = rBase[v];
-    size_t j = a;
-    for (; j > 0 && b < rBase[rOrder[j - 1]]; --j) {
-      rOrder[j] = rOrder[j - 1];
-    }
-    rOrder[j] = v;
-  }
+  sortByBase(rOrder, rBase);
 }
 
 // pattern3DNetLambdaResolveNode: the body of the helper resolveNode of pattern3DNet.

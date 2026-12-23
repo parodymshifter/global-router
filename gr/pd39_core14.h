@@ -326,17 +326,16 @@ struct TimingLayerModel {
 };
 TimingLayerModel gTiming;
 
-// pd39route (Part 134): PD39ROUTE_TIMING_SLACK=<file> -- the nets' slack as OpenROAD measured it on a
-// routed solution (gr/timing_loop.py writes it), in place of the input's pin slack. One line per net:
-// "<net index in the .net's order> <slack, seconds>"; '#' lines are comments. Every net not listed
-// gets no slack (unclassed). Fails on a malformed line, an index out of range or a non-finite slack.
-bool loadSlackOverride(const std::string &path, size_t nNets, std::vector<float> &slack, std::string &err) {
+/// Reads a file of "<net index> <value>" lines ('#' lines are comments) and calls store(index, value) for each. False,
+/// with a message that names the line, on a malformed line, an index out of range, or a value that is not finite or
+/// that valid(value) refuses; `what` names the value in the message.
+template <class Valid, class Store>
+bool readNetValues(const std::string &path, size_t nNets, const std::string &what, Valid valid, Store store, std::string &err) {
   std::ifstream in(path);
   if (!in) {
     err = "cannot open " + path;
     return false;
   }
-  slack.assign(nNets, std::numeric_limits<float>::quiet_NaN());
   std::string line;
   size_t lineNo = 0;
   while (std::getline(in, line)) {
@@ -348,14 +347,24 @@ bool loadSlackOverride(const std::string &path, size_t nNets, std::vector<float>
     long long idx = -1;
     double v = 0;
     std::string extra;
-    if (!(ls >> idx >> v) || (ls >> extra) || idx < 0 || static_cast<size_t>(idx) >= nNets || !std::isfinite(v)) {
-      err = path + ":" + std::to_string(lineNo) + ": expected '<net index 0.." + std::to_string(nNets - 1) +
-            "> <slack>', got '" + line + "'";
+    if (!(ls >> idx >> v) || (ls >> extra) || idx < 0 || static_cast<size_t>(idx) >= nNets || !std::isfinite(v) || !valid(v)) {
+      err = path + ":" + std::to_string(lineNo) + ": expected '<net index 0.." + std::to_string(nNets - 1) + "> <" + what +
+            ">', got '" + line + "'";
       return false;
     }
-    slack[static_cast<size_t>(idx)] = static_cast<float>(v);
+    store(static_cast<size_t>(idx), v);
   }
   return true;
+}
+
+// pd39route (Part 134): PD39ROUTE_TIMING_SLACK=<file> -- the nets' slack as OpenROAD measured it on a
+// routed solution (gr/timing_loop.py writes it), in place of the input's pin slack. One line per net:
+// "<net index in the .net's order> <slack, seconds>"; '#' lines are comments. Every net not listed
+// gets no slack (unclassed). Fails on a malformed line, an index out of range or a non-finite slack.
+bool loadSlackOverride(const std::string &path, size_t nNets, std::vector<float> &slack, std::string &err) {
+  slack.assign(nNets, std::numeric_limits<float>::quiet_NaN());
+  return readNetValues(path, nNets, "slack", [](double) { return true; },
+                       [&](size_t i, double v) { slack[i] = static_cast<float>(v); }, err);
 }
 // pd39route (Part 215): PD39ROUTE_TIMING_ROWS=<file> -- one line per listed net: "<net index> <v_1> ... <v_L>",
 // one value per layer, each finite and in [0, 1e6]; '#' lines are comments. Fails on a malformed line, a wrong
@@ -410,34 +419,14 @@ bool loadTimingRows(const std::string &path, size_t nNets, size_t L, std::vector
 // Part 245: PD39ROUTE_POWER_MULT reads the same format through allowZero (a net that never switches pays no power term).
 bool loadTimingMult(const std::string &path, size_t nNets, std::vector<float> &mult, size_t &listed, std::string &err,
                     bool allowZero = false) {
-  std::ifstream in(path);
-  if (!in) {
-    err = "cannot open " + path;
-    return false;
-  }
   mult.assign(nNets, 1.0f);
   listed = 0;
-  std::string line;
-  size_t lineNo = 0;
-  while (std::getline(in, line)) {
-    ++lineNo;
-    if (line.empty() || line[0] == '#') {
-      continue;
-    }
-    std::istringstream ls(line);
-    long long idx = -1;
-    double v = 0;
-    std::string extra;
-    if (!(ls >> idx >> v) || (ls >> extra) || idx < 0 || static_cast<size_t>(idx) >= nNets || !std::isfinite(v) ||
-        !(allowZero ? v >= 0 : v > 0) || v > 1e6) {
-      err = path + ":" + std::to_string(lineNo) + ": expected '<net index 0.." + std::to_string(nNets - 1) +
-            "> <multiplier in " + (allowZero ? "[0" : "(0") + ", 1e6]>', got '" + line + "'";
-      return false;
-    }
-    mult[static_cast<size_t>(idx)] = static_cast<float>(v);
+  const auto valid = [&](double v) { return (allowZero ? v >= 0 : v > 0) && v <= 1e6; };
+  const auto store = [&](size_t i, double v) {
+    mult[i] = static_cast<float>(v);
     ++listed;
-  }
-  return true;
+  };
+  return readNetValues(path, nNets, std::string("multiplier in ") + (allowZero ? "[0" : "(0") + ", 1e6]", valid, store, err);
 }
 // the net being placed: its per-layer multipliers, or nullptr (no bias)
 thread_local const double *tLayerBias = nullptr;

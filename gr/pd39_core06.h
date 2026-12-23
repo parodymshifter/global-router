@@ -524,21 +524,9 @@ struct RegionSettings {
 // pd22route: PD22ROUTE_VCAP (tracks, 0-1000) and PD22ROUTE_VCAP_RADIUS
 // (tiles, 0-1000); unset keeps the defaults. Fails loudly on anything else.
 bool parseVirtualCap(const char *tracks, const char *radius, RegionSettings &out, std::string &err) {
-  auto one = [&](const char *v, const char *name, int &dst) {
-    if (!v) {
-      return true;
-    }
-    char *end = nullptr;
-    long x = std::strtol(v, &end, 10);
-    if (end == v || *end != '\0' || x < 0 || x > 1000) {
-      err = std::string(name) + " must be an integer 0-1000 (got '" + v + "')";
-      return false;
-    }
-    dst = static_cast<int>(x);
-    return true;
-  };
   int t = out.vcapTracks, r = out.vcapRadius;
-  if (!one(tracks, "PD22ROUTE_VCAP", t) || !one(radius, "PD22ROUTE_VCAP_RADIUS", r)) {
+  if (!parseBounded(tracks, "PD22ROUTE_VCAP", 0, 1000, "0-1000", t, err) ||
+      !parseBounded(radius, "PD22ROUTE_VCAP_RADIUS", 0, 1000, "0-1000", r, err)) {
     return false;
   }
   out.vcapTracks = t;
@@ -549,34 +537,11 @@ bool parseVirtualCap(const char *tracks, const char *radius, RegionSettings &out
 bool parseRegionSettings(const char *enabled, const char *expand, const char *rounds, const char *boxInit,
                          const char *boxGrow, RegionSettings &out, std::string &err) {
   RegionSettings r;
-  if (enabled) {
-    std::string e(enabled);
-    if (e == "1") {
-      r.enabled = true;
-    } else if (e == "0") {
-      r.enabled = false;
-    } else {
-      err = "PD5ROUTE_REGION must be 0 or 1 (got '" + e + "')";
-      return false;
-    }
-  }
-  auto parseInt = [&](const char *v, const char *name, int lo, int &dst) {
-    if (!v) {
-      return true;
-    }
-    char *end = nullptr;
-    long x = std::strtol(v, &end, 10);
-    if (end == v || *end != '\0' || x < lo || x > 1000000) {
-      err = std::string(name) + " must be an integer >= " + std::to_string(lo) + " (got '" + v + "')";
-      return false;
-    }
-    dst = static_cast<int>(x);
-    return true;
-  };
-  if (!parseInt(expand, "PD5ROUTE_REGION_EXPAND", 0, r.expand) ||
-      !parseInt(rounds, "PD5ROUTE_REGION_ROUNDS", 0, r.rounds) ||
-      !parseInt(boxInit, "PD5ROUTE_REGION_BOX_INIT", 1, r.boxInit) ||
-      !parseInt(boxGrow, "PD5ROUTE_REGION_BOX_GROW", 0, r.boxGrow)) {
+  if (!parseFlag01(enabled, "PD5ROUTE_REGION", r.enabled, err) ||
+      !parseAtLeast(expand, "PD5ROUTE_REGION_EXPAND", 0, r.expand, err) ||
+      !parseAtLeast(rounds, "PD5ROUTE_REGION_ROUNDS", 0, r.rounds, err) ||
+      !parseAtLeast(boxInit, "PD5ROUTE_REGION_BOX_INIT", 1, r.boxInit, err) ||
+      !parseAtLeast(boxGrow, "PD5ROUTE_REGION_BOX_GROW", 0, r.boxGrow, err)) {
     return false;
   }
   out = r;
@@ -589,6 +554,24 @@ struct TileBox {
 
 bool tileInBox(const TileBox *box, int x, int y) {
   return x >= box->x0 && x <= box->x1 && y >= box->y0 && y <= box->y1;
+}
+
+/// Calls onEdge(x, y, x2, y2) with the two tiles of every overflowed 2D edge, the horizontal ones first.
+template <class OnEdge> void forEachOverflowedEdge2D(const RoutingGrid &g, const Usage &u, OnEdge onEdge) {
+  for (int y = 0; y < g.ny; ++y) {
+    for (int x = 0; x + 1 < g.nx; ++x) {
+      if (const size_t i = g.hIndex(x, y, 0); u.h[i] > u.capH[i]) {
+        onEdge(x, y, x + 1, y);
+      }
+    }
+  }
+  for (int y = 0; y + 1 < g.ny; ++y) {
+    for (int x = 0; x < g.nx; ++x) {
+      if (const size_t i = g.vIndex(x, y, 0); u.v[i] > u.capV[i]) {
+        onEdge(x, y, x, y + 1);
+      }
+    }
+  }
 }
 
 // The bounding box of every overflowed 2D edge's tiles (both ends),
@@ -604,24 +587,10 @@ bool overflowRegion(const RoutingGrid &g, const Usage &u, int expand, TileBox &b
     box.y1 = std::max(box.y1, y);
     any = true;
   };
-  for (int y = 0; y < g.ny; ++y) {
-    for (int x = 0; x + 1 < g.nx; ++x) {
-      size_t i = g.hIndex(x, y, 0);
-      if (u.h[i] > u.capH[i]) {
-        add(x, y);
-        add(x + 1, y);
-      }
-    }
-  }
-  for (int y = 0; y + 1 < g.ny; ++y) {
-    for (int x = 0; x < g.nx; ++x) {
-      size_t i = g.vIndex(x, y, 0);
-      if (u.v[i] > u.capV[i]) {
-        add(x, y);
-        add(x, y + 1);
-      }
-    }
-  }
+  forEachOverflowedEdge2D(g, u, [&](int x, int y, int x2, int y2) {
+    add(x, y);
+    add(x2, y2);
+  });
   if (!any) {
     return false;
   }
@@ -688,24 +657,10 @@ long long virtualCapZone(const RoutingGrid &g, const Usage &u, int reduction, in
       }
     }
   };
-  for (int y = 0; y < g.ny; ++y) {
-    for (int x = 0; x + 1 < g.nx; ++x) {
-      size_t i = g.hIndex(x, y, 0);
-      if (u.h[i] > u.capH[i]) {
-        mark(x, y);
-        mark(x + 1, y);
-      }
-    }
-  }
-  for (int y = 0; y + 1 < g.ny; ++y) {
-    for (int x = 0; x < g.nx; ++x) {
-      size_t i = g.vIndex(x, y, 0);
-      if (u.v[i] > u.capV[i]) {
-        mark(x, y);
-        mark(x, y + 1);
-      }
-    }
-  }
+  forEachOverflowedEdge2D(g, u, [&](int x, int y, int x2, int y2) {
+    mark(x, y);
+    mark(x2, y2);
+  });
   auto isHot = [&](int x, int y) { return hot[static_cast<size_t>(y) * g.nx + x] != 0; };
   long long n = 0;
   for (int y = 0; y < g.ny; ++y) {

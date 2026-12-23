@@ -166,8 +166,9 @@ private:
   }
 };
 
-struct SearchRegion {
-  int x0 = 0, y0 = 0, w = 0, h = 0, nLayers = 0;
+#include "search_region_shared.h"
+
+struct SearchRegion : RegionBox {
   std::vector<double> dist;
   std::vector<int> parent;
   std::vector<int> stamp;
@@ -181,12 +182,7 @@ struct SearchRegion {
   SearchHeap heapB;
 
   void reset(int x0_, int y0_, int w_, int h_, int nLayers_, bool bidir = false) {
-    x0 = x0_;
-    y0 = y0_;
-    w = w_;
-    h = h_;
-    nLayers = nLayers_;
-    size_t needed = static_cast<size_t>(w) * h * nLayers;
+    const size_t needed = place(x0_, y0_, w_, h_, nLayers_);
     if (dist.size() < needed) {
       dist.resize(needed);
       parent.resize(needed);
@@ -204,14 +200,6 @@ struct SearchRegion {
     ++generation;
   }
 
-  bool inRegion(int x, int y) const { return x >= x0 && x < x0 + w && y >= y0 && y < y0 + h; }
-  int idx(int x, int y, int l) const { return (l * h + (y - y0)) * w + (x - x0); }
-  void coordsOf(int i, int &x, int &y, int &l) const {
-    l = i / (w * h);
-    int rem = i % (w * h);
-    y = y0 + rem / w;
-    x = x0 + rem % w;
-  }
   // Part 154: coordsOf for a one-layer region (the 2D searches), one division
   void coordsOf2D(int i, int &x, int &y) const {
     const int q = i / w;
@@ -224,30 +212,14 @@ struct SearchRegion {
   }
   int sinkAt(int i) const { return sinkStamp[i] == generation ? sinkOf[i] : -1; }
 
-  double distAt(int i) {
-    if (stamp[i] != generation) {
-      stamp[i] = generation;
-      dist[i] = std::numeric_limits<double>::infinity();
-      parent[i] = -1;
-      heapPos[i] = -1;
-    }
-    return dist[i];
-  }
+  double distAt(int i) { return touch(i, dist, parent, stamp, heapPos); }
   void setDist(int i, double d, int p) {
     stamp[i] = generation;
     dist[i] = d;
     parent[i] = p;
   }
   // Part 197: the backward side, and reads of either side that do not touch a node
-  double distAtB(int i) {
-    if (stampB[i] != generation) {
-      stampB[i] = generation;
-      distB[i] = std::numeric_limits<double>::infinity();
-      parentB[i] = -1;
-      heapPosB[i] = -1;
-    }
-    return distB[i];
-  }
+  double distAtB(int i) { return touch(i, distB, parentB, stampB, heapPosB); }
   void setDistB(int i, double d, int p) {
     stampB[i] = generation;
     distB[i] = d;
@@ -255,14 +227,18 @@ struct SearchRegion {
   }
   double peek(int i) const { return stamp[i] == generation ? dist[i] : std::numeric_limits<double>::infinity(); }
   double peekB(int i) const { return stampB[i] == generation ? distB[i] : std::numeric_limits<double>::infinity(); }
-};
 
-struct PathNode {
-  int x, y, l;
-};
-struct DijkstraResult {
-  bool found = false;
-  std::vector<PathNode> path;
+private:
+  /// Node i's distance on one side of the search; its first use in this search starts it at infinity, unqueued.
+  double touch(int i, std::vector<double> &ds, std::vector<int> &from, std::vector<int> &seen, std::vector<int> &pos) const {
+    if (seen[i] != generation) {
+      seen[i] = generation;
+      ds[i] = std::numeric_limits<double>::infinity();
+      from[i] = -1;
+      pos[i] = -1;
+    }
+    return ds[i];
+  }
 };
 
 /// Relaxes the in-region neighbours of the popped node (x, y, l) of a search collapsed to one synthetic layer: the two
@@ -270,33 +246,24 @@ struct DijkstraResult {
 template <class H>
 static void relaxNeighbours(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp, SearchRegion &region,
                             SearchHeap &pq, const H &heuristic, int x, int y, int l, int i, double d, int amount) {
+  const auto relax = [&](int nx, int ny, double w) {
+    const int ni = region.idx(nx, ny, l);
+    if (d + w < region.distAt(ni)) {
+      region.setDist(ni, d + w, i);
+      pq.push(d + w + heuristic(nx, ny), ni);
+    }
+  };
   if (lp.isH(l)) {
     for (int nx : {x - 1, x + 1}) {
-      if (!region.inRegion(nx, y)) {
-        continue;
-      }
-      int ex = std::min(x, nx);
-      size_t e = g.hIndex(ex, y, l);
-      double w = wireCostH(prices, e, amount);
-      int ni = region.idx(nx, y, l);
-      if (d + w < region.distAt(ni)) {
-        region.setDist(ni, d + w, i);
-        pq.push(d + w + heuristic(nx, y), ni);
+      if (region.inRegion(nx, y)) {
+        relax(nx, y, wireCostH(prices, g.hIndex(std::min(x, nx), y, l), amount));
       }
     }
   }
   if (lp.isV(l)) {
     for (int ny : {y - 1, y + 1}) {
-      if (!region.inRegion(x, ny)) {
-        continue;
-      }
-      int ey = std::min(y, ny);
-      size_t e = g.vIndex(x, ey, l);
-      double w = wireCostV(prices, e, amount);
-      int ni = region.idx(x, ny, l);
-      if (d + w < region.distAt(ni)) {
-        region.setDist(ni, d + w, i);
-        pq.push(d + w + heuristic(x, ny), ni);
+      if (region.inRegion(x, ny)) {
+        relax(x, ny, wireCostV(prices, g.vIndex(x, std::min(y, ny), l), amount));
       }
     }
   }
@@ -396,42 +363,12 @@ DijkstraResult routeSegment(const RoutingGrid &g, const Prices &prices, const La
 void commitPath(const RoutingGrid &g, Prices &prices, Usage &usage, double epsilon, int width,
                 const std::vector<PathNode> &path, std::vector<Seg> &segs,
                 std::vector<ChargeRecord> &charges) {
-  size_t i = 0;
-  while (i + 1 < path.size()) {
-    const PathNode &a = path[i];
-    const PathNode &b = path[i + 1];
-    if (a.l != b.l) {
-      segs.push_back({a.x, a.y, a.l, b.x, b.y, b.l});
-      ++i;
-      continue;
-    }
-    bool horizontal = a.y == b.y;
-    int l = a.l;
-    size_t j = i + 1;
-    while (j + 1 < path.size() && path[j + 1].l == l &&
-           (horizontal ? (path[j + 1].y == a.y) : (path[j + 1].x == a.x))) {
-      ++j;
-    }
-    int aCoord = horizontal ? a.x : a.y;
-    int bCoord = horizontal ? path[j].x : path[j].y;
-    int lo = std::min(aCoord, bCoord), hi = std::max(aCoord, bCoord);
-    int amount = width + g.minSpacing[l];
-    ChargeRecord c{horizontal, horizontal ? a.y : a.x, lo, hi, l, amount};
-    if (horizontal) {
-      for (int x = lo; x < hi; ++x) {
-        usage.h[g.hIndex(x, c.cross, l)] += amount;
-      }
-    } else {
-      for (int y = lo; y < hi; ++y) {
-        usage.v[g.vIndex(c.cross, y, l)] += amount;
-      }
-    }
+  layPath(path, segs, [&](bool horizontal, int cross, int lo, int hi, int l) {
+    const ChargeRecord c{horizontal, cross, lo, hi, l, width + g.minSpacing[l]};
+    addCharge2D(g, usage, c);
     charges.push_back(c);
     negotiateWire(g, prices, usage, c, epsilon, defaultThreshold());
-    segs.push_back({horizontal ? lo : a.x, horizontal ? a.y : lo, l, horizontal ? hi : a.x,
-                     horizontal ? a.y : hi, l});
-    i = j;
-  }
+  });
 }
 
 // ---------------------------------------------------------------------------

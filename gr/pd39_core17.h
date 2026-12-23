@@ -49,20 +49,8 @@ struct HistKnobs {
 enum class LaMode { kInherited, kNthu };
 
 bool parseLaMode(const char *v, LaMode &out, std::string &err) {
-  if (!v) {
-    out = LaMode::kNthu;
-    return true;
-  }
-  std::string m(v);
-  if (m == "nthu") {
-    out = LaMode::kNthu;
-  } else if (m == "inherited") {
-    out = LaMode::kInherited;
-  } else {
-    err = "PD3ROUTE_LA must be nthu or inherited (got '" + m + "')";
-    return false;
-  }
-  return true;
+  out = v ? out : LaMode::kNthu;
+  return parseWord<LaMode>(v, "PD3ROUTE_LA", {"nthu", LaMode::kNthu}, {"inherited", LaMode::kInherited}, out, err);
 }
 
 // Splits every multi-tile tree edge into unit (one-tile) edges, so the DP
@@ -133,162 +121,13 @@ void splitToUnitEdges(const NetTree &in, NetTree &out) {
 struct TileBox; // defined with the region stage; only its fields are read here
 bool tileInBox(const TileBox *box, int x, int y);
 
-struct RerouteNetPiecesUE {
-  bool h;
-  int x, y; // h: (x,y)-(x+1,y); v: (x,y)-(x,y+1)
-};
-
-// rerouteNetPieces, part 1: the next statements of the test
-template <class T0, class T1> void rerouteNetPiecesPart1(T0 &rn, T1 &pinTiles) {
-  for (const Pin &p : rn.net->pins) {
-    pinTiles.push_back({p.x, p.y});
-  }
-}
-
-// rerouteNetPieces, part 2: the next statements of the test
-template <class T0, class T1> void rerouteNetPiecesPart2(T0 &legs, T1 &tree) {
-  splitToUnitEdges(legs, tree);
-}
-
-// rerouteNetPieces, part 3: the next statements of the test
-template <class T0, class T1> void rerouteNetPiecesPart3(T0 &tree, T1 &ue) {
-  for (const NetTree::Edge &e : tree.edges) {
-    ue.push_back(e.horizontal ? RerouteNetPiecesUE{true, e.lo, e.cross} : RerouteNetPiecesUE{false, e.cross, e.lo});
-  }
-}
-
-// rerouteNetPieces, part 4: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5> void rerouteNetPiecesPart4(T0 &g, T1 &usage, T2 &rn, T3 &ue, T4 &charge, T5 &apply) {
-  for (const ChargeRecord &c : rn.charges) {
-    undoCharge(g, usage, c);
-  }
-  for (const RerouteNetPiecesUE &u : ue) {
-    apply(charge(u), +1);
-  }
-}
-
-// rerouteNetPieces, part 5: the next statements of the test
-template <class T0, class T1, class T2> void rerouteNetPiecesPart5(T0 &pinTiles, T1 &key, T2 &pins) {
-  for (const Point &p : pinTiles) {
-    pins.insert(key(p.x, p.y));
-  }
-}
-
-// rerouteNetPiecesPart6Case, part 1: the next statements of the test
-template <class T0, class T1, class T2, class T3> void rerouteNetPiecesPart6CasePart1(T0 &ue, T1 &key, T2 &ends, T3 &adj) {
-  for (int i = 0; i < static_cast<int>(ue.size()); ++i) {
-    auto [a, b] = ends(ue[i]);
-    adj[key(a.x, a.y)].push_back(i);
-    adj[key(b.x, b.y)].push_back(i);
-  }
-}
-
-// rerouteNetPiecesPart6Case, part 2: Grow the maximal path through `start` in both directions.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11> void rerouteNetPiecesPart6CasePart2(T0 &box, T1 &ue, T2 &key, T3 &overflowed, T4 &ends, T5 &tried, T6 &adj, T7 &isKey, T8 &used, T9 &piece, T10 &endA, T11 &endB) {
-  for (int start = 0; start < static_cast<int>(ue.size()) && piece.empty(); ++start) {
-    if (used[start]) {
-      continue;
-    }
-    // Grow the maximal path through `start` in both directions.
-    std::vector<int> path = {start};
-    used[start] = 1;
-    long long tips[2];
-    auto [a0, b0] = ends(ue[start]);
-    long long from[2] = {key(a0.x, a0.y), key(b0.x, b0.y)};
-    for (int side = 0; side < 2; ++side) {
-      long long t = from[side];
-      int prevEdge = start;
-      while (!isKey(t)) {
-        int nextEdge = adj[t][0] == prevEdge ? adj[t][1] : adj[t][0];
-        if (used[nextEdge]) {
-          break;
-        }
-        used[nextEdge] = 1;
-        path.push_back(nextEdge);
-        auto [na, nb] = ends(ue[nextEdge]);
-        t = key(na.x, na.y) == t ? key(nb.x, nb.y) : key(na.x, na.y);
-        prevEdge = nextEdge;
-      }
-      tips[side] = t;
-    }
-    auto pr = std::minmax(tips[0], tips[1]);
-    if (tried.count(pr)) {
-      continue;
-    }
-    bool want = false;
-    for (int e : path) {
-      if (box) {
-        auto [a, b] = ends(ue[e]);
-        want = want || tileInBox(box, a.x, a.y) || tileInBox(box, b.x, b.y);
-      } else {
-        want = want || overflowed(ue[e]);
-      }
-    }
-    if (want) {
-      piece = path;
-      endA = tips[0];
-      endB = tips[1];
-    }
-  }
-}
-
-// rerouteNetPiecesPart6Case, part 3: the next statements of the test
-template <class T0, class T1, class T2> void rerouteNetPiecesPart6CasePart3(T0 &tried, T1 &endA, T2 &endB) {
-  tried.insert(std::minmax(endA, endB));
-}
-
-// rerouteNetPiecesPart6Case, part 4: the next statements of the test
-template <class T0, class T1> void rerouteNetPiecesPart6CasePart4(T0 &piece, T1 &inPiece) {
-  for (int e : piece) {
-    inPiece[e] = 1;
-  }
-}
-
-// rerouteNetPiecesPart6Case, part 5: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5> void rerouteNetPiecesPart6CasePart5(T0 &ue, T1 &key, T2 &ends, T3 &inPiece, T4 &uf, T5 &find) {
-  for (int i = 0; i < static_cast<int>(ue.size()); ++i) {
-    if (!inPiece[i]) {
-      auto [a, b] = ends(ue[i]);
-      long long ra = find(key(a.x, a.y)), rb = find(key(b.x, b.y));
-      if (ra != rb) {
-        uf[ra] = rb;
-      }
-    }
-  }
-}
-
-// rerouteNetPiecesPart6Case, part 6: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void rerouteNetPiecesPart6CasePart6(T0 &ue, T1 &key, T2 &ends, T3 &endA, T4 &endB, T5 &inPiece, T6 &addTile) {
-  addTile(endA);
-  addTile(endB);
-  for (int i = 0; i < static_cast<int>(ue.size()); ++i) {
-    if (!inPiece[i]) {
-      auto [a, b] = ends(ue[i]);
-      addTile(key(a.x, a.y));
-      addTile(key(b.x, b.y));
-    }
-  }
-}
-
-// rerouteNetPiecesPart6Case, part 7: the next statements of the test
-template <class T0, class T1, class T2, class T3> void rerouteNetPiecesPart6CasePart7(T0 &ue, T1 &charge, T2 &piece, T3 &oldCh) {
-  for (int e : piece) {
-    oldCh.push_back(charge(ue[e]));
-  }
-}
-
-// rerouteNetPiecesPart6Case, part 8: the next statements of the test
-template <class T0, class T1> void rerouteNetPiecesPart6CasePart8(T0 &apply, T1 &oldCh) {
-  for (const ChargeRecord &c : oldCh) {
-    apply(c, -1);
-  }
-}
+#include "pd39_pieces.h"
 
 // rerouteNetPiecesPart6Case, part 9: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11> void rerouteNetPiecesPart6CasePart9(T0 &g, T1 &usage, T2 &prices, T3 &st, T4 &amount, T5 &key, T6 &ends, T7 &endA, T8 &endB, T9 &seenT, T10 &fresh, T11 &patterned) {
+template <class T0, class T1, class T2, class T3, class T4, class T7, class T8, class T9, class T10, class T11> void rerouteNetPiecesPart6CasePart9(T0 &g, T1 &usage, T2 &prices, T3 &st, T4 &amount, T7 &endA, T8 &endB, T9 &seenT, T10 &fresh, T11 &patterned) {
   if (patternFirst) {
-    Point pa{static_cast<int>(endA >> 32), static_cast<int>(static_cast<unsigned>(endA & 0xffffffffLL))};
-    Point pb{static_cast<int>(endB >> 32), static_cast<int>(static_cast<unsigned>(endB & 0xffffffffLL))};
+    Point pa = tileOf(endA);
+    Point pb = tileOf(endB);
     if (gReadTiles) { // Part 236: the L / Z candidates lie in the ends' bounding box
       for (int y = std::min(pa.y, pb.y); y <= std::max(pa.y, pb.y); ++y) {
         for (int x = std::min(pa.x, pb.x); x <= std::max(pa.x, pb.x); ++x) {
@@ -297,26 +136,25 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
       }
     }
     double bestCost = std::numeric_limits<double>::infinity();
-    std::vector<RerouteNetPiecesUE> best;
+    std::vector<UnitEdge> best;
     for (const Candidate &cand : generateCandidates(pa, pb)) {
-      std::vector<RerouteNetPiecesUE> edges;
+      std::vector<UnitEdge> edges;
       for (const Leg &leg : cand) {
         for (int c = leg.a; c < leg.b; ++c) {
-          edges.push_back(leg.horizontal ? RerouteNetPiecesUE{true, c, leg.cross} : RerouteNetPiecesUE{false, leg.cross, c});
+          edges.push_back(leg.horizontal ? UnitEdge{true, c, leg.cross} : UnitEdge{false, leg.cross, c});
         }
       }
       bool fits = true;
       double cost = 0;
-      for (const RerouteNetPiecesUE &u : edges) {
+      for (const UnitEdge &u : edges) {
         size_t i = u.h ? g.hIndex(u.x, u.y, 0) : g.vIndex(u.x, u.y, 0);
         long long room = u.h ? usage.capH[i] - usage.h[i] : usage.capV[i] - usage.v[i];
         if (room < amount) {
           fits = false;
           break;
         }
-        auto [ta, tb] = ends(u);
-        for (const Point &t : {ta, tb}) {
-          long long k = key(t.x, t.y);
+        const auto [ka, kb] = endKeys(u);
+        for (long long k : {ka, kb}) {
           if (k != endA && k != endB && seenT.count(k)) {
             fits = false;
             break;
@@ -357,17 +195,17 @@ if (!patterned) {
   }
   for (size_t k = 1; k < r.path.size(); ++k) {
     const PathNode &p = r.path[k - 1], &q = r.path[k];
-    fresh.push_back(p.y == q.y ? RerouteNetPiecesUE{true, std::min(p.x, q.x), p.y} : RerouteNetPiecesUE{false, p.x, std::min(p.y, q.y)});
+    fresh.push_back(p.y == q.y ? UnitEdge{true, std::min(p.x, q.x), p.y} : UnitEdge{false, p.x, std::min(p.y, q.y)});
   }
   if (probe) {
     const long long ns =
         std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - tm0).count();
     std::vector<std::array<int, 3>> me;
-    for (const RerouteNetPiecesUE &u : fresh) {
+    for (const UnitEdge &u : fresh) {
       me.push_back({u.h ? 1 : 0, u.x, u.y});
     }
-    Point pa{static_cast<int>(endA >> 32), static_cast<int>(static_cast<unsigned>(endA & 0xffffffffLL))};
-    Point pb{static_cast<int>(endB >> 32), static_cast<int>(static_cast<unsigned>(endB & 0xffffffffLL))};
+    Point pa = tileOf(endA);
+    Point pb = tileOf(endB);
     detourProbe(g, usage, prices, amount, pa, pb, margin, seenT, me, ns);
   }
 }
@@ -383,82 +221,77 @@ void rerouteNetPiecesPart6CasePart10() {
 
 // rerouteNetPiecesPart6Case, part 11: the next statements of the test
 template <class T0, class T1, class T2, class T3, class T4> void rerouteNetPiecesPart6CasePart11(T0 &st, T1 &charge, T2 &apply, T3 &fresh, T4 &newCh) {
-  for (const RerouteNetPiecesUE &u : fresh) {
+  for (const UnitEdge &u : fresh) {
     newCh.push_back(charge(u));
     apply(newCh.back(), +1);
   }
   ++st.pieces;
 }
 
-// rerouteNetPiecesPart6Case, part 12: the next statements of the test
-template <class T0, class T1, class T2, class T3> void rerouteNetPiecesPart6CasePart12(T0 &ue, T1 &inPiece, T2 &fresh, T3 &next) {
-  for (int i = 0; i < static_cast<int>(ue.size()); ++i) {
-    if (!inPiece[i]) {
-      next.push_back(ue[i]);
-    }
-  }
-  next.insert(next.end(), fresh.begin(), fresh.end());
-  ue = std::move(next);
-}
+/// Which pieces a net's reroute takes: those that touch the box, or with no box those with an overflowed edge.
+struct PieceWanted {
+  const RoutingGrid &g;
+  const Usage &usage;
+  const std::vector<UnitEdge> &ue;
+  const TileBox *box;
 
-// rerouteNetPiecesPart6Case: the body of a loop of rerouteNetPiecesPart6.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18> bool rerouteNetPiecesPart6Case(T0 &g, T1 &usage, T2 &prices, T3 &lp, T4 &region, T5 &rn, T6 &margin, T7 &accept, T8 &box, T9 &st, T10 &ue, T11 &amount, T12 &charge, T13 &apply, T14 &key, T15 &pins, T16 &overflowed, T17 &ends, T18 &tried) {
-  std::map<long long, std::vector<int>> adj;
-  rerouteNetPiecesPart6CasePart1(ue, key, ends, adj);
-  auto isKey = [&](long long t) { return pins.count(t) || adj[t].size() != 2; };
-  std::vector<char> used(ue.size(), 0);
-  std::vector<int> piece;
-  long long endA = 0, endB = 0;
-  rerouteNetPiecesPart6CasePart2(box, ue, key, overflowed, ends, tried, adj, isKey, used, piece, endA, endB);
-  if (piece.empty()) {
+  /// Whether one edge calls for its piece's reroute.
+  bool edge(const UnitEdge &u) const {
+    if (box) {
+      const auto [a, b] = endsOf(u);
+      return tileInBox(box, a.x, a.y) || tileInBox(box, b.x, b.y);
+    }
+    const size_t i = u.h ? g.hIndex(u.x, u.y, 0) : g.vIndex(u.x, u.y, 0);
+    return u.h ? usage.h[i] > usage.capH[i] : usage.v[i] > usage.capV[i];
+  }
+  /// Whether any edge of the piece does.
+  bool operator()(const std::vector<int> &piece) const {
+    return std::any_of(piece.begin(), piece.end(), [&](int e) { return edge(ue[e]); });
+  }
+};
+
+/// rerouteNetPieces, one piece: takes the next wanted piece out and routes it again. True when no piece is left.
+template <class Apply>
+bool rerouteNextPiece(const RoutingGrid &g, Usage &usage, const Prices &prices, const LayerPlan &lp, SearchRegion &region,
+                      RoutedNet &rn, int margin, AcceptMode accept, const TileBox *box, PieceStats &st,
+                      std::vector<UnitEdge> &ue, int amount, Apply &apply, const std::set<long long> &pins,
+                      std::set<std::pair<long long, long long>> &tried) {
+  const Piece piece = PieceFinder(ue, pins).next(tried, PieceWanted{g, usage, ue, box});
+  if (piece.edges.empty()) {
     return true;
   }
-  rerouteNetPiecesPart6CasePart3(tried, endA, endB);
-  std::vector<char> inPiece(ue.size(), 0);
-  rerouteNetPiecesPart6CasePart4(piece, inPiece);
-  std::map<long long, long long> uf;
-  std::function<long long(long long)> find = [&](long long a) {
-    auto it = uf.find(a);
-    if (it == uf.end() || it->second == a) {
-      return a;
-    }
-    return it->second = find(it->second);
-  };
-  rerouteNetPiecesPart6CasePart5(ue, key, ends, inPiece, uf, find);
-  long long rootA = find(endA), rootB = find(endB);
-  if (rootA == rootB) {
+  tried.insert(std::minmax(piece.endA, piece.endB));
+  PieceCut cut(ue, piece);
+  if (cut.rootA == cut.rootB) {
     return false; // not a tree after all -- leave this piece alone
   }
   std::vector<PathNode> sources;
   std::vector<Point> sinks;
-  std::set<long long> seenT;
-  auto addTile = [&](long long t) {
-    if (!seenT.insert(t).second) {
-      return;
+  cut.eachTile([&](const Point &t, bool inA) {
+    if (inA) {
+      sources.push_back({t.x, t.y, 0});
+    } else {
+      sinks.push_back(t);
     }
-    int x = static_cast<int>(t >> 32), y = static_cast<int>(static_cast<unsigned>(t & 0xffffffffLL));
-    long long r = find(t);
-    if (r == rootA) {
-      sources.push_back({x, y, 0});
-    } else if (r == rootB) {
-      sinks.push_back({x, y});
-    }
-  };
-  rerouteNetPiecesPart6CasePart6(ue, key, ends, endA, endB, inPiece, addTile);
-  std::vector<ChargeRecord> oldCh;
-  rerouteNetPiecesPart6CasePart7(ue, charge, piece, oldCh);
-  long long before = overflowOverUnion(g, usage, oldCh, oldCh);
-  rerouteNetPiecesPart6CasePart8(apply, oldCh);
-  std::vector<RerouteNetPiecesUE> fresh;
+  });
+  auto charge = [&](const UnitEdge &u) { return unitCharge(u, amount); };
+  std::vector<ChargeRecord> oldCh, newCh;
+  for (int e : piece.edges) {
+    oldCh.push_back(charge(ue[e]));
+  }
+  const long long before = overflowOverUnion(g, usage, oldCh, oldCh);
+  for (const ChargeRecord &c : oldCh) {
+    apply(c, -1);
+  }
+  std::vector<UnitEdge> fresh;
   bool patterned = false;
-  rerouteNetPiecesPart6CasePart9(g, usage, prices, st, amount, key, ends, endA, endB, seenT, fresh, patterned);
-  if (auto optPart = rerouteNetPiecesPart6CaseStep(g, usage, prices, lp, region, rn, margin, amount, apply, endA, endB, sources, sinks, seenT, oldCh, fresh, patterned)) {
-    return std::move(*optPart);
+  rerouteNetPiecesPart6CasePart9(g, usage, prices, st, amount, piece.endA, piece.endB, cut.tiles, fresh, patterned);
+  if (auto optPart = rerouteNetPiecesPart6CaseStep(g, usage, prices, lp, region, rn, margin, amount, apply, piece.endA, piece.endB, sources, sinks, cut.tiles, oldCh, fresh, patterned)) {
+    return *optPart;
   }
   rerouteNetPiecesPart6CasePart10();
-  std::vector<ChargeRecord> newCh;
   rerouteNetPiecesPart6CasePart11(st, charge, apply, fresh, newCh);
-  long long after = overflowOverUnion(g, usage, oldCh, newCh);
+  const long long after = overflowOverUnion(g, usage, oldCh, newCh);
   if (revertReroute(accept, before, after)) {
     for (const ChargeRecord &c : newCh) {
       apply(c, -1);
@@ -469,28 +302,8 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
     ++st.reverted;
     return false;
   }
-  std::vector<RerouteNetPiecesUE> next;
-  rerouteNetPiecesPart6CasePart12(ue, inPiece, fresh, next);
+  ue = cut.joined(ue, fresh);
   return false;
-}
-
-// rerouteNetPieces, part 6: Tile adjacency and degree in the net's current state.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18> void rerouteNetPiecesPart6(T0 &g, T1 &usage, T2 &prices, T3 &lp, T4 &region, T5 &rn, T6 &margin, T7 &accept, T8 &box, T9 &st, T10 &ue, T11 &amount, T12 &charge, T13 &apply, T14 &key, T15 &pins, T16 &overflowed, T17 &ends, T18 &tried) {
-  for (int guard = 0; guard < 100000; ++guard) {
-    if (rerouteNetPiecesPart6Case(g, usage, prices, lp, region, rn, margin, accept, box, st, ue, amount, charge, apply, key, pins, overflowed, ends, tried)) {
-      break;
-    }
-  }
-}
-
-// rerouteNetPieces, part 7: the next statements of the test
-template <class T0, class T1, class T2> void rerouteNetPiecesPart7(T0 &rn, T1 &ue, T2 &charge) {
-  rn.segs.clear();
-  rn.charges.clear();
-  for (const RerouteNetPiecesUE &u : ue) {
-    rn.charges.push_back(charge(u));
-    rn.segs.push_back(u.h ? Seg{u.x, u.y, 0, u.x + 1, u.y, 0} : Seg{u.x, u.y, 0, u.x, u.y + 1, 0});
-  }
 }
 
 PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Prices &prices, const LayerPlan &lp,
@@ -498,18 +311,13 @@ PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Prices &pr
                             const TileBox *box) {
   NetClock netClock(rn.net, kNtMaze); // Part 131
   PieceStats st;
-  std::vector<Point> pinTiles;
-  rerouteNetPiecesPart1(rn, pinTiles);
-  NetTree legs, tree;
-  if (!buildNetTree(rn.segs, legs, true, &pinTiles) || legs.edges.empty()) {
+  std::vector<UnitEdge> ue;
+  std::set<long long> pins;
+  if (!netUnitEdges(rn, ue, pins)) {
     st.ok = false;
     return st;
   }
-  rerouteNetPiecesPart2(legs, tree);
-  std::vector<RerouteNetPiecesUE> ue;
-  rerouteNetPiecesPart3(tree, ue);
   const int amount = rn.net->minWidth + g.minSpacing[0];
-  auto charge = [&](const RerouteNetPiecesUE &u) { return ChargeRecord{u.h, u.h ? u.y : u.x, u.h ? u.x : u.y, (u.h ? u.x : u.y) + 1, 0, amount}; };
   auto apply = [&](const ChargeRecord &c, int sign) {
     if (c.horizontal) {
       usage.h[g.hIndex(c.a, c.cross, 0)] += sign * c.amount;
@@ -517,20 +325,19 @@ PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Prices &pr
       usage.v[g.vIndex(c.cross, c.a, 0)] += sign * c.amount;
     }
   };
-  rerouteNetPiecesPart4(g, usage, rn, ue, charge, apply);
-  auto key = [](int x, int y) { return (static_cast<long long>(x) << 32) | static_cast<unsigned>(y); };
-  std::set<long long> pins;
-  rerouteNetPiecesPart5(pinTiles, key, pins);
-  auto overflowed = [&](const RerouteNetPiecesUE &u) {
-    size_t i = u.h ? g.hIndex(u.x, u.y, 0) : g.vIndex(u.x, u.y, 0);
-    return u.h ? usage.h[i] > usage.capH[i] : usage.v[i] > usage.capV[i];
-  };
-  auto ends = [](const RerouteNetPiecesUE &u) {
-    return std::make_pair(Point{u.x, u.y}, u.h ? Point{u.x + 1, u.y} : Point{u.x, u.y + 1});
-  };
+  for (const ChargeRecord &c : rn.charges) {
+    undoCharge(g, usage, c);
+  }
+  for (const UnitEdge &u : ue) {
+    apply(unitCharge(u, amount), +1);
+  }
   std::set<std::pair<long long, long long>> tried; // piece endpoint pairs attempted this call
-  rerouteNetPiecesPart6(g, usage, prices, lp, region, rn, margin, accept, box, st, ue, amount, charge, apply, key, pins, overflowed, ends, tried);
-  rerouteNetPiecesPart7(rn, ue, charge);
+  for (int guard = 0; guard < 100000; ++guard) {
+    if (rerouteNextPiece(g, usage, prices, lp, region, rn, margin, accept, box, st, ue, amount, apply, pins, tried)) {
+      break;
+    }
+  }
+  storeUnitEdges(rn, ue, amount);
   return st;
 }
 
@@ -566,28 +373,9 @@ struct WlSettings {
 bool parseWlSettings(const char *enabled, const char *passes, const char *bend, const char *margin,
                      WlSettings &out, std::string &err) {
   WlSettings w;
-  if (enabled) {
-    std::string e(enabled);
-    if (e != "0" && e != "1") {
-      err = "PD7ROUTE_WL must be 0 or 1 (got '" + e + "')";
-      return false;
-    }
-    w.enabled = e == "1";
-  }
-  auto parseInt = [&](const char *v, const char *name, int lo, int &dst) {
-    if (!v) {
-      return true;
-    }
-    char *end = nullptr;
-    long x = std::strtol(v, &end, 10);
-    if (end == v || *end != '\0' || x < lo || x > 1000000) {
-      err = std::string(name) + " must be an integer >= " + std::to_string(lo) + " (got '" + v + "')";
-      return false;
-    }
-    dst = static_cast<int>(x);
-    return true;
-  };
-  if (!parseInt(passes, "PD7ROUTE_WL_PASSES", 0, w.passes) || !parseInt(margin, "PD7ROUTE_WL_MARGIN", 0, w.margin)) {
+  if (!parseFlag01(enabled, "PD7ROUTE_WL", w.enabled, err) ||
+      !parseAtLeast(passes, "PD7ROUTE_WL_PASSES", 0, w.passes, err) ||
+      !parseAtLeast(margin, "PD7ROUTE_WL_MARGIN", 0, w.margin, err)) {
     return false;
   }
   if (bend) {
@@ -708,167 +496,4 @@ long long total2DWire(const std::vector<RoutedNet> &nets) {
     }
   }
   return t;
-}
-
-// One net: every piece once, in the net's current state.
-struct WlRecoverNetUE {
-  bool h;
-  int x, y;
-};
-
-// wlRecoverNet, part 1: the next statements of the test
-template <class T0, class T1> void wlRecoverNetPart1(T0 &rn, T1 &pinTiles) {
-  for (const Pin &p : rn.net->pins) {
-    pinTiles.push_back({p.x, p.y});
-  }
-}
-
-// wlRecoverNet, part 2: the next statements of the test
-template <class T0, class T1> void wlRecoverNetPart2(T0 &legs, T1 &tree) {
-  splitToUnitEdges(legs, tree);
-}
-
-// wlRecoverNet, part 3: the next statements of the test
-template <class T0, class T1> void wlRecoverNetPart3(T0 &tree, T1 &ue) {
-  for (const NetTree::Edge &e : tree.edges) {
-    ue.push_back(e.horizontal ? WlRecoverNetUE{true, e.lo, e.cross} : WlRecoverNetUE{false, e.cross, e.lo});
-  }
-}
-
-// wlRecoverNet, part 4: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4> void wlRecoverNetPart4(T0 &g, T1 &usage, T2 &rn, T3 &ue, T4 &add) {
-  for (const ChargeRecord &c : rn.charges) {
-    undoCharge(g, usage, c);
-  }
-  for (const WlRecoverNetUE &u : ue) {
-    add(u, +1);
-  }
-}
-
-// wlRecoverNet, part 5: the next statements of the test
-template <class T0, class T1, class T2> void wlRecoverNetPart5(T0 &pinTiles, T1 &key, T2 &pins) {
-  for (const Point &p : pinTiles) {
-    pins.insert(key(p.x, p.y));
-  }
-}
-
-// wlRecoverNetPart6Case, part 1: the next statements of the test
-template <class T0, class T1, class T2, class T3> void wlRecoverNetPart6CasePart1(T0 &ue, T1 &key, T2 &ends, T3 &adj) {
-  for (int i = 0; i < static_cast<int>(ue.size()); ++i) {
-    auto [a, b] = ends(ue[i]);
-    adj[key(a.x, a.y)].push_back(i);
-    adj[key(b.x, b.y)].push_back(i);
-  }
-}
-
-// wlRecoverNetPart6Case, part 2: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> void wlRecoverNetPart6CasePart2(T0 &ue, T1 &key, T2 &ends, T3 &tried, T4 &adj, T5 &isKey, T6 &used, T7 &piece, T8 &endA, T9 &endB) {
-  for (int start = 0; start < static_cast<int>(ue.size()) && piece.empty(); ++start) {
-    if (used[start]) {
-      continue;
-    }
-    std::vector<int> path = {start};
-    used[start] = 1;
-    long long tips[2];
-    auto [a0, b0] = ends(ue[start]);
-    long long from[2] = {key(a0.x, a0.y), key(b0.x, b0.y)};
-    for (int side = 0; side < 2; ++side) {
-      long long t = from[side];
-      int prevEdge = start;
-      while (!isKey(t)) {
-        int nextEdge = adj[t][0] == prevEdge ? adj[t][1] : adj[t][0];
-        if (used[nextEdge]) {
-          break;
-        }
-        used[nextEdge] = 1;
-        path.push_back(nextEdge);
-        auto [na, nb] = ends(ue[nextEdge]);
-        t = key(na.x, na.y) == t ? key(nb.x, nb.y) : key(na.x, na.y);
-        prevEdge = nextEdge;
-      }
-      tips[side] = t;
-    }
-    if (tried.count(std::minmax(tips[0], tips[1]))) {
-      continue;
-    }
-    piece = path;
-    endA = tips[0];
-    endB = tips[1];
-  }
-}
-
-// wlRecoverNetPart6Case, part 3: the next statements of the test
-template <class T0, class T1, class T2> void wlRecoverNetPart6CasePart3(T0 &tried, T1 &endA, T2 &endB) {
-  tried.insert(std::minmax(endA, endB));
-}
-
-// wlRecoverNetPart6Case, part 4: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4> void wlRecoverNetPart6CasePart4(T0 &ue, T1 &key, T2 &ends, T3 &piece, T4 &orient) {
-  for (int e : piece) {
-    auto [a, b] = ends(ue[e]);
-    orient[key(a.x, a.y)] |= ue[e].h ? 1 : 2;
-    orient[key(b.x, b.y)] |= ue[e].h ? 1 : 2;
-  }
-}
-
-// wlRecoverNetPart6Case, part 5: the next statements of the test
-template <class T0, class T1, class T2, class T3> void wlRecoverNetPart6CasePart5(T0 &endA, T1 &endB, T2 &orient, T3 &corners) {
-  for (auto &[t, o] : orient) {
-    if (o == 3 && t != endA && t != endB) {
-      ++corners;
-    }
-  }
-}
-
-// wlRecoverNetPart6Case, part 6: the next statements of the test
-template <class T0, class T1> void wlRecoverNetPart6CasePart6(T0 &piece, T1 &inPiece) {
-  for (int e : piece) {
-    inPiece[e] = 1;
-  }
-}
-
-// wlRecoverNetPart6Case, part 7: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5> void wlRecoverNetPart6CasePart7(T0 &ue, T1 &key, T2 &ends, T3 &inPiece, T4 &uf, T5 &find) {
-  for (int i = 0; i < static_cast<int>(ue.size()); ++i) {
-    if (!inPiece[i]) {
-      auto [a, b] = ends(ue[i]);
-      long long ra = find(key(a.x, a.y)), rb = find(key(b.x, b.y));
-      if (ra != rb) {
-        uf[ra] = rb;
-      }
-    }
-  }
-}
-
-// wlRecoverNetPart6CaseLambdaAddTile: the body of the helper addTile of wlRecoverNetPart6Case.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> auto wlRecoverNetPart6CaseLambdaAddTile(T0 &find, T1 &rootA, T2 &rootB, T3 &src, T4 &snk, T5 &seenT, T6 &bx0, T7 &by0, T8 &bx1, T9 &by1, long long t) {
-  if (!seenT.insert(t).second) {
-    return;
-  }
-  int x = static_cast<int>(t >> 32), y = static_cast<int>(static_cast<unsigned>(t & 0xffffffffLL));
-  long long r = find(t);
-  if (r != rootA && r != rootB) {
-    return;
-  }
-  (r == rootA ? src : snk).push_back({x, y});
-  bx0 = std::min(bx0, x);
-  bx1 = std::max(bx1, x);
-  by0 = std::min(by0, y);
-  by1 = std::max(by1, y);
-}
-
-// wlRecoverNetPart6Case, part 8: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void wlRecoverNetPart6CasePart8(T0 &ue, T1 &add, T2 &key, T3 &ends, T4 &piece, T5 &endA, T6 &endB, T7 &inPiece, T8 &addTile) {
-  addTile(endA);
-  addTile(endB);
-  for (int i = 0; i < static_cast<int>(ue.size()); ++i) {
-    if (!inPiece[i]) {
-      auto [a, b] = ends(ue[i]);
-      addTile(key(a.x, a.y));
-      addTile(key(b.x, b.y));
-    }
-  }
-  for (int e : piece) {
-    add(ue[e], -1);
-  }
 }

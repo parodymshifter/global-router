@@ -267,30 +267,7 @@ long long pinTileMst(const std::vector<Point> &pts) {
       p.push_back(q);
     }
   }
-  size_t k = p.size();
-  if (k < 2) {
-    return 0;
-  }
-  std::vector<long long> best(k, std::numeric_limits<long long>::max());
-  std::vector<char> in(k, 0);
-  best[0] = 0;
-  long long total = 0;
-  for (size_t it = 0; it < k; ++it) {
-    size_t u = k;
-    for (size_t i = 0; i < k; ++i) {
-      if (!in[i] && (u == k || best[i] < best[u])) {
-        u = i;
-      }
-    }
-    in[u] = 1;
-    total += best[u];
-    for (size_t i = 0; i < k; ++i) {
-      if (!in[i]) {
-        best[i] = std::min(best[i], static_cast<long long>(std::abs(p[i].x - p[u].x) + std::abs(p[i].y - p[u].y)));
-      }
-    }
-  }
-  return total;
+  return primLength(p.size(), [&](size_t i, size_t j) { return std::abs(p[i].x - p[j].x) + std::abs(p[i].y - p[j].y); });
 }
 
 DetourStats detourStats(const std::vector<RoutedNet> &nets) {

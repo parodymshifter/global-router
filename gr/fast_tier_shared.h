@@ -74,3 +74,49 @@ struct LayerChoice {
   int layer;
   double cost;
 };
+
+/// The layer of `layers` on which tile edges [a, b) cost least in all, the first of equals: costAt(i, layer, amount) is
+/// the cost of the edge at coordinate i for a net that charges `amount` there.
+template <class CostAt>
+LayerChoice cheapestLayer(const RoutingGrid &g, const std::vector<int> &layers, int a, int b, int width, CostAt costAt) {
+  LayerChoice best{layers.front(), std::numeric_limits<double>::max()};
+  for (int l : layers) {
+    const int amount = width + g.minSpacing[l];
+    double cost = 0;
+    for (int i = a; i < b; ++i) {
+      cost += costAt(i, l, amount);
+    }
+    if (cost < best.cost) {
+      best = {l, cost};
+    }
+  }
+  return best;
+}
+
+/// The layers a routed tree edge ends on.
+struct EdgeResult {
+  int layerAtP1, layerAtP2;
+};
+
+/// Writes a candidate's legs and the vias between them as segments; charge(leg, layer, amount) books each leg's use.
+template <class Charge>
+EdgeResult layCandidate(const Candidate &cand, const std::vector<int> &legLayer, const RoutingGrid &g, int width,
+                        std::vector<Seg> &segs, Charge charge) {
+  int curLayer = -1;
+  for (size_t i = 0; i < cand.size(); ++i) {
+    const Leg &leg = cand[i];
+    const int l = legLayer[i];
+    const Point at = leg.horizontal ? Point{leg.entry, leg.cross} : Point{leg.cross, leg.entry};
+    if (curLayer != -1 && curLayer != l) {
+      segs.push_back({at.x, at.y, curLayer, at.x, at.y, l});
+    }
+    curLayer = l;
+    charge(leg, l, width + g.minSpacing[l]);
+    if (leg.horizontal) {
+      segs.push_back({leg.a, leg.cross, l, leg.b, leg.cross, l});
+    } else {
+      segs.push_back({leg.cross, leg.a, l, leg.cross, leg.b, l});
+    }
+  }
+  return {cand.empty() ? -1 : legLayer[0], curLayer};
+}

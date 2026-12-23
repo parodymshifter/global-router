@@ -574,55 +574,19 @@ bool revertReroute(AcceptMode mode, long long localBefore, long long localAfter)
 // Parses PD2ROUTE_ACCEPT (revert | keep; unset = revert). Fails loudly on
 // anything else.
 bool parseAcceptMode(const char *v, AcceptMode &out, std::string &err) {
-  if (!v) {
-    out = AcceptMode::kRevert;
-    return true;
-  }
-  std::string m(v);
-  if (m == "revert") {
-    out = AcceptMode::kRevert;
-  } else if (m == "keep") {
-    out = AcceptMode::kKeep;
-  } else {
-    err = "PD2ROUTE_ACCEPT must be revert or keep (got '" + m + "')";
-    return false;
-  }
-  return true;
+  out = v ? out : AcceptMode::kRevert;
+  return parseWord<AcceptMode>(v, "PD2ROUTE_ACCEPT", {"revert", AcceptMode::kRevert}, {"keep", AcceptMode::kKeep}, out, err);
 }
 
 #include "fast_tier_shared.h"
 
 LayerChoice bestHLayer(const RoutingGrid &g, const Prices &pr, const std::vector<int> &layers,
                         int y, int a, int b, int width) {
-  LayerChoice best{layers.front(), std::numeric_limits<double>::max()};
-  for (int l : layers) {
-    int amount = width + g.minSpacing[l];
-    double cost = 0;
-    for (int x = a; x < b; ++x) {
-      size_t idx = g.hIndex(x, y, l);
-      cost += wireCostH(pr, idx, amount);
-    }
-    if (cost < best.cost) {
-      best = {l, cost};
-    }
-  }
-  return best;
+  return cheapestLayer(g, layers, a, b, width, [&](int x, int l, int amount) { return wireCostH(pr, g.hIndex(x, y, l), amount); });
 }
 LayerChoice bestVLayer(const RoutingGrid &g, const Prices &pr, const std::vector<int> &layers,
                         int x, int a, int b, int width) {
-  LayerChoice best{layers.front(), std::numeric_limits<double>::max()};
-  for (int l : layers) {
-    int amount = width + g.minSpacing[l];
-    double cost = 0;
-    for (int y = a; y < b; ++y) {
-      size_t idx = g.vIndex(x, y, l);
-      cost += wireCostV(pr, idx, amount);
-    }
-    if (cost < best.cost) {
-      best = {l, cost};
-    }
-  }
-  return best;
+  return cheapestLayer(g, layers, a, b, width, [&](int y, int l, int amount) { return wireCostV(pr, g.vIndex(x, y, l), amount); });
 }
 
 struct Priced {
@@ -649,45 +613,15 @@ Priced priceCandidate(const RoutingGrid &g, const Prices &pr, const LayerPlan &l
   return p;
 }
 
-struct EdgeResult {
-  int layerAtP1, layerAtP2;
-};
-
 EdgeResult commitCandidate(const Candidate &cand, const std::vector<int> &legLayer,
                             const RoutingGrid &g, Usage &u, int width, std::vector<Seg> &segs,
                             std::vector<ChargeRecord> &charges) {
-  int curLayer = -1;
-  int layerAtP1 = -1;
-  for (size_t i = 0; i < cand.size(); ++i) {
-    const Leg &leg = cand[i];
-    int l = legLayer[i];
-    if (curLayer != -1 && curLayer != l) {
-      if (leg.horizontal) {
-        segs.push_back({leg.entry, leg.cross, curLayer, leg.entry, leg.cross, l});
-      } else {
-        segs.push_back({leg.cross, leg.entry, curLayer, leg.cross, leg.entry, l});
-      }
-    }
-    curLayer = l;
-    if (i == 0) {
-      layerAtP1 = l;
-    }
-
-    int amount = width + g.minSpacing[l];
-    if (leg.horizontal) {
-      for (int x = leg.a; x < leg.b; ++x) {
-        u.h[g.hIndex(x, leg.cross, l)] += amount;
-      }
-      segs.push_back({leg.a, leg.cross, l, leg.b, leg.cross, l});
-    } else {
-      for (int y = leg.a; y < leg.b; ++y) {
-        u.v[g.vIndex(leg.cross, y, l)] += amount;
-      }
-      segs.push_back({leg.cross, leg.a, l, leg.cross, leg.b, l});
-    }
+  return layCandidate(cand, legLayer, g, width, segs, [&](const Leg &leg, int l, int amount) {
     charges.push_back({leg.horizontal, leg.cross, leg.a, leg.b, l, amount});
-  }
-  return {layerAtP1, curLayer};
+    for (int i = leg.a; i < leg.b; ++i) {
+      (leg.horizontal ? u.h[g.hIndex(i, leg.cross, l)] : u.v[g.vIndex(leg.cross, i, l)]) += amount;
+    }
+  });
 }
 
 void negotiateWire(const RoutingGrid &g, Prices &pr, const Usage &u, const ChargeRecord &c,

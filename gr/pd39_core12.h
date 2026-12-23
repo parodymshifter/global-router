@@ -115,8 +115,8 @@ template <class T0> void patternStage2DPart6CasePart5CasePart1(T0 &dagDone) {
   dagDone = true;
 }
 
-// patternStage2DPart6CasePart5Case, part 2: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4> void patternStage2DPart6CasePart5CasePart2(T0 &g, T1 &prices, T2 &amount, T3 &dirty, T4 &pg) {
+/// Sets every quantized edge cost of the pattern grid from the prices, in row blocks on the pool.
+void refreshPatternCosts(const RoutingGrid &g, const Prices &prices, int amount, gpu::PatternGrid &pg) {
   workerPool().run(static_cast<size_t>(g.ny), [&](size_t yy) {
     int y = static_cast<int>(yy);
     for (int x = 0; x + 1 < g.nx; ++x) {
@@ -130,6 +130,11 @@ template <class T0, class T1, class T2, class T3, class T4> void patternStage2DP
       }
     }
   });
+}
+
+// patternStage2DPart6CasePart5Case, part 2: the next statements of the test
+template <class T0, class T1, class T2, class T3, class T4> void patternStage2DPart6CasePart5CasePart2(T0 &g, T1 &prices, T2 &amount, T3 &dirty, T4 &pg) {
+  refreshPatternCosts(g, prices, amount, pg);
   dirty.clear();
 }
 
@@ -245,19 +250,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   tRip += secs(b0, b1);
   if (fullRefresh || !incremental || gPatternRefreshTest == 1) {
     // pd37route: every entry on its own, so in row blocks on the pool.
-    workerPool().run(static_cast<size_t>(g.ny), [&](size_t yy) {
-      int y = static_cast<int>(yy);
-      for (int x = 0; x + 1 < g.nx; ++x) {
-        size_t i = static_cast<size_t>(y) * (g.nx - 1) + x;
-        pg.h[i] = gpu::quantizeCost(wireCostH(prices, g.hIndex(x, y, 0), amount));
-      }
-      if (y + 1 < g.ny) {
-        for (int x = 0; x < g.nx; ++x) {
-          size_t i = static_cast<size_t>(y) * g.nx + x;
-          pg.v[i] = gpu::quantizeCost(wireCostV(prices, g.vIndex(x, y, 0), amount));
-        }
-      }
-    });
+    refreshPatternCosts(g, prices, amount, pg);
     fullRefresh = false;
   } else if (gPatternRefreshTest != 2) {
     for (int code : dirty) {
@@ -578,18 +571,7 @@ template <class T0, class T1> void routePart2(T0 &d, T1 &nets) {
     }
     RoutedNet rn;
     rn.net = &n;
-    for (const Pin &p : n.pins) {
-      bool dup = false;
-      for (const Point &q : rn.pts) {
-        if (q.x == p.x && q.y == p.y) {
-          dup = true;
-          break;
-        }
-      }
-      if (!dup) {
-        rn.pts.push_back({p.x, p.y});
-      }
-    }
+    rn.pts = distinctPins(n);
     if (rn.pts.size() < 2) {
       continue;
     }

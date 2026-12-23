@@ -1420,9 +1420,11 @@
 #include "g24_io.h"
 #include "cut_bound.h" // Part 162: the forced-overflow report
 #include "gpu/pattern_kernel.h"
+#include "prim_length.h" // Part 290
 #include "signpost.h"
 #include "pd39_settings.h" // Part 215 (2026-11-24): every setting, and the checks on them
 
+#include "pd39_parse.h" // Part 290
 #include "pd39_core01.h"
 #include "pd39_expmult.h" // Part 289
 #include "pd39_core02.h"

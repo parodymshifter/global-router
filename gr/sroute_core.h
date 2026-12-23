@@ -347,35 +347,17 @@ struct RoutedNet {
 
 LayerChoice bestHLayer(const RoutingGrid &g, const Prices &pr, const std::vector<int> &layers,
                         int y, int a, int b, int width, bool longRange, double weight) {
-  LayerChoice best{layers.front(), std::numeric_limits<double>::max()};
-  for (int l : layers) {
-    int amount = width + g.minSpacing[l];
-    double cost = 0;
-    for (int x = a; x < b; ++x) {
-      size_t e = g.hIndex(x, y, l);
-      cost += edgeCost(pr.h[e], pr.muH[e], longRange, amount, weight);
-    }
-    if (cost < best.cost) {
-      best = {l, cost};
-    }
-  }
-  return best;
+  return cheapestLayer(g, layers, a, b, width, [&](int x, int l, int amount) {
+    const size_t e = g.hIndex(x, y, l);
+    return edgeCost(pr.h[e], pr.muH[e], longRange, amount, weight);
+  });
 }
 LayerChoice bestVLayer(const RoutingGrid &g, const Prices &pr, const std::vector<int> &layers,
                         int x, int a, int b, int width, bool longRange, double weight) {
-  LayerChoice best{layers.front(), std::numeric_limits<double>::max()};
-  for (int l : layers) {
-    int amount = width + g.minSpacing[l];
-    double cost = 0;
-    for (int y = a; y < b; ++y) {
-      size_t e = g.vIndex(x, y, l);
-      cost += edgeCost(pr.v[e], pr.muV[e], longRange, amount, weight);
-    }
-    if (cost < best.cost) {
-      best = {l, cost};
-    }
-  }
-  return best;
+  return cheapestLayer(g, layers, a, b, width, [&](int y, int l, int amount) {
+    const size_t e = g.vIndex(x, y, l);
+    return edgeCost(pr.v[e], pr.muV[e], longRange, amount, weight);
+  });
 }
 
 struct Priced {
@@ -403,51 +385,24 @@ Priced priceCandidate(const RoutingGrid &g, const Prices &pr, const LayerPlan &l
   return p;
 }
 
-struct EdgeResult {
-  int layerAtP1, layerAtP2;
-};
+/// Books a wire's use of its edges, and of the long-range share when its net is long-range.
+void chargeWire(const RoutingGrid &g, Usage &u, const ChargeRecord &c) {
+  for (int i = c.a; i < c.b; ++i) {
+    const size_t e = c.horizontal ? g.hIndex(i, c.cross, c.layer) : g.vIndex(c.cross, i, c.layer);
+    (c.horizontal ? u.h : u.v)[e] += c.amount;
+    if (c.longRange) {
+      (c.horizontal ? u.longRangeH : u.longRangeV)[e] += c.amount;
+    }
+  }
+}
 
 EdgeResult commitCandidate(const Candidate &cand, const std::vector<int> &legLayer,
                             const RoutingGrid &g, Usage &u, int width, bool longRange,
                             std::vector<Seg> &segs, std::vector<ChargeRecord> &charges) {
-  int curLayer = -1;
-  int layerAtP1 = -1;
-  for (size_t i = 0; i < cand.size(); ++i) {
-    const Leg &leg = cand[i];
-    int l = legLayer[i];
-    if (curLayer != -1 && curLayer != l) {
-      if (leg.horizontal) {
-        segs.push_back({leg.entry, leg.cross, curLayer, leg.entry, leg.cross, l});
-      } else {
-        segs.push_back({leg.cross, leg.entry, curLayer, leg.cross, leg.entry, l});
-      }
-    }
-    curLayer = l;
-    if (i == 0) {
-      layerAtP1 = l;
-    }
-
-    int amount = width + g.minSpacing[l];
-    if (leg.horizontal) {
-      for (int x = leg.a; x < leg.b; ++x) {
-        u.h[g.hIndex(x, leg.cross, l)] += amount;
-        if (longRange) {
-          u.longRangeH[g.hIndex(x, leg.cross, l)] += amount;
-        }
-      }
-      segs.push_back({leg.a, leg.cross, l, leg.b, leg.cross, l});
-    } else {
-      for (int y = leg.a; y < leg.b; ++y) {
-        u.v[g.vIndex(leg.cross, y, l)] += amount;
-        if (longRange) {
-          u.longRangeV[g.vIndex(leg.cross, y, l)] += amount;
-        }
-      }
-      segs.push_back({leg.cross, leg.a, l, leg.cross, leg.b, l});
-    }
+  return layCandidate(cand, legLayer, g, width, segs, [&](const Leg &leg, int l, int amount) {
     charges.push_back({leg.horizontal, leg.cross, leg.a, leg.b, l, amount, longRange});
-  }
-  return {layerAtP1, curLayer};
+    chargeWire(g, u, charges.back());
+  });
 }
 
 void negotiateWire(const RoutingGrid &g, Prices &pr, const Usage &u, const ChargeRecord &c,

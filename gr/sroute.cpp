@@ -174,29 +174,13 @@ bool netOverflowed(const RoutingGrid &g, const Usage &u, const RoutedNet &rn) {
   return false;
 }
 
+#include "charged_edges_shared.h"
+
 long long overflowOverUnion(const RoutingGrid &g, const Usage &u,
                              const std::vector<ChargeRecord> &a,
                              const std::vector<ChargeRecord> &b) {
-  std::vector<std::pair<bool, size_t>> edges;
-  auto add = [&](const std::vector<ChargeRecord> &charges) {
-    for (const ChargeRecord &c : charges) {
-      if (c.horizontal) {
-        for (int x = c.a; x < c.b; ++x) {
-          edges.push_back({true, g.hIndex(x, c.cross, c.layer)});
-        }
-      } else {
-        for (int y = c.a; y < c.b; ++y) {
-          edges.push_back({false, g.vIndex(c.cross, y, c.layer)});
-        }
-      }
-    }
-  };
-  add(a);
-  add(b);
-  std::sort(edges.begin(), edges.end());
-  edges.erase(std::unique(edges.begin(), edges.end()), edges.end());
   long long total = 0;
-  for (auto &e : edges) {
+  for (const EdgeRef &e : chargedEdges(g, a, b)) {
     if (e.first) {
       total += std::max(0, u.h[e.second] - g.hcap[e.second]);
     } else {
@@ -368,18 +352,7 @@ std::vector<RoutedNet> buildRoutedNets(const Design &d) {
     }
     RoutedNet rn;
     rn.net = &n;
-    for (const Pin &p : n.pins) {
-      bool dup = false;
-      for (const Point &q : rn.pts) {
-        if (q.x == p.x && q.y == p.y) {
-          dup = true;
-          break;
-        }
-      }
-      if (!dup) {
-        rn.pts.push_back({p.x, p.y});
-      }
-    }
+    rn.pts = distinctPins(n);
     if (rn.pts.size() < 2) {
       continue;
     }

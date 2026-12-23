@@ -21875,7 +21875,7 @@ The user, 2026-12-23: finish the remaining clones (Teamscale's yellow "clone" fi
 findings stay as they are, as decided on 2026-12-22. The findings list was read from Teamscale at bb8d57b: 4,543 findings, all yellow, none red,
 127 of them clones in 59 groups (`GlobalRouterRuns/p290_clones/findings.json`, `groups.txt`).
 
-**Batches 1 to 4: tools, scripts, self-tests and settings readers (31 groups).**
+**Batches 1 to 4: tools, scripts, self-tests and settings readers (30 groups; the commit message says 31, a miscount).**
 
 | batch | groups | what the copies share now |
 |---|---|---|
@@ -21894,3 +21894,34 @@ Checks, old against new on the same inputs:
 
 **One effect on old runs:** `elmore_rows.py` is one of the scripts whose hash a loop's `run.json` holds (`MANIFEST_SCRIPTS`), so
 `timing_loop.py --resume` or `--reuse` of a folder from before this Part stops on `scripts`; `--allow-changed scripts` is the deliberate way on.
+
+**Batch 5: the routing code and `sroute` (27 groups; numbers as in `groups.txt`: 11 to 59 less those above and the two below).** New headers: `pd39_pieces.h` (a net as unit
+edges, and taking one piece out of it: the piece reroute and the wirelength recovery), `pd39_slow_reroute.h` (one slow-tier reroute, for the batched and
+the parallel tier), `pd39_parse.h` (the settings parsers' flags, integers and words), `search_region_shared.h`, `charged_edges_shared.h` (both also
+used by `sroute`) and `prim_length.h` (also `grdiag`). In place: the edge cost, the history update and the best layer are one template each for both
+directions. The second `return true;` in `pd39_core20.h` (Part 286's split, never reached) is gone.
+
+**Left alone on purpose: 2 groups.** `buildNetTreeReference` is the pre-Part-133 tree builder, kept so that the self-test can compare `buildNetTree` with
+separate code. With shared code, a bug in the shared part would pass that test.
+
+**Speed: a loss found, then a gain.** The first version of batch 5 gave the same routes but ran 2-3% slower (adaptec1 158.5 s against 154.5, newblue1 124 against
+121). `sample` on both builds showed the edge cost's parts compiled as calls of their own, and time in the piece code's tile maps. The parts are now
+always inlined, and a piece's cut numbers the net's tiles once in a sorted list with an array union-find, in place of a `std::map`, a `std::set` and a
+`std::function` per piece. The visiting order is the same, so the routes are too.
+
+| design (slow tier) | build before batch 5, s | final, s | change | fallback stage | wirelength recovery |
+|---|---:|---:|---:|---:|---:|
+| adaptec1 (off) | 152.6, 154.2 | 135.8, 137.8 | -10.8% | 75.8 -> 69.2 | 61.0 -> 51.0 |
+| newblue1 (on) | 122.1, 121.8 | 112.0, 111.3 | -8.4% | 35.6 -> 32.0 | 32.2 -> 27.1 |
+
+Two runs each, alternating, no other router running; a virus scan ran in the background throughout. The two changes were not timed
+separately, and no other design was timed.
+
+**Checks on the final build** (`pd39f`): no warnings; self-test text identical (993 lines); routes 2024 `b054d5b1e7c63332`, 2025 `d59ca236977cfd80`, adaptec1 with
+0 and 3 slow rounds `c65d6989a8055a7d`, newblue1 `48b1b7fbdcb6a986`, all as before; start-up output identical to the build before on every
+setting the shared readers take, good and bad values; `e2e_settings.py` 74 of 74; `settings_check.py` ok, `SETTINGS.md` unchanged. `sroute`: self-test
+identical, adaptec1 route byte-identical old against new (67,318,029 bytes). `grdiag`: self-test and its report on a newblue4 route identical.
+Because the routes are byte-identical to ones already scored, `eval2008.pl` was not run again.
+
+**A trap in Part 286's record:** its `sroute` hash `31e02211e168bb6c` is a SHA-1; the SHA-256 of the same file, the kind every `pd39route` hash here is, is
+`c9956bface7d73a2`.
