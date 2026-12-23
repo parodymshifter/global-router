@@ -13,6 +13,7 @@ Nets are copied unchanged; the capacity adjustments are rewritten (existing ones
 added, one line per edge). Prints what it changed.
 """
 import argparse
+import itertools
 import sys
 
 
@@ -73,43 +74,58 @@ def read_adjustments(nxt):
     return adj
 
 
-def rudy_window(d, side):
-    """The side x side window with the highest mean RUDY ratio (the larger of horizontal and vertical demand over default
-    capacity per tile), by 2D prefix sums. Returns (best sum, x, y)."""
+def add_box(arr, box, v):
+    """Adds v to every tile of a box, as the four corner changes that running sums turn into it."""
+    x0, y0, x1, y1 = box
+    arr[y0][x0] += v
+    arr[y0][x1 + 1] -= v
+    arr[y1 + 1][x0] -= v
+    arr[y1 + 1][x1 + 1] += v
+
+
+def sum_up(arr):
+    """Replaces each entry by the sum of all entries up to its row and column."""
+    for y, row in enumerate(arr):
+        for x in range(len(row)):
+            s = row[x]
+            if x:
+                s += row[x - 1]
+            if y:
+                s += arr[y - 1][x]
+            if x and y:
+                s -= arr[y - 1][x - 1]
+            row[x] = s
+
+
+def demand_ratio_sums(d):
+    """2D running sums of each tile's RUDY ratio: entry [y][x] is the sum over the tiles below y and left of x."""
     nx, ny = d.nx, d.ny
     dh = [[0.0] * (nx + 1) for _ in range(ny + 1)]
     dv = [[0.0] * (nx + 1) for _ in range(ny + 1)]
     for x0, y0, x1, y1, amt in d.boxes:
         w, h = x1 - x0, y1 - y0
         if w > 0:
-            v = amt / (h + 1)
-            dh[y0][x0] += v
-            dh[y0][x1 + 1] -= v
-            dh[y1 + 1][x0] -= v
-            dh[y1 + 1][x1 + 1] += v
+            add_box(dh, (x0, y0, x1, y1), amt / (h + 1))
         if h > 0:
-            v = amt / (w + 1)
-            dv[y0][x0] += v
-            dv[y0][x1 + 1] -= v
-            dv[y1 + 1][x0] -= v
-            dv[y1 + 1][x1 + 1] += v
-    for arr in (dh, dv):
-        for y in range(ny + 1):
-            for x in range(nx + 1):
-                s = arr[y][x]
-                if x: s += arr[y][x - 1]
-                if y: s += arr[y - 1][x]
-                if x and y: s -= arr[y - 1][x - 1]
-                arr[y][x] = s
+            add_box(dv, (x0, y0, x1, y1), amt / (w + 1))
+    sum_up(dh)
+    sum_up(dv)
     ch, cv = max(1, sum(d.hcap)), max(1, sum(d.vcap))
     P = [[0.0] * (nx + 1) for _ in range(ny + 1)]
     for y in range(ny):
         for x in range(nx):
             r = max(dh[y][x] / ch, dv[y][x] / cv)
             P[y + 1][x + 1] = r + P[y][x + 1] + P[y + 1][x] - P[y][x]
+    return P
+
+
+def rudy_window(d, side):
+    """The side x side window with the highest mean RUDY ratio (the larger of horizontal and vertical demand over default
+    capacity per tile), by 2D prefix sums. Returns (best sum, x, y)."""
+    P = demand_ratio_sums(d)
     best, bx, by = -1.0, 0, 0
-    for y in range(ny - side + 1):
-        for x in range(nx - side + 1):
+    for y in range(d.ny - side + 1):
+        for x in range(d.nx - side + 1):
             s = P[y + side][x + side] - P[y][x + side] - P[y + side][x] + P[y][x]
             if s > best:
                 best, bx, by = s, x, y
@@ -121,15 +137,13 @@ def tighten_hotspot(d, f, side_frac, tighten, cap_of):
     side = max(2, int(side_frac * min(d.nx, d.ny)))
     best, bx, by = rudy_window(d, side)
     changed = 0
-    for ln in range(d.nl):
-        for y in range(by, by + side):
-            for x in range(bx, bx + side):
-                if d.hcap[ln] > 0 and x + 1 < d.nx and x + 1 < bx + side:
-                    d.adj[(x, y, ln + 1, 'h')] = tighten(cap_of(x, y, ln, 'h'), ln)
-                    changed += 1
-                if d.vcap[ln] > 0 and y + 1 < d.ny and y + 1 < by + side:
-                    d.adj[(x, y, ln + 1, 'v')] = tighten(cap_of(x, y, ln, 'v'), ln)
-                    changed += 1
+    for ln, y, x in itertools.product(range(d.nl), range(by, by + side), range(bx, bx + side)):
+        if d.hcap[ln] > 0 and x + 1 < d.nx and x + 1 < bx + side:
+            d.adj[(x, y, ln + 1, 'h')] = tighten(cap_of(x, y, ln, 'h'), ln)
+            changed += 1
+        if d.vcap[ln] > 0 and y + 1 < d.ny and y + 1 < by + side:
+            d.adj[(x, y, ln + 1, 'v')] = tighten(cap_of(x, y, ln, 'v'), ln)
+            changed += 1
     desc = (f'hotspot x{f}: window x {bx}-{bx + side - 1}, y {by}-{by + side - 1} ({side} x {side} tiles, mean RUDY '
             f'ratio {best / side / side:.3f}); {changed} edge-layers tightened; {len(d.adj)} adjustments')
     return desc

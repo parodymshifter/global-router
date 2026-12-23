@@ -117,6 +117,27 @@ def same_power(a, b):
     return norm(a) == norm(b) or {norm(a), norm(b)} == {'activity'}
 
 
+def matters(f, a, b, kp_cached, grad_cached):
+    """Whether MUST field f's values a (earlier) and b (now) differ in a way that reaches a cached candidate."""
+    if f == 'power':
+        return a is not None and kp_cached and not same_power(a, b)
+    if f == 'rows_activity' and (a is None or not kp_cached):
+        return False
+    if f == 'grad' and (a is None or b is None or not grad_cached):
+        return False
+    return a != b
+
+
+def difference(f, a, b):
+    """How field f changed from a to b, in words."""
+    if f == 'router_settings':
+        diff = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
+        return ', '.join(f'{k} {a.get(k, "unset")} -> {b.get(k, "unset")}' for k in diff)
+    if f == 'scripts':
+        return ', '.join(sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))) + ' changed'
+    return f'{a!r} -> {b!r}'
+
+
 def compare_manifest(old, new, done_tags, allow, accept_unrecorded=False, what='the earlier run'):
     """Part 257: (problems, notes) for resuming `old` with `new`'s options. done_tags: the candidates the earlier run
     has scores for. A MUST field that differs is a problem unless named in allow (then a note). power / rows_activity
@@ -128,41 +149,22 @@ def compare_manifest(old, new, done_tags, allow, accept_unrecorded=False, what='
     grad_cached = any(GRAD_TAG.search(t) for t in done_tags)
     for f in MUST:
         a, b = old.get(f, 'unrecorded'), new.get(f)
-        if f == 'power':
-            if a is None or not kp_cached:
-                if a not in (None, b) and not same_power(a, b):
-                    notes.append(f'power: {what} used {a!r}; no power candidate is cached, so {b!r} applies cleanly')
-                continue
-            if same_power(a, b):
-                continue
-        elif f == 'rows_activity' and (a is None or not kp_cached):
+        if f == 'power' and not kp_cached and a not in (None, b) and not same_power(a, b):
+            notes.append(f'power: {what} used {a!r}; no power candidate is cached, so {b!r} applies cleanly')
+        if not matters(f, a, b, kp_cached, grad_cached):
             continue
-        elif f == 'grad':
-            if a is None or b is None or not grad_cached:
-                continue
-        elif a == b:
-            continue
-        if a == 'unrecorded':
-            if accept_unrecorded:
-                notes.append(f'{f}: not recorded by {what}; NOT VERIFIED (--accept-unrecorded)')
-            else:
-                problems.append(f'{f}: not recorded by {what}, so it cannot be verified (--accept-unrecorded resumes '
-                                f'anyway and logs it as not verified)')
-            continue
-        if f == 'router_settings':
-            diff = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
-            detail = ', '.join(f'{k} {a.get(k, "unset")} -> {b.get(k, "unset")}' for k in diff)
-        elif f == 'scripts':
-            detail = ', '.join(sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))) + ' changed'
+        if a == 'unrecorded' and accept_unrecorded:
+            notes.append(f'{f}: not recorded by {what}; NOT VERIFIED (--accept-unrecorded)')
+        elif a == 'unrecorded':
+            problems.append(f'{f}: not recorded by {what}, so it cannot be verified (--accept-unrecorded resumes '
+                            f'anyway and logs it as not verified)')
+        elif f in allow:
+            notes.append(f'{f} differs from {what} ({difference(f, a, b)}); allowed by --allow-changed {f}')
         else:
-            detail = f'{a!r} -> {b!r}'
-        if f in allow:
-            notes.append(f'{f} differs from {what} ({detail}); allowed by --allow-changed {f}')
-        else:
-            problems.append(f'{f} differs from {what}: {detail} (--allow-changed {f} resumes anyway)')
+            problems.append(f'{f} differs from {what}: {difference(f, a, b)} (--allow-changed {f} resumes anyway)')
     for f in CONTROL:
         a, b = old.get(f, 'unrecorded'), new.get(f)
-        if a != b and a != 'unrecorded':
+        if a not in (b, 'unrecorded'):
             notes.append(f'{f} changed from {a!r} to {b!r} (allowed: it controls what runs next, not what is cached)')
     return problems, notes
 
@@ -273,15 +275,17 @@ def resume_compare(name, opts, work, src, m):
 
 def carry_history(name, work, old, m):
     """Part 257: --resume keeps the earlier manifests as history; a gradient file made with other parameters is set aside."""
-    if tl.RESUME and old is not None:
-        m['history'] = old.get('history', []) + [{k: v for k, v in old.items() if k != 'history'}]
-        if old.get('grad') is not None and m['grad'] is not None and old['grad'] != m['grad']:
-            # Part 257: no gradient candidate is cached (else compare_manifest refused), but the gradient file is made
-            # once per folder and reused by name: set it aside so it is made with this run's parameters
-            for f in ['grad.arcs'] + [f for f in os.listdir(work) if re.search(r'e[\d.]+t?d\.(rows|tree)$', f)]:
-                if os.path.exists(os.path.join(work, f)):
-                    os.replace(os.path.join(work, f), os.path.join(work, f + '.prev'))
-                    print(f"{name}: resume check: set aside {f} (made with {old['grad']}, now {m['grad']})", flush=True)
+    if not tl.RESUME or old is None:
+        return
+    m['history'] = old.get('history', []) + [{k: v for k, v in old.items() if k != 'history'}]
+    if old.get('grad') is None or m['grad'] is None or old['grad'] == m['grad']:
+        return
+    # Part 257: no gradient candidate is cached (else compare_manifest refused), but the gradient file is made
+    # once per folder and reused by name: set it aside so it is made with this run's parameters
+    for f in ['grad.arcs'] + [f for f in os.listdir(work) if re.search(r'e[\d.]+t?d\.(rows|tree)$', f)]:
+        if os.path.exists(os.path.join(work, f)):
+            os.replace(os.path.join(work, f), os.path.join(work, f + '.prev'))
+            print(f"{name}: resume check: set aside {f} (made with {old['grad']}, now {m['grad']})", flush=True)
 
 
 def check_manifest(name, opts, d, work, ks, grad_on):

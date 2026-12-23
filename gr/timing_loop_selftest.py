@@ -4,7 +4,9 @@ Not a program of its own: timing_loop.py imports it and sets `tl` to itself, and
 main module, or that a test replaces at run time, is read as `tl.NAME` so a replacement reaches it.
 """
 
+import contextlib
 import filecmp
+import io
 import os
 import re
 import shutil
@@ -19,79 +21,107 @@ import timing_loop_stages as stages
 tl = None  # the main module, set by timing_loop.py when it imports this part
 
 
+@contextlib.contextmanager
+def replaced(**names):
+    """Gives names of the main module other values for the length of a `with` block, then puts the old ones back."""
+    was = {k: getattr(tl, k) for k in names}
+    try:
+        for k, v in names.items():
+            setattr(tl, k, v)
+        yield
+    finally:
+        for k, v in was.items():
+            setattr(tl, k, v)
+
+
+class ScriptedLoop:
+    """Refinement's stand-ins for the router and OpenROAD: routes and sessions that count themselves and give made-up
+    numbers, in the folder pw."""
+
+    def __init__(self, pw):
+        """Starts with no sessions run."""
+        self.pw, self.calls, self.made = pw, {}, 0
+        self.power, self.wobble, self.drop = 0.0, None, False
+
+    def slack(self, d_, nm, c, wk_, idx_):  # like sta_slack: reads c's timing and power, and writes its slack
+        """Stands in for a slack session: gives the candidate made-up timing and slack."""
+        if not (self.drop and c['tag'] != 'k180r'):  # drop: as a resumed slack file whose scores were never saved
+            c.update(tns=0.0, wns=0.0, power=self.power * (1 + (self.wobble or 0.0)))
+        tl.save(c)
+        self.made += 1
+        self.calls['slack'] += 1
+        f = os.path.join(self.pw, f"s{self.made}.slack")
+        open(f, 'w').write(f'# s\n{self.made} -1e-10\n')  # a new net each round, so the classes keep changing
+        return f
+
+    def sta(self, d_, nm, cands):
+        """Stands in for a timing session over several candidates."""
+        self.calls['sta'] += 1
+        for c in cands:
+            c.update(tns=0.0, wns=0.0, power=self.power)
+            tl.save(c)
+
+    def route(self, d_, nm, wk_, tag, *a, **k):  # like route: no timing or power until a session scores it
+        """Stands in for the router: writes a route without scores."""
+        r = os.path.join(self.pw, tag + '.route')
+        open(r, 'w').write(tag)
+        return {'tag': tag, 'route': r, 'k3': 180, 'kp': 0}
+
+    def run(self, scores, pat, rounds=12, one=False, **made):
+        """Runs the refinement on scripted scores; made: the power, its wobble in slack sessions, dropped scores."""
+        self.power, self.wobble, self.drop = made.get('power', 0.0), made.get('wobble'), made.get('drop', False)
+        self.made = 0
+        self.calls.update(slack=0, sta=0)
+        b_ = {'tag': 'base', 'route': os.path.join(self.pw, 'base.route')}
+        best_ = {'tag': 'k180r', 'k3': 180, 'kp': 0, 'src': 'r', 'delta': -1.0, 'tns': 0.0, 'wns': 0.0, 'power': self.power,
+                 'route': os.path.join(self.pw, 'k180r.route')}
+        open(best_['route'], 'w').write('k180r')
+        for f in os.listdir(self.pw):
+            if f.startswith('merged'):
+                os.remove(os.path.join(self.pw, f))
+        with replaced(sta_slack=self.slack, route=self.route, sta=self.sta, net_index=lambda f: {}, PATIENCE=pat, ONE_SESSION=one,
+                      delta=lambda c, *a: scores[int(re.search(r'm(\d+)$', c['tag']).group(1)) - 1]):
+            new = tl.refine('/d', 'des', self.pw, b_, best_, [], None, 1, rounds)
+        got = [c['tag'] for c in new], min([best_] + new, key=lambda c: c['delta'])['tag']
+        return got + ([c['power'] for c in [best_] + new],) if self.wobble is not None else got
+
+
+def selftest_scored_power(loop):
+    """Which power a candidate keeps when a slack session measures it again: 4e-5 relative apart, the scored value;
+    1e-3 apart, a different route, which stops the loop."""
+    # 2026-11-23: a slack session whose power moves 4e-5 relative keeps the scored value; 1e-3 is a different route
+    tl.CKPT = os.path.join(loop.pw, 'scores.jsonl')  # and --resume reads the scored value back, not the slack session's
+    p1 = 0.14 * (1 + 4e-5)
+    ok = True
+    # 2026-11-24, one session: the incoming best is still re-measured (scored value kept); a new route's own session
+    # is its score
+    for one, power in ((False, 0.14), (True, p1)):
+        got = loop.run([-1.1, -1.05], 0, power=0.14, wobble=4e-5, one=one)
+        ok &= got == (['k180rm1', 'k180rm2'], 'k180rm1', [0.14, power, power])
+        tl.DONE.clear()
+        tl.load(tl.CKPT)
+        ok &= tl.DONE['k180r']['power'] == 0.14 and tl.DONE['k180rm1']['power'] == power
+        tl.DONE.clear()
+        os.remove(tl.CKPT)
+    tl.CKPT = None
+    for one in (False, True):
+        try:
+            loop.run([-1.1, -1.05], 0, power=0.14, wobble=1e-3, one=one)
+            ok = False
+        except SystemExit:
+            pass
+    return ok
+
+
 def selftest_patience(t):
     """Part 215, --patience and the one-session rounds: refinement on scripted round scores (routing and OpenROAD
     stubbed). Each case runs in both session modes; the decisions must agree, and the session counts must be the
     ones each mode promises."""
-    ok = True
-    saved = tl.sta_slack, tl.route, tl.sta, tl.delta, tl.net_index, tl.PATIENCE, tl.ONE_SESSION
     pw = os.path.join(t, 'pat')
     os.makedirs(pw)
-    calls = {}
-
-    def run(scores, pat, rounds=12, power=0.0, wobble=None, one=False, drop=False):
-        """Runs the refinement on scripted scores."""
-        tl.PATIENCE, tl.ONE_SESSION, cnt = pat, one, [0]
-        calls.update(slack=0, sta=0)
-
-        def fake_slack(d_, nm, c, wk_, idx_):  # like sta_slack: reads c's timing and power, and writes its slack
-            """Stands in for a slack session: gives the candidate made-up timing and slack."""
-            if not (drop and c['tag'] != 'k180r'):  # drop: as a resumed slack file whose scores were never saved
-                c.update(tns=0.0, wns=0.0, power=power * (1 + (wobble or 0.0)))
-            tl.save(c)
-            cnt[0] += 1
-            calls['slack'] += 1
-            f = os.path.join(pw, f"s{cnt[0]}.slack")
-            open(f, 'w').write(f'# s\n{cnt[0]} -1e-10\n')  # a new net each round, so the classes keep changing
-            return f
-
-        def fake_sta(d_, nm, cands):
-            """Stands in for a timing session over several candidates."""
-            calls['sta'] += 1
-            for c in cands:
-                c.update(tns=0.0, wns=0.0, power=power)
-                tl.save(c)
-
-        def fake_route(d_, nm, wk_, tag, *a, **k):  # like route: no timing or power until a session scores it
-            """Stands in for the router: writes a route without scores."""
-            r = os.path.join(pw, tag + '.route')
-            open(r, 'w').write(tag)
-            return {'tag': tag, 'route': r, 'k3': 180, 'kp': 0}
-        tl.sta_slack, tl.route, tl.sta, tl.net_index = fake_slack, fake_route, fake_sta, (lambda f: {})
-        tl.delta = (lambda c, *a: scores[int(re.search(r'm(\d+)$', c['tag']).group(1)) - 1])
-        b_ = {'tag': 'base', 'route': os.path.join(pw, 'base.route')}
-        best_ = {'tag': 'k180r', 'k3': 180, 'kp': 0, 'src': 'r', 'delta': -1.0, 'route': os.path.join(pw, 'k180r.route'),
-                 'tns': 0.0, 'wns': 0.0, 'power': power}
-        open(best_['route'], 'w').write('k180r')
-        for f in os.listdir(pw):
-            if f.startswith('merged'):
-                os.remove(os.path.join(pw, f))
-        new = tl.refine('/d', 'des', pw, b_, best_, [], None, 1, rounds)
-        got = [c['tag'] for c in new], min([best_] + new, key=lambda c: c['delta'])['tag']
-        return got + ([c['power'] for c in [best_] + new],) if wobble is not None else got
-    # 2026-11-23: a slack session whose power moves 4e-5 relative keeps the scored value; 1e-3 is a different route
-    tl.CKPT = os.path.join(pw, 'scores.jsonl')  # and --resume reads the scored value back, not the slack session's
-    ok &= run([-1.1, -1.05], 0, power=0.14, wobble=4e-5) == (['k180rm1', 'k180rm2'], 'k180rm1', [0.14, 0.14, 0.14])
-    tl.DONE.clear()
-    tl.load(tl.CKPT)
-    ok &= tl.DONE['k180r']['power'] == 0.14 and tl.DONE['k180rm1']['power'] == 0.14
-    # 2026-11-24, one session: the incoming best is still re-measured (scored value kept); a new route's own session
-    # is its score
-    tl.DONE.clear()
-    os.remove(tl.CKPT)
-    p1 = 0.14 * (1 + 4e-5)
-    ok &= run([-1.1, -1.05], 0, power=0.14, wobble=4e-5, one=True) == (['k180rm1', 'k180rm2'], 'k180rm1', [0.14, p1, p1])
-    tl.DONE.clear()
-    tl.load(tl.CKPT)
-    ok &= tl.DONE['k180r']['power'] == 0.14 and tl.DONE['k180rm1']['power'] == p1
-    tl.DONE.clear()
-    tl.CKPT = None
-    for one in (False, True):
-        try:
-            run([-1.1, -1.05], 0, power=0.14, wobble=1e-3, one=one)
-            ok = False
-        except SystemExit:
-            pass
+    loop = ScriptedLoop(pw)
+    run, calls = loop.run, loop.calls
+    ok = selftest_scored_power(loop)
     sc = [-1.1, -1.05, -1.08, -1.09, -1.2, -1.15, -1.1, -1.0, -0.9]  # m1 gains, m2-m4 do not, m5 gains, then none
     cases = [((sc, 0), (['k180rm1', 'k180rm2'], 'k180rm1')),  # patience 0: the first round without gain stops it
              ((sc, 2), (['k180rm1', 'k180rm2', 'k180rm3', 'k180rm4'], 'k180rm1')),
@@ -102,7 +132,6 @@ def selftest_patience(t):
         ok &= run(*args) == want and calls == {'slack': r, 'sta': r}  # two sessions: the last route's slack unmeasured
         ok &= run(*args, one=True) == want and calls == {'slack': r + 1, 'sta': 0}  # one per round, plus the best's
         ok &= run(*args, one=True, drop=True) == want and calls == {'slack': r + 1, 'sta': r}  # --resume: scored anyway
-    tl.sta_slack, tl.route, tl.sta, tl.delta, tl.net_index, tl.PATIENCE, tl.ONE_SESSION = saved
     return ok
 
 
@@ -120,86 +149,84 @@ def selftest_elmore_tags():
     return ok
 
 
-def selftest_grad_beside(t):
-    """Part 253 (the user, 2026-12-12: standard): the Elmore stage runs its ladder with the slack classes' weights and
-    again with the arc gradient's -- the second ladder's tags end in d and only its elmore_rows.py calls get --grad --
-    in both scoring modes; without a gradient (--no-grad, or grad_arcs.py failing) only the first runs, and a failing
-    gradient warns instead of stopping the loop."""
-    was = tl.route, tl.sta, tl.elmore_cmd, tl.grad_file, tl.ELMORE_GIVEN, tl.TREE, tl.GRAD, tl.LEAN
-    was_ref = tl.GRAD_REF_MIN
-    real_grad_file = tl.grad_file
-    routed, cmds = [], []
+class ElmoreStage:
+    """The Elmore stage run with stand-ins that note what it routed (routed) and which gradient each build got (cmds)."""
 
-    def fake_route(d_, nm, wk_, tag, k3, kp, *a, **k):
+    def __init__(self, t):
+        """Works in folders under t."""
+        self.t, self.routed, self.cmds = t, [], []
+
+    def route(self, d_, nm, wk_, tag, k3, kp, *a, **k):
         """Stands in for the router: notes the tag it was asked for."""
-        routed.append(tag)
+        self.routed.append(tag)
         return {'tag': tag, 'k3': k3, 'kp': kp, 'route': os.path.join(wk_, tag + '.route'), 'of': 1.0, 'opens': 0}
 
-    def fake_sta(d_, nm, cands):
+    def sta(self, d_, nm, cands):
         """Stands in for a timing session: gives every candidate the same scores."""
         for c in cands:
             c.update(wns=-1.0, tns=-5.0, power=1.0)
         return 10
 
-    def fake_cmd(d_, sf, sm, rows, K, kp, tree=None, grad=None):
+    def cmd(self, d_, sf, sm, rows, K, kp, tree=None, grad=None):
         """Stands in for the Elmore command: notes grad; its command makes empty files."""
-        cmds.append(grad)
+        self.cmds.append(grad)
         return [sys.executable, '-c', f'open({rows!r}, "w"); {tree!r} and open({tree!r}, "w")']
-    b = {'tag': 'base', 'k3': 0, 'kp': 0, 'wns': -1.0, 'tns': -9.0, 'power': 1.0, 'of': 1.0, 'delta': 0.0}
-    best = {'tag': 'k540r', 'k3': 540, 'kp': 0, 'src': 'r', 'sf': None, 'smode': 'replace', 'delta': -1.0,
-            'route': os.path.join(t, 'k540r.route')}
-    ok = True
-    try:
-        tl.route, tl.sta, tl.elmore_cmd, tl.ELMORE_GIVEN, tl.TREE, tl.GRAD = fake_route, fake_sta, fake_cmd, True, True, 0.05
-        for lean, gf, want_tags, want_cmds in ((False, '/x/g', ['k540re70t', 'k540re70td'], [None, '/x/g']),
-                                               (True, '/x/g', ['k540re70t', 'k540re70td'], [None, '/x/g']),
-                                               (False, None, ['k540re70t'], [None])):
-            routed.clear()
-            cmds.clear()
-            tl.LEAN = lean
-            tl.grad_file = lambda d_, wk_, n_, gf=gf: gf
-            wk = os.path.join(t, f'gb_{lean}_{bool(gf)}')
-            os.makedirs(wk, exist_ok=True)
+
+    def run(self, folder, gfile, lean=False, only=False):
+        """Runs the stage at K 70 with the gradient file gfile; returns (tags routed, gradients built with, tags returned)."""
+        self.routed.clear()
+        self.cmds.clear()
+        b = {'tag': 'base', 'k3': 0, 'kp': 0, 'wns': -1.0, 'tns': -9.0, 'power': 1.0, 'of': 1.0, 'delta': 0.0}
+        best = {'tag': 'k540r', 'k3': 540, 'kp': 0, 'src': 'r', 'sf': None, 'smode': 'replace', 'delta': -1.0,
+                'route': os.path.join(self.t, 'k540r.route')}
+        wk = os.path.join(self.t, folder)
+        os.makedirs(wk, exist_ok=True)
+        with replaced(route=self.route, sta=self.sta, elmore_cmd=self.cmd, ELMORE_GIVEN=True, TREE=True, GRAD=0.05,
+                      LEAN=lean, GRAD_ONLY=only, grad_file=lambda d_, wk_, n_: gfile):
             out = tl.elmore('/x/d', 'des', wk, b, best, [-1, -10, 1, 1e-8], 10, [70.0])
-            ok &= routed == want_tags and cmds == want_cmds and [c['tag'] for c in out] == want_tags
-        # Part 254: --grad-only skips the slack ladder; --grad-ref-min reaches the builds
-        ok &= was_ref == 0.1  # the default since 2026-12-12
-        tl.GRAD_ONLY, routed[:], cmds[:] = True, [], []
-        tl.grad_file = lambda d_, wk_, n_: '/x/g'
-        os.makedirs(os.path.join(t, 'gb_only'), exist_ok=True)
-        tl.elmore('/x/d', 'des', os.path.join(t, 'gb_only'), b, best, [-1, -10, 1, 1e-8], 10, [70.0])
-        ok &= routed == ['k540re70td'] and cmds == ['/x/g']
-        tl.GRAD_ONLY, tl.grad_file = False, lambda d_, wk_, n_: None  # no gradient: the slack ladder all the same
-        routed.clear()
-        os.makedirs(os.path.join(t, 'gb_only2'), exist_ok=True)
-        tl.elmore('/x/d', 'des', os.path.join(t, 'gb_only2'), b, best, [-1, -10, 1, 1e-8], 10, [70.0])
-        ok &= routed == ['k540re70t']
-        tl.GRAD_REF_MIN = 0.1
-        ok &= was[2]('/d', None, 'replace', '/r', 70, 0, '/t', '/g')[-4:] == ['--grad', '/g', '--grad-ref-min', '0.1']
-        ok &= '--grad-ref-min' not in was[2]('/d', None, 'replace', '/r', 70, 0, '/t')
-        tl.GRAD_REF_MIN = 0.0
-        ok &= '--grad-ref-min' not in was[2]('/d', None, 'replace', '/r', 70, 0, '/t', '/g')
-        # Part 254 (the user, 2026-12-12): no gradient ladder on the mempool_group / mempool_cluster designs unless asked
-        ok &= not tl.grad_wanted('/x/blind/mempool_group', {}) and not tl.grad_wanted('/x/visible/mempool_cluster/', {})
-        ok &= tl.grad_wanted('/x/blind/mempool_group', {'--grad': None})
-        ok &= tl.grad_wanted('/x/visible/mempool_cluster', {'--grad-only': None})
-        ok &= tl.grad_wanted('/x/blind/mempool_tile_wrap', {}) and tl.grad_wanted('/x/visible/ariane', {})
-        ok &= not tl.grad_wanted('/x/visible/ariane', {'--no-grad': None}) and tl.grad_wanted(None, {})
-        tl.GRAD = 0.05  # the real grad_file on a folder with no design: a warning and None, never an exception
-        ok &= real_grad_file(os.path.join(t, 'nodesign'), t, 10) is None
-    finally:
-        tl.route, tl.sta, tl.elmore_cmd, tl.grad_file, tl.ELMORE_GIVEN, tl.TREE, tl.GRAD, tl.LEAN = was
-        tl.GRAD_ONLY, tl.GRAD_REF_MIN = False, was_ref
-    print('timing_loop grad beside:', 'pass' if ok else f'FAIL {routed} {cmds}')
+        return self.routed, self.cmds, [c['tag'] for c in out]
+
+
+def selftest_grad_options(t):
+    """Part 254: which command lines get --grad-ref-min, which designs the gradient ladder, and a failing gradient."""
+    ok = tl.GRAD_REF_MIN == 0.1  # the default since 2026-12-12
+    args = ('/d', None, 'replace', '/r', 70, 0, '/t')
+    ok &= tl.elmore_cmd(*args, '/g')[-4:] == ['--grad', '/g', '--grad-ref-min', '0.1']
+    ok &= '--grad-ref-min' not in tl.elmore_cmd(*args)
+    with replaced(GRAD_REF_MIN=0.0):
+        ok &= '--grad-ref-min' not in tl.elmore_cmd(*args, '/g')
+    # Part 254 (the user, 2026-12-12): no gradient ladder on the mempool_group / mempool_cluster designs unless asked
+    ok &= not tl.grad_wanted('/x/blind/mempool_group', {}) and not tl.grad_wanted('/x/visible/mempool_cluster/', {})
+    ok &= tl.grad_wanted('/x/blind/mempool_group', {'--grad': None})
+    ok &= tl.grad_wanted('/x/visible/mempool_cluster', {'--grad-only': None})
+    ok &= tl.grad_wanted('/x/blind/mempool_tile_wrap', {}) and tl.grad_wanted('/x/visible/ariane', {})
+    ok &= not tl.grad_wanted('/x/visible/ariane', {'--no-grad': None}) and tl.grad_wanted(None, {})
+    with replaced(GRAD=0.05):  # the real grad_file on a folder with no design: a warning and None, never an exception
+        ok &= tl.grad_file(os.path.join(t, 'nodesign'), t, 10) is None
     return ok
 
 
-def selftest_reuse_tags(t):
-    """Part 251: --reuse with the Elmore stage re-run from the same parent (Part 250) made a new candidate under a reused
-    row's tag: both shared one route path (the new route overwrote where the reused one is restored) and one scores
-    entry (the reused row took the new one's by_session, and its "fresh" re-score measured the new route). Here the
-    reused row A is the better one: it must stay the answer, with its own route, and the new candidates must get tags
-    no reused row has -- in the Elmore stage and in refinement's rounds (a patience run leaves rounds after its best)."""
+def selftest_grad_beside(t):
+    """Part 253 (the user, 2026-12-12: standard): the Elmore stage runs its ladder with the slack classes' weights and
+    again with the arc gradient's -- the second ladder's tags end in d and only its elmore_rows.py calls get --grad --
+    in both scoring modes; without a gradient (--no-grad, or grad_arcs.py failing) only the first runs, and a failing
+    gradient warns instead of stopping the loop."""
+    stage = ElmoreStage(t)
+    both, slack_only = ['k540re70t', 'k540re70td'], ['k540re70t']
+    ok = True
+    for lean in (False, True):
+        ok &= stage.run(f'gb_{lean}', '/x/g', lean=lean) == (both, [None, '/x/g'], both)
+    ok &= stage.run('gb_none', None) == (slack_only, [None], slack_only)  # no gradient: the slack ladder all the same
+    ok &= stage.run('gb_only', '/x/g', only=True) == (['k540re70td'], ['/x/g'], ['k540re70td'])  # Part 254: --grad-only
+    ok &= stage.run('gb_only2', None, only=True) == (slack_only, [None], slack_only)
+    ok &= selftest_grad_options(t)
+    print('timing_loop grad beside:', 'pass' if ok else f'FAIL {stage.routed} {stage.cmds}')
+    return ok
+
+
+def earlier_loop(t):
+    """Writes a small design and an earlier loop on it whose best is an Elmore candidate; returns (loop, new work, design)
+    folders."""
     src, wk, dd = os.path.join(t, 'rt_src'), os.path.join(t, 'rt_wk'), os.path.join(t, 'des2')
     for f in (src, wk, dd):
         os.makedirs(f, exist_ok=True)
@@ -213,6 +240,12 @@ def selftest_reuse_tags(t):
         'k540rp1m10\t540\t1\t-1\t-60\t2\t10\t0\t-4\n'
         'k540rp1m11\t540\t1\t-1\t-61\t2\t10\t0\t-3.9\n'  # a patience round after the best
         'k540rp1m10e560\t540\t1\t-1\t-50\t2\t10\t0\t-5\n# best k540rp1m10e560 delta -5; weights x; endpoints 100; 1 s\n')
+    return src, wk, dd
+
+
+def reuse_elmore(src, wk, dd):
+    """Runs --reuse with the Elmore stage at K 560 on earlier_loop's folders, router and OpenROAD stubbed; returns the
+    answer and the tags routed."""
     score = {'A\n': -50.0, 'B\n': -55.0}  # what OpenROAD would measure on each route's content (B is worse)
     routed = []
 
@@ -230,16 +263,24 @@ def selftest_reuse_tags(t):
             c.update(wns=-1.0, tns=score[open(c['route']).read()], power=2.0, by_session=bool(tl.SESSION_BIN))
             tl.save(c)
         return 100
-    was = tl.route, tl.sta, tl.elmore_cmd, tl.CKPT, tl.SESSION_BIN, tl.ELMORE_GIVEN, tl.TREE, tl.GRAD
-    tl.route, tl.sta, tl.CKPT, tl.SESSION_BIN, tl.ELMORE_GIVEN, tl.TREE, tl.GRAD = fake_route, fake_sta, os.path.join(wk, 'scores.jsonl'), \
-        '/x/openroad_inc', True, False, None
-    tl.elmore_cmd = lambda d_, sf, sm, rows, K, kp, tree=None, grad=None: [sys.executable, '-c', 'open(%r, "w")' % rows]
     try:
-        top = tl.reuse(dd, 'des2', wk, src, 0, time.time(), [560.0])
+        with replaced(route=fake_route, sta=fake_sta, CKPT=os.path.join(wk, 'scores.jsonl'), SESSION_BIN='/x/openroad_inc',
+                      ELMORE_GIVEN=True, TREE=False, GRAD=None, elmore_cmd=lambda d_, sf, sm, rows, K, kp, tree=None, grad=None:
+                      [sys.executable, '-c', 'open(%r, "w")' % rows]):
+            return tl.reuse(dd, 'des2', wk, src, 0, time.time(), [560.0]), routed
     finally:
-        tl.route, tl.sta, tl.elmore_cmd, tl.CKPT, tl.SESSION_BIN, tl.ELMORE_GIVEN, tl.TREE, tl.GRAD = was
         tl.DONE.clear()
         tl.RESERVED.clear()
+
+
+def selftest_reuse_tags(t):
+    """Part 251: --reuse with the Elmore stage re-run from the same parent (Part 250) made a new candidate under a reused
+    row's tag: both shared one route path (the new route overwrote where the reused one is restored) and one scores
+    entry (the reused row took the new one's by_session, and its "fresh" re-score measured the new route). Here the
+    reused row A is the better one: it must stay the answer, with its own route, and the new candidates must get tags
+    no reused row has -- in the Elmore stage and in refinement's rounds (a patience run leaves rounds after its best)."""
+    src, wk, dd = earlier_loop(t)
+    top, routed = reuse_elmore(src, wk, dd)
     reused = {'base', 'k540rp1m10', 'k540rp1m11', 'k540rp1m10e560'}
     ok = len(routed) == 1 and routed[0] not in reused and stages.is_elmore({'tag': routed[0]})
     tl.unpack(top)  # as main() does before copying the answer to --out
@@ -283,55 +324,55 @@ def selftest_session_script():
     return ok
 
 
+BASE_MANIFEST = {'design': {'name': 'x'}, 'router': 'r1', 'router_settings': {'A': '1'}, 'openroad': 'o', 'evaluator': 'e',
+                 'scripts': {'s.py': 'h1'}, 'endpoints': None, 'power': 'uniform', 'rows_activity': False,
+                 'grad': {'gamma': 0.05, 'ref_min': 0.1}, 'refine': 48, 'patience': 3, 'lean': False, 'session': None,
+                 'two_sessions': False, 'k3': [20, 180, 540], 'classes': 'both', 'elmore': [35.0], 'tree': True,
+                 'grad_on': True, 'grad_only': False}
+GRAD_2 = {'grad': {'gamma': 0.1, 'ref_min': 0.1}}
+# Resume checks on BASE_MANIFEST: (changes to the earlier run's, to this run's, the kind of candidate cached, words of
+# the one problem expected; none expected if empty)
+RESUME_CASES: tuple[tuple[dict, dict, str, tuple[str, ...]], ...] = (
+    ({}, {}, 'power', ()),
+    ({}, {}, 'grad', ()),  # Part 297: the same gradient settings with a gradient candidate cached were refused
+    ({}, {'router': 'r2'}, 'plain', ('router differs',)),  # another router build
+    ({}, {'router_settings': {'A': '2', 'B': '3'}}, 'plain', ('A 1 -> 2', 'B unset -> 3')),  # a leaked or changed setting
+    ({}, {'power': 'activity'}, 'power', ('power differs',)),  # Part 256's clash, other way round
+    ({'power': 'activity'}, {'power': 'uniform'}, 'power', ('power differs',)),  # --no-activity on an activity run (item 2)
+    ({'power': {'file': '/a', 'sha256': 'h'}}, {'power': {'file': '/b', 'sha256': 'h2'}}, 'power', ('power differs',)),
+    ({'power': {'file': '/a', 'sha256': 'h'}}, {'power': {'file': '/b', 'sha256': 'h'}}, 'power', ()),  # same file
+    ({}, {'rows_activity': True}, 'power', ('rows_activity differs',)),  # item 2: --rows-activity toggled
+    ({}, {'rows_activity': True}, 'plain', ()),
+    ({}, GRAD_2, 'grad', ('grad differs',)),  # item 1
+    ({}, GRAD_2, 'plain', ()),
+    ({'scripts': {'s.py': 'h0'}}, {}, 'plain', ('s.py changed',)),
+)
+CACHED = {'plain': {'base': 0, 'k20i': 0}, 'power': {'base': 0, 'k20i': 0, 'k20ip1': 1},
+          'grad': {'base': 0, 'k20i': 0, 'k20im1e35td': 0}}
+
+
 def selftest_manifest_compare():
     """Part 257: the resume check (compare_manifest) on made-up manifests: each field that must match, the allowed changes, a reseeded legacy folder."""
-    ok = True
-    base = {'design': {'name': 'x'}, 'router': 'r1', 'router_settings': {'A': '1'}, 'openroad': 'o', 'evaluator': 'e',
-            'scripts': {'s.py': 'h1'}, 'endpoints': None, 'power': 'uniform', 'rows_activity': False,
-            'grad': {'gamma': 0.05, 'ref_min': 0.1}, 'refine': 48, 'patience': 3, 'lean': False, 'session': None,
-            'two_sessions': False, 'k3': [20, 180, 540], 'classes': 'both', 'elmore': [35.0], 'tree': True,
-            'grad_on': True, 'grad_only': False}
-    kp0 = {'base': 0, 'k20i': 0}
-    kp1 = dict(kp0, k20ip1=1)
-
-    def cmp(old_upd, new_upd, tags, allow=(), accept=False):
-        """Compares two manifests made from the base one."""
-        return manifest.compare_manifest({**base, **old_upd}, {**base, **new_upd}, tags, set(allow), accept)
-    pr, no = cmp({}, {}, kp1)
-    ok &= pr == [] and no == []
-    pr, no = cmp({}, {'router': 'r2'}, kp0)  # another router build: refused, or allowed and noted
-    ok &= len(pr) == 1 and pr[0].startswith('router differs')
-    pr, no = cmp({}, {'router': 'r2'}, kp0, allow=['router'])
+    base, ok = BASE_MANIFEST, True
+    for old, new, cached, words in RESUME_CASES:
+        pr, no = manifest.compare_manifest({**base, **old}, {**base, **new}, CACHED[cached], set())
+        good = len(pr) == (1 if words else 0) and all(w in pr[0] for w in words)
+        if not good:
+            print(f'timing_loop resume check: {old} -> {new} with {cached} candidates cached gave {pr}')
+        ok &= good
+    kp0, kp1 = CACHED['plain'], CACHED['power']
+    ok &= manifest.compare_manifest(base, dict(base), kp1, set()) == ([], [])
+    pr, no = manifest.compare_manifest(base, {**base, 'router': 'r2'}, kp0, {'router'})
     ok &= pr == [] and any('allowed by --allow-changed router' in x for x in no)
-    pr, no = cmp({}, {'router_settings': {'A': '2', 'B': '3'}}, kp0)  # a leaked or changed router setting
-    ok &= len(pr) == 1 and 'A 1 -> 2' in pr[0] and 'B unset -> 3' in pr[0]
-    pr, no = cmp({}, {'power': 'activity'}, kp1)  # Part 256's clash, other way round: refused when kp > 0 is cached
-    ok &= len(pr) == 1 and pr[0].startswith('power differs')
-    pr, no = cmp({'power': 'activity'}, {'power': 'uniform'}, kp1)  # --no-activity on an activity run (item 2)
-    ok &= len(pr) == 1
-    pr, no = cmp({}, {'power': 'activity'}, kp0)  # nothing cached that it applies to: allowed, noted
-    ok &= pr == [] and any(x.startswith('power:') for x in no)
-    pr, no = cmp({'power': {'file': '/a', 'sha256': 'h'}}, {'power': {'file': '/b', 'sha256': 'h2'}}, kp1)  # item 2
-    ok &= len(pr) == 1
-    pr, no = cmp({'power': {'file': '/a', 'sha256': 'h'}}, {'power': {'file': '/b', 'sha256': 'h'}}, kp1)  # same file
-    ok &= pr == []
-    pr, no = cmp({}, {'rows_activity': True}, kp1)  # item 2: --rows-activity toggled
-    ok &= len(pr) == 1
-    pr, no = cmp({}, {'rows_activity': True}, kp0)
-    ok &= pr == []
-    pr, no = cmp({}, {'grad': {'gamma': 0.1, 'ref_min': 0.1}}, dict(kp0, k20im1e35td=0))  # item 1
-    ok &= len(pr) == 1 and pr[0].startswith('grad differs')
-    pr, no = cmp({}, {'grad': {'gamma': 0.1, 'ref_min': 0.1}}, kp0)
-    ok &= pr == []
-    pr, no = cmp({'scripts': {'s.py': 'h0'}}, {}, kp0)
-    ok &= len(pr) == 1 and 's.py changed' in pr[0]
+    pr, no = manifest.compare_manifest(base, {**base, 'power': 'activity'}, kp0, set())  # nothing cached that it applies
+    ok &= pr == [] and any(x.startswith('power:') for x in no)  # to: allowed, noted
     reseeded = {f: 'unrecorded' for f in manifest.MUST if f not in ('power', 'rows_activity', 'grad')}
     reseeded.update(power=None, rows_activity=None, grad=None)
     pr, no = manifest.compare_manifest(reseeded, {**base, 'power': 'activity'}, kp0, set())  # a reseeded legacy folder
     ok &= len(pr) == len(manifest.MUST) - 3 and all('cannot be verified' in x for x in pr)
     pr, no = manifest.compare_manifest(reseeded, {**base, 'power': 'activity'}, kp0, set(), True)
     ok &= pr == [] and sum('NOT VERIFIED' in x for x in no) == len(manifest.MUST) - 3
-    pr, no = cmp({}, {'refine': 4, 'k3': [20]}, kp1)  # loop control: allowed, each change noted
+    pr, no = manifest.compare_manifest(base, {**base, 'refine': 4, 'k3': [20]}, kp1, set())  # loop control: allowed, noted
     ok &= pr == [] and sum('changed from' in x for x in no) == 2
     return ok
 
@@ -356,45 +397,41 @@ def selftest_manifest_ignored(t):
     return ok
 
 
+def check_run_problems(argv):
+    """What check_run prints on stderr for this command line."""
+    e = io.StringIO()
+    with contextlib.redirect_stderr(e), contextlib.redirect_stdout(io.StringIO()):
+        try:
+            tl.check_run(argv)
+        except SystemExit:
+            pass
+    return e.getvalue()
+
+
 def selftest_manifest_check_run(t):
     """Part 257 / 258: check_run's refusals of options that would be ignored or would clash."""
-    import contextlib
-    import io
-    ok = True
     # check_run's refusals (the rest of its problems -- tools missing on CI -- are ignored here)
-    src = os.path.join(t, 'oldloop')
+    src, design, w = os.path.join(t, 'oldloop'), os.path.join(t, 'des'), os.path.join(t, 'w')
     os.makedirs(src, exist_ok=True)
     open(os.path.join(src, 'loop.tsv'), 'w').write('tag\\n')
-    design = os.path.join(t, 'des')
     os.makedirs(design, exist_ok=True)
-
-    def problems(argv):
-        """What check_run prints for this command line."""
-        e = io.StringIO()
-        with contextlib.redirect_stderr(e), contextlib.redirect_stdout(io.StringIO()):
-            try:
-                tl.check_run(argv)
-            except SystemExit:
-                pass
-        return e.getvalue()
-    w = os.path.join(t, 'w')
-    txt = problems([design, w, '--reuse', src, '--k3', '20', '--classes', 'input'])
-    ok &= '--k3 has no effect with --reuse' in txt and '--classes has no effect with --reuse' in txt
+    txt = check_run_problems([design, w, '--reuse', src, '--k3', '20', '--classes', 'input'])
+    ok = '--k3 has no effect with --reuse' in txt and '--classes has no effect with --reuse' in txt
     ok &= 'has no activity.mult' in txt  # item 6
-    ok &= 'has no activity.mult' not in problems([design, w, '--reuse', src, '--no-activity'])
-    txt = problems([design, w, '--rows-activity', '--no-activity', '--allow-changed', 'router,bogus',
-                    '--accept-unrecorded'])
+    ok &= 'has no activity.mult' not in check_run_problems([design, w, '--reuse', src, '--no-activity'])
+    txt = check_run_problems([design, w, '--rows-activity', '--no-activity', '--allow-changed', 'router,bogus',
+                              '--accept-unrecorded'])
     ok &= '--rows-activity and --no-activity contradict' in txt and 'got bogus' in txt
     ok &= '--allow-changed applies only to --resume or --reuse' in txt
     ok &= '--accept-unrecorded applies only to --resume or --reuse' in txt
     # Part 258: an exported SLACK_BANDS is refused (it would no longer reach the scripts); --slack-bands is checked
     os.environ['SLACK_BANDS'] = '16'
     try:
-        txt = problems([design, w, '--slack-bands', '0'])
+        txt = check_run_problems([design, w, '--slack-bands', '0'])
     finally:
         del os.environ['SLACK_BANDS']
     ok &= 'give --slack-bands 16 instead' in txt and "--slack-bands takes a band count >= 1 (got '0')" in txt
-    ok &= 'SLACK_BANDS' not in problems([design, w, '--slack-bands', '16'])
+    ok &= 'SLACK_BANDS' not in check_run_problems([design, w, '--slack-bands', '16'])
     return ok
 
 
@@ -433,43 +470,48 @@ def selftest_manifest(t):
     return ok
 
 
+def selftest_activity_resume():
+    """Part 245: --resume refuses uniform-power scores under the activity term."""
+    import tempfile
+    keep_done = dict(tl.DONE)
+    with tempfile.TemporaryDirectory() as td:
+        tl.DONE.clear()
+        tl.DONE.update({'k180r': {'kp': 0}, 'k180rp1': {'kp': 1}})
+        ok = tl.activity_resume_check(td) is not None and 'k180rp1' in tl.activity_resume_check(td)
+        open(os.path.join(td, 'activity.mult'), 'w').close()
+        ok &= tl.activity_resume_check(td) is None
+        tl.DONE.clear()
+        tl.DONE.update({'k180r': {'kp': 0}})
+        os.remove(os.path.join(td, 'activity.mult'))
+        ok &= tl.activity_resume_check(td) is None
+        tl.DONE.clear()
+        tl.DONE.update(keep_done)
+    return ok
+
+
 def selftest_power_mult():
     """Part 245 / 253: --power-mult and --grad reach the candidates that use them and no others; --resume refuses uniform-power scores under the activity term."""
-    import tempfile
+    args = ('/x/d', None, 'replace', '/x/r', 70)
     # Part 245: --power-mult reaches every candidate with the power term on, and no other
-    keep, tl.POWER_MULT = tl.POWER_MULT, '/x/vmg.mult'
-    ok_pm = (tl.route_env(180, 4).get('PD39ROUTE_POWER_MULT') == '/x/vmg.mult' and 'PD39ROUTE_POWER_MULT' not in tl.route_env(180, 0)
-             and tl.route_env(180, 4)['PD39ROUTE_POWER_LAYERS'] == '4')
-    ok_pm &= '--power-mult' not in tl.elmore_cmd('/x/d', None, 'replace', '/x/r', 70, 1, '/x/t')  # off by default
-    tl.ROWS_ACTIVITY = True
-    cmd = tl.elmore_cmd('/x/d', None, 'replace', '/x/r', 70, 1, '/x/t')
-    ok_pm &= cmd[-2:] == ['--power-mult', '/x/vmg.mult'] and '--power-mult' not in tl.elmore_cmd('/x/d', None, 'replace',
-                                                                                              '/x/r', 70, 0)
-    tl.POWER_MULT = None
-    ok_pm &= 'PD39ROUTE_POWER_MULT' not in tl.route_env(180, 4) and '--power-mult' not in tl.elmore_cmd('/x/d', None, 'x', '/x/r', 70, 1)
-    tl.POWER_MULT, tl.ROWS_ACTIVITY = keep, False
+    with replaced(POWER_MULT='/x/vmg.mult', ROWS_ACTIVITY=False):
+        env = tl.route_env(180, 4)
+        ok_pm = env.get('PD39ROUTE_POWER_MULT') == '/x/vmg.mult' and env['PD39ROUTE_POWER_LAYERS'] == '4'
+        ok_pm &= 'PD39ROUTE_POWER_MULT' not in tl.route_env(180, 0)
+        ok_pm &= '--power-mult' not in tl.elmore_cmd(*args, 1, '/x/t')  # off by default
+        tl.ROWS_ACTIVITY = True
+        ok_pm &= tl.elmore_cmd(*args, 1, '/x/t')[-2:] == ['--power-mult', '/x/vmg.mult']
+        ok_pm &= '--power-mult' not in tl.elmore_cmd(*args, 0)
+        tl.POWER_MULT = None
+        ok_pm &= 'PD39ROUTE_POWER_MULT' not in tl.route_env(180, 4) and '--power-mult' not in tl.elmore_cmd(*args, 1)
     # Part 253: --grad passes the gradient file to elmore_rows.py, and its tags (...eKtd) are Elmore tags that keep
     # their parent's round (the class source of a reused one)
-    ok_pm &= tl.elmore_cmd('/x/d', None, 'replace', '/x/r', 70, 1, '/x/t', '/x/g')[-4:] == ['--grad', '/x/g', '--grad-ref-min', '0.1']  # Part 254: floor 0.1 by default
-    ok_pm &= '--grad' not in tl.elmore_cmd('/x/d', None, 'replace', '/x/r', 70, 1, '/x/t')
+    ok_pm &= tl.elmore_cmd(*args, 1, '/x/t', '/x/g')[-4:] == ['--grad', '/x/g', '--grad-ref-min', '0.1']  # Part 254: floor 0.1 by default
+    ok_pm &= '--grad' not in tl.elmore_cmd(*args, 1, '/x/t')
     ok_pm &= stages.is_elmore({'tag': 'k540rp1m10e70td'}) and stages.is_elmore({'tag': 'k540rp1m10e70tdg2'})
     ok_pm &= stages.reused_classes({'tag': 'k540rp1m10e70td', 'src': 'r'}, '/s') == ('/s/merged10.slack', 'replace')
     if not ok_pm:
         print('timing_loop selftest: --power-mult / --grad FAIL')
-    with tempfile.TemporaryDirectory() as td:  # Part 245: --resume refuses uniform-power scores under the activity term
-        keep_done = dict(tl.DONE)
-        tl.DONE.clear()
-        tl.DONE.update({'k180r': {'kp': 0}, 'k180rp1': {'kp': 1}})
-        ok_pm &= tl.activity_resume_check(td) is not None and 'k180rp1' in tl.activity_resume_check(td)
-        open(os.path.join(td, 'activity.mult'), 'w').close()
-        ok_pm &= tl.activity_resume_check(td) is None
-        tl.DONE.clear()
-        tl.DONE.update({'k180r': {'kp': 0}})
-        os.remove(os.path.join(td, 'activity.mult'))
-        ok_pm &= tl.activity_resume_check(td) is None
-        tl.DONE.clear()
-        tl.DONE.update(keep_done)
-    return ok_pm
+    return ok_pm & selftest_activity_resume()
 
 
 def selftest_merge_slack(t):
@@ -509,72 +551,92 @@ def selftest_settle_fresh():
     return ok_sf
 
 
-def selftest_files_and_counts(t):
-    """Tags, the lean pack / unpack of routes, the scores file, the slack counts, the endpoint count and the reused classes."""
-    ok = True
-    ok &= tl.tag_of({'k3': 540, 'src': 'r', 'kp': 0}, 1) == 'k540rm1'
-    ok &= tl.tag_of({'k3': 180, 'src': 'i', 'kp': 4}, 2) == 'k180ip4m2'
-    # --lean: a pruned route is compressed, the kept one is not, and unpack restores it exactly
+def selftest_lean(t):
+    """--lean: a pruned route is compressed, the kept one is not, and unpack restores it exactly; leaves y.route in t."""
     r1, r2 = os.path.join(t, 'x.route'), os.path.join(t, 'y.route')
     open(r1, 'w').write('net0\n(\n0 0 1 0 5 1\n)\n')
     shutil.copyfile(r1, r2)
-    tl.LEAN, c1, c2 = True, {'route': r1}, {'route': r2}
-    tl.prune([c1, c2], c2)
-    ok &= not os.path.exists(r1) and os.path.exists(r1 + '.xz') and os.path.exists(r2)
-    tl.unpack(c1)
-    ok &= filecmp.cmp(r1, r2, shallow=False)
-    tl.LEAN = False
-    # scores.jsonl: every field round-trips exactly, the latest value wins, endpoints kept
+    c1, c2 = {'route': r1}, {'route': r2}
+    with replaced(LEAN=True):
+        tl.prune([c1, c2], c2)
+        ok = not os.path.exists(r1) and os.path.exists(r1 + '.xz') and os.path.exists(r2)
+        tl.unpack(c1)
+        ok &= filecmp.cmp(r1, r2, shallow=False)
+    return ok
+
+
+def selftest_scores_file(t):
+    """scores.jsonl: every field round-trips exactly, the latest value wins, the endpoints are kept."""
     tl.CKPT, tl.N_SAVED = os.path.join(t, 'scores.jsonl'), None
-    tl.save({'tag': 'k20r', 'k3': 20, 'kp': 0, 'route': r1, 'of': 178597927.0813, 'opens': 0})
+    tl.save({'tag': 'k20r', 'k3': 20, 'kp': 0, 'route': os.path.join(t, 'x.route'), 'of': 178597927.0813, 'opens': 0})
     tl.save({'tag': 'k20r', 'wns': -0.28017923, 'tns': -63180.6796875, 'power': 23.466699 + 1e-12})
     tl.save(n=1443997)
     keep_done = dict(tl.DONE)
     tl.DONE.clear()
     tl.N_SAVED = None
     tl.load(tl.CKPT)
-    ok &= tl.DONE == keep_done and tl.N_SAVED == 1443997 and 'route' not in tl.DONE['k20r']
+    ok = tl.DONE == keep_done and tl.N_SAVED == 1443997 and 'route' not in tl.DONE['k20r']
     ok &= tl.DONE['k20r']['power'] == 23.466699 + 1e-12 and tl.DONE['k20r']['of'] == 178597927.0813
     tl.DONE.clear()
     tl.CKPT, tl.N_SAVED = None, None
-    # Part 215: the slack session's skip counts, from the fixed script's line and from the older one's
-    ok &= tl.slack_counts('x\nSKIPPEDPATHS 0 BADPOINTS 6278\nSLACKNETS 9263\n') == (0, 6278)
+    return ok
+
+
+def selftest_counts(t):
+    """Part 215: the slack session's skip counts, and the endpoint count a score is divided by."""
+    # from the fixed script's line and from the older one's
+    ok = tl.slack_counts('x\nSKIPPEDPATHS 0 BADPOINTS 6278\nSLACKNETS 9263\n') == (0, 6278)
     ok &= tl.slack_counts('SKIPPEDPATHS 6278\n') == (6278, None)
-    # Part 215: --endpoints replaces the measured count in the score change
+    # --endpoints replaces the measured count in the score change
     b0 = {'wns': -1.0, 'tns': -100.0, 'power': 1.0, 'of': 0.0}
     c0 = {'wns': -1.0, 'tns': -50.0, 'power': 1.0, 'of': 0.0}
     ok &= abs(tl.delta(c0, b0, [0, -1, 0, 0], 10) - -5.0) < 1e-12
-    tl.N_ENDPOINTS = 25
-    ok &= abs(tl.delta(c0, b0, [0, -1, 0, 0], 10) - -2.0) < 1e-12
-    tl.N_ENDPOINTS = None
+    with replaced(N_ENDPOINTS=25):
+        ok &= abs(tl.delta(c0, b0, [0, -1, 0, 0], 10) - -2.0) < 1e-12
     # the contest's counts: a blind design's folder, by path or through a symlink; a visible one gets none
     ok &= tl.contest_endpoints('/x/blind/mempool_tile_wrap') == 13350 and tl.contest_endpoints('/x/blind/mempool_group/') == 347869
     ok &= tl.contest_endpoints('/x/visible/mempool_tile_wrap') is None and tl.contest_endpoints('/x/blind/unknown') is None
     os.makedirs(os.path.join(t, 'blind', 'ariane'))
     os.symlink(os.path.join(t, 'blind', 'ariane'), os.path.join(t, 'ariane_link'))
-    ok &= tl.contest_endpoints(os.path.join(t, 'ariane_link')) == 20218
-    # Part 215, --reuse: the class source of an earlier loop's candidate, and a route restored from the loop's copy
-    ok &= stages.reused_classes({'tag': 'k20ip1m1', 'src': 'i'}, '/s') == ('/s/merged1.slack', 'min')
+    return ok & (tl.contest_endpoints(os.path.join(t, 'ariane_link')) == 20218)
+
+
+def selftest_reused_routes(t):
+    """--reuse: the class source of an earlier loop's candidate, and a route restored from the loop's copy; needs
+    selftest_lean's y.route."""
+    ok = stages.reused_classes({'tag': 'k20ip1m1', 'src': 'i'}, '/s') == ('/s/merged1.slack', 'min')
     ok &= stages.reused_classes({'tag': 'k540rm3', 'src': 'r'}, '/s') == ('/s/merged3.slack', 'replace')
     ok &= stages.reused_classes({'tag': 'k180r', 'src': 'r'}, '/s') == ('/s/base.slack', 'replace')
     ok &= stages.reused_classes({'tag': 'k20ip1', 'src': 'i'}, '/s') == (None, 'replace')
-    os.makedirs(os.path.join(t, 'src'))
-    subprocess.run(['xz', '-k', '-c', r2], stdout=open(os.path.join(t, 'src', 'z.route.xz'), 'wb'), check=True)
-    c3 = {'route': os.path.join(t, 'z.route'), 'packed': os.path.join(t, 'src', 'z.route.xz')}
+    src, r2 = os.path.join(t, 'src'), os.path.join(t, 'y.route')
+    os.makedirs(src)
+    subprocess.run(['xz', '-k', '-c', r2], stdout=open(os.path.join(src, 'z.route.xz'), 'wb'), check=True)
+    c3 = {'route': os.path.join(t, 'z.route'), 'packed': os.path.join(src, 'z.route.xz')}
     tl.unpack(c3)
     ok &= filecmp.cmp(c3['route'], r2, shallow=False) and not os.path.exists(c3['route'] + '.tmp')
     # Part 227: an earlier loop run without --lean left its route uncompressed; a route found nowhere stops the loop
-    shutil.copyfile(r2, os.path.join(t, 'src', 'v.route'))
-    c4 = {'tag': 'v', 'route': os.path.join(t, 'v.route'), 'packed': os.path.join(t, 'src', 'v.route.xz'),
-          'orig': os.path.join(t, 'src', 'v.route')}
+    shutil.copyfile(r2, os.path.join(src, 'v.route'))
+    c4 = {'tag': 'v', 'route': os.path.join(t, 'v.route'), 'packed': os.path.join(src, 'v.route.xz'),
+          'orig': os.path.join(src, 'v.route')}
     ok &= not os.path.exists(c4['route'])
     tl.unpack(c4)
     ok &= filecmp.cmp(c4['route'], r2, shallow=False)
     try:
-        tl.unpack({'tag': 'w', 'route': os.path.join(t, 'w.route'), 'packed': os.path.join(t, 'src', 'w.route.xz')})
+        tl.unpack({'tag': 'w', 'route': os.path.join(t, 'w.route'), 'packed': os.path.join(src, 'w.route.xz')})
         ok = False
     except SystemExit:
         pass
+    return ok
+
+
+def selftest_files_and_counts(t):
+    """Tags, the lean pack / unpack of routes, the scores file, the slack counts, the endpoint count and the reused classes."""
+    ok = tl.tag_of({'k3': 540, 'src': 'r', 'kp': 0}, 1) == 'k540rm1'
+    ok &= tl.tag_of({'k3': 180, 'src': 'i', 'kp': 4}, 2) == 'k180ip4m2'
+    ok &= selftest_lean(t)
+    ok &= selftest_scores_file(t)
+    ok &= selftest_counts(t)
+    ok &= selftest_reused_routes(t)
     return ok
 
 

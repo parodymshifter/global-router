@@ -378,20 +378,29 @@ def pack(c):
         subprocess.run(['xz', '-T8', '-2', '-f', c['route']], check=True)
 
 
+def restore(c, make):
+    """Puts candidate c's route back: make(path) writes it beside its place, then it is moved there whole."""
+    make(c['route'] + '.tmp')
+    os.replace(c['route'] + '.tmp', c['route'])
+
+
+def unxz(xz, path):
+    """Writes the uncompressed text of a .xz file to path."""
+    with open(path, 'wb') as g:
+        subprocess.run(['xz', '-dc', xz], stdout=g, check=True)
+
+
 def unpack(c):
     """Restore a packed route: from its own .xz, else (--reuse, Part 215) from the earlier loop's copy -- packed, or
     (Part 227: an earlier loop run without --lean) as it is. A route found nowhere stops the loop."""
-    if not os.path.exists(c['route']):
-        for xz in (c['route'] + '.xz', c.get('packed')):
-            if xz and os.path.exists(xz):
-                with open(c['route'] + '.tmp', 'wb') as g:
-                    subprocess.run(['xz', '-dc', xz], stdout=g, check=True)
-                os.replace(c['route'] + '.tmp', c['route'])
-                return
-        if c.get('orig') and os.path.exists(c['orig']):
-            shutil.copyfile(c['orig'], c['route'] + '.tmp')
-            os.replace(c['route'] + '.tmp', c['route'])
-            return
+    if os.path.exists(c['route']):
+        return
+    xz = next((x for x in (c['route'] + '.xz', c.get('packed')) if x and os.path.exists(x)), None)
+    if xz:
+        restore(c, lambda path: unxz(xz, path))
+    elif c.get('orig') and os.path.exists(c['orig']):
+        restore(c, lambda path: shutil.copyfile(c['orig'], path))
+    else:
         raise SystemExit(f"timing_loop.py: no route for {c['tag']}: {c['route']}, its .xz"
                          + ''.join(f', {x}' for x in (c.get('packed'), c.get('orig')) if x))
 
@@ -518,25 +527,25 @@ def settle_fresh(d, name, allc, b, w, n):
         top['delta'] = delta(top, b, w, n)
 
 
-def sta(d, name, cands):
-    """One OpenROAD session: timing and power of every candidate route, and the endpoint count. With
-    --resume, candidates scored before take their saved numbers and only the rest are scored."""
+def read_scores(c, txt):
+    """Takes candidate c's timing and power from what OpenROAD printed for it."""
+    c['tns'] = float(re.search(r'^tns (\S+)', txt, re.MULTILINE).group(1))
+    c['wns'] = float(re.search(r'^wns (\S+)', txt, re.MULTILINE).group(1))
+    c['power'] = float(re.search(r'^Total\s+\S+\s+\S+\s+\S+\s+(\S+)', txt, re.MULTILINE).group(1))
+
+
+def still_to_score(name, cands):
+    """The candidates without saved scores; with --resume, the ones scored before take their saved numbers."""
     todo = [c for c in cands if not (RESUME and all(k in DONE.get(c['tag'], {}) for k in SCORED))]
     for c in cands:
         if all(c is not t for t in todo):
             c.update({k: DONE[c['tag']][k] for k in SCORED})
             print(f"{name}: resume: {c['tag']} scored before", flush=True)
-    if not todo:
-        return N_SAVED
-    cands = todo
-    if SESSION_BIN and len(cands) == 1 and N_SAVED is not None:  # --session: a candidate scored alone
-        c = cands[0]
-        out = session(d, os.path.basename(d.rstrip('/')), os.path.dirname(c['route'])).measure(c)
-        c['tns'] = float(re.search(r'^tns (\S+)', out, re.MULTILINE).group(1))
-        c['wns'] = float(re.search(r'^wns (\S+)', out, re.MULTILINE).group(1))
-        c['power'] = float(re.search(r'^Total\s+\S+\s+\S+\s+\S+\s+(\S+)', out, re.MULTILINE).group(1))
-        save(c)
-        return N_SAVED
+    return todo
+
+
+def score_routes(d, name, cands):
+    """What one fresh OpenROAD session prints on the candidates' routes."""
     for c in cands:
         unpack(c)
     env = tool_env({'DESIGN': name, 'DESIGN_DIR': os.path.dirname(d.rstrip('/')),
@@ -549,11 +558,23 @@ def sta(d, name, cands):
     out = subprocess.run([OPENROAD, '-exit', tcl], cwd=EVAL_DIR, env=env, capture_output=True, text=True).stdout
     if 'ENDPOINTS' not in out:
         raise SystemExit('timing_loop.py: OpenROAD failed:\n' + out[-2000:])
-    blocks = out.split('\nROUTE ')[1:]
-    for c, b in zip(cands, blocks):
-        c['tns'] = float(re.search(r'^tns (\S+)', b, re.MULTILINE).group(1))
-        c['wns'] = float(re.search(r'^wns (\S+)', b, re.MULTILINE).group(1))
-        c['power'] = float(re.search(r'^Total\s+\S+\s+\S+\s+\S+\s+(\S+)', b, re.MULTILINE).group(1))
+    return out
+
+
+def sta(d, name, cands):
+    """One OpenROAD session: timing and power of every candidate route, and the endpoint count. With
+    --resume, candidates scored before take their saved numbers and only the rest are scored."""
+    cands = still_to_score(name, cands)
+    if not cands:
+        return N_SAVED
+    if SESSION_BIN and len(cands) == 1 and N_SAVED is not None:  # --session: a candidate scored alone
+        c = cands[0]
+        read_scores(c, session(d, os.path.basename(d.rstrip('/')), os.path.dirname(c['route'])).measure(c))
+        save(c)
+        return N_SAVED
+    out = score_routes(d, name, cands)
+    for c, b in zip(cands, out.split('\nROUTE ')[1:]):
+        read_scores(c, b)
         save(c)
     n = int(re.search(r'ENDPOINTS (\d+)', out).group(1))
     save(n=n)
@@ -571,20 +592,19 @@ def net_index(net_path):
     return idx
 
 
-def sta_slack(d, name, c, work, idx):
-    """One OpenROAD session: candidate c's timing and power, and its failing-path nets' slack, written
-    as the router's routed-slack file (net index, seconds). Returns that file."""
-    raw, out = os.path.join(work, c['tag'] + '.slack_names'), os.path.join(work, c['tag'] + '.slack')
-    if RESUME and os.path.exists(out) and os.path.exists(raw):  # measured before (written after the session)
-        c['slack_nets'] = sum(1 for _ in open(out)) - 1
-        c['slack_unmatched'] = sum(1 for _ in open(raw)) - c['slack_nets']
-        got = DONE.get(c['tag'], {})
-        if all(k in got for k in SCORED):  # otherwise the next scoring session scores c
-            c.update({k: got[k] for k in SCORED})
-        print(f"{name}: resume: {c['tag']} slack measured before", flush=True)
-        save(c)
-        return out
-    unpack(c)  # --resume: the best of a stopped run may have been packed
+def slack_measured_before(name, c, raw, out):
+    """--resume: candidate c's slack counts from its files, and its saved scores if it has them all."""
+    c['slack_nets'] = sum(1 for _ in open(out)) - 1
+    c['slack_unmatched'] = sum(1 for _ in open(raw)) - c['slack_nets']
+    got = DONE.get(c['tag'], {})
+    if all(k in got for k in SCORED):  # otherwise the next scoring session scores c
+        c.update({k: got[k] for k in SCORED})
+    print(f"{name}: resume: {c['tag']} slack measured before", flush=True)
+    save(c)
+
+
+def walk_slack(d, name, c, work, raw):
+    """What OpenROAD prints while it scores candidate c and writes its failing nets' slack to raw."""
     if SESSION_BIN:  # --session (Part 227): the same walk in the loop's long-lived session
         txt = session(d, name, work).measure(c, raw)
     else:
@@ -595,12 +615,12 @@ def sta_slack(d, name, c, work, idx):
         txt = subprocess.run([OPENROAD, '-exit', tcl], cwd=EVAL_DIR, env=env, capture_output=True, text=True).stdout
     if 'SLACKNETS' not in txt:
         raise SystemExit('timing_loop.py: OpenROAD (slack) failed:\n' + txt[-2000:])
-    c['slack_skipped'], c['slack_badpoints'] = slack_counts(txt)
-    print(f"{name}: slack of {c['tag']}: {c['slack_skipped']} failing paths skipped, {c['slack_badpoints']} "
-          f"unnamed points skipped", flush=True)
-    c['tns'] = float(re.search(r'^tns (\S+)', txt, re.MULTILINE).group(1))
-    c['wns'] = float(re.search(r'^wns (\S+)', txt, re.MULTILINE).group(1))
-    c['power'] = float(re.search(r'^Total\s+\S+\s+\S+\s+\S+\s+(\S+)', txt, re.MULTILINE).group(1))
+    return txt
+
+
+def write_slack(c, raw, out, idx):
+    """Turns raw (net name, nanoseconds) into the router's file out (net index, seconds); returns how many nets the
+    design does not have."""
     missing = 0
     with open(raw) as f, open(out, 'w') as g:
         g.write(f"# routed slack of {c['tag']} (seconds), from OpenROAD\n")
@@ -611,6 +631,23 @@ def sta_slack(d, name, c, work, idx):
                 missing += 1
                 continue
             g.write(f'{i} {float(v) * 1e-9:.6e}\n')
+    return missing
+
+
+def sta_slack(d, name, c, work, idx):
+    """One OpenROAD session: candidate c's timing and power, and its failing-path nets' slack, written
+    as the router's routed-slack file (net index, seconds). Returns that file."""
+    raw, out = os.path.join(work, c['tag'] + '.slack_names'), os.path.join(work, c['tag'] + '.slack')
+    if RESUME and os.path.exists(out) and os.path.exists(raw):  # measured before (written after the session)
+        slack_measured_before(name, c, raw, out)
+        return out
+    unpack(c)  # --resume: the best of a stopped run may have been packed
+    txt = walk_slack(d, name, c, work, raw)
+    c['slack_skipped'], c['slack_badpoints'] = slack_counts(txt)
+    print(f"{name}: slack of {c['tag']}: {c['slack_skipped']} failing paths skipped, {c['slack_badpoints']} "
+          f"unnamed points skipped", flush=True)
+    read_scores(c, txt)
+    missing = write_slack(c, raw, out, idx)
     c['slack_nets'] = sum(1 for _ in open(out)) - 1
     c['slack_unmatched'] = missing
     save(c)
@@ -729,6 +766,14 @@ def set_router(opts):
         ROUTER = os.path.abspath(opts['--router'])
 
 
+def elmore_strengths(opts):
+    """The Elmore stage's strengths: --elmore's, else the standard ladder; none for --elmore 0."""
+    if ELMORE_GIVEN:
+        ks = [float(v) for v in opts['--elmore'].split(',')]
+        return [] if ks == [0.0] else ks
+    return list(ELMORE_LADDER_TREE if TREE else ELMORE_LADDER)
+
+
 def read_loop_options(opts, d, name):
     """Part 188 / 215 / 253 / 254: refinement, patience, the strength ladder, the Elmore stage, the gradient ladder and the
     session; prints the stage summary. Returns (refinement rounds, Elmore strengths)."""
@@ -753,10 +798,7 @@ def read_loop_options(opts, d, name):
     SESSION_BIN = None if '--no-session' in opts else os.path.abspath(opts.get('--session', OPENROAD_INC))
     ELMORE_GIVEN = '--elmore' in opts
     TREE = '--rows' not in opts
-    ks = [float(v) for v in opts['--elmore'].split(',')] if ELMORE_GIVEN else \
-        list(ELMORE_LADDER_TREE if TREE else ELMORE_LADDER)
-    if ks == [0.0]:
-        ks = []
+    ks = elmore_strengths(opts)
     # Part 215 (the user, 2026-11-21: standard): the contest's endpoint count for a blind design
     N_ENDPOINTS = contest_endpoints(d)
     if '--endpoints' in opts:
@@ -782,6 +824,21 @@ def log_run_notes(name, opts, ks, grad_on):
           " (each candidate's .err starts with its own)", flush=True)
 
 
+def read_options(d, name, work, opts):
+    """Reads every option and checks this run against an earlier one it resumes; returns (refinement rounds, Elmore
+    strengths)."""
+    read_flags(opts, work)
+    prepare_scores(name, work, opts)
+    set_router(opts)
+    rounds, ks = read_loop_options(opts, d, name)
+    # Part 257: the options this run ignores, router settings the environment adds, and -- for --resume / --reuse -- the
+    # check that this run's options are compatible with the earlier run's, all before any work
+    grad_on = bool(ks) and GRAD is not None
+    log_run_notes(name, opts, ks, grad_on)
+    check_manifest(name, opts, d, work, ks, grad_on)
+    return rounds, ks
+
+
 def main():
     """Runs the loop: stage 0 to 2, refinement, the Elmore stage, the fresh re-score of the leaders; writes loop.tsv."""
     if '--selftest' in sys.argv:
@@ -792,20 +849,11 @@ def main():
     os.makedirs(work, exist_ok=True)
     w = weights(os.path.join(d, name + '.cap'))
     t0 = time.time()
-    mode = opts.get('--classes', 'both')
-    read_flags(opts, work)
-    prepare_scores(name, work, opts)
-    set_router(opts)
-    rounds, ks = read_loop_options(opts, d, name)
-    # Part 257: the options this run ignores, router settings the environment adds, and -- for --resume / --reuse -- the
-    # check that this run's options are compatible with the earlier run's, all before any work
-    grad_on = bool(ks) and GRAD is not None
-    log_run_notes(name, opts, ks, grad_on)
-    check_manifest(name, opts, d, work, ks, grad_on)
+    rounds, ks = read_options(d, name, work, opts)
     if '--reuse' in opts:
         run_reuse(d, name, work, opts, rounds, t0, ks, out)
         return
-    b, srcs = stage_unbiased(d, name, work, mode)
+    b, srcs = stage_unbiased(d, name, work, opts.get('--classes', 'both'))
     s1, n, best = stage_classes(d, name, work, b, srcs, w)
     allc, best = stage_power(d, name, work, b, s1, best, srcs, w, n)
     if rounds > 0:  # Part 188: sticky re-classification from the best route's own slack

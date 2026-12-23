@@ -66,17 +66,22 @@ def measure(d, name, c, work, idx, tag):
     return {'tns': m['tns'], 'wns': m['wns'], 'power': m['power'], 'raw': raw, 'nets': m['slack_nets']}
 
 
-def run(d, work, session_bin):
-    """Compares the one-shot scripts and the session on one design."""
-    d = os.path.abspath(d.rstrip('/'))
-    name = os.path.basename(d)
-    work = os.path.abspath(work)
+def check_inputs(d, name, work):
+    """Stops on a work folder OpenROAD cannot use or a design without its files; makes the work folder."""
     if ' ' in work:
         sys.exit('session_smoke.py: WORK_DIR must not contain a space (OpenROAD): ' + work)
     os.makedirs(work, exist_ok=True)
     for f in ('.cap', '.net'):
         if not os.path.exists(os.path.join(d, name + f)):
             sys.exit(f'session_smoke.py: no {name}{f} in {d}')
+
+
+def run(d, work, session_bin):
+    """Compares the one-shot scripts and the session on one design."""
+    d = os.path.abspath(d.rstrip('/'))
+    name = os.path.basename(d)
+    work = os.path.abspath(work)
+    check_inputs(d, name, work)
     idx = tl.net_index(os.path.join(d, name + '.net'))
     routes = [tl.route(d, name, work, 'smoke_base', 0, 0), tl.route(d, name, work, 'smoke_kp1', 0, 1)]
     got = {}

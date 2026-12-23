@@ -18,6 +18,56 @@ import timing_loop_manifest as manifest
 tl = None  # the main module, set by timing_loop.py when it imports this part
 
 
+def same_classes(merged, prev):
+    """Whether two merged slack files hold the same slacks (their first line, a comment, aside)."""
+    return os.path.exists(prev) and open(merged).read().split('\n', 1)[1] == open(prev).read().split('\n', 1)[1]
+
+
+class Refinement:
+    """Refinement's rounds from one best candidate: the best so far (top) and the rounds since it (misses)."""
+
+    def __init__(self, d, name, work, b, best, w, n):
+        """Starts from the best candidate; b is the unbiased one, w the design's weights, n its endpoints."""
+        self.d, self.name, self.work, self.b, self.best, self.w, self.n = d, name, work, b, best, w, n
+        self.idx = tl.net_index(os.path.join(d, name + '.net'))
+        self.top, self.misses = best, 0
+
+    def route_round(self, it, merged):
+        """Routes round `it` with the merged slack's classes and scores it; returns the candidate and, when the session
+        that scored it also measured its slack (ONE_SESSION), that slack's file, else None."""
+        best, slack = self.best, None
+        c = dict(tl.route(self.d, self.name, self.work, tl.tag_of(best, it), best['k3'], best['kp'], merged,
+                          'replace' if best['src'] == 'r' else 'min'), src=best['src'])
+        if tl.ONE_SESSION:  # 2026-11-24: one session scores c and measures its slack for the next round
+            slack = tl.sta_slack(self.d, self.name, c, self.work, self.idx)
+        if not tl.ONE_SESSION or not all(k in c for k in tl.SCORED):  # the latter with --resume: its slack was written
+            tl.sta(self.d, self.name, [c])  # before its scores were saved
+        c['delta'] = tl.delta(c, self.b, self.w, self.n)
+        c['classed'] = sum(1 for _ in open(merged)) - 1  # nets in its classes (its own slack_nets is set if measured)
+        tl.save(c)
+        return c, slack
+
+    def goes_on(self, it, c, cur):
+        """Takes in round `it`'s candidate c, routed from cur; whether another round should follow."""
+        tl.unpack(cur)  # --resume: cur's slack may have been measured before and its route left packed
+        tl.unpack(c)  # --resume with --lean (Part 215): a replayed round's route may have been packed by a later prune
+        if filecmp.cmp(c['route'], cur['route'], shallow=False):
+            tl.pack(c)
+            return False
+        if c['delta'] < self.top['delta']:
+            if self.top is not cur:
+                tl.pack(self.top)
+            self.top, self.misses = c, 0
+            return True
+        self.misses += 1  # --patience (Part 215): go on from this round's route up to PATIENCE rounds without a new best
+        if self.misses > tl.PATIENCE:
+            tl.pack(c)
+            return False
+        print(f"{self.name}: refine {it}: no gain on {self.top['tag']} {self.top['delta']:+.4f} ({self.misses} of "
+              f"{tl.PATIENCE}), going on", flush=True)
+        return True
+
+
 def refine(d, name, work, b, best, measured, w, n, rounds, start=1):
     """Part 188, sticky re-classification: measure the best route's own failing-path slack, merge it
     with every slack measured so far (per net, the worst), and re-route at the best's strength and power
@@ -27,55 +77,27 @@ def refine(d, name, work, b, best, measured, w, n, rounds, start=1):
     does not stop it: the next round goes on from that round's route (its slack merged in), until PATIENCE + 1 rounds
     in a row have not beaten the best; the best is still the candidate with the lowest change. With ONE_SESSION (since
     2026-11-24; --two-sessions turns it off) each new route is scored by the session that measures its slack."""
-    idx = tl.net_index(os.path.join(d, name + '.net'))
+    run = Refinement(d, name, work, b, best, w, n)
     measured, out, cur = list(measured), [], best
-    top, misses = best, 0  # the best so far, and rounds since it (--patience)
     slack = None  # cur's slack file, when the session that scored cur measured it (ONE_SESSION)
     for it in range(start, start + rounds):
         if cur is b:
             break
-        measured.append(slack if slack is not None else tl.remeasured(d, name, cur, work, idx))
-        slack = None
+        measured.append(slack if slack is not None else tl.remeasured(d, name, cur, work, run.idx))
         merged = tl.merge_slack(measured, os.path.join(work, f'merged{it}.slack'))
-        prev = os.path.join(work, f'merged{it - 1}.slack')
-        if os.path.exists(prev) and open(merged).read().split('\n', 1)[1] == \
-                open(prev).read().split('\n', 1)[1]:
+        if same_classes(merged, os.path.join(work, f'merged{it - 1}.slack')):
             print(f"{name}: refine {it}: the classes did not change, stopped", flush=True)
             break
-        c = dict(tl.route(d, name, work, tl.tag_of(best, it), best['k3'], best['kp'], merged,
-                       'replace' if best['src'] == 'r' else 'min'), src=best['src'])
-        if tl.ONE_SESSION:  # 2026-11-24: one session scores c and measures its slack for the next round
-            slack = tl.sta_slack(d, name, c, work, idx)
-            if not all(k in c for k in tl.SCORED):  # --resume: its slack was written before its scores were saved
-                tl.sta(d, name, [c])
-        else:
-            tl.sta(d, name, [c])
-        c['delta'] = tl.delta(c, b, w, n)
-        c['classed'] = sum(1 for _ in open(merged)) - 1  # nets in its classes (its own slack_nets is set if measured)
-        tl.save(c)
+        c, slack = run.route_round(it, merged)
         out.append(c)
         print(f"{name}: refine {it}: {c['tag']} delta {c['delta']:+.4f} (from {cur['tag']} {cur['delta']:+.4f}, "
               f"{c['classed']} nets classed)", flush=True)
-        tl.unpack(cur)  # --resume: cur's slack may have been measured before and its route left packed
-        tl.unpack(c)  # --resume with --lean (Part 215): a replayed round's route may have been packed by a later prune
-        if filecmp.cmp(c['route'], cur['route'], shallow=False):
-            tl.pack(c)
+        if not run.goes_on(it, c, cur):
             break
-        if c['delta'] < top['delta']:
-            if top is not cur:
-                tl.pack(top)
-            top, misses = c, 0
-        else:  # --patience (Part 215): go on from this round's route up to PATIENCE rounds without a new best
-            misses += 1
-            if misses > tl.PATIENCE:
-                tl.pack(c)
-                break
-            print(f"{name}: refine {it}: no gain on {top['tag']} {top['delta']:+.4f} ({misses} of {tl.PATIENCE}), "
-                  f"going on", flush=True)
-        if cur is not top:
+        if cur is not run.top:
             tl.pack(cur)
         cur = c
-    if cur is not top:
+    if cur is not run.top:
         tl.pack(cur)
     return out
 
@@ -97,62 +119,72 @@ def elmore_plan(best, ks):
     return [(k, tl.TREE and k not in added) for k in elmore_ks(best, ks)]
 
 
+def build_rows(d, name, best, K, rows, tree, gfile):
+    """Builds the delay rows (and the tree weights, unless tree is None) of Elmore strength K, for the best's classes."""
+    if tl.RESUME and os.path.exists(rows) and (not tree or os.path.exists(tree)):
+        return
+    # in its own process (2026-11-21): mempool_cluster's build peaks at 24 GB of footprint, which this process would
+    # otherwise keep through the route and the OpenROAD session; written to .tmp first, so a stopped build is not taken
+    # as done by --resume
+    info = subprocess.run(tl.elmore_cmd(d, best.get('sf'), best.get('smode') or 'replace', rows + '.tmp', K, best['kp'],
+                                        tree and tree + '.tmp', gfile),
+                          capture_output=True, text=True, check=True).stdout.strip()
+    if tree:
+        os.replace(tree + '.tmp', tree)
+    os.replace(rows + '.tmp', rows)
+    print(f"{name}: elmore K {K:g}: {info}", flush=True)
+
+
 def elmore(d, name, work, b, best, w, n, ks):
     """Part 215: the best candidate rerouted with Elmore-delay rows (gr/elmore_rows.py, PD39ROUTE_TIMING_ROWS) at each
     strength in ks, from the classes it was routed with; returns the new candidates (all scored in one session)."""
     if best is b or not ks:
         return []
     plan = elmore_plan(best, ks)
-    ks = [k for k, _ in plan]
-    use_tree = dict(plan)
     print(f"{name}: Elmore strengths for {best['tag']}: "
           + ','.join(f"{k:g}{'t' if tr else ''}" for k, tr in plan), flush=True)
-    sf, smode = best.get('sf'), best.get('smode') or 'replace'
-    out, keep = [], best
     gfile = tl.grad_file(d, work, tl.N_ENDPOINTS or n) if tl.GRAD is not None else None
     # Part 253 (the user, 2026-12-12): the ladder with the slack classes' weights, then the same ladder with the arc
     # gradient's (tags ...d) -- the best of both kept
-    jobs = ([] if tl.GRAD_ONLY and gfile else [(K, None) for K in ks]) + [(K, gfile) for K in ks if gfile]
+    jobs = ([] if tl.GRAD_ONLY and gfile else [(K, tr, None) for K, tr in plan]) + [(K, tr, gfile) for K, tr in plan if gfile]
 
-    def one(K, gfile):
+    def one(K, use_tree, gfile):
         """Routes one candidate at Elmore strength K, with the arc gradient if gfile is given."""
-        t = 't' if use_tree[K] else ''  # Part 227: the path-aware weights beside the rows (Part 229: not at 280 / 560)
-        t += 'd' if gfile else ''  # Part 253: the arc gradient's weights
-        tag = fresh_tag(f"{best['tag']}e{K:g}{t}")  # Part 251: not a reused row's tag
+        # Part 227: t, the path-aware weights beside the rows (Part 229: not at 280 / 560); Part 253: d, the arc
+        # gradient's weights; Part 251: not a reused row's tag
+        tag = fresh_tag(f"{best['tag']}e{K:g}{'t' if use_tree else ''}{'d' if gfile else ''}")
         rows = os.path.join(work, f"{tag}.rows")
-        tree = os.path.join(work, f"{tag}.tree") if use_tree[K] else None
-        if not (tl.RESUME and os.path.exists(rows) and (not tree or os.path.exists(tree))):  # in its own process (2026-11-21): mempool_cluster's build peaks at
-            # 24 GB of footprint, which this process would otherwise keep through the route and the OpenROAD session;
-            # written to .tmp first, so a stopped build is not taken as done by --resume
-            info = subprocess.run(tl.elmore_cmd(d, sf, smode, rows + '.tmp', K, best['kp'], tree and tree + '.tmp', gfile),
-                                  capture_output=True, text=True, check=True).stdout.strip()
-            if tree:
-                os.replace(tree + '.tmp', tree)
-            os.replace(rows + '.tmp', rows)
-            print(f"{name}: elmore K {K:g}: {info}", flush=True)
+        tree = os.path.join(work, f"{tag}.tree") if use_tree else None
+        build_rows(d, name, best, K, rows, tree, gfile)
         extra = {'PD39ROUTE_TIMING_ROWS': rows, **({'PD39ROUTE_TIMING_TREE': tree} if tree else {})}
-        return dict(tl.route(d, name, work, tag, best['k3'], best['kp'], sf, smode, extra),
-                    src=best['src'])
+        return dict(tl.route(d, name, work, tag, best['k3'], best['kp'], best.get('sf'), best.get('smode') or 'replace',
+                             extra), src=best['src'])
 
-    def scored(g):
-        """Sets and prints the delta of each candidate in g."""
+    def score(g):
+        """Scores the candidates in g and prints their deltas."""
+        tl.sta(d, name, g)
         for c in g:
             c['delta'] = tl.delta(c, b, w, n)
             print(f"{name}: elmore {c['tag']} delta {c['delta']:+.4f} (from {best['tag']} {best['delta']:+.4f})",
                   flush=True)
-    if tl.LEAN:  # 2026-11-21: one route at a time; every other route packed while it is scored, so only the candidate
-        for K, g in jobs:  # sits uncompressed during an OpenROAD session (mempool_cluster: 12.4 GB per route)
-            c = one(K, g)
-            tl.prune([best] + out, c)
-            tl.sta(d, name, [c])
-            scored([c])
-            out.append(c)
-            keep = min([keep, c], key=lambda x: x['delta'])
-            tl.prune([best] + out, keep)
-    else:
-        out = [one(K, g) for K, g in jobs]
-        tl.sta(d, name, out)
-        scored(out)
+    if tl.LEAN:
+        return elmore_lean(best, (lambda: one(*job) for job in jobs), score)
+    out = [one(*job) for job in jobs]
+    score(out)
+    return out
+
+
+def elmore_lean(best, routes, score):
+    """The Elmore stage with --lean (2026-11-21): one route at a time; every other route packed while it is scored, so
+    only the candidate sits uncompressed during an OpenROAD session (mempool_cluster: 12.4 GB per route)."""
+    out, keep = [], best
+    for route_one in routes:
+        c = route_one()
+        tl.prune([best] + out, c)
+        score([c])
+        out.append(c)
+        keep = min([keep, c], key=lambda x: x['delta'])
+        tl.prune([best] + out, keep)
     return out
 
 
@@ -235,12 +267,9 @@ def reused_classes(c, src):
     return (os.path.join(src, 'base.slack') if c['src'] == 'r' else None), 'replace'
 
 
-def reuse(d, name, work, src, rounds, t0, ks=()):
-    """--reuse SRC: refine an earlier loop's result (SRC/loop.tsv, its route files and base.slack) instead
-    of re-running stages 0-2. Writes WORK/refine.tsv. SRC may itself be a refined loop (its refine.tsv and
-    its latest mergedK.slack, which holds every slack measured there): rounds then continue from K + 1.
-    Part 215: then the Elmore stage at ks from the best; with --refine 0 only the Elmore stage runs (the best's
-    route is not unpacked unless it is the answer)."""
+def read_loop_table(src, work):
+    """An earlier loop's candidates (SRC/refine.tsv, else loop.tsv), their files taken from SRC and their routes placed in
+    WORK; and its endpoint count."""
     rows, n = [], None
     tsv = os.path.join(src, 'refine.tsv')
     for line in open(tsv if os.path.exists(tsv) else os.path.join(src, 'loop.tsv')):
@@ -255,6 +284,35 @@ def reuse(d, name, work, src, rounds, t0, ks=()):
                  'packed': os.path.join(src, f[0] + '.route.xz'), 'orig': os.path.join(src, f[0] + '.route')}
             c['sf'], c['smode'] = reused_classes(c, src)
             rows.append(c)
+    return rows, n
+
+
+def reused_slack(src, best):
+    """The slack an earlier loop measured: its latest mergedK.slack, which holds all of it, else its base.slack."""
+    base_slack = os.path.join(src, 'base.slack')
+    its = [int(m.group(1)) for f in os.listdir(src) for m in [re.match(r'merged(\d+)\.slack$', f)] if m]
+    measured = ([os.path.join(src, f'merged{max(its)}.slack')] if its else
+                [base_slack] if os.path.exists(base_slack) else [])
+    if best['src'] == 'r' and not measured:
+        raise SystemExit('timing_loop.py: --reuse: routed classes but no base.slack in ' + src)
+    return measured
+
+
+def stop_on_shared(allc):
+    """Part 251: stops if two candidates share a tag or a route path."""
+    tags = [c['tag'] for c in allc]
+    if len(set(tags)) != len(tags) or len({c['route'] for c in allc}) != len(allc):
+        raise SystemExit('timing_loop.py: --reuse: two candidates share a tag or a route path: '
+                         + ' '.join(sorted({x for x in tags if tags.count(x) > 1})))
+
+
+def reuse(d, name, work, src, rounds, t0, ks=()):
+    """--reuse SRC: refine an earlier loop's result (SRC/loop.tsv, its route files and base.slack) instead
+    of re-running stages 0-2. Writes WORK/refine.tsv. SRC may itself be a refined loop (its refine.tsv and
+    its latest mergedK.slack, which holds every slack measured there): rounds then continue from K + 1.
+    Part 215: then the Elmore stage at ks from the best; with --refine 0 only the Elmore stage runs (the best's
+    route is not unpacked unless it is the answer)."""
+    rows, n = read_loop_table(src, work)
     w = tl.weights(os.path.join(d, name + '.cap'))
     tl.RESERVED.update(c['tag'] for c in rows)  # Part 251: no new candidate takes a reused row's tag
     for c in rows:  # loop.tsv prints the change to 4 decimals; recompute it from the full-precision terms
@@ -264,26 +322,15 @@ def reuse(d, name, work, src, rounds, t0, ks=()):
         raise SystemExit(f"timing_loop.py: --reuse: no class file {best['sf']} for {best['tag']}")
     if rounds > 0:
         tl.unpack(best)
-    base_slack = os.path.join(src, 'base.slack')
-    its = [int(m.group(1)) for f in os.listdir(src) for m in [re.match(r'merged(\d+)\.slack$', f)] if m]
-    measured = ([os.path.join(src, f'merged{max(its)}.slack')] if its else
-                [base_slack] if os.path.exists(base_slack) else [])
-    if best['src'] == 'r' and not measured:
-        raise SystemExit('timing_loop.py: --reuse: routed classes but no base.slack in ' + src)
+    measured = reused_slack(src, best)
     new = tl.refine(d, name, work, b, best, measured, w, n, rounds, refine_start(best, tl.RESERVED)) if rounds > 0 else []
-    allc = rows + new
-    top = min(allc, key=lambda c: c['delta'])
     if ks:  # Part 215: the Elmore stage at the best so far -- Part 227: the best that is not itself an Elmore
         # candidate, as a fresh loop does (an Elmore candidate's best would put its tag and K into the new ones')
-        base = min((c for c in allc if not is_elmore(c)), key=lambda c: c['delta'])
+        base = min((c for c in rows + new if not is_elmore(c)), key=lambda c: c['delta'])
         new += tl.elmore(d, name, work, b, base, w, n, ks)
-        allc = rows + new
-        top = min(allc, key=lambda c: c['delta'])
-        tl.prune(new, top)
-    tags = [c['tag'] for c in allc]
-    if len(set(tags)) != len(tags) or len({c['route'] for c in allc}) != len(allc):  # Part 251
-        raise SystemExit('timing_loop.py: --reuse: two candidates share a tag or a route path: '
-                         + ' '.join(sorted({x for x in tags if tags.count(x) > 1})))
+        tl.prune(new, min(rows + new, key=lambda c: c['delta']))
+    allc = rows + new
+    stop_on_shared(allc)
     top = tl.settle_fresh(d, name, allc, b, w, n)  # --session (Part 227): the answer's numbers from a fresh session
     write_tsv(os.path.join(work, 'refine.tsv'), allc, top, w, n, t0)
     print(f"{name}: reused {best['tag']} {best['delta']:+.4f} -> best {top['tag']} {top['delta']:+.4f}, "

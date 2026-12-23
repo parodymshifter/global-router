@@ -79,22 +79,52 @@ def result_text(b):
     return TAG.sub('', c or '').strip()
 
 
-def render(path):
-    """Yields (local datetime, markdown chunk) in file order."""
-    seen = set()
+def messages(path):
+    """Yields a transcript's user and assistant records with their content blocks: (record, message, blocks)."""
     for line in open(path, encoding='utf-8', errors='replace'):
         try:
             o = json.loads(line)
         except ValueError:
             continue
-        t, ts = o.get('type'), o.get('timestamp')
-        if t not in ('user', 'assistant') or not ts:
+        if o.get('type') not in ('user', 'assistant') or not o.get('timestamp'):
             continue
         m = o.get('message') or {}
         content = m.get('content')
-        blocks = [{'type': 'text', 'text': content}] if isinstance(content, str) else (content or [])
-        when = local(ts)
-        stamp = when.strftime('%H:%M')
+        yield o, m, [{'type': 'text', 'text': content}] if isinstance(content, str) else (content or [])
+
+
+def user_text(o, b, stamp):
+    """The chunk for a user's text block: a message, a compaction summary, or None for injected text."""
+    text = TAG.sub('', b.get('text', '')).strip()
+    if not text:
+        return None
+    if o.get('isCompactSummary'):
+        return f'\n> **[{stamp}] Context summary (compaction)**\n\n' + \
+            '\n'.join('> ' + ln for ln in clip(text, 400).splitlines()) + '\n'
+    return None if o.get('isMeta') else f'\n### [{stamp}] User\n\n{text}\n'
+
+
+def block_chunk(o, b, stamp):
+    """The Markdown chunk for one content block, or None if it shows nothing."""
+    kind = o['type'], b.get('type')
+    if kind == ('user', 'text'):
+        return user_text(o, b, stamp)
+    if kind == ('user', 'tool_result'):
+        r = result_text(b)
+        return f'<details><summary>result</summary>\n\n{fence(clip(r, RESULT_LINES))}\n</details>\n' if r else None
+    if kind == ('assistant', 'text'):
+        text = b.get('text', '').strip()
+        return f'\n### [{stamp}] Assistant\n\n{text}\n' if text else None
+    if kind == ('assistant', 'tool_use'):
+        return f'\n- [{stamp}] {tool_line(b)}\n'
+    return None
+
+
+def render(path):
+    """Yields (local datetime, markdown chunk) in file order."""
+    seen = set()
+    for o, m, blocks in messages(path):
+        when = local(o['timestamp'])
         for i, b in enumerate(blocks):
             if not isinstance(b, dict):
                 continue
@@ -102,28 +132,9 @@ def render(path):
             if key in seen:
                 continue
             seen.add(key)
-            bt = b.get('type')
-            if t == 'user' and bt == 'text':
-                text = TAG.sub('', b.get('text', '')).strip()
-                if not text:
-                    continue
-                if o.get('isCompactSummary'):
-                    yield when, f'\n> **[{stamp}] Context summary (compaction)**\n\n' + \
-                        '\n'.join('> ' + ln for ln in clip(text, 400).splitlines()) + '\n'
-                elif o.get('isMeta'):
-                    continue
-                else:
-                    yield when, f'\n### [{stamp}] User\n\n{text}\n'
-            elif t == 'user' and bt == 'tool_result':
-                r = result_text(b)
-                if r:
-                    yield when, f'<details><summary>result</summary>\n\n{fence(clip(r, RESULT_LINES))}\n</details>\n'
-            elif t == 'assistant' and bt == 'text':
-                text = b.get('text', '').strip()
-                if text:
-                    yield when, f'\n### [{stamp}] Assistant\n\n{text}\n'
-            elif t == 'assistant' and bt == 'tool_use':
-                yield when, f'\n- [{stamp}] {tool_line(b)}\n'
+            chunk = block_chunk(o, b, when.strftime('%H:%M'))
+            if chunk is not None:
+                yield when, chunk
 
 
 def export(path, outdir, label):

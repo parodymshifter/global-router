@@ -108,7 +108,7 @@ def split_sides(ps, rest, pth, k0, owner):
 def steps_from(n):
     """The four steps from tile n: (the tile reached, the edge crossed)."""
     x, y = n
-    return (((x + 1, y), (0, x, y)), ((x - 1, y), (0, x - 1, y)), ((x, y + 1), (1, x, y)), ((x, y - 1), (1, x, y - 1)))
+    return ((x + 1, y), (0, x, y)), ((x - 1, y), (0, x - 1, y)), ((x, y + 1), (1, x, y)), ((x, y - 1), (1, x, y - 1))
 
 
 def trace_back(prev, n, stop):

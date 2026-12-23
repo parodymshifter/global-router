@@ -71,44 +71,25 @@ def bucket(k):
 
 def measure(binary, route, design_dir, slack_file, mode, listing=None):
     """Measures every classed net: its routed steps, Steiner minimum, wire and pin capacitance."""
-    d = design_dir.rstrip('/')
-    name = os.path.basename(d)
     rows = tree_depth.measure(route, design_dir, slack_file, mode)
-    allnets = dict(elmore_rows.nets(os.path.join(d, name + '.net')))
-    R, C = elmore_rows.layer_rc()
-    drive, caps = elmore_rows.liberty(elmore_rows.LIBERTY)
-    comp = elmore_rows.components(os.path.join(d, name + '.def'))
-    with open(os.path.join(d, name + '.cap')) as f:
-        f.readline()
-        f.readline()
-        g = int(float(f.readline().split()[0]))
-    um = g / 2000.0
+    allnets = dict(elmore_rows.nets(tree_depth.design_file(design_dir, '.net')))
+    _, C = elmore_rows.layer_rc()
+    cells = tree_depth.Cells(design_dir)
+    g = tree_depth.gcell_size(design_dir)
     want = {r[1] for r in rows}
     r2 = tree_depth.route_nets(route, want)
     r3 = tree_depth.route_nets3(route, want)
     st = run_steiner(binary, [(r[0], sorted({p[2] for p in allnets[r[0]]})) for r in rows])
-    known = []
-    for r in rows:
-        inst, _, p = allnets[r[0]][0][0].rpartition('/')
-        v = drive.get(comp.get(inst), {}).get(p)
-        if v is not None:
-            known.append(v)
-    rmed = sorted(known)[len(known) // 2] if known else 2.0
     out = []
-    for r in rows:
+    for r, rd in zip(rows, cells.drivers([allnets[r[0]][0][0] for r in rows])):
         i = r[0]
-        pins = allnets[i]
         k, hp, ms, rs, how = st[i]
-        s2 = steps2d(r2[r[1]], g)
-        cw = wire_cap(r3[r[1]], g, um, C)
         cp = 0.0
-        for q in pins[1:]:
-            inst, _, pn = q[0].rpartition('/')
-            cp += caps.get(comp.get(inst), {}).get(pn, 1.5)
-        inst, _, pn = pins[0][0].rpartition('/')
-        rd = drive.get(comp.get(inst), {}).get(pn, rmed)
+        for q in allnets[i][1:]:
+            cp += cells.cap(q[0])
         lb = rs if how in 'EHBT' else max(hp, -(-2 * ms // 3))
-        out.append(dict(i=i, net=r[1], cls=r[2], k=k, hpwl=hp, mst=ms, rsmt=rs, how=how, lb=lb, steps=s2, cw=cw, cp=cp, rd=rd))
+        out.append(dict(i=i, net=r[1], cls=r[2], k=k, hpwl=hp, mst=ms, rsmt=rs, how=how, lb=lb, steps=steps2d(r2[r[1]], g),
+                        cw=wire_cap(r3[r[1]], g, g / 2000.0, C), cp=cp, rd=rd))
     if listing:
         keys = ['i', 'net', 'cls', 'k', 'hpwl', 'mst', 'rsmt', 'how', 'lb', 'steps', 'cw', 'cp', 'rd']
         with open(listing, 'w') as f:

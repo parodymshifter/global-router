@@ -26,8 +26,8 @@ sys.path.insert(0, HERE)
 import elmore_rows
 
 
-def route_nets(path, want):
-    """{net name: [(x1, y1, x2, y2)]} in DEF units for the nets named in `want` (2D projection; vias give x1 == x2, y1 == y2)."""
+def net_segments(path, want, read):
+    """{net name: [read(the words of a segment line)]} for the nets of a route file named in `want`."""
     out, name, segs = {}, None, None
     with open(path) as f:
         for line in f:
@@ -35,39 +35,43 @@ def route_nets(path, want):
             if s == '(':
                 segs = [] if name in want else None
             elif s == ')':
-                if segs is not None:
-                    out[name] = segs
+                out[name] = segs
                 name, segs = None, None
             elif s and name is None:
                 name = s
             elif segs is not None and s:
-                a = s.split()
-                segs.append((int(a[0]), int(a[1]), int(a[3]), int(a[4])))
-    return out
+                segs.append(read(s.split()))
+    return {n: v for n, v in out.items() if v is not None}
+
+
+def route_nets(path, want):
+    """{net name: [(x1, y1, x2, y2)]} in DEF units for the nets named in `want` (2D projection; vias give x1 == x2, y1 == y2)."""
+    return net_segments(path, want, lambda a: (int(a[0]), int(a[1]), int(a[3]), int(a[4])))
+
+
+def unit_steps(a, b):
+    """The steps (tile, next tile) of the straight run from tile a to tile b."""
+    dx = (b[0] > a[0]) - (b[0] < a[0])
+    dy = (b[1] > a[1]) - (b[1] < a[1])
+    p = a
+    while p != b:
+        q = p[0] + dx, p[1] + dy
+        yield p, q
+        p = q
 
 
 def graph(segs, g):
     """Adjacency over GCells from the route's segments (each planar segment is a straight run of GCells)."""
     adj = {}
-    def link(p, q):
-        """Joins the neighbours p and q."""
-        adj.setdefault(p, set()).add(q)
-        adj.setdefault(q, set()).add(p)
     for x1, y1, x2, y2 in segs:
         a, b = (x1 // g, y1 // g), (x2 // g, y2 // g)
         adj.setdefault(a, set())
         adj.setdefault(b, set())
-        if a == b:
-            continue
         if a[0] != b[0] and a[1] != b[1]:
             raise ValueError(f'diagonal segment {x1} {y1} {x2} {y2}')
-        dx = (b[0] > a[0]) - (b[0] < a[0])
-        dy = (b[1] > a[1]) - (b[1] < a[1])
-        p = a
-        while p != b:
-            q = p[0] + dx, p[1] + dy
-            link(p, q)
-            p = q
+        for p, q in unit_steps(a, b):
+            adj.setdefault(p, set()).add(q)
+            adj.setdefault(q, set()).add(p)
     return adj
 
 
@@ -84,69 +88,90 @@ def dists(adj, src):
     return d
 
 
-def measure(route, design_dir, slack_file, mode, top=None, listing=None):
-    """Measures the classed nets' trees: one row per net."""
+def design_file(design_dir, ext):
+    """The path of the design's file with this extension."""
     d = design_dir.rstrip('/')
-    name = os.path.basename(d)
-    allnets = {}
-    names = {}
-    # the .net's order gives the index; the name is the line before "("
-    with open(os.path.join(d, name + '.net')) as f:
-        i, prev = -1, None
+    return os.path.join(d, os.path.basename(d) + ext)
+
+
+def gcell_size(design_dir):
+    """The GCell's size in DEF units, from the .cap's third line."""
+    with open(design_file(design_dir, '.cap')) as f:
+        f.readline()
+        f.readline()
+        return int(float(f.readline().split()[0]))
+
+
+def net_names(path):
+    """The names of a .net file's nets in its order; a name is the line before "("."""
+    names, prev = [], None
+    with open(path) as f:
         for line in f:
             s = line.strip()
             if s == '(':
-                i += 1
-                names[i] = prev
+                names.append(prev)
             elif s:
                 prev = s
-    for i, pins in elmore_rows.nets(os.path.join(d, name + '.net')):
-        allnets[i] = pins
+    return names
+
+
+def net_slacks(allnets, slack_file, mode):
+    """{net index: slack}: the .net's own worst pin slack, the slack file's, or the smaller of both (mode min)."""
     file_slack = {}
     if slack_file != 'none':
         for line in open(slack_file):
             if line[0] != '#' and line.strip():
                 a = line.split()
                 file_slack[int(a[0])] = float(a[1])
-    if slack_file == 'none' or mode == 'min':
-        slack = {i: min(p[1] for p in pins) for i, pins in allnets.items() if pins}
-        for i, v in file_slack.items():
-            if i in slack and v < slack[i]:
-                slack[i] = v
-    else:
-        slack = file_slack
+    if slack_file != 'none' and mode != 'min':
+        return file_slack
+    slack = {i: min(p[1] for p in pins) for i, pins in allnets.items() if pins}
+    for i, v in file_slack.items():
+        if i in slack and v < slack[i]:
+            slack[i] = v
+    return slack
+
+
+def criticality(pins):
+    """Each sink's share of the net's negative slack; equal shares when none is negative."""
+    neg = [max(0.0, -p[1]) for p in pins[1:]]
+    tot = sum(neg)
+    return [v / tot for v in neg] if tot > 0 else [1.0 / len(neg)] * len(neg)
+
+
+def path_lengths(pins, segs, g):
+    """A net's criticality-weighted Manhattan and path lengths, its worst sink detour, and its sinks off the route."""
+    adj = graph(segs, g)
+    src = pins[0][2]
+    dd = dists(adj, src) if src in adj else {}
+    wpath = wman = worst = 0.0
+    missing = 0
+    for crit, p in zip(criticality(pins), pins[1:]):
+        m = abs(p[2][0] - src[0]) + abs(p[2][1] - src[1])
+        if p[2] not in dd:
+            missing += 1
+            continue
+        wpath += crit * dd[p[2]]
+        wman += crit * m
+        if m > 0:
+            worst = max(worst, dd[p[2]] / m - 1)
+    return wman, wpath, worst, missing
+
+
+def measure(route, design_dir, slack_file, mode, top=None, listing=None):
+    """Measures the classed nets' trees: one row per net."""
+    names = net_names(design_file(design_dir, '.net'))
+    allnets = dict(elmore_rows.nets(design_file(design_dir, '.net')))
+    slack = net_slacks(allnets, slack_file, mode)
     cls = elmore_rows.classes(slack)
-    with open(os.path.join(d, name + '.cap')) as f:
-        f.readline()
-        f.readline()
-        g = int(float(f.readline().split()[0]))
+    g = gcell_size(design_dir)
     order = sorted(cls, key=lambda i: slack[i])
-    want = {names[i] for i in order}
-    routes = route_nets(route, want)
+    routes = route_nets(route, {names[i] for i in order})
     rows = []
     for i in order:
         pins = allnets[i]
-        if len(pins) < 2 or names[i] not in routes:
-            continue
-        adj = graph(routes[names[i]], g)
-        src = pins[0][2]
-        dd = dists(adj, src) if src in adj else {}
-        neg = [max(0.0, -p[1]) for p in pins[1:]]
-        tot = sum(neg)
-        crit = [v / tot for v in neg] if tot > 0 else [1.0 / len(neg)] * len(neg)
-        wpath = wman = 0.0
-        missing = 0
-        worst = 0.0
-        for k, p in enumerate(pins[1:]):
-            m = abs(p[2][0] - src[0]) + abs(p[2][1] - src[1])
-            if p[2] not in dd:
-                missing += 1
-                continue
-            wpath += crit[k] * dd[p[2]]
-            wman += crit[k] * m
-            if m > 0:
-                worst = max(worst, dd[p[2]] / m - 1)
-        rows.append((i, names[i], cls[i], slack[i], len(pins) - 1, wman, wpath, worst, missing))
+        if len(pins) >= 2 and names[i] in routes:
+            rows.append((i, names[i], cls[i], slack[i], len(pins) - 1, *path_lengths(pins, routes[names[i]], g)))
     if listing:
         with open(listing, 'w') as f:
             f.write('index\tnet\tclass\tslack\tsinks\tcrit_manhattan\tcrit_path\tworst_sink_detour\tsinks_off_route\n')
@@ -156,29 +181,13 @@ def measure(route, design_dir, slack_file, mode, top=None, listing=None):
 
 def route_nets3(path, want):
     """{net name: [(x1, y1, l1, x2, y2, l2)]}, DEF units and 0-based layers (metal1 = 0), for the nets in `want`."""
-    out, name, segs = {}, None, None
-    with open(path) as f:
-        for line in f:
-            s = line.strip()
-            if s == '(':
-                segs = [] if name in want else None
-            elif s == ')':
-                if segs is not None:
-                    out[name] = segs
-                name, segs = None, None
-            elif s and name is None:
-                name = s
-            elif segs is not None and s:
-                a = s.split()
-                segs.append((int(a[0]), int(a[1]), int(a[2][5:]) - 1, int(a[3]), int(a[4]), int(a[5][5:]) - 1))
-    return out
+    return net_segments(path, want, lambda a: (int(a[0]), int(a[1]), int(a[2][5:]) - 1, int(a[3]), int(a[4]), int(a[5][5:]) - 1))
 
 
-def elmore_net(segs, g, um, R, C, rdrv, drv, sinks):
-    """The routed tree's Elmore delay to each sink, split as (driver term R_drv x C_total, wire path term, planar steps on
-    the path). segs in DEF units; drv and sinks are ((gx, gy), layer, pin cap fF) -- a sink's cap is placed at its node.
-    Planar steps cost R_l x um and C_l x um on their layer; vias cost nothing (the model elmore_rows.py uses)."""
+def rc_graph(segs, g, um, R, C):
+    """The route as a graph over (GCell, layer): {node: [(neighbour, resistance, capacitance)]}."""
     adj = {}
+
     def link(p, q, r, c):
         """Joins p and q by an edge of resistance r and capacitance c."""
         adj.setdefault(p, []).append((q, r, c))
@@ -192,38 +201,48 @@ def elmore_net(segs, g, um, R, C, rdrv, drv, sinks):
             continue
         if l1 != l2 or (a[0] != b[0] and a[1] != b[1]):
             raise ValueError(f'bad segment {x1} {y1} {l1} {x2} {y2} {l2}')
-        dx = (b[0] > a[0]) - (b[0] < a[0])
-        dy = (b[1] > a[1]) - (b[1] < a[1])
-        p = a
-        while p != b:
-            q = p[0] + dx, p[1] + dy
+        for p, q in unit_steps(a, b):
             link((p[0], p[1], l1), (q[0], q[1], l1), R[l1] * um, C[l1] * um)
-            p = q
-    def node(pt, layer):
-        """The graph node of a pin: on its layer, else the lowest at its GCell; None if there is none."""
-        if (pt[0], pt[1], layer) in adj:
-            return pt[0], pt[1], layer
-        here = sorted(n for n in adj if n[0] == pt[0] and n[1] == pt[1])
-        return here[0] if here else None
-    root = node(*drv[:2])
-    if root is None:
-        return None
+    return adj
+
+
+def pin_node(adj, pt, layer):
+    """The graph node of a pin: on its layer, else the lowest at its GCell; None if there is none."""
+    if (pt[0], pt[1], layer) in adj:
+        return pt[0], pt[1], layer
+    return min((n for n in adj if n[0] == pt[0] and n[1] == pt[1]), default=None)
+
+
+def rooted(adj, root):
+    """The tree seen from its root: (each node's parent, the resistance and capacitance of the edge to it, the nodes in
+    breadth-first order)."""
     parent, edge, order = {root: None}, {root: (0.0, 0.0)}, [root]
     for p in order:
         for q, r, c in adj[p]:
             if q not in parent:
                 parent[q], edge[q] = p, (r, c)
                 order.append(q)
+    return parent, edge, order
+
+
+def elmore_net(segs, g, um, R, C, rdrv, drv, sinks):
+    """The routed tree's Elmore delay to each sink, split as (driver term R_drv x C_total, wire path term, planar steps on
+    the path). segs in DEF units; drv and sinks are ((gx, gy), layer, pin cap fF) -- a sink's cap is placed at its node.
+    Planar steps cost R_l x um and C_l x um on their layer; vias cost nothing (the model elmore_rows.py uses)."""
+    adj = rc_graph(segs, g, um, R, C)
+    root = pin_node(adj, *drv[:2])
+    if root is None:
+        return None
+    parent, edge, order = rooted(adj, root)
     below = {n: 0.0 for n in order}
     sink_nodes = []
     for s in sinks:
-        n = node(s[0], s[1])
+        n = pin_node(adj, s[0], s[1])
         sink_nodes.append(n if n in parent else None)
         if n in parent:
             below[n] += s[2]
-    for n in reversed(order):
-        if parent[n] is not None:
-            below[parent[n]] += below[n] + edge[n][1]
+    for n in reversed(order[1:]):
+        below[parent[n]] += below[n] + edge[n][1]
     delay, steps = {root: 0.0}, {root: 0}
     for n in order[1:]:
         r, c = edge[n]
@@ -233,64 +252,64 @@ def elmore_net(segs, g, um, R, C, rdrv, drv, sinks):
     return [(drv_term, delay[n], steps[n]) if n is not None else None for n in sink_nodes]
 
 
+class Cells:
+    """The electrical side of a design's pins, by the cell each belongs to: "instance/pin" names as in the .net."""
+
+    def __init__(self, design_dir, lib=elmore_rows.LIBERTY):
+        """Reads the library and the design's components."""
+        self.drives, self.caps = elmore_rows.liberty(lib)
+        self.comp = elmore_rows.components(design_file(design_dir, '.def'))
+
+    def look_up(self, table, pin, default):
+        """The table's value for the pin's cell and pin name, or the default."""
+        inst, _, p = pin.rpartition('/')
+        return table.get(self.comp.get(inst), {}).get(p, default)
+
+    def cap(self, pin):
+        """An input pin's capacitance in fF; 1.5 if the library has none."""
+        return self.look_up(self.caps, pin, 1.5)
+
+    def drivers(self, pins):
+        """The drive resistance in kOhm of each pin; the median of the known ones where the library has none."""
+        found = [self.look_up(self.drives, p, None) for p in pins]
+        known = sorted(v for v in found if v is not None)
+        median = known[len(known) // 2] if known else 2.0
+        return [median if v is None else v for v in found]
+
+
+def weighted_terms(pins, res):
+    """A net's criticality-weighted driver and path terms and the bound (see elmore_split), from elmore_net's result."""
+    src = pins[0][2]
+    dt = pt = bound = 0.0
+    for crit, p, s in zip(criticality(pins), pins[1:], res):
+        if s is None:
+            continue
+        m = abs(p[2][0] - src[0]) + abs(p[2][1] - src[1])
+        dt += crit * s[0]
+        pt += crit * s[1]
+        if s[2] > 0:
+            bound += crit * s[1] * max(0.0, 1.0 - m / s[2])
+    return dt, pt, bound
+
+
 def elmore_split(route, design_dir, slack_file, mode, lib=elmore_rows.LIBERTY):
     """Per classed net with 2+ sinks: criticality-weighted driver term, path term, and the path term's share that a
     Manhattan-length path would remove (path x (1 - manhattan / planar steps)) -- an upper bound on what a shallower
     tree could gain from path length alone, before the extra wire it costs."""
-    d = design_dir.rstrip('/')
-    name = os.path.basename(d)
-    rows = measure(route, design_dir, slack_file, mode)
-    multi = [r for r in rows if r[4] > 1]
-    allnets = dict(elmore_rows.nets(os.path.join(d, name + '.net')))
-    layers = {}
-    for i, pins in elmore_rows.nets_layers(os.path.join(d, name + '.net')):
-        layers[i] = pins
+    multi = [r for r in measure(route, design_dir, slack_file, mode) if r[4] > 1]
+    allnets = dict(elmore_rows.nets(design_file(design_dir, '.net')))
+    layers = dict(elmore_rows.nets_layers(design_file(design_dir, '.net')))
     R, C = elmore_rows.layer_rc()
-    drive, caps = elmore_rows.liberty(lib)
-    comp = elmore_rows.components(os.path.join(d, name + '.def'))
-    with open(os.path.join(d, name + '.cap')) as f:
-        f.readline()
-        f.readline()
-        g = int(float(f.readline().split()[0]))
-    um = g / 2000.0
+    cells = Cells(design_dir, lib)
+    g = gcell_size(design_dir)
     routes = route_nets3(route, {r[1] for r in multi})
-    known = []
-    per = []
-    for r in multi:
-        i = r[0]
-        pins = allnets[i]
-        inst, _, p = pins[0][0].rpartition('/')
-        rd = drive.get(comp.get(inst), {}).get(p)
-        if rd is not None:
-            known.append(rd)
-        per.append((r, rd))
-    rmed = sorted(known)[len(known) // 2] if known else 2.0
     out = []
-    for r, rd in per:
-        i = r[0]
-        pins = allnets[i]
-        lay = layers[i]
-        sinks = []
-        for k, q in enumerate(pins[1:], 1):
-            inst, _, pn = q[0].rpartition('/')
-            sinks.append((q[2], lay[k], caps.get(comp.get(inst), {}).get(pn, 1.5)))
-        res = elmore_net(routes[r[1]], g, um, R, C, rd if rd is not None else rmed, (pins[0][2], lay[0]), sinks)
-        if res is None:
-            continue
-        neg = [max(0.0, -q[1]) for q in pins[1:]]
-        tot = sum(neg)
-        crit = [v / tot for v in neg] if tot > 0 else [1.0 / len(neg)] * len(neg)
-        src = pins[0][2]
-        dt = pt = bound = 0.0
-        for k, s in enumerate(res):
-            if s is None:
-                continue
-            m = abs(pins[k + 1][2][0] - src[0]) + abs(pins[k + 1][2][1] - src[1])
-            dt += crit[k] * s[0]
-            pt += crit[k] * s[1]
-            if s[2] > 0:
-                bound += crit[k] * s[1] * max(0.0, 1.0 - m / s[2])
-        out.append((r, dt, pt, bound))
+    for r, rd in zip(multi, cells.drivers([allnets[r[0]][0][0] for r in multi])):
+        pins, lay = allnets[r[0]], layers[r[0]]
+        sinks = [(q[2], ln, cells.cap(q[0])) for q, ln in zip(pins[1:], lay[1:])]
+        res = elmore_net(routes[r[1]], g, g / 2000.0, R, C, rd, (pins[0][2], lay[0]), sinks)
+        if res is not None:
+            out.append((r, *weighted_terms(pins, res)))
     return out
 
 

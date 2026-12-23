@@ -67,40 +67,47 @@ def osc_shares(dump):
     return rounds, out
 
 
+def read_variant(base, parent, var):
+    """One variant's row: its summary and log beside its parent's."""
+    v, p = kv(base + '.summary'), kv(P124 + parent + '.summary')
+    err = open(base + '.stderr', errors='replace').read() if os.path.exists(base + '.stderr') else ''
+    kept = 'B' if 'kept B' in err else ('A' if 'kept A' in err else '?')
+    pf = re.findall(r'late-stage portfolio: variant (\d) \((.*?)\): .*?then 2D overflow (\d+), wire \d+(  <- kept)?', err)
+    dump = base + '.dump.' + ('A0' if pf else 'A') + '.txt'
+    return dict(parent=parent, var=var, of=int(v.get('of', -1)), eval_of=v.get('eval_of'),
+                wl=int(v.get('wl', 0)), pwl=int(p.get('wl', 0) or 0), d2=v.get('2d'), pd2=p.get('2d'),
+                t=stage_total(base + '.stderr'), pt=stage_total(P124 + parent + '.stderr'), kept=kept,
+                pf=pf, osc=osc_shares(dump))
+
+
+def print_row(r):
+    """Prints one variant's line of the table."""
+    wl = f'{100 * (r["wl"] / r["pwl"] - 1):+.1f}%' if r['pwl'] else '?'
+    tm = f'{r["t"]:.0f}s vs {r["pt"]:.0f}s' if r['t'] and r['pt'] else '?'
+    pf = ' / '.join(x[2] for x in r['pf']) + (' -> ' + next((x[1] for x in r['pf'] if x[3]), '?')) if r['pf'] else '-'
+    osc = '-'
+    if r['osc']:
+        rounds, sh = r['osc']
+        osc = ' / '.join('-' if x is None else f'{x:.2f}' for x in sh) + f' ({rounds} rounds)'
+    print(f'{r["parent"]:9s} {r["var"]:7s} {r["of"]:8d} {wl:>14s} {r["d2"]!s:>7s} {tm:>15s} {r["kept"]:>4s}  '
+          f'{pf:45s} {osc}')
+
+
 def main():
     """Prints the table of variants beside their parents."""
     rows = []
     for d in sys.argv[1:]:
         for s in sorted(glob.glob(os.path.join(d, '*.summary'))):
             base = s[:-len('.summary')]
-            name = os.path.basename(base)
-            m = re.match(r'p\d+_([a-z]+\d)_(\w+)$', name)
-            if not m:
-                continue
-            parent, var = m.group(1), m.group(2)
-            v, p = kv(s), kv(P124 + parent + '.summary')
-            err = open(base + '.stderr', errors='replace').read() if os.path.exists(base + '.stderr') else ''
-            kept = 'B' if 'kept B' in err else ('A' if 'kept A' in err else '?')
-            pf = re.findall(r'late-stage portfolio: variant (\d) \((.*?)\): .*?then 2D overflow (\d+), wire \d+(  <- kept)?', err)
-            dump = base + '.dump.' + ('A0' if pf else 'A') + '.txt'
-            rows.append(dict(parent=parent, var=var, of=int(v.get('of', -1)), eval_of=v.get('eval_of'),
-                             wl=int(v.get('wl', 0)), pwl=int(p.get('wl', 0) or 0), d2=v.get('2d'), pd2=p.get('2d'),
-                             t=stage_total(base + '.stderr'), pt=stage_total(P124 + parent + '.stderr'), kept=kept,
-                             pf=pf, osc=osc_shares(dump)))
+            m = re.match(r'p\d+_([a-z]+\d)_(\w+)$', os.path.basename(base))
+            if m:
+                rows.append(read_variant(base, m.group(1), m.group(2)))
     order = {'g95': 0, 'h85': 1, 'g90': 2, 'h70': 3, 'g85': 4, 'g80': 5}
     rows.sort(key=lambda r: (r['parent'], order.get(r['var'], 9)))
     print(f'{"design":9s} {"variant":7s} {"overflow":>8s} {"wire vs parent":>14s} {"2D in":>7s} {"time vs parent":>15s} '
           f'{"path":>4s}  portfolio (own / lagr .05 / .2 / 1 -> kept)   oscillating first / last window')
     for r in rows:
-        wl = f'{100 * (r["wl"] / r["pwl"] - 1):+.1f}%' if r['pwl'] else '?'
-        tm = f'{r["t"]:.0f}s vs {r["pt"]:.0f}s' if r['t'] and r['pt'] else '?'
-        pf = ' / '.join(x[2] for x in r['pf']) + (' -> ' + next((x[1] for x in r['pf'] if x[3]), '?')) if r['pf'] else '-'
-        osc = '-'
-        if r['osc']:
-            rounds, sh = r['osc']
-            osc = ' / '.join('-' if x is None else f'{x:.2f}' for x in sh) + f' ({rounds} rounds)'
-        print(f'{r["parent"]:9s} {r["var"]:7s} {r["of"]:8d} {wl:>14s} {r["d2"]!s:>7s} {tm:>15s} {r["kept"]:>4s}  '
-              f'{pf:45s} {osc}')
+        print_row(r)
 
 
 if __name__ == '__main__':

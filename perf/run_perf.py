@@ -50,9 +50,9 @@ def cpu_model():
     """The processor's name."""
     try:
         with open("/proc/cpuinfo") as f:
-            for line in f:
-                if line.lower().startswith(("model name", "hardware", "cpu model")):
-                    return line.split(":", 1)[1].strip()
+            found = [line for line in f if line.lower().startswith(("model name", "hardware", "cpu model"))]
+        if found:
+            return found[0].split(":", 1)[1].strip()
     except OSError:
         pass
     return platform.processor() or platform.machine()
@@ -76,8 +76,8 @@ def parse_verify(text):
     }
 
 
-def main():
-    """The command line: builds, runs and checks the router, then writes the results."""
+def parse_args():
+    """The command line."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--router", default="pd39route")
     ap.add_argument("--out", default=os.path.join(ROOT, "perf", "out"))
@@ -85,13 +85,11 @@ def main():
     ap.add_argument("--cxx", default=os.environ.get("CXX", "g++"))
     ap.add_argument("--env-file", default=os.path.join(ROOT, "gr", "standard.env"))
     ap.add_argument("--skip-build", action="store_true")
-    a = ap.parse_args()
+    return ap.parse_args()
 
-    os.makedirs(a.out, exist_ok=True)
-    router = os.path.join(a.out, a.router)
-    verify = os.path.join(a.out, "gr_verify")
-    design = os.path.join(a.out, "synth.gr")
 
+def prepare(a, router, verify, design):
+    """Builds the router and the verifier (unless --skip-build) and writes the design."""
     if not a.skip_build:
         flags = ["-std=c++17", "-O2", "-Wall", "-Wextra", "-ffp-contract=off", "-pthread"]
         sh([a.cxx, *flags, "-o", router, os.path.join(ROOT, "gr", a.router + ".cpp")])
@@ -99,34 +97,44 @@ def main():
     with open(design, "w") as f:
         sh([sys.executable, os.path.join(ROOT, "perf", "gen_synth.py")], stdout=f)
 
-    # Part 258: the settings file through gr/settings_env.py and an environment built from nothing, sealed -- nothing
-    # from the launching shell reaches the router. Bound the work so the job finishes in about a minute.
+
+def router_env(env_file):
+    """Part 258: the settings file through gr/settings_env.py and an environment built from nothing, sealed -- nothing
+    from the launching shell reaches the router. Bounds the work so the job finishes in about a minute."""
     sys.path.insert(0, os.path.join(ROOT, "gr"))
     import settings_env
-    settings, _, _ = settings_env.resolve(["@" + os.path.abspath(a.env_file)],
+    settings, _, _ = settings_env.resolve(["@" + os.path.abspath(env_file)],
                                           explicit=[("run_perf.py", [("VROUTE_FAST_ROUNDS", "12"), ("VROUTE_SLOW_ROUNDS", "12")])])
-    env = settings_env.clean_env(settings)
+    return settings_env.clean_env(settings)
 
-    runs = []
-    for i in range(a.repeat):
-        route = os.path.join(a.out, "synth.%d.route" % i)
-        rc, wall, cpu, rss = timed_run([router, design, route], env, os.path.join(a.out, "run%d.log" % i))
-        if rc != 0:
-            print("router exited with status", rc, file=sys.stderr)
-        v = subprocess.run([verify, design, route], capture_output=True, text=True).stdout
-        with open(os.path.join(a.out, "verify%d.txt" % i), "w") as f:
-            f.write(v)
-        r = {"exit": rc, "wall_s": round(wall, 3), "cpu_s": round(cpu, 3), "rss_mb": round(rss, 1)}
-        r.update(parse_verify(v))
-        runs.append(r)
-        print("run %d: %s" % (i, json.dumps(r)), flush=True)
 
-    best = min(runs, key=lambda r: r["cpu_s"])
+def one_run(i, a, router, verify, design, env):
+    """Routes and verifies the design once; the run's figures."""
+    route = os.path.join(a.out, "synth.%d.route" % i)
+    rc, wall, cpu, rss = timed_run([router, design, route], env, os.path.join(a.out, "run%d.log" % i))
+    if rc != 0:
+        print("router exited with status", rc, file=sys.stderr)
+    v = subprocess.run([verify, design, route], capture_output=True, text=True).stdout
+    with open(os.path.join(a.out, "verify%d.txt" % i), "w") as f:
+        f.write(v)
+    r = {"exit": rc, "wall_s": round(wall, 3), "cpu_s": round(cpu, 3), "rss_mb": round(rss, 1)}
+    r.update(parse_verify(v))
+    print("run %d: %s" % (i, json.dumps(r)), flush=True)
+    return r
+
+
+def main():
+    """The command line: builds, runs and checks the router, then writes the results."""
+    a = parse_args()
+    os.makedirs(a.out, exist_ok=True)
+    router, verify, design = (os.path.join(a.out, f) for f in (a.router, "gr_verify", "synth.gr"))
+    prepare(a, router, verify, design)
+    env = router_env(a.env_file)
+    runs = [one_run(i, a, router, verify, design, env) for i in range(a.repeat)]
     legal = all(
         r["exit"] == 0 and all(r[k] == 0 for k in ("malformed", "out_of_bounds", "disconnected", "incomplete", "unrouted"))
         for r in runs
     )
-    repeatable = len({(r["overflow"], r["wirelength"]) for r in runs}) == 1
     result = {
         "router": a.router,
         "platform": platform.platform(),
@@ -134,8 +142,8 @@ def main():
         "compiler": subprocess.run([a.cxx, "--version"], capture_output=True, text=True).stdout.splitlines()[0],
         "design": "synthetic 90x90x4, 3500 nets (perf/gen_synth.py defaults)",
         "legal": legal,
-        "repeatable": repeatable,
-        "best": best,
+        "repeatable": len({(r["overflow"], r["wirelength"]) for r in runs}) == 1,
+        "best": min(runs, key=lambda r: r["cpu_s"]),
         "runs": runs,
     }
     with open(os.path.join(a.out, "results.json"), "w") as f:

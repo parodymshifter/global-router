@@ -220,64 +220,50 @@ def record_line(p):
             f"{p['settings_count']} settings sha256 {p['settings_sha256'][:16]}")
 
 
-def main(argv):
-    """The command line (see the top of the file)."""
-    if argv[:1] == ['--selftest']:
-        return selftest()
-    if argv[:1] == ['run']:
-        if '--' not in argv or argv.index('--') == len(argv) - 1:
-            print('settings_env.py: run ITEM... -- COMMAND...', file=sys.stderr)
-            return 2
-        cut = argv.index('--')
-        try:
-            final, _, replaced = resolve(argv[1:cut])
-            env = clean_env(final)
-        except Clash as e:
-            print(f'settings_env.py: {e}', file=sys.stderr)
-            return 2
-        for line in notes(replaced):
-            print(line, file=sys.stderr)
-        import shutil
-        cmd = argv[cut + 1:]
-        router = next((c for c in cmd if 'route' in os.path.basename(c) and os.path.isfile(c)), None)
-        if router:
-            print(record_line(provenance(router, argv[1:cut], final)), file=sys.stderr)
-        exe = cmd[0] if os.sep in cmd[0] else shutil.which(cmd[0], path=env.get('PATH'))
-        if not exe:
-            print(f'settings_env.py: {cmd[0]} not found', file=sys.stderr)
-            return 127
-        os.execve(exe, cmd, env)
-    if not argv or argv[0] not in ('env', 'settings', 'record'):
-        print(__doc__.split('\n\n')[4] if len(__doc__.split('\n\n')) > 4 else __doc__, file=sys.stderr)
-        return 2
-    mode, rest = argv[0], argv[1:]
-    log = None
-    if rest[:1] == ['--log']:
-        if len(rest) < 2:
-            print('settings_env.py: --log needs a file', file=sys.stderr)
-            return 2
-        log, rest = rest[1], rest[2:]
-    router = None
-    if rest[:1] == ['--router']:
-        if len(rest) < 2:
-            print('settings_env.py: --router needs a path', file=sys.stderr)
-            return 2
-        router, rest = rest[1], rest[2:]
+class Usage(Exception):
+    """A command line that cannot be carried out; its text says why."""
+
+
+def run_command(items, cmd):
+    """Runs a command in an environment made of the settings only (this process becomes the command)."""
+    import shutil
+    final, _, replaced = resolve(items)
+    env = clean_env(final)
+    for line in notes(replaced):
+        print(line, file=sys.stderr)
+    router = next((c for c in cmd if 'route' in os.path.basename(c) and os.path.isfile(c)), None)
+    if router:
+        print(record_line(provenance(router, items, final)), file=sys.stderr)
+    exe = cmd[0] if os.sep in cmd[0] else shutil.which(cmd[0], path=env.get('PATH'))
+    if not exe:
+        print(f'settings_env.py: {cmd[0]} not found', file=sys.stderr)
+        return 127
+    os.execve(exe, cmd, env)
+
+
+def take_option(rest, name, needs):
+    """The value of an option if it comes first in rest, else None; and the words after it."""
+    if rest[:1] != [name]:
+        return None, rest
+    if len(rest) < 2:
+        raise Usage(f'{name} needs {needs}')
+    return rest[1], rest[2:]
+
+
+def print_settings(mode, rest):
+    """The modes env, settings and record: prints the resolved settings, or the record line alone."""
+    log, rest = take_option(rest, '--log', 'a file')
+    router, rest = take_option(rest, '--router', 'a path')
     if mode == 'record' and not router:
-        print('settings_env.py: record needs --router PATH', file=sys.stderr)
-        return 2
-    try:
-        final, _, replaced = resolve(rest)
-        lines = notes(replaced)
-        if router:
-            lines.append(record_line(provenance(router, rest, final)))
-        if mode == 'record':
-            print(lines[-1])
-            return 0
-        out = clean_env(final) if mode == 'env' else final
-    except Clash as e:
-        print(f'settings_env.py: {e}', file=sys.stderr)
-        return 2
+        raise Usage('record needs --router PATH')
+    final, _, replaced = resolve(rest)
+    lines = notes(replaced)
+    if router:
+        lines.append(record_line(provenance(router, rest, final)))
+    if mode == 'record':
+        print(lines[-1])
+        return 0
+    out = clean_env(final) if mode == 'env' else final
     if log:
         with open(log, 'a') as f:
             f.writelines(line + '\n' for line in lines)
@@ -286,10 +272,28 @@ def main(argv):
             print(line, file=sys.stderr)
     for k, v in out.items():
         if '\n' in v:
-            print(f'settings_env.py: {k} holds a newline', file=sys.stderr)
-            return 2
+            raise Usage(f'{k} holds a newline')
         print(f'{k}={v}')
     return 0
+
+
+def main(argv):
+    """The command line (see the top of the file)."""
+    if argv[:1] == ['--selftest']:
+        return selftest()
+    try:
+        if argv[:1] == ['run']:
+            if '--' not in argv or argv.index('--') == len(argv) - 1:
+                raise Usage('run ITEM... -- COMMAND...')
+            cut = argv.index('--')
+            return run_command(argv[1:cut], argv[cut + 1:])
+        if argv and argv[0] in ('env', 'settings', 'record'):
+            return print_settings(argv[0], argv[1:])
+    except (Clash, Usage) as e:
+        print(f'settings_env.py: {e}', file=sys.stderr)
+        return 2
+    print(__doc__.split('\n\n')[4] if len(__doc__.split('\n\n')) > 4 else __doc__, file=sys.stderr)
+    return 2
 
 
 class Checker:

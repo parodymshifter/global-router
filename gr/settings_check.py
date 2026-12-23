@@ -20,62 +20,83 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
-def main():
-    """Checks the settings table against the router's source and the settings files."""
-    stem = sys.argv[1] if len(sys.argv) > 1 else 'pd39route'
-    # the router's source: its .cpp and the parts split out of it (Part 216, R3: <stem without 'route'>_run.h, _selftest.h)
-    # (Part 286: the parts are several files each, <stem without 'route'>_run*.h and _selftest*.h; the settings table's own
-    # headers, <stem without 'route'>_settings*.h, are read apart below)
+def source_files(stem):
+    """The router's source: its .cpp and the parts split out of it (Parts 216 and 286: <stem without 'route'>_*.h); the
+    settings table's own headers, <stem without 'route'>_settings*.h, are read apart."""
     prefix = stem.replace('route', '') + '_'
-    parts = [stem + '.cpp'] + sorted(f for f in os.listdir(HERE) if f.startswith(prefix) and f.endswith('.h')
-                                     and not f.startswith(prefix + 'settings'))
+    return [stem + '.cpp'] + sorted(f for f in os.listdir(HERE) if f.startswith(prefix) and f.endswith('.h')
+                                    and not f.startswith(prefix + 'settings'))
+
+
+def names_read(parts):
+    """Every setting name the router's source quotes, and every GR_ name its headers read."""
     src = '\n'.join(open(os.path.join(HERE, f)).read() for f in parts)
-    head = open(os.path.join(HERE, 'pd39_settings.h')).read()
     # the registry's own self-test feeds made-up names (misspellings, other prefixes) on purpose
     # (Part 286: the test is a driver and its parts, every function named testSettingsRegistry...)
     src = re.sub(r'^(?:template <[^>\n]*> )?void testSettingsRegistry\w*\([^\n]*\{\n.*?^\}\n', '', src, flags=re.S | re.M)
-    table = re.findall(r'^\s*\{"([A-Z][A-Z0-9_]*)", Kind::(\w+), "', head, re.MULTILINE)
-    names = [n for n, _ in table]
     used = set(re.findall(r'"([A-Z][A-Z0-9]*ROUTE_[A-Z0-9_]+)"', src))
     used |= set(re.findall(r'settings::get\("(GR_[A-Z0-9_]+)"\)', src))  # Part 258: GR_SETTINGS_SEAL
-    for f in [f for f in glob.glob(os.path.join(HERE, '*.h')) + glob.glob(os.path.join(HERE, 'gpu', '*')) if os.path.isfile(f)]:
-        if os.path.basename(f) != 'pd39_settings.h':
+    for f in glob.glob(os.path.join(HERE, '*.h')) + glob.glob(os.path.join(HERE, 'gpu', '*')):
+        if os.path.isfile(f) and os.path.basename(f) != 'pd39_settings.h':
             used |= {n for n in re.findall(r'getenv\("([A-Z0-9_]+)"\)', open(f, errors='replace').read())
                      if n.startswith('GR_')}
+    return used
+
+
+def table_problems(stem, parts, names, used):
+    """What is wrong with the table's names against those the source reads, and direct getenv calls."""
     bad = []
     if names != sorted(names, key=lambda s: s.encode()) or len(set(names)) != len(names):
         bad.append('the table is not sorted in byte order, or repeats a name')
-    for n in sorted(used - set(names)):
-        bad.append(f'{n} is read by {stem} but not in the table')
-    for n in sorted(set(names) - used):
-        bad.append(f'{n} is in the table but {stem} does not read it')
+    bad += [f'{n} is read by {stem} but not in the table' for n in sorted(used - set(names))]
+    bad += [f'{n} is in the table but {stem} does not read it' for n in sorted(set(names) - used)]
     for f in parts:
         direct = [i + 1 for i, line in enumerate(open(os.path.join(HERE, f))) if 'std::getenv(' in line]
         if direct:
             bad.append(f'{f} reads std::getenv directly at lines {direct[:10]} (use settings::get)')
-    sys.path.insert(0, HERE)
+    return bad
+
+
+def env_problems(stem, names):
+    """Names set in the settings files that the table lacks, and files that cannot be read."""
     import settings_env  # Part 258: the one parser of settings files (it knows `override NAME=value` lines)
+    bad = []
     for f in sorted(glob.glob(os.path.join(HERE, '*.env'))):
         try:
-            for n, _, _, where in settings_env.parse_file(f):
-                if n not in names:
-                    bad.append(f'{where}: {n} is not a setting {stem} knows')
+            bad += [f'{where}: {n} is not a setting {stem} knows' for n, _, _, where in settings_env.parse_file(f)
+                    if n not in names]
         except settings_env.Clash as e:
             bad.append(str(e))
-    # 2026-11-26: every setting's default (kDefaults, same names in the same order) and SETTINGS.md generated from both
+    return bad
+
+
+def doc_problems(head, names):
+    """2026-11-26: every setting's default (kDefaults, same names in the same order), and SETTINGS.md, the glossary and
+    the HTML pages generated from the table."""
+    import docs_html
+    import settings_doc
+    bad = []
     dnames = re.findall(r'^\s*\{"([A-Z][A-Z0-9_]*)", "(?:[^"\\]|\\.)*"\},\s*$', head, re.MULTILINE)
     if dnames != names:
         bad.append('kDefaults does not list the same names as kTable in the same order')
-    sys.path.insert(0, HERE)
-    import settings_doc
     cur = open(settings_doc.OUT).read() if os.path.exists(settings_doc.OUT) else ''
     if cur != settings_doc.render():
         bad.append('SETTINGS.md is out of date (python3 gr/settings_doc.py rewrites it)')
-    for w in settings_doc.glossary_problems():
-        bad.append(f'gr/settings_glossary.md uses "{w}" but has no entry for it (give it its own plain-language entry)')
-    import docs_html
-    for page in docs_html.stale():
-        bad.append(f'{page} is out of date (python3 gr/docs_html.py rewrites it)')
+    bad += [f'gr/settings_glossary.md uses "{w}" but has no entry for it (give it its own plain-language entry)'
+            for w in settings_doc.glossary_problems()]
+    return bad + [f'{page} is out of date (python3 gr/docs_html.py rewrites it)' for page in docs_html.stale()]
+
+
+def main():
+    """Checks the settings table against the router's source and the settings files."""
+    stem = sys.argv[1] if len(sys.argv) > 1 else 'pd39route'
+    sys.path.insert(0, HERE)
+    parts = source_files(stem)
+    head = open(os.path.join(HERE, 'pd39_settings.h')).read()
+    table = re.findall(r'^\s*\{"([A-Z][A-Z0-9_]*)", Kind::(\w+), "', head, re.MULTILINE)
+    names = [n for n, _ in table]
+    used = names_read(parts)
+    bad = table_problems(stem, parts, names, used) + env_problems(stem, names) + doc_problems(head, names)
     for b in bad:
         print('FAIL', b)
     kinds = {}

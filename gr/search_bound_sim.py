@@ -160,7 +160,7 @@ def ring_bound(w, h, hc, vc, T):
 
 def heuristics(w, h, hc, vc, T, hs):
     """manh, colrow, ring as lists over nodes."""
-    return (*manh_colrow(w, h, hc, vc, T, hs), ring_bound(w, h, hc, vc, T))
+    return *manh_colrow(w, h, hc, vc, T, hs), ring_bound(w, h, hc, vc, T)
 
 
 def perimeter(w, h, hs, hstar, manh, T_):
