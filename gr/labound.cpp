@@ -52,25 +52,26 @@ const double kInf = 1e300;
 
 /// One net's 2D tree over unit tile edges, rooted.
 struct NetTree {
-  int net = -1;
+  int net = -1; ///< the net's index
   int demandH = 2;                  ///< demand of a wire: minimum width + spacing (all 2008 layers share spacing; checked at load)
   std::vector<int> nodeX, nodeY;    ///< each node's tile, x and y
   std::vector<int> parent;          ///< node -> parent node (-1 root)
   std::vector<int> parentEdge;      ///< node -> the 2D edge to its parent: index into the global edge list, -1 root
   std::vector<char> parentHoriz;    ///< node -> whether its parent edge is horizontal
-  std::vector<std::vector<int>> kids;
+  std::vector<std::vector<int>> kids; ///< each node's children (kids)
   std::vector<int> order;           ///< order of the nodes, root first (BFS)
   std::vector<int> pinLo, pinHi;    ///< node -> pin layer range (-1: no pin)
 };
 
+/// The layer assignment problem of a whole route.
 struct Problem {
-  int nl = 0;
+  int nl = 0; ///< the number of layers (nl)
   std::vector<int> hl, vl; ///< the horizontal (hl) and vertical (vl) layers
   /// a 2D edge id: h edges 0..nH-1 (x, y) -> y*(nx-1)+x, v edges nH + y*nx + x
   int nx = 0, ny = 0;
-  size_t nH = 0, nV = 0;
+  size_t nH = 0, nV = 0; ///< the number of horizontal (n h) and vertical (n v) 2D edges
   std::vector<int> capH, capV; ///< cap: capacity per (edge, layer): [edge * nl + l]
-  std::vector<NetTree> nets;
+  std::vector<NetTree> nets; ///< the nets' trees
   long long routeVias = 0; ///< the route file's own via count (its layer assignment)
 };
 
@@ -268,10 +269,11 @@ long long viasOf(const Problem &p, const NetTree &t, const std::vector<int> &cho
   return v;
 }
 
+/// The result of the bound.
 struct Result {
-  double lower = 0;
+  double lower = 0; ///< the best lower bound
   long long upper = LLONG_MAX; ///< upper bound: best feasible assignment found (or the route's)
-  int iters = 0;
+  int iters = 0; ///< iterations run (iters)
 };
 
 // A sequential primal: a feasible assignment from the prices: nets one at a time, each solved with the prices plus a near-prohibitive

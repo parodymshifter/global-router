@@ -10,30 +10,34 @@ namespace {
 const double kInf = std::numeric_limits<double>::infinity();
 const double kEps = 1e-11; // tie-break length on every edge: no zero-length cycles; corrected out of the bound
 
+/// The region's graph: its tiles joined by edges, and one node O for everything outside.
 struct Graph {
   int nNodes = 0; ///< region tiles, then O (index nNodes - 1)
+  /// An edge between two nodes.
   struct Edge {
-    int a, b;
-    double cap;
+    int a, b; ///< its end nodes, a and b
+    double cap; ///< its capacity (cap)
   };
-  std::vector<Edge> edges;
+  std::vector<Edge> edges; ///< the edges
   std::vector<std::vector<std::pair<int, int>>> adj; ///< adj, the adjacency: each node's neighbours, with the edge to each
   int w = 0;                                          ///< region width (for node coordinates)
   std::unordered_map<long long, int> gridEdge;        ///< (x, y, dir) of a chip edge -> its region edge (--seed)
   std::vector<std::array<int, 3>> edgeXY;             ///< region edge -> (x, y, dir) of its chip edge (--export)
   std::vector<std::vector<std::pair<int, int>>> adjIn; ///< Part 233: adj without O's edges (--fix-outside views)
+  /// The key of the edge leaving tile (x, y) in direction dir (0 right, 1 up).
   static long long key(int x, int y, int dir) { return (static_cast<long long>(y) << 32) | (x << 1) | dir; }
 };
 
+/// A net's terminals in the region (net terms).
 struct NetTerms {
   std::vector<int> terms; ///< terms, the terminals: distinct nodes, sorted
-  double demand;
-  std::string name;
+  double demand; ///< demand: what the net takes of each edge it uses
+  std::string name; ///< the net's name
   /// Part 233, --fix-outside: the net's outside wire is held fixed. Each connected piece of it that reaches the
   /// region is node G.nNodes + c of the net's own view of the graph (viewOf), joined to the region only through the
   /// chip edges the seed crosses there: cross = (region edge, piece c). Empty in the default (one free O) model.
   std::vector<std::pair<int, int>> cross;
-  int nComp = 0;
+  int nComp = 0; ///< the number of outside pieces (n comp)
   bool fixedOutside = false; ///< true for every net under --fix-outside, even one with no outside piece
 };
 
@@ -217,16 +221,17 @@ const Graph &viewOf(const Graph &G, const NetTerms &n, Graph &buf) {
 /// holding a pin are terminals beside its inside pin tiles. A net left with fewer than two terminals (wire that only
 /// passes through, or a detour out and back) keeps its region wire as fixed background load (bg, per region edge).
 struct Fixed {
-  std::vector<NetTerms> nets;
-  std::vector<std::vector<int>> seed;
-  std::vector<double> bg;
-  size_t touched = 0, background = 0, pieces = 0;
+  std::vector<NetTerms> nets; ///< the nets
+  std::vector<std::vector<int>> seed; ///< seed: per net, its region edges in the route file
+  std::vector<double> bg; ///< background load (bg) per region edge
+  size_t touched = 0, background = 0, pieces = 0; ///< nets with wire in the region (touched), nets turned into background, and outside pieces
 };
 /// The connected pieces of one net's wire outside the region (--fix-outside): a union-find over the outside tiles the
 /// wire passes through.
 struct OutsidePieces {
   std::unordered_map<long long, int> uf; ///< uf: outside tile -> union-find index
-  std::vector<int> par;
+  std::vector<int> par; ///< par: the union-find's parent of each piece
+  /// The key of tile (x, y) (tkey).
   static long long tkey(int x, int y) { return (static_cast<long long>(y) << 32) | static_cast<unsigned>(x); }
   /// The id (union-find index) of tile (x, y), made on first use.
   int id(int x, int y) {
@@ -248,8 +253,10 @@ struct OutsidePieces {
 /// Reads a route file for --fix-outside: one net's wire at a time, from its header line to the next.
 class FixedReader {
  public:
+  /// A fixed reader for the region r of design d.
   FixedReader(const Design &d, const Region &r, const Graph &G)
       : d_(d), r_(r), G_(G), O_(G.nNodes - 1), sp_(minSpacingOf(d.grid)) {}
+  /// Reads the route file at `path`.
   Fixed read(const std::string &path);
 
  private:
@@ -400,12 +407,13 @@ Fixed readFixed(const std::string &path, const Design &d, const Region &r, const
   return FixedReader(d, r, G).read(path);
 }
 
+/// Working storage (scratch) of the tree searches, kept between calls.
 struct Scratch {
-  std::vector<double> dp;
-  std::vector<int> back;
-  std::vector<double> dist;
-  std::vector<int> par;
-  std::vector<char> inTree;
+  std::vector<double> dp; ///< dp: least length per (terminal subset, node)
+  std::vector<int> back; ///< back: how each entry was reached
+  std::vector<double> dist; ///< distance (dist) of each node
+  std::vector<int> par; ///< parent (par) of each node
+  std::vector<char> inTree; ///< whether a node is in the tree
 };
 
 const int kBase = INT_MIN;

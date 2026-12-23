@@ -20,16 +20,17 @@ using gr_io::RoutingGrid;
 namespace rt {
 
 // ---- Part 130: difficulty predictors ----
+/// The extra predictors of difficulty (Part 130; see routability.cpp's header).
 struct Extra {
-  long long pins = 0, nets = 0, bigNets = 0, regions = 0, pvMax = 0, ppnMax = 0;
-  double pinDensity = 0, pinPerHTrack = 0, pinPerVTrack = 0, rowCv = 0, colCv = 0;
-  double ppnMean = 0, ppnMedian = 0, ppnP90 = 0, ppnP99 = 0, ppnSkew = 0, ppnShare2 = 0, ppnShare10 = 0;
-  double bigShare = 0, regionTop = 0;
-  double regCv[3] = {0, 0, 0}, regMaxMean[3] = {0, 0, 0}, regGini[3] = {0, 0, 0}, regSpan2[3] = {0, 0, 0};
-  double rsmtPerNet = 0, rsmtPerGcell = 0, rsmtPerTrack = 0, rsmtPerNetAll = 0;
-  double pvMean = 0, pvP99 = 0;
-  int layers = 0, layersH = 0, layersV = 0;
-  double tracksH = 0, tracksV = 0;
+  long long pins = 0, nets = 0, bigNets = 0, regions = 0, pvMax = 0, ppnMax = 0; ///< counts: pins, nets, big nets, regions; the most pins in one GCell (pv max) and on one net (ppn max)
+  double pinDensity = 0, pinPerHTrack = 0, pinPerVTrack = 0, rowCv = 0, colCv = 0; ///< pin density per GCell and per track, and how unevenly pins spread over rows and columns (row cv, col cv)
+  double ppnMean = 0, ppnMedian = 0, ppnP90 = 0, ppnP99 = 0, ppnSkew = 0, ppnShare2 = 0, ppnShare10 = 0; ///< pins per net (ppn): mean, median, percentiles, skewness, and the shares of nets with 2 and with 10 or more pins
+  double bigShare = 0, regionTop = 0; ///< the big nets' share, and the largest region's share of pins (region top)
+  double regCv[3] = {0, 0, 0}, regMaxMean[3] = {0, 0, 0}, regGini[3] = {0, 0, 0}, regSpan2[3] = {0, 0, 0}; ///< with the die cut into 4, 8 and 16 regions a side (reg): the pin densities' spread (cv), largest over mean, Gini index, and the share of nets in more than 2 regions (span2)
+  double rsmtPerNet = 0, rsmtPerGcell = 0, rsmtPerTrack = 0, rsmtPerNetAll = 0; ///< Steiner tree length (rsmt) per net, per GCell and per track, and per net with big nets included
+  double pvMean = 0, pvP99 = 0; ///< pins per GCell that holds any (pv): mean and 99th percentile
+  int layers = 0, layersH = 0, layersV = 0; ///< layers with capacity: all, horizontal (h) and vertical (v)
+  double tracksH = 0, tracksV = 0; ///< tracks per GCell, horizontal (h) and vertical (v)
 };
 
 double cv(const std::vector<double> &v) {
@@ -105,9 +106,9 @@ Adjacency primTree(const std::vector<Pt> &pts) {
 
 /** The best Steiner move at node u: the pair of tree neighbours whose median point shortens the tree the most. */
 struct SteinerMove {
-  long long gain = 0;
-  int a = -1, b = -1;
-  Pt point;
+  long long gain = 0; ///< the gain: how much shorter the tree gets
+  int a = -1, b = -1; ///< the two neighbours, a and b
+  Pt point; ///< the Steiner point to add
 };
 
 /** The best Steiner move: looks over every pair of u's tree neighbours for the largest gain from joining them through their median point. */
@@ -196,9 +197,9 @@ long long rsmtLength(std::vector<std::pair<int, int>> pts) {
 
 /** A routed net that is not "big": its distinct pin tiles, bounding box and pin count. */
 struct Kept {
-  std::vector<std::pair<int, int>> tiles;
-  int x0, y0, x1, y1;
-  long long pins;
+  std::vector<std::pair<int, int>> tiles; ///< its pin tiles
+  int x0, y0, x1, y1; ///< its pin box, (x0, y0) to (x1, y1)
+  long long pins; ///< its pin count
 };
 
 /** Tracks per direction (capacity over unit width, summed over layers) and the layers that carry capacity. */
@@ -240,11 +241,11 @@ void countTracks(const RoutingGrid &g, Extra &e, double &hTracks, double &vTrack
 
 /** What one pass over the nets collects: pins per tile, per row and column, pins per net, and the kept nets. */
 struct NetScan {
-  std::vector<long long> perTile;
-  std::vector<double> rows, cols, ppn;
-  std::vector<Kept> kept;
-  long long rsmtAll = 0, nAll = 0;
-  double keptRsmt = 0;
+  std::vector<long long> perTile; ///< pins per tile
+  std::vector<double> rows, cols, ppn; ///< pins per row, per column (cols) and per net (ppn)
+  std::vector<Kept> kept; ///< the nets kept
+  long long rsmtAll = 0, nAll = 0; ///< Steiner tree length of all nets (rsmt all), and their number (n all)
+  double keptRsmt = 0; ///< Steiner tree length of the kept nets (kept rsmt)
 };
 
 /** Builds a net's Kept record (pin tiles sorted and made distinct, bounding box) and counts its pins per tile. */

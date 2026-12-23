@@ -44,6 +44,7 @@ using gr_io::RoutingGrid;
 /// The tool's code (cd: cut detour).
 namespace cd {
 
+/// Usage of every 2D edge (usage 2D), with its capacity.
 struct Usage2D {
   std::vector<long long> hu, hc, vu, vc; ///< use (u) and capacity (c) per 2D edge, horizontal (hu, hc) and vertical (vu, vc): h index y*(nx-1)+x, v index y*nx+x
 };
@@ -75,9 +76,10 @@ Usage2D charge(std::istream &in, const Design &d) {
   return u;
 }
 
+/// The result: how far room is from the overflow.
 struct Result {
   std::vector<int> nearest, window; ///< nearest room and window, per overflowed edge; INT_MAX = none
-  long long overflowedEdges = 0, overflow = 0;
+  long long overflowedEdges = 0, overflow = 0; ///< the number of overflowed edges and their overflow
 };
 
 // One line: spare[i] = cap - use along it; returns, for each overflowed

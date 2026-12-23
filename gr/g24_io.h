@@ -62,36 +62,41 @@
 
 namespace g24 {
 
+/// A routing layer.
 struct Layer {
-  std::string name;
+  std::string name; ///< its name
   int dir = 0; ///< 0 horizontal, 1 vertical
-  double minLength = 0;
+  double minLength = 0; ///< its shortest allowed wire (min length)
 };
 
+/// The routing resources of an ISPD 2024 / 2025 design.
 struct Resources {
-  int nLayers = 0, xSize = 0, ySize = 0;
-  double unitLength = 0, unitVia = 0;
+  int nLayers = 0, xSize = 0, ySize = 0; ///< the number of layers (n layers), and the grid's size in GCells (x size, y size)
+  double unitLength = 0, unitVia = 0; ///< the cost of a unit of wire length and of a via (unit length, unit via)
   std::vector<double> overflowCost; ///< overflow cost per layer
   std::vector<long long> xPitch, yPitch; ///< the pitches (xPitch, yPitch) of the xSize-1 columns and ySize-1 rows of edges
-  std::vector<Layer> layers;
+  std::vector<Layer> layers; ///< the layers
   std::vector<double> cap; ///< (z * ySize + y) * xSize + x
   /// ISPD 2025 (Part 125): the .cap's PPA weights w1..w4 (WNS, TNS, power,
   /// overflow) when its second line has them; then solutions are written in
   /// DEF units, GCell (x, y) at (x * gcellDbu + gcellDbu / 2, ...).
   bool ppa = false;
-  double ppaWeight[4] = {0, 0, 0, 0};
-  long long gcellDbu = 0;
+  double ppaWeight[4] = {0, 0, 0, 0}; ///< the PPA weights w1..w4
+  long long gcellDbu = 0; ///< the GCell's size in DEF units (gcell dbu)
+  /// The capacity of GCell (x, y) on layer z.
   double capacity(int z, int x, int y) const {
     return cap[(static_cast<size_t>(z) * ySize + y) * xSize + x];
   }
 };
 
+/// An access point: a GCell where a pin can be reached.
 struct Access {
-  int x, y, z;
+  int x, y, z; ///< its GCell (x, y) and layer z
 };
+/// A net.
 struct Net {
-  std::string name;
-  std::vector<std::vector<Access>> pins;
+  std::string name; ///< its name
+  std::vector<std::vector<Access>> pins; ///< its pins, each a list of access points
   /// ISPD 2025 (Part 125): timing[i] is the value a 2025 .net gives after
   /// pin i's name (NaN for a pin without one); empty for ISPD 2024 nets.
   std::vector<float> timing;
@@ -338,6 +343,7 @@ inline bool parseAccessList(const std::string &l, size_t i, std::vector<Access> 
   return true;
 }
 
+/// The grammar of a .net file, line by line.
 class NetGrammar {
 public:
   /// One line (trailing whitespace already trimmed): 1 when `out` is complete (its ")"), 0 to go on, -1 on an
@@ -426,6 +432,7 @@ private:
     err = "line " + std::to_string(lineNo_) + ": " + what;
     return -1;
   }
+  /// The state: what the next line must be
   enum State { kName, kOpen, kPins } state_ = kName;
   long long lineNo_ = 0, nameLine_ = 0;
   std::vector<std::pair<Hash, long long>> names_;
@@ -437,6 +444,7 @@ private:
 /// netlists are 2 GB, with 120-character names); readNets is a loop over it.
 class NetStream {
 public:
+  /// A net stream over the open file in.
   explicit NetStream(std::istream &in) : in_(in) {}
   /// The next net into `out`; false at the end (err set on a format error; Part 155: NetGrammar's rules).
   bool next(Net &out, std::string &err) {
@@ -468,14 +476,17 @@ private:
 ///   - a line is what std::getline gives (up to '\n', which is dropped).
 class FastText {
 public:
+  /// A fast text reader with no file open.
   FastText() = default;
   FastText(const FastText &) = delete;
   FastText &operator=(const FastText &) = delete;
+  /// Closes the file (fast text's destructor).
   ~FastText() {
     if (f_) {
       std::fclose(f_);
     }
   }
+  /// Opens the file at `path`; false if it cannot be read.
   bool open(const std::string &path) {
     if (f_) { // a second open starts afresh (2026-11-24, code review F5: the old handle leaked)
       std::fclose(f_);
@@ -484,6 +495,7 @@ public:
     f_ = std::fopen(path.c_str(), "rb");
     return f_ != nullptr;
   }
+  /// Reads an integer (read int); false if there is none.
   bool readInt(long long &v) {
     skipSpace();
     int c = peek();
@@ -505,6 +517,7 @@ public:
     v = neg ? -r : r;
     return true;
   }
+  /// Reads an integer that must fit an int.
   bool readInt(int &v) {
     long long w;
     if (!readInt(w) || w < INT_MIN || w > INT_MAX) {
@@ -513,6 +526,7 @@ public:
     v = static_cast<int>(w);
     return true;
   }
+  /// Reads a decimal number (read double); false if there is none.
   bool readDouble(double &v) {
     skipSpace();
     char tok[64];
@@ -532,6 +546,7 @@ public:
     v = std::strtod(tok, &end);
     return end == tok + n;
   }
+  /// Reads one token, up to the next space; false at the end.
   bool readToken(std::string &t) {
     skipSpace();
     t.clear();
@@ -543,6 +558,7 @@ public:
     }
     return !t.empty();
   }
+  /// Reads one line without its end; false at the end of the file.
   bool getline(std::string &line) {
     line.clear();
     bool any = false;
@@ -599,7 +615,7 @@ private:
 
 /** Gives a standard stream the reading calls FastText has, so one .cap reader serves both input paths. */
 struct StdCapIn {
-  std::istream &in;
+  std::istream &in; ///< in, the stream read from
   /** Reads an integer with the stream's own parsing. */
   template <class T>
   bool readInt(T &v) {
@@ -738,7 +754,9 @@ inline bool readResourcesFast(FastText &in, Resources &r, std::string &err) {
 /// NetStream over FastText: the same lines, through the same NetGrammar (Part 155).
 class FastNetStream {
 public:
+  /// A fast net stream over the text in.
   explicit FastNetStream(FastText &in) : in_(in) {}
+  /// Reads the next net into `out`; false at the end or on a format error (err).
   bool next(Net &out, std::string &err) {
     while (in_.getline(line_)) {
       line_ = trimEnd(std::move(line_));

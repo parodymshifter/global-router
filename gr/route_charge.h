@@ -16,7 +16,7 @@ namespace route_charge {
 
 /// One route line's ends in tiles, layers zero based.
 struct Wire {
-  int x1, y1, l1, x2, y2, l2;
+  int x1, y1, l1, x2, y2, l2; ///< its two ends, (x1, y1, l1) and (x2, y2, l2)
 };
 
 /// The next line that is not blank, without the spaces around it; false at the end of the file.

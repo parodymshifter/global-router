@@ -6,12 +6,13 @@
 
 namespace {
 
+/// The column generation's settings.
 struct Settings {
-  int rounds = 200;
-  double timeLimit = 36000;
-  int exact = 7;
-  int threads = 8;
-  bool trace = true;
+  int rounds = 200; ///< the most rounds
+  double timeLimit = 36000; ///< time limit, seconds
+  int exact = 7; ///< exact: the most terminals for which a tree is found exactly
+  int threads = 8; ///< worker threads
+  bool trace = true; ///< whether to write a trace line per round
   double gapTol = 0.5; ///< stop once the certificate is this close to the fractional routing
   bool ipm = true; ///< ipm: interior point without crossover: central duals, which stabilize column generation
   /// Part 224 (stabilized column generation, both off by default):
@@ -25,10 +26,11 @@ struct Settings {
   int age = 0;
 };
 
+/// The result of the bound.
 struct Result {
   double lower = 0;    ///< best certified lower bound
   double master = kInf; ///< last master value (fractional routing overflow)
-  int rounds = 0;
+  int rounds = 0; ///< rounds run
   bool converged = false; ///< converged: no cheaper column for any net
   bool allExact = false;  ///< every net priced exactly (then lower == master at convergence)
   std::vector<std::vector<int>> heaviest; ///< per net, the edges of its heaviest column in the last solved master
@@ -55,7 +57,9 @@ void runThreads(int n, F work) {
 /// memory) and the pricing of new trees at its edge duals, one net at a time (exact Steiner for small nets).
 class ColumnGen {
  public:
+  /// A column generation (ColumnGen) over graph G and its nets.
   ColumnGen(const Graph &G, const std::vector<NetTerms> &nets, const Settings &st);
+  /// Runs it, starting from the seed trees if given.
   Result run(const std::vector<std::vector<int>> *seed);
 
  private:

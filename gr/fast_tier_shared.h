@@ -7,11 +7,12 @@
 // Fast tier: nproute's L/Z pattern candidates, verbatim.
 // ---------------------------------------------------------------------------
 
+/// A leg of a candidate path: one straight run.
 struct Leg {
-  bool horizontal;
-  int cross;
-  int a, b;
-  int entry;
+  bool horizontal; ///< whether it is horizontal
+  int cross; ///< the row or column it runs on (cross)
+  int a, b; ///< its low end a and high end b
+  int entry; ///< entry: the end the path comes in at
 };
 using Candidate = std::vector<Leg>;
 
@@ -70,9 +71,10 @@ inline std::vector<Candidate> generateCandidates(Point p1, Point p2) {
   return out;
 }
 
+/// A layer choice for one leg.
 struct LayerChoice {
-  int layer;
-  double cost;
+  int layer; ///< the layer
+  double cost; ///< its cost
 };
 
 /// The layer of `layers` on which tile edges [a, b) cost least in all, the first of equals: costAt(i, layer, amount) is
@@ -95,7 +97,7 @@ LayerChoice cheapestLayer(const RoutingGrid &g, const std::vector<int> &layers, 
 
 /// The layers a routed tree edge ends on.
 struct EdgeResult {
-  int layerAtP1, layerAtP2;
+  int layerAtP1, layerAtP2; ///< the layer at the edge's first point (p1) and at its second (p2)
 };
 
 /// Writes a candidate's legs and the vias between them as segments; charge(leg, layer, amount) books each leg's use.

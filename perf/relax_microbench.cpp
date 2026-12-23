@@ -27,10 +27,12 @@ namespace {
 
 /// A barrier: threads wait at it until all have arrived.
 struct Barrier {
-  std::atomic<int> count{0};
-  std::atomic<int> sense{0};
-  int n;
+  std::atomic<int> count{0}; ///< count of threads that have arrived
+  std::atomic<int> sense{0}; ///< the sense: flips each time the barrier opens
+  int n; ///< the number of threads (n)
+  /// A barrier for n_ threads.
   explicit Barrier(int n_) : n(n_) {}
+  /// Waits until all threads arrive; local is the thread's own sense.
   void wait(int &local) {
     local ^= 1;
     if (count.fetch_add(1, std::memory_order_acq_rel) == n - 1) {

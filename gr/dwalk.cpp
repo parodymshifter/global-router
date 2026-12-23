@@ -47,22 +47,25 @@
 
 namespace {
 
+/// An edge and the load it can take.
 struct Edge {
-  long T = 0, M = 0;
+  long T = 0, M = 0; ///< the thresholds T and M of the overflow model (see the input format)
   double fixed = 0; ///< load of the nets that do not move
 };
 
+/// A variable (var): the weight of one net's column.
 struct Var {
-  int net = -1;
-  int col = -1;
-  double x = 0;
+  int net = -1; ///< its net
+  int col = -1; ///< its column (col), in the net's order
+  double x = 0; ///< x: its value, 0 to 1
   std::vector<std::pair<int, double>> use; ///< (edge, demand)
 };
 
+/// The problem: the edges and the weights.
 struct Problem {
-  std::vector<Edge> edges;
+  std::vector<Edge> edges; ///< the edges
   std::vector<std::vector<int>> netVars; ///< net -> its variables
-  std::vector<Var> vars;
+  std::vector<Var> vars; ///< the variables (vars)
 };
 
 double costOf(const Edge &e, double u) {
@@ -130,8 +133,9 @@ bool readProblem(std::istream &in, Problem &p, std::string &err) {
   return true;
 }
 
+/// What the walk did (walk stats).
 struct WalkStats {
-  int steps = 0, released = 0, heldMax = 0;
+  int steps = 0, released = 0, heldMax = 0; ///< steps taken, edges released, and the most edges held at once (held max)
   double before = 0, after = 0; ///< cost before and after, over the listed edges: fractional mix, rounded
   double maxResidual = 0;       ///< the largest held-row residual seen in a step (projection accuracy)
 };
@@ -141,11 +145,12 @@ const double kWalkFreeze = 1e-9;
 /// The walk's state: the problem (a private copy), the current load on each edge, and which weights still move and
 /// which edges are held at capacity, released, or free.
 struct WalkState {
-  Problem p;
-  int nV = 0, nE = 0;
-  std::vector<double> load;
-  std::vector<char> alive, held, released;
+  Problem p; ///< the problem (p)
+  int nV = 0, nE = 0; ///< the number of variables (n v) and of edges (n e)
+  std::vector<double> load; ///< load of the variables on each edge
+  std::vector<char> alive, held, released; ///< which variables are still alive, and which edges are held or released
   std::vector<std::vector<int>> edgeVars; ///< the weights using each edge
+  /// The slack of edge e: T less its load.
   double slack(int e) const { return static_cast<double>(p.edges[e].T) - p.edges[e].fixed - load[e]; }
 };
 

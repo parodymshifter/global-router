@@ -19,6 +19,7 @@ namespace {
 
 const double kWire = 1e-4; // per edge: shorter trees win ties; far below one unit of overflow on any route
 
+/// A pick: one tree for every net.
 struct Pick {
   std::vector<std::vector<int>> tree; ///< tree of each net: its edges
 };
@@ -31,10 +32,11 @@ double regionOverflow(const Graph &G, const std::vector<double> &load) {
   return o;
 }
 
+/// What a repair did (statistics).
 struct RepairStats {
-  double before = 0, after = 0;
-  int passes = 0;
-  size_t moves = 0;
+  double before = 0, after = 0; ///< overflow in the region before and after
+  int passes = 0; ///< passes over the nets
+  size_t moves = 0; ///< moves: how often a net took another tree
   size_t wire = 0; ///< wire: region edges over all nets' trees, after
 };
 
@@ -62,6 +64,7 @@ void freshTree(const Graph &G, const NetTerms &n, const std::vector<double> &len
 /// master trees, its current tree and a new tree under the marginal overflow.
 class Repairer {
  public:
+  /// A repairer starting from pick p, with the load of its trees on every edge.
   Repairer(const Graph &G, const std::vector<NetTerms> &nets, const std::vector<std::vector<std::vector<int>>> &trees,
            int exact, const Pick &p)
       : G(G), nets(nets), trees(trees), exact(exact), load(G.edges.size(), 0.0), len(G.edges.size()) {
@@ -71,7 +74,9 @@ class Repairer {
       }
     }
   }
+  /// Net k's turn: moves it to its best tree; false when it stays.
   bool turn(size_t k, Pick &p);
+  /// The region's overflow under the current load.
   double overflow() const { return regionOverflow(G, load); }
 
  private:
@@ -197,9 +202,9 @@ void writePick(const std::string &path, const Region &r, const Graph &G, const s
 /// it). Nets with one candidate are constants. The MIP's dual bound is a bound over these candidates only, not on the
 /// window: a tree outside the pool can beat it.
 struct MipStats {
-  double start = 0, bound = 0, overflow = 0, secs = 0;
-  size_t freeNets = 0, cols = 0, rows = 0;
-  std::string status;
+  double start = 0, bound = 0, overflow = 0, secs = 0; ///< overflow of the start, the proven bound, the overflow found, and the seconds taken (secs)
+  size_t freeNets = 0, cols = 0, rows = 0; ///< nets with a choice (free nets), and the program's columns and rows (cols, rows)
+  std::string status; ///< the solver's status, in words
 };
 
 using TreeSets = std::vector<std::vector<std::vector<int>>>; // net -> its candidate trees
@@ -229,9 +234,9 @@ TreeSets mipCandidates(const TreeSets &cand, const Pick &p) {
 /// The loads the exact choice starts from: the start's own load, the load of nets with one candidate (constants), and
 /// the edges any net with a choice can touch.
 struct MipLoads {
-  std::vector<double> fixedLoad, startLoad;
-  std::vector<char> touched;
-  size_t freeNets = 0;
+  std::vector<double> fixedLoad, startLoad; ///< load per edge: of the nets without a choice (fixed load), and of the starting choice (start load)
+  std::vector<char> touched; ///< whether a net with a choice can use the edge (touched)
+  size_t freeNets = 0; ///< nets with a choice (free nets)
 };
 
 MipLoads mipLoads(const Graph &G, const std::vector<NetTerms> &nets, const TreeSets &c) {
@@ -265,11 +270,11 @@ MipLoads mipLoads(const Graph &G, const std::vector<NetTerms> &nets, const TreeS
 
 /// The integer program of the exact choice: columns x_kj for the nets with a choice, then o_e for the touched edges.
 struct MipModel {
-  HighsLp lp;
-  HighsSolution start;
+  HighsLp lp; ///< the linear program (lp)
+  HighsSolution start; ///< the start: the first solution given to the solver
   std::vector<std::pair<size_t, int>> colOf; ///< what each column is of: its net and that net's candidate
-  std::vector<int> netRow, edgeRow;
-  int nRows = 0;
+  std::vector<int> netRow, edgeRow; ///< the row of each net and of each edge; -1 if it has none
+  int nRows = 0; ///< the number of rows (n rows)
 };
 
 // The rows: one per net with a choice (sum x = 1), then one per touched edge (load - o_e <= cap - fixed load).
@@ -432,17 +437,19 @@ MipStats mipChoose(const Graph &G, const std::vector<NetTerms> &nets,
 /// choice as the incumbent, every other net fixed). A piece is kept only if it lowers overflow + kWire x wire, so the
 /// objective never rises. Passes repeat over the over-capacity edges until one gains nothing or time runs out.
 struct LnsStats {
-  double start = 0, end = 0, secs = 0;
-  int pieces = 0, improved = 0, passes = 0;
+  double start = 0, end = 0, secs = 0; ///< the objective at the start and at the end, and the seconds taken (secs)
+  int pieces = 0, improved = 0, passes = 0; ///< pieces tried, pieces that improved the objective, and passes made
 };
 
 /// The piecewise exact choice as a run: the load of the current pick, the pieces, the statistics.
 class Lns {
  public:
+  /// A large-neighbourhood search (Lns) over the candidate trees cand, starting from pick p.
   Lns(const Graph &G, const std::vector<NetTerms> &nets, const TreeSets &cand, int exact, double timeLimit,
       size_t pieceNets, double pieceTime, Pick &p, bool trace)
       : G(G), nets(nets), cand(cand), exact(exact), timeLimit(timeLimit), pieceNets(pieceNets), pieceTime(pieceTime),
         p(p), trace(trace), load(G.edges.size(), 0.0), len(G.edges.size()) {}
+  /// Runs passes over the over-capacity edges until one gains nothing or time runs out.
   LnsStats run();
 
  private:

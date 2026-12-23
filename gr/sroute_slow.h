@@ -11,12 +11,14 @@
 
 #include "search_region_shared.h"
 
+/// The search region: a box of tiles over all layers, with each node's search state.
 struct SearchRegion : RegionBox {
-  std::vector<double> dist;
-  std::vector<int> parent;
-  std::vector<int> stamp;
-  int generation = 0;
+  std::vector<double> dist; ///< distance (dist) of each node
+  std::vector<int> parent; ///< parent of each node
+  std::vector<int> stamp; ///< stamp: the search that last touched each node
+  int generation = 0; ///< the current search's number (generation)
 
+  /// Resets the region to a new box, for a new search.
   void reset(int x0_, int y0_, int w_, int h_, int nLayers_) {
     const size_t needed = place(x0_, y0_, w_, h_, nLayers_);
     if (dist.size() < needed) {
@@ -28,6 +30,7 @@ struct SearchRegion : RegionBox {
   }
 
 
+  /// The distance of node i (dist at); infinite if this search has not reached it.
   double distAt(int i) {
     if (stamp[i] != generation) {
       stamp[i] = generation;
@@ -36,6 +39,7 @@ struct SearchRegion : RegionBox {
     }
     return dist[i];
   }
+  /// Sets node i's distance (dist) to d and its parent to p.
   void setDist(int i, double d, int p) {
     stamp[i] = generation;
     dist[i] = d;
@@ -45,19 +49,23 @@ struct SearchRegion : RegionBox {
 
 /// An entry of the search queue: A* priority, distance so far, node index.
 struct QueueEntry {
-  double priority, dist;
-  int index;
+  double priority, dist; ///< priority (distance plus the estimate to the goal), and distance so far (dist)
+  int index; ///< the node's index
 };
+/// Orders the queue: least priority value first (queue cmp).
 struct QueueCmp {
+  /// Whether a comes after b.
   bool operator()(const QueueEntry &a, const QueueEntry &b) const { return a.priority > b.priority; }
 };
 
 /// One bounded A* search from p1 to p2 over the search region (all layers), with the nested-capacity edge costs.
 class BoundedSearch {
  public:
+  /// A bounded search towards p2 for a net of this width, class and weight.
   BoundedSearch(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp, SearchRegion &region, Point p2,
                 int width, bool longRange, double weight)
       : g(g), prices(prices), lp(lp), region(region), p2(p2), width(width), longRange(longRange), weight(weight) {}
+  /// Runs the search from p1.
   DijkstraResult run(Point p1, int p1Layer);
 
  private:

@@ -57,15 +57,17 @@ using gr_io::RoutingGrid;
 // Coordinates are real, layers one based. A segment is axis aligned in x, in y,
 // or is a via with x and y equal and layers differing.
 
+/// A segment of a routed net.
 struct Segment {
-  int x1, y1, l1;
+  int x1, y1, l1; ///< its first end, (x1, y1) on layer l1
   int x2, y2, l2; ///< tile coordinates, zero based layers
 };
 
+/// A routed net, as read from the solution.
 struct RoutedNet {
-  std::string name;
-  long long id = 0;
-  std::vector<Segment> segs;
+  std::string name; ///< its name
+  long long id = 0; ///< its id
+  std::vector<Segment> segs; ///< its segments (segs)
 };
 
 std::vector<RoutedNet> readSolution(const std::string &path,
@@ -138,33 +140,36 @@ std::vector<RoutedNet> readSolution(const std::string &path,
 // Verifier
 // ---------------------------------------------------------------------------
 
+/// The report on a solution.
 struct Report {
   /// Geometry problems (malformed or out-of-bounds segments), found before anything else is trusted.
   long long malformedSegments = 0;
-  long long outOfBoundsSegments = 0;
+  long long outOfBoundsSegments = 0; ///< segments that leave the grid (out of bounds segments)
 
   /// Connectivity: disconnected nets, missing pins, unrouted nets.
   long long disconnectedNets = 0;
-  long long netsWithMissingPins = 0;
-  long long unroutedNets = 0;
+  long long netsWithMissingPins = 0; ///< nets with missing pins
+  long long unroutedNets = 0; ///< unrouted nets
 
   /// Congestion: overflow, total and largest.
   long long totalOverflow = 0;
-  int maxOverflow = 0;
-  long long overflowedEdges = 0;
+  int maxOverflow = 0; ///< the worst overflow on one edge (max overflow)
+  long long overflowedEdges = 0; ///< overflowed edges
 
   // Size: wirelength and vias.
   long long wirelength = 0; ///< wirelength in unit grid edges, width weighted
-  long long viaCount = 0;
+  long long viaCount = 0; ///< vias (via count)
 
   std::vector<std::string> firstProblems; ///< the first problems: a capped sample for the user
 
+  /// Notes a problem; only the first 20 are kept.
   void note(const std::string &s) {
     if (firstProblems.size() < 20) {
       firstProblems.push_back(s);
     }
   }
 
+  /// Whether the solution is clean: legal and without overflow.
   bool clean() const {
     return malformedSegments == 0 && outOfBoundsSegments == 0 &&
            disconnectedNets == 0 && netsWithMissingPins == 0 &&
@@ -175,10 +180,12 @@ struct Report {
 /// Union find over the tiles a single net touches.
 class DisjointSet {
 public:
+  /// Adds an element in a set of its own; returns its number.
   int add() {
     parent_.push_back(static_cast<int>(parent_.size()));
     return static_cast<int>(parent_.size()) - 1;
   }
+  /// Finds the set element a belongs to.
   int find(int a) {
     while (parent_[a] != a) {
       parent_[a] = parent_[parent_[a]];
@@ -186,6 +193,7 @@ public:
     }
     return a;
   }
+  /// Unites the sets of a and b.
   void unite(int a, int b) {
     a = find(a);
     b = find(b);
@@ -193,6 +201,7 @@ public:
       parent_[a] = b;
     }
   }
+  /// Clears the structure (removes every element).
   void clear() { parent_.clear(); }
 
 private:
@@ -209,9 +218,9 @@ struct NetTrace {
   /// against eval2008.pl's total-overflow and wirelength output directly --
   /// deduplicating here silently undercounted both.
   std::vector<size_t> hEdges, vEdges;
-  std::unordered_set<long long> nodes;
-  std::vector<std::pair<long long, long long>> links;
-  long long vias = 0;
+  std::unordered_set<long long> nodes; ///< the tiles the net touches, as graph nodes
+  std::vector<std::pair<long long, long long>> links; ///< the links between neighbouring tiles
+  long long vias = 0; ///< vias, counted
 };
 
 /** Maps a tile triple to a dense id, for union find inside one net. */

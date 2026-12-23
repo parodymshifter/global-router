@@ -55,20 +55,24 @@ inline int64_t quantizeCost(double c) {
   return static_cast<int64_t>(scaled); // truncation is monotone
 }
 
+/// The pattern grid: the cost of every tile edge.
 struct PatternGrid {
-  int nx = 0, ny = 0;
+  int nx = 0, ny = 0; ///< its size in tiles, nx and ny
   std::vector<int64_t> h; ///< h: (nx-1) * ny: edge (x,y)-(x+1,y) at y*(nx-1)+x
   std::vector<int64_t> v; ///< nx * (ny-1): edge (x,y)-(x,y+1) at y*nx+x
 };
 
+/// A pattern batch: the pieces solved together.
 struct PatternBatch {
-  std::vector<int32_t> x1, y1, x2, y2;
+  std::vector<int32_t> x1, y1, x2, y2; ///< each piece's ends, (x1, y1) and (x2, y2)
+  /// The number of pieces (the batch's size).
   size_t size() const { return x1.size(); }
 };
 
+/// The pattern result, per piece.
 struct PatternResult {
   std::vector<int32_t> best; ///< the best candidate's index, -1 if none
-  std::vector<int64_t> cost;
+  std::vector<int64_t> cost; ///< the best candidate's cost
 };
 
 inline int64_t candidateCount(int dx, int dy) {
@@ -133,10 +137,14 @@ template <class F> inline void forEachCandidateEdge(int x1, int y1, int x2, int 
   }
 }
 
+/// The interface of a pattern backend: something that solves a batch.
 class IPatternBackend {
 public:
+  /// Destroys the pattern backend.
   virtual ~IPatternBackend() = default;
+  /// The backend's name.
   virtual std::string name() const = 0;
+  /// Solves every piece of batch b on grid g into r.
   virtual void solve(const PatternGrid &g, const PatternBatch &b, PatternResult &r) = 0;
 };
 
@@ -145,7 +153,9 @@ public:
 /// its candidates keeping the first strict minimum.
 class CpuPatternBackend : public IPatternBackend {
 public:
+  /// The backend's name.
   std::string name() const override { return "cpu"; }
+  /// Solves every piece of batch b on grid g into r.
   void solve(const PatternGrid &g, const PatternBatch &b, PatternResult &r) override {
     int nx = g.nx, ny = g.ny;
     // rowP[y*nx + x] = sum of h edges (0..x-1, y); colP[x*ny + y] = sum of v edges (x, 0..y-1)
@@ -220,6 +230,7 @@ public:
 /// with a few small pieces costs almost nothing.
 class CpuLocalPatternBackend : public IPatternBackend {
 public:
+  /// The backend's name.
   std::string name() const override { return "cpu"; }
   /** Solves every piece of the batch: a straight piece by its one run, any other by the best of its candidates. */
   void solve(const PatternGrid &g, const PatternBatch &b, PatternResult &r) override {
@@ -243,8 +254,8 @@ public:
 private:
   /** Prefix sums over a piece's bounding box: rp[(y - ylo) * W + (x - xlo)] = h edges (xlo..x-1, y); cp likewise by column. */
   struct Prefix {
-    int xlo, ylo, W, H;
-    const int64_t *rp, *cp;
+    int xlo, ylo, W, H; ///< the box's low corner (xlo, ylo), its width W and height H
+    const int64_t *rp, *cp; ///< the prefix sums by row (rp) and by column (cp)
     /** Cost of the horizontal run on row y between columns a and c. */
     int64_t row(int y, int a, int c) const {
       int lo = a < c ? a : c, hi = a < c ? c : a;

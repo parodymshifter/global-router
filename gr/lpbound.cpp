@@ -61,19 +61,22 @@ using namespace gr_io;
 
 namespace {
 
+/// The region's graph.
 struct Graph {
   int nNodes = 0; ///< region tiles, then O (index nNodes - 1)
+  /// An edge between two nodes.
   struct Edge {
-    int a, b;
-    double cap;
+    int a, b; ///< its end nodes, a and b
+    double cap; ///< its capacity (cap)
   };
-  std::vector<Edge> edges;
+  std::vector<Edge> edges; ///< the edges
   std::vector<std::vector<std::pair<int, int>>> adj; ///< adj, the adjacency: each node's neighbours, with the edge to each
 };
 
+/// A net's terminals in the region (net terms).
 struct NetTerms {
-  std::vector<int> terms;
-  double demand;
+  std::vector<int> terms; ///< the terminal nodes (terms)
+  double demand; ///< demand: what the net takes of each edge it uses
 };
 
 Graph buildGraph(const RoutingGrid &g, const Region &r) {
@@ -97,17 +100,19 @@ std::vector<NetTerms> buildNets(const Design &d, const Region &r, int O) {
   return out;
 }
 
+/// The result of the bound.
 struct Result {
-  double bestLower = 0, fracUpper = 0;
-  int bestIter = -1;
+  double bestLower = 0, fracUpper = 0; ///< the best lower bound, and the averaged fractional routing's overflow, an upper bound (frac upper)
+  int bestIter = -1; ///< the iteration (iter) the best bound came from
 };
 
 /// Working arrays of one bound() call; the shortest-path stamps let each search start without clearing them.
 struct BoundWork {
-  std::vector<double> len, use, avg, dist;
-  std::vector<int> par, seen, mark;
+  std::vector<double> len, use, avg, dist; ///< per edge: length (len), this iteration's use and the averaged use (avg); per node: distance (dist)
+  std::vector<int> par, seen, mark; ///< per node: its parent (par) and the search it was last seen in; per edge: the net that last marked it (mark)
   std::vector<std::vector<std::vector<int>>> pathCache; ///< [source terminal][target terminal] -> edges of the path
-  int stamp = 0, netStamp = 0;
+  int stamp = 0, netStamp = 0; ///< the current search's stamp, and the current net's (net stamp)
+  /// Working storage (bound work) for graph G.
   explicit BoundWork(const Graph &G)
       : len(G.edges.size(), 0.0), use(G.edges.size()), avg(G.edges.size(), 0.0), dist(G.nNodes), par(G.nNodes),
         seen(G.nNodes, -1), mark(G.edges.size(), -1) {}

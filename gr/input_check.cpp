@@ -237,11 +237,12 @@ const char *kCap = "3 4 3\n1 4 10 20 30\n5 6 7\n8 9\n"
 const char *kNet = "netA\n(\n[(0, 0, 0)]\n[(0, 3, 0), (0, 3, 1)]\n)\n"
                    "netB\n(\n[(0, 1, 1)]\n[(0, 1, 2)]\n)\n";
 
+/// What reading an ISPD 2024 / 2025 design gave (read 24).
 struct Read24 {
   std::string err;           ///< err: the error, "" if both readers accepted
   bool agree = true;         ///< whether they agree: the iostream and FastText readers gave the same verdict and message
   std::vector<g24::Net> nets; ///< the nets, from the FastText reader
-  g24::Resources res;
+  g24::Resources res; ///< the resources (res) read
 };
 
 void writeFile(const std::string &path, const std::string &text) {

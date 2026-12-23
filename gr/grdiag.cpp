@@ -57,12 +57,14 @@ using gr_io::RoutingGrid;
 /// The diagnostics (diag).
 namespace diag {
 
+/// A segment of a route.
 struct Segment {
-  int x1, y1, l1, x2, y2, l2;
+  int x1, y1, l1, x2, y2, l2; ///< its two ends, (x1, y1, l1) and (x2, y2, l2)
 };
+/// A net's route (route net).
 struct RouteNet {
-  std::string name;
-  std::vector<Segment> segs;
+  std::string name; ///< its name
+  std::vector<Segment> segs; ///< its segments (segs)
 };
 
 std::vector<RouteNet> readSolution(std::istream &in, const RoutingGrid &g) {
@@ -107,40 +109,46 @@ std::vector<RouteNet> readSolution(std::istream &in, const RoutingGrid &g) {
   return out;
 }
 
+/// A box of tiles.
 struct Box {
-  int x0, y0, x1, y1;
+  int x0, y0, x1, y1; ///< its corners, (x0, y0) and (x1, y1)
+  /// Whether the box has tile (x, y).
   bool has(int x, int y) const { return x >= x0 && x <= x1 && y >= y0 && y <= y1; }
 };
 
+/// A ring of edges around a hotspot.
 struct Ring {
-  long long edges = 0, cap = 0, use = 0, freeUnits = 0, roomy = 0;
+  long long edges = 0, cap = 0, use = 0, freeUnits = 0, roomy = 0; ///< its edges, capacity (cap), use, free units, and edges roomy enough for one more net
 };
 constexpr int kRings = 5;
 constexpr int kRingLo[kRings] = {0, 1, 3, 6, 11}, kRingHi[kRings] = {0, 2, 5, 10, 20};
 
+/// A cluster of overflowed edges: a hotspot.
 struct Cluster {
-  long long overflow = 0, edges = 0, nets = 0;
-  Box box{INT_MAX, INT_MAX, INT_MIN, INT_MIN};
+  long long overflow = 0, edges = 0, nets = 0; ///< its overflow, overflowed edges, and the nets touching it
+  Box box{INT_MAX, INT_MAX, INT_MIN, INT_MIN}; ///< its box
   /// D3, the neighbourhood of the hotspot (hood; filled for the largest hotspots only).
   bool hood = false;
   std::vector<long long> ovCaps; ///< capacities under overflow (ovCaps): the 2D capacity of each overflowed 2D edge with a tile in the box
-  Ring h[kRings], v[kRings];
+  Ring h[kRings], v[kRings]; ///< the rings around it, horizontal (h) and vertical (v) edges apart
 };
 
+/// A net's wirelength (net wl) and where its vias are.
 struct NetWl {
-  long long wire = 0, vias = 0, mst = 0, hpwl = 0;
-  long long viaCorner = 0, viaPin = 0, viaStraight = 0, corners = 0;
-  bool inHotspot = false;
+  long long wire = 0, vias = 0, mst = 0, hpwl = 0; ///< its wire, vias, spanning tree length (mst) and half-perimeter (hpwl)
+  long long viaCorner = 0, viaPin = 0, viaStraight = 0, corners = 0; ///< vias at corners, at pins and on straight runs, and the number of corners
+  bool inHotspot = false; ///< whether it touches a hotspot (in hotspot)
 };
 
+/// The result of the diagnosis.
 struct Result {
-  long long overflow3D = 0, overflow2D = 0, overflowOnClean2D = 0, overflowedEdges = 0;
+  long long overflow3D = 0, overflow2D = 0, overflowOnClean2D = 0, overflowedEdges = 0; ///< overflow in 3D and in 2D, 3D overflow on edges with none in 2D (on clean 2D), and overflowed edges
   std::vector<Cluster> clusters; ///< clusters, largest overflow first
-  long long oneBoxNets = 0;
-  Box oneBox{0, 0, -1, -1};
-  long long wire = 0, vias = 0, mst = 0, hpwl = 0, viaCorner = 0, viaPin = 0, viaStraight = 0, corners = 0;
-  long long detourPos = 0, detourNeg = 0, hotNets = 0, hotWire = 0, hotMst = 0, hotVias = 0;
-  long long netsScored = 0;
+  long long oneBoxNets = 0; ///< nets touching the one box around all hotspots (one box nets)
+  Box oneBox{0, 0, -1, -1}; ///< that one box
+  long long wire = 0, vias = 0, mst = 0, hpwl = 0, viaCorner = 0, viaPin = 0, viaStraight = 0, corners = 0; ///< totals over the nets, as in NetWl: wire, vias, mst, hpwl, vias by place, corners
+  long long detourPos = 0, detourNeg = 0, hotNets = 0, hotWire = 0, hotMst = 0, hotVias = 0; ///< detour summed over nets longer (pos) and shorter (neg) than their spanning tree; and the hot nets, those in a hotspot, with their wire, mst and vias
+  long long netsScored = 0; ///< nets scored
 };
 
 // Rectilinear MST length over distinct points (Prim, O(k^2)).
@@ -154,7 +162,7 @@ using NameIndex = std::unordered_map<std::string, const Net *>;
 
 /** Per-edge usage of a routed solution: the h and v arrays, charged width plus the layer's spacing per wire edge. */
 struct Usage {
-  std::vector<int> hu, vu;
+  std::vector<int> hu, vu; ///< use of each horizontal (hu) and vertical (vu) edge
 };
 
 /** Charges every same-layer wire edge of every routed net to the usage arrays. */
@@ -183,7 +191,7 @@ Usage chargeUsage(const RoutingGrid &g, const std::vector<RouteNet> &sol, const 
 
 /** Use and capacity of one 2D edge (summed over layers) and its 3D overflow and overflowed-layer-edge count. */
 struct EdgeSums {
-  long long use = 0, cap = 0, ov3 = 0, nOver = 0;
+  long long use = 0, cap = 0, ov3 = 0, nOver = 0; ///< use, capacity (cap), 3D overflow (ov3), and the layer edges over capacity (n over)
 };
 
 /** Sums one 2D edge over the layers; `index(l)` gives the layer-l edge's index. */
@@ -215,8 +223,8 @@ void tallyEdge(const EdgeSums &s, Result &r) {
 
 /** Tiles touched by an overflowed edge and the overflow charged to each. */
 struct TileMarks {
-  std::vector<char> mark;
-  std::vector<long long> tileOv;
+  std::vector<char> mark; ///< mark: whether an overflowed edge touches the tile
+  std::vector<long long> tileOv; ///< overflow charged to each tile (tile ov)
 };
 
 /** D1: the real overflow, collapsed to 2D, and the tiles around overflowed edges. */
@@ -318,11 +326,11 @@ std::vector<Box> clusterBoxes(const RoutingGrid &g, Result &r) {
 
 /** What walking one net's segments finds: its tile orientations, its vias by tile, and the hotspot boxes it touches. */
 struct NetWalk {
-  NetWl w;
+  NetWl w; ///< the net's lengths and vias (w)
   std::unordered_map<long long, int> orient; ///< orientation of the wire in each tile, as bits: 1 horizontal, 2 vertical
-  std::map<std::pair<int, int>, long long> viaAt;
-  std::vector<char> touches;
-  bool touchesOne = false;
+  std::map<std::pair<int, int>, long long> viaAt; ///< the vias at each tile
+  std::vector<char> touches; ///< which hotspot boxes the net touches
+  bool touchesOne = false; ///< whether it touches the one box
 };
 
 /** Notes that the net uses tile (x, y), in every hotspot box that holds it and in the one-box. */

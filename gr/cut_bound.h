@@ -14,16 +14,18 @@
 
 namespace cut {
 
+/// A rectangle (rect) of tiles and the overflow its boundary forces.
 struct Rect {
-  int x0, y0, x1, y1;
-  long long demand = 0, capacity = 0, bound = 0, nets = 0;
+  int x0, y0, x1, y1; ///< its corner tiles, (x0, y0) and (x1, y1)
+  long long demand = 0, capacity = 0, bound = 0, nets = 0; ///< demand that must cross its boundary, the boundary's capacity, the bound (forced overflow), and the nets crossing
 };
 
+/// The result of the scan.
 struct Result {
   std::vector<Rect> best;      ///< the best rectangles: positive bounds, largest first
   long long packed = 0;        ///< packed bound: greedy sum over rectangles with disjoint boundaries
-  std::vector<Rect> packedSet;
-  long long rects = 0;
+  std::vector<Rect> packedSet; ///< the packed set: the rectangles counted in the packed bound
+  long long rects = 0; ///< rectangles looked at (rects)
   std::vector<Rect> tightest; ///< the tightest cuts: highest demand / capacity, whatever the bound (how close a cut comes)
 };
 
@@ -65,14 +67,15 @@ template <class F> void forBoundary(const gr_io::RoutingGrid &g, const Rect &r, 
 
 /// Nets with a pin tile in the region: their pin bounding box, demand, and the list of distinct pin tiles per region tile.
 struct NetInfo {
-  int bx0, by0, bx1, by1;
-  long long dk;
+  int bx0, by0, bx1, by1; ///< the net's pin box: (bx0, by0) to (bx1, by1)
+  long long dk; ///< the net's demand (dk)
 };
 
+/// The nets of a region.
 struct RegionNets {
-  std::vector<NetInfo> info;
+  std::vector<NetInfo> info; ///< info per net
   std::vector<std::vector<int>> tileNets; ///< [(y - ry0) * W + (x - rx0)] -> the tile's nets, as ids into info
-  int W, H;
+  int W, H; ///< the region's width W and height H, in tiles
 };
 
 inline RegionNets collectRegionNets(const gr_io::Design &d, int rx0, int ry0, int rx1, int ry1, int minSp) {

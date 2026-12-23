@@ -14,20 +14,24 @@ constexpr double kForbiddenPrice = 1e9;
 // from nproute unchanged).
 // ---------------------------------------------------------------------------
 
+/// The prices of all edges.
 struct Prices {
-  std::vector<double> h, v;
+  std::vector<double> h, v; ///< lambda, the price of each horizontal (h) and vertical (v) edge
   /// Second, nested-budget price (see this file's header): mu, driven by
   /// long-range usage against each edge's own alpha*cap sub-budget. Only
   /// long-range nets ever pay this.
   std::vector<double> muH, muV;
+  /// Prices of 1 on every edge of g.
   explicit Prices(const RoutingGrid &g)
       : h(g.hCount(), 1.0), v(g.vCount(), 1.0), muH(g.hCount(), 1.0), muV(g.vCount(), 1.0) {}
 };
+/// The usage of all edges.
 struct Usage {
-  std::vector<int> h, v;
+  std::vector<int> h, v; ///< use of each horizontal (h) and vertical (v) edge
   /// Sub-usage: only long-range nets' commits add here, tracked separately
   /// so mu can be negotiated against alpha*cap independent of total usage.
   std::vector<int> longRangeH, longRangeV;
+  /// No usage on any edge of g.
   explicit Usage(const RoutingGrid &g)
       : h(g.hCount(), 0), v(g.vCount(), 0), longRangeH(g.hCount(), 0), longRangeV(g.vCount(), 0) {}
 };
@@ -78,8 +82,10 @@ inline double edgeCost(double lambda, double mu, bool longRange, int amount, dou
   return cost;
 }
 
+/// The layer plan: which layers run which way.
 struct LayerPlan {
-  std::vector<int> hLayers, vLayers;
+  std::vector<int> hLayers, vLayers; ///< the horizontal (h) and vertical (v) layers
+  /// The layer plan of g: by which direction has capacity.
   explicit LayerPlan(const RoutingGrid &g) {
     for (int l = 0; l < g.nLayers; ++l) {
       if (g.hCapLayer[l] > 0) {
@@ -100,7 +106,9 @@ struct LayerPlan {
       }
     }
   }
+  /// Whether layer l is horizontal (is H).
   bool isH(int l) const { return std::find(hLayers.begin(), hLayers.end(), l) != hLayers.end(); }
+  /// Whether layer l is vertical (is V).
   bool isV(int l) const { return std::find(vLayers.begin(), vLayers.end(), l) != vLayers.end(); }
 };
 
@@ -285,12 +293,14 @@ inline double netDetourFreedomScore(const RoutingGrid &g, long long netId, size_
 constexpr double kPriorityWeights[5] = {1.0, 2.0, 4.0, 8.0, 16.0};
 constexpr int kMiddleBucket = 2;
 
+/// A segment (seg) of a route.
 struct Seg {
-  int x1, y1, l1, x2, y2, l2;
+  int x1, y1, l1, x2, y2, l2; ///< its two ends, (x1, y1, l1) and (x2, y2, l2)
 };
+/// A charge record: the usage one run of wire added.
 struct ChargeRecord {
-  bool horizontal;
-  int cross, a, b, layer, amount;
+  bool horizontal; ///< whether the run is horizontal
+  int cross, a, b, layer, amount; ///< its row or column (cross), its ends a and b, its layer, and the amount charged per edge
   /// Whether the net is long-range: set at commit time from the committing net's own classification -- kept
   /// on the record itself (not looked up from the net at undo time) so
   /// undoCharge stays self-contained at every one of its call sites.
@@ -325,13 +335,14 @@ inline void reconcile(std::vector<int> &nodeLayer, int idx, int layer, Point at,
   }
 }
 
+/// A net and its route (routed net).
 struct RoutedNet {
-  const Net *net = nullptr;
-  std::vector<Point> pts;
-  std::vector<std::pair<int, int>> mst;
-  std::vector<Seg> segs;
-  std::vector<ChargeRecord> charges;
-  bool giant = false;
+  const Net *net = nullptr; ///< the design's net
+  std::vector<Point> pts; ///< its points (pts): pin tiles and Steiner points
+  std::vector<std::pair<int, int>> mst; ///< its tree's edges (mst), as pairs of points
+  std::vector<Seg> segs; ///< its route's segments (segs)
+  std::vector<ChargeRecord> charges; ///< the charges its route made
+  bool giant = false; ///< giant: routed by a fixed pattern, never searched
   /// Escalated: once true, this net is always routed by the Dijkstra tier from here on
   /// -- see the file header for why there's no reason to downgrade back.
   bool escalated = false;
@@ -361,9 +372,10 @@ inline LayerChoice bestVLayer(const RoutingGrid &g, const Prices &pr, const std:
   });
 }
 
+/// A priced candidate path.
 struct Priced {
-  double cost;
-  std::vector<int> legLayer;
+  double cost; ///< its cost
+  std::vector<int> legLayer; ///< the layer of each leg
 };
 
 inline Priced priceCandidate(const RoutingGrid &g, const Prices &pr, const LayerPlan &lp,

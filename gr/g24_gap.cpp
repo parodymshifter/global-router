@@ -53,7 +53,8 @@ using g24::Resources;
 
 /// Prefix sums of pitches: dist(a, b) over GCells a < b = P[b] - P[a].
 struct Dist {
-  std::vector<long long> px, py;
+  std::vector<long long> px, py; ///< the position of each column (px) and row (py), summed pitches
+  /// Distances (dist) over the pitches of r.
   explicit Dist(const Resources &r) : px(r.xSize, 0), py(r.ySize, 0) {
     for (int x = 1; x < r.xSize; ++x) {
       px[x] = px[x - 1] + r.xPitch[x - 1];
@@ -62,6 +63,7 @@ struct Dist {
       py[y] = py[y - 1] + r.yPitch[y - 1];
     }
   }
+  /// Half the perimeter of the box x0..x1, y0..y1.
   long long box(int x0, int x1, int y0, int y1) const { return px[x1] - px[x0] + py[y1] - py[y0]; }
 };
 
@@ -106,8 +108,9 @@ long long hpwlBestAP(const Dist &d, const Net &n) {
   return hpwlOf(d, cur);
 }
 
+/// A point (pt).
 struct Pt {
-  long long x, y;
+  long long x, y; ///< its position, x and y
 };
 
 long long mstLength(const std::vector<Pt> &p) {
@@ -211,9 +214,10 @@ long long viaFloor(const Net &n) {
   return f;
 }
 
+/// What a net costs in a solution (net cost).
 struct NetCost {
-  long long wl = 0, vias = 0;
-  bool seen = false;
+  long long wl = 0, vias = 0; ///< wire length (wl), and vias
+  bool seen = false; ///< whether the solution was seen to hold the net
 };
 
 // Reads a solution: per net, its wire length (pitch units) and via count.
@@ -272,7 +276,7 @@ const char *kClassName[] = {"2 pins", "3 pins", "4-9 pins", "10+ pins"};
 
 /// Sums over nets: our wirelength and vias against the references (hpwl, best access point, rmst, iterated 1-Steiner).
 struct Acc {
-  long long nets = 0, ours = 0, hpwl = 0, best = 0, rmst = 0, steiner = 0, vias = 0, viaFloor = 0;
+  long long nets = 0, ours = 0, hpwl = 0, best = 0, rmst = 0, steiner = 0, vias = 0, viaFloor = 0; ///< sums: nets, our wire, the four references, vias, and the fewest vias possible (via floor)
 };
 
 // Adds every net's figures to its pin-count class and to tot. The Steiner column is exact only for nets of

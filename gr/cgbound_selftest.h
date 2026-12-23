@@ -205,7 +205,7 @@ void testOutsideMergeOnlyLowers() {
 
 /// The small random-number rule the random instances are drawn with: the same draws on every machine.
 struct SmallRandom {
-  unsigned seed;
+  unsigned seed; ///< the seed, and the state after each draw
   /// A number from 0 to m - 1.
   int operator()(int m) {
     seed = seed * 1103515245u + 12345u;
@@ -215,10 +215,10 @@ struct SmallRandom {
 
 /// One random instance: a 5 x 5 chip, its whole area as the region, and its nets on the region graph.
 struct RandomCase {
-  Design d;
-  Region r{0, 0, 4, 4};
-  Graph G;
-  std::vector<NetTerms> nets;
+  Design d; ///< the design (d)
+  Region r{0, 0, 4, 4}; ///< the region (r)
+  Graph G; ///< the graph (G)
+  std::vector<NetTerms> nets; ///< the nets
 };
 
 /// Draws a random case: an instance of nNets nets with 2 to 4 pins each; path is the temporary file its text passes through.

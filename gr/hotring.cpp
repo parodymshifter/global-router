@@ -58,10 +58,12 @@
 /// The tool's code (hr: hotspot rings).
 namespace hr {
 
+/// The congestion grid read from a file.
 struct Grid {
-  int nx = 0, ny = 0;
-  std::vector<float> ratio;
+  int nx = 0, ny = 0; ///< its size in tiles, nx and ny
+  std::vector<float> ratio; ///< each tile's ratio of use to capacity
   std::vector<uint8_t> cls; ///< cls: the class of each tile (5 = overflowed)
+  /// The ratio at tile (x, y).
   float at(int x, int y) const { return ratio[static_cast<size_t>(y) * nx + x]; }
 };
 
@@ -87,15 +89,19 @@ bool readGrid(const std::string &path, Grid &g, std::string &err) {
   return true;
 }
 
+/// A box of tiles.
 struct Box {
-  int x0, y0, x1, y1;
+  int x0, y0, x1, y1; ///< its corners, (x0, y0) and (x1, y1)
+  /// Its width (w), in tiles.
   int w() const { return x1 - x0 + 1; }
+  /// Its height (h), in tiles.
   int h() const { return y1 - y0 + 1; }
 };
 
+/// A cluster of hot tiles.
 struct Cluster {
-  Box box{INT_MAX, INT_MAX, INT_MIN, INT_MIN};
-  long long hot = 0, red = 0;
+  Box box{INT_MAX, INT_MAX, INT_MIN, INT_MIN}; ///< its box
+  long long hot = 0, red = 0; ///< its hot tiles, and the red ones (overflowed)
 };
 
 // Which tiles are in a hot center (see the header).
@@ -162,8 +168,9 @@ std::vector<Cluster> clusters(const Grid &g, const std::vector<char> &mask, int 
   return out;
 }
 
+/// The ring around a hot center, where congestion has cooled.
 struct Ring {
-  Box rect;
+  Box rect; ///< its rectangle (rect)
   bool edgeHit[4] = {false, false, false, false}; ///< left, right, bottom, top reached the die edge before cooling
 };
 

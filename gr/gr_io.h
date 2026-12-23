@@ -57,6 +57,7 @@ struct InputError : std::runtime_error {
 /// value after it.
 class Tokens {
 public:
+  /// Splits `text` into tokens; name is the file's, for messages.
   Tokens(const std::string &text, std::string name) : name_(std::move(name)) {
     int line = 1;
     size_t i = 0, n = text.size();
@@ -81,16 +82,19 @@ public:
     lastLine_ = line;
   }
 
+  /// Whether every token has been read (done).
   bool done() const { return pos_ >= toks_.size(); }
   /// "<file>:<line>: " -- where: the prefix of a problem reported on that line (Part 216)
   std::string where(int line) const { return name_ + ":" + std::to_string(line) + ": "; }
   /// The line of the next token (the file's last line at the end).
   int line() const { return done() ? lastLine_ : lines_[pos_]; }
 
+  /// Stops the reading with an error at `line`.
   [[noreturn]] void error(int line, const std::string &msg) const {
     throw InputError(name_ + ":" + std::to_string(line) + ": " + msg);
   }
 
+  /// The next token, without taking it (peek).
   const std::string &peek() const {
     if (done()) {
       error(lastLine_, "unexpected end of file");
@@ -98,6 +102,7 @@ public:
     return toks_[pos_];
   }
 
+  /// Takes the next token.
   std::string next() {
     if (done()) {
       error(lastLine_, "unexpected end of file");
@@ -151,6 +156,7 @@ public:
     return false;
   }
 
+  /// Takes the keyword kw, or stops with an error (expect keyword).
   void expectKeyword(const std::string &kw) {
     if (!tryKeyword(kw)) {
       error(line(), "expected keyword '" + kw + "', found '" + peek() + "'");
@@ -210,37 +216,44 @@ inline std::string readWholeFile(const std::string &path) {
 // counted but not checked. The via counter is kept separate so a via capacity
 // model can be added without disturbing the wire accounting.
 
+/// The routing grid: its size, geometry and capacities.
 struct RoutingGrid {
-  int nx = 0, ny = 0, nLayers = 0;
+  int nx = 0, ny = 0, nLayers = 0; ///< size: tiles nx and ny, and the number of layers (n layers)
 
   /// Origin (llx, lly) and tile pitch (tileW, tileH), used only to map real coordinates to tiles.
   long long llx = 0, lly = 0, tileW = 1, tileH = 1;
 
   /// Per layer nominal capacities, before adjustments.
   std::vector<int> hCapLayer, vCapLayer;
-  std::vector<int> minWidth, minSpacing, viaSpacing;
+  std::vector<int> minWidth, minSpacing, viaSpacing; ///< per layer: the smallest wire width (min width), wire spacing (min spacing) and via spacing
 
   /// Dense per edge capacity, horizontal (hcap) and vertical (vcap).
   std::vector<int> hcap, vcap;
 
+  /// The count of horizontal edges (h count), over all layers.
   size_t hCount() const {
     return static_cast<size_t>(nLayers) * ny * std::max(nx - 1, 0);
   }
+  /// The count of vertical edges (v count), over all layers.
   size_t vCount() const {
     return static_cast<size_t>(nLayers) * std::max(ny - 1, 0) * nx;
   }
 
+  /// The index of the horizontal edge (h index) from (x, y) to (x + 1, y) on layer l.
   size_t hIndex(int x, int y, int l) const {
     return (static_cast<size_t>(l) * ny + y) * static_cast<size_t>(nx - 1) + x;
   }
+  /// The index of the vertical edge (v index) from (x, y) to (x, y + 1) on layer l.
   size_t vIndex(int x, int y, int l) const {
     return (static_cast<size_t>(l) * (ny - 1) + y) * static_cast<size_t>(nx) + x;
   }
 
+  /// Whether tile (x, y) on layer l is within the grid's bounds.
   bool inBounds(int x, int y, int l) const {
     return x >= 0 && x < nx && y >= 0 && y < ny && l >= 0 && l < nLayers;
   }
 
+  /// Allocates the edge capacities and fills them from the layers' nominal ones.
   void allocate() {
     hcap.assign(hCount(), 0);
     vcap.assign(vCount(), 0);
@@ -265,15 +278,18 @@ struct RoutingGrid {
     long long q = a / b;
     return (a % b != 0 && ((a < 0) != (b < 0))) ? q - 1 : q;
   }
+  /// The column (col) holding real coordinate x; -1 if left of the grid.
   int colOf(long long x) const {
     long long c = floorDiv(x - llx, tileW);
     return static_cast<int>(std::clamp<long long>(c, -1, std::numeric_limits<int>::max()));
   }
+  /// The row holding real coordinate y; -1 if below the grid.
   int rowOf(long long y) const {
     long long r = floorDiv(y - lly, tileH);
     return static_cast<int>(std::clamp<long long>(r, -1, std::numeric_limits<int>::max()));
   }
 
+  /// The capacity of all edges in total.
   long long totalCapacity() const {
     long long t = 0;
     for (int c : hcap) {
@@ -290,20 +306,23 @@ struct RoutingGrid {
 // Netlist
 // ---------------------------------------------------------------------------
 
+/// A pin: the tile it lies in.
 struct Pin {
   int x = 0, y = 0, layer = 0; ///< tile coordinates, zero based layer
 };
 
+/// A net.
 struct Net {
-  std::string name;
-  long long id = 0;
-  int minWidth = 1;
-  std::vector<Pin> pins;
+  std::string name; ///< its name
+  long long id = 0; ///< its id in the file
+  int minWidth = 1; ///< its wire width (min width)
+  std::vector<Pin> pins; ///< its pins
 };
 
+/// A design: the grid and the nets.
 struct Design {
-  RoutingGrid grid;
-  std::vector<Net> nets;
+  RoutingGrid grid; ///< the routing grid
+  std::vector<Net> nets; ///< the nets
 };
 
 // ---------------------------------------------------------------------------
@@ -390,12 +409,12 @@ inline Design readGrText(const std::string &text, const std::string &name,
 
 /** What the steps of reading one .gr text share: the tokens, where problems go, and the design being filled in. */
 struct GrReadState {
-  Tokens &tk;
-  const std::string &name;
-  std::vector<std::string> *warnings;
-  std::vector<std::string> &noted;
-  size_t &nNoted;
-  Design d;
+  Tokens &tk; ///< the tokens (tk)
+  const std::string &name; ///< the file's name
+  std::vector<std::string> *warnings; ///< where to put the warnings
+  std::vector<std::string> &noted; ///< the problems noted
+  size_t &nNoted; ///< the number noted (n noted)
+  Design d; ///< the design (d) being filled in
 
   /** Notes a problem at `line`; only the first kMaxNoted are kept, every one is counted. */
   void note(int line, const std::string &msg) {
@@ -514,7 +533,7 @@ inline void readGrNets(GrReadState &st) {
 
 /** Edges already adjusted, by edge index, so a repeated adjustment is noticed. */
 struct SeenAdjustments {
-  std::unordered_map<long long, int> h, v;
+  std::unordered_map<long long, int> h, v; ///< the capacity each horizontal (h) and vertical (v) edge was given, by edge index
 };
 
 /** Reads one capacity adjustment (col row layer col row layer capacity) and applies it, or notes why not. */

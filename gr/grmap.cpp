@@ -48,6 +48,7 @@ using gr_io::RoutingGrid;
 
 namespace gmap {
 
+/// Congestion classes (cls), from least to most used.
 enum Cls { kViolet = 0, kBlue, kGreen, kYellow, kOrange, kRed, kBlocked, kClasses };
 const char *kNames[kClasses] = {"<=50% violet", "50-75% blue", "75-90% green", "90-99% yellow",
                                 "100% orange", "overflow red", "blocked grey"};
@@ -79,15 +80,17 @@ Cls classify(long long use, long long cap) {
   return kYellow;
 }
 
+/// A segment of a route.
 struct Segment {
-  int x1, y1, l1, x2, y2, l2;
+  int x1, y1, l1, x2, y2, l2; ///< its two ends, (x1, y1, l1) and (x2, y2, l2)
 };
 
+/// The congestion map.
 struct Map {
-  int nx = 0, ny = 0;
+  int nx = 0, ny = 0; ///< its size in tiles, nx and ny
   std::vector<Cls> tile;           ///< class of each tile, ny * nx, row 0 = bottom
   std::vector<float> ratio;        ///< ny * nx: worst ratio of use to capacity over the tile's edges (0 if all blocked)
-  long long edges[kClasses] = {0}, tiles[kClasses] = {0};
+  long long edges[kClasses] = {0}, tiles[kClasses] = {0}; ///< the number of edges and of tiles in each class
   long long overflow2D = 0; ///< sum over 2D edges of max(0, use - cap): a cross-check against the scorer
 };
 

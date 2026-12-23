@@ -11,9 +11,9 @@ namespace rt {
 
 /// Part 139: the congestion spectrum of a per-GCell field (see the header).
 struct Spectrum {
-  bool ok = false, smallOk = false;
-  int scale = 1;
-  double len = 0, rel = 0, large = 0, small = 0, slope = 0;
+  bool ok = false, smallOk = false; ///< whether there is a spectrum (ok), and whether it resolves small wavelengths (small ok)
+  int scale = 1; ///< the averaging scale: GCells per block side
+  double len = 0, rel = 0, large = 0, small = 0, slope = 0; ///< mean wavelength (len) and that over the die's side (rel), power shares at large and small wavelengths, and the slope
 };
 
 void fft(std::vector<std::complex<double>> &a) { // in place, radix 2; a.size() a power of two
@@ -45,9 +45,9 @@ void fft(std::vector<std::complex<double>> &a) { // in place, radix 2; a.size() 
 
 /** A field averaged over s x s blocks (mx x my of them) and the mean of those blocks. */
 struct BlockField {
-  std::vector<double> b;
-  int mx = 0, my = 0;
-  double mean = 0;
+  std::vector<double> b; ///< the blocks' averages (b)
+  int mx = 0, my = 0; ///< blocks per direction, mx and my
+  double mean = 0; ///< the blocks' mean
 };
 
 /** Averages the field over s x s blocks. */
@@ -115,8 +115,8 @@ void fft2d(std::vector<std::complex<double>> &a, int nxp, int nyp) {
 
 /** Power and sample count per radial frequency k = 1..n/2. */
 struct RadialPower {
-  std::vector<double> pk;
-  std::vector<long long> nk;
+  std::vector<double> pk; ///< power per radial frequency k (pk)
+  std::vector<long long> nk; ///< the number of samples at each k (nk)
 };
 
 /** Bins the squared magnitudes of the transform by radial frequency. */

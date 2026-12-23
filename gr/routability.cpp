@@ -104,9 +104,10 @@ using gr_io::RoutingGrid;
 /// The measurements (rt: routability).
 namespace rt {
 
+/// A net's pin box (net box).
 struct NetBox {
-  int x0, y0, x1, y1;
-  long long amount;
+  int x0, y0, x1, y1; ///< its corners, (x0, y0) and (x1, y1)
+  long long amount; ///< the amount the net takes of an edge it crosses
   std::vector<std::pair<int, int>> tiles; ///< distinct pin tiles
 };
 
@@ -142,11 +143,12 @@ std::vector<NetBox> boxes(const Design &d) {
 
 namespace rt {
 
+/// The features printed (see the file's header).
 struct Features {
-  long long nets = 0, tiles = 0;
-  double util = 0, rudyP99 = 0, rudyP999 = 0, rudyOver = 0, rudyExcess = 0;
-  double escMax = 0, escP999 = 0, cut3Max = 0, longShare = 0;
-  long long escOver1 = 0, escOver09 = 0, cut3Over1 = 0;
+  long long nets = 0, tiles = 0; ///< counts of nets and of tiles
+  double util = 0, rudyP99 = 0, rudyP999 = 0, rudyOver = 0, rudyExcess = 0; ///< demand over capacity (util), and the RUDY estimate's 99th and 99.9th percentiles, share of edges over, and excess
+  double escMax = 0, escP999 = 0, cut3Max = 0, longShare = 0; ///< pin escape's largest and 99.9th percentile ratio (esc), the 3 x 3 cuts' largest (cut3), and the long nets' share
+  long long escOver1 = 0, escOver09 = 0, cut3Over1 = 0; ///< tiles with an escape ratio over 1 and over 0.9 (esc over), and 3 x 3 cuts over 1 (cut3 over)
   Spectrum spec, specX; ///< Part 139: spec, the spectrum of the RUDY ratio field and its excess over capacity
 };
 
@@ -161,8 +163,8 @@ double pct(std::vector<double> v, double q) {
 
 /** Per-direction 2D capacities (summed over layers) of the horizontal and vertical edges, and their total. */
 struct Caps2D {
-  std::vector<double> h, v;
-  double total = 0;
+  std::vector<double> h, v; ///< the capacity of each horizontal (h) and vertical (v) edge
+  double total = 0; ///< their total
 };
 
 /** Collects the capacities: sums every edge's capacity over the layers. */
@@ -222,9 +224,9 @@ void prefixSums(const RoutingGrid &g, std::vector<double> &a) {
 
 /** The RUDY demand fields of the nets (horizontal and vertical), and the totals the features need. */
 struct RudyFields {
-  std::vector<double> dH, dV;
-  double demand = 0;
-  long long longNets = 0;
+  std::vector<double> dH, dV; ///< estimated demand on each horizontal (d h) and vertical (d v) edge
+  double demand = 0; ///< the demand of all nets
+  long long longNets = 0; ///< long nets, by half-perimeter
 };
 
 /** Builds the RUDY fields: spreads every net's demand over its bounding box (difference arrays, then prefix sums). */
@@ -251,9 +253,9 @@ RudyFields buildRudy(const RoutingGrid &g, const std::vector<NetBox> &nb) {
 
 /** Demand-to-capacity ratio of every edge with capacity, how many exceed it, and the total excess in tracks. */
 struct EdgeRatios {
-  std::vector<double> ratios;
-  long long over = 0;
-  double excess = 0;
+  std::vector<double> ratios; ///< the ratios
+  long long over = 0; ///< the number of edges over capacity
+  double excess = 0; ///< their excess, in tracks
 };
 
 /** Compares every edge's RUDY demand with its capacity. */

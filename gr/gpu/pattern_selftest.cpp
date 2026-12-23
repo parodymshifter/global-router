@@ -136,9 +136,9 @@ int main() {
 
   /// Bit-identity: many shapes of grid and batch, including tiny/degenerate.
   struct Case {
-    int nx, ny;
-    size_t n;
-    int span;
+    int nx, ny; ///< the grid's size, nx and ny
+    size_t n; ///< the number of pieces (n)
+    int span; ///< the longest span of a piece
   };
   Case cases[] = {{2, 2, 50, 1}, {3, 40, 500, 20}, {40, 3, 500, 20}, {64, 64, 5000, 16},
                   {200, 150, 20000, 60}, {399, 399, 100000, 40}, {324, 324, 50000, 200}};

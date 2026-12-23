@@ -263,12 +263,14 @@ inline void writeGr(const gr_io::Design &d, std::ostream &o) {
   o << count << "\n" << adj.str();
 }
 
+/// A segment (seg) of a solution.
 struct Seg {
-  int xl, yl, zl, xh, yh, zh;
+  int xl, yl, zl, xh, yh, zh; ///< its low corner (xl, yl, zl) and high corner (xh, yh, zh)
 };
 
+/// What a converted solution holds (report).
 struct SolutionReport {
-  long long nets = 0, wires = 0, vias = 0, droppedZero = 0, pinFixes = 0, unroutedNets = 0;
+  long long nets = 0, wires = 0, vias = 0, droppedZero = 0, pinFixes = 0, unroutedNets = 0; ///< counts: nets, wires, vias, pieces dropped (zero length, or not straight), pin fixes, and unrouted nets
   long long layer0Wires = 0; ///< ISPD 2025: wires on the bottom layer (the evaluator rejects them)
 };
 
@@ -319,7 +321,7 @@ inline void appendSeg25(const Resources &r, const Seg &g, std::string &o, Soluti
 // low to high), with the pin-coverage fixes -- see convertSolution.
 /** The grid points (x, y, z) that a net's kept segments touch, kept in a set (the reference form). */
 struct SetCoverage {
-  std::set<std::tuple<int, int, int>> pts;
+  std::set<std::tuple<int, int, int>> pts; ///< the points touched (pts)
 
   /** Covers a segment: marks every grid point a segment touches: a wire's points on its layer, a via's points on its column. */
   void cover(const Seg &g) {
@@ -478,9 +480,9 @@ inline void appendInt(std::string &o, long long v) {
 /** Coverage tracked only at a net's query points (each pin's access points and its first access point's GCell on
  *  every layer), which is all the pin fixes ever ask about. */
 struct QueryCoverage {
-  std::vector<Access> q;
-  std::vector<uint64_t> qk;
-  std::vector<char> cov;
+  std::vector<Access> q; ///< the query points (q)
+  std::vector<uint64_t> qk; ///< the query points' keys (qk), sorted
+  std::vector<char> cov; ///< whether each is covered (cov)
 
   /** Packs a grid point into one sortable key. */
   static uint64_t key(int x, int y, int z) {

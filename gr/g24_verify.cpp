@@ -74,26 +74,30 @@ namespace g24 {
 // readResources, readNets) live in g24_io.h, shared with the bridge and
 // the native routers.
 
+/// The report: a solution's score and problems.
 struct Report {
-  double wlCost = 0, viaCost = 0, overflowCost = 0, total = 0;
-  long long wireLength = 0, vias = 0;
-  long long opens = 0, missing = 0, structural = 0;
+  double wlCost = 0, viaCost = 0, overflowCost = 0, total = 0; ///< the costs of wire length (wl), vias and overflow, and their total
+  long long wireLength = 0, vias = 0; ///< wire length, and the number of vias
+  long long opens = 0, missing = 0, structural = 0; ///< open nets, missing nets, and structural problems
   double maxOverflowTracks = 0;  ///< max over GCells of demand - capacity (tracks)
   long long overflowedGcells = 0; ///< GCells with demand > capacity
   /// Per layer (diagnostic, not part of the score): the weighted overflow
   /// cost, the part of it on GCells over capacity, the part a zero-via-demand
   /// solution would pay (wire demand only), and the floor (no demand at all).
   struct LayerDetail {
-    double loss = 0, lossOver = 0, lossWireOnly = 0, floor = 0;
-    long long over = 0;
+    double loss = 0, lossOver = 0, lossWireOnly = 0, floor = 0; ///< loss, overflow cost: in all, on GCells over capacity, from wire only, and with no demand at all (floor)
+    long long over = 0; ///< GCells over capacity
   };
-  std::vector<LayerDetail> layers;
+  std::vector<LayerDetail> layers; ///< the details per layer
   std::vector<std::string> problems; ///< problems found: first few structural messages
+  /// Whether the solution is legal.
   bool legal() const { return opens == 0 && missing == 0 && structural == 0; }
 };
 
+/// The scorer: the contest's evaluation of a solution.
 class Scorer {
 public:
+  /// A scorer for the resources r.
   explicit Scorer(const Resources &r) : r_(r) {
     size_t n = static_cast<size_t>(r.nLayers) * r.xSize * r.ySize;
     flag_.assign(n, -1);
@@ -101,6 +105,7 @@ public:
     viaDemand_.assign(n, 0);
   }
 
+  /// Scores the solution `sol` of these nets.
   Report score(const std::vector<Net> &nets, std::istream &sol) {
     Scan sc(nets, r_.nLayers);
     scanSolution(nets, sol, sc);
@@ -131,10 +136,11 @@ public:
 
   /// After score(): the per-GCell grid described in the file header.
   struct Grid {
-    int nx = 0, ny = 0;
+    int nx = 0, ny = 0; ///< its size in blocks, nx and ny
     std::vector<float> ratio;   ///< ratio per GCell, row-major, y * nx + x
-    std::vector<uint8_t> cls;
+    std::vector<uint8_t> cls; ///< class (cls) of each block: 0 to 4 by use, 5 over capacity, 6 blocked
   };
+  /// The congestion grid with at most maxSide blocks a side (0: one per GCell); mean: averaged, not the worst GCell.
   Grid congestionGrid(int maxSide, bool mean = false) const {
     int bs = 1;
     if (maxSide > 0) {
@@ -204,12 +210,12 @@ private:
 
   /** What one pass over a solution file carries from line to line, and the report it fills. */
   struct Scan {
-    Report rep;
-    std::unordered_map<std::string, int> byName;
-    std::vector<char> seen;
-    std::vector<long long> viasPerLayer;
+    Report rep; ///< the report (rep) being filled
+    std::unordered_map<std::string, int> byName; ///< each net's index, by name
+    std::vector<char> seen; ///< whether each net was seen in the solution
+    std::vector<long long> viasPerLayer; ///< vias per layer
     int cur = -1; ///< cur: the current net's index, -1 outside a net
-    bool inBody = false, skipping = false, bad = false;
+    bool inBody = false, skipping = false, bad = false; ///< whether the scan is in a net's body, is skipping an unknown net, or met a bad line
     std::vector<std::array<int, 3>> viaLoc; ///< via locations: x, y, z (lower layer)
 
     /** Starts a scan: indexes the nets by name for a solution over `nLayers` layers. */
@@ -236,7 +242,7 @@ private:
 
   /** The six numbers of one segment line. */
   struct SegLine {
-    int xl, yl, zl, xh, yh, zh;
+    int xl, yl, zl, xh, yh, zh; ///< its two ends, (xl, yl, zl) and (xh, yh, zh)
   };
 
   /** Handles a line outside any net: the name of the next net, or an unknown one to skip. */

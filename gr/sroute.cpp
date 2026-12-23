@@ -190,26 +190,27 @@ long long overflowOverUnion(const RoutingGrid &g, const Usage &u,
   return total;
 }
 
+/// The report of a run.
 struct RunReport {
-  std::vector<RoutedNet> nets;
-  long long bestOverflow = std::numeric_limits<long long>::max();
-  int bestRound = -1;
-  int roundsRun = 0;
-  int escalatedCount = 0;
-  bool convergedToZero = false;
-  bool stalled = false;
+  std::vector<RoutedNet> nets; ///< the nets, with the best round's routes
+  long long bestOverflow = std::numeric_limits<long long>::max(); ///< the best overflow reached
+  int bestRound = -1; ///< the round it was reached in (best round)
+  int roundsRun = 0; ///< rounds run
+  int escalatedCount = 0; ///< nets escalated to the slow tier (escalated count)
+  bool convergedToZero = false; ///< whether overflow converged to zero
+  bool stalled = false; ///< whether the run stalled: a round accepted nothing, or too many brought no improvement
   /// Per-priority-class breakdown, indexed like kPriorityWeights (0 = least
   /// critical, 4 = most): net count and how many of those nets touch at
   /// least one currently-overflowed edge. This, not the aggregate totals
   /// above, is what actually validates a reallocation mechanism -- see this
   /// file's header.
   int bucketNetCount[5] = {0, 0, 0, 0, 0};
-  int bucketOverflowedCount[5] = {0, 0, 0, 0, 0};
+  int bucketOverflowedCount[5] = {0, 0, 0, 0, 0}; ///< per priority class (bucket): the nets touching overflow (overflowed count)
   /// Same idea, split by nested-capacity classification instead of priority
   /// class: index 0 = local (lambda only), index 1 = long-range (lambda +
   /// mu). This is what actually validates step 2's mechanism.
   int longRangeNetCount[2] = {0, 0};
-  int longRangeOverflowedCount[2] = {0, 0};
+  int longRangeOverflowedCount[2] = {0, 0}; ///< per range class (long range or not): the nets touching overflow (overflowed count)
 };
 
 // Adds one charge record to the usage (and, for a long-range net, to the long-range sub-usage).
@@ -478,25 +479,32 @@ void setAlphaPerTile(const RoutingGrid &g, const std::vector<RoutedNet> &nets, c
 
 /// One run of the two-tier loop: the grid state (prices, usage), the nets, and the report.
 struct Run {
-  const RoutingGrid &g;
-  double epsilon;
-  Prices prices;
-  Usage usage;
-  LayerPlan lp;
-  SearchRegion region;
-  bool trace = std::getenv("SROUTE_TRACE") != nullptr;
-  RunReport rep;
-  std::vector<RoutedNet> nets;
-  std::vector<double> alphaH, alphaV;
-  std::vector<size_t> routeOrder;
+  const RoutingGrid &g; ///< the routing grid (g)
+  double epsilon; ///< epsilon: the prices' step size
+  Prices prices; ///< the edge prices
+  Usage usage; ///< the edge usage
+  LayerPlan lp; ///< the layer plan (lp)
+  SearchRegion region; ///< the search region, reused by every search
+  bool trace = std::getenv("SROUTE_TRACE") != nullptr; ///< whether to write a trace (SROUTE_TRACE)
+  RunReport rep; ///< the report (rep)
+  std::vector<RoutedNet> nets; ///< the nets
+  std::vector<double> alphaH, alphaV; ///< alpha: the share of each horizontal (H) and vertical (V) edge's capacity that long-range nets may use
+  std::vector<size_t> routeOrder; ///< the order nets are routed in (route order)
 
+  /// A run on this grid with step size eps.
   Run(const RoutingGrid &grid, double eps)
       : g(grid), epsilon(eps), prices(grid), usage(grid), lp(grid), alphaH(grid.hCount(), 0.5), alphaV(grid.vCount(), 0.5) {}
+  /// Prepares the nets, their order and their classes.
   void prepare(const Design &d);
+  /// The fast phase: rounds of pattern routing; true if overflow reached zero.
   bool fastPhase(int maxFastRounds);
+  /// The cleanup pass after the fast phase.
   void cleanup();
+  /// Marks the nets still overflowed as escalated.
   void markEscalated();
+  /// One slow round; counts the reroutes accepted.
   void slowRound(int round, int &accepted);
+  /// The slow phase: rounds of maze searches for escalated nets.
   void slowPhase(int maxSlowRounds);
 };
 

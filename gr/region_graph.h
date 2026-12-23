@@ -13,7 +13,7 @@ namespace {
 
 /// A window of tiles, both corners included.
 struct Region {
-  int x0, y0, x1, y1;
+  int x0, y0, x1, y1; ///< its corner tiles, (x0, y0) and (x1, y1)
 };
 
 /// The node of a tile: its number inside the region, or `outside`.

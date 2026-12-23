@@ -3,8 +3,9 @@
 // not a standalone header: it uses the types the code before it declares.
 #pragma once
 
+/// A point: a tile of the 2D grid.
 struct Point {
-  int x, y;
+  int x, y; ///< its column x and row y
 };
 
 inline std::vector<std::pair<int, int>> mstEdges(const std::vector<Point> &pts) {

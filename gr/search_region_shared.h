@@ -5,7 +5,7 @@
 
 /// The box of tiles and layers one search may use, and the numbering of its nodes.
 struct RegionBox {
-  int x0 = 0, y0 = 0, w = 0, h = 0, nLayers = 0;
+  int x0 = 0, y0 = 0, w = 0, h = 0, nLayers = 0; ///< its low corner (x0, y0), width (w), height (h) and number of layers (n layers)
 
   /// Places (moves) the box; returns its number of nodes.
   size_t place(int x0_, int y0_, int w_, int h_, int nLayers_) {
@@ -31,13 +31,13 @@ struct RegionBox {
 
 /// One tile and layer of a found path.
 struct PathNode {
-  int x, y, l;
+  int x, y, l; ///< its tile (x, y) and layer (l)
 };
 
 /// What a two-terminal search returns: whether it reached the target, and the path to it.
 struct DijkstraResult {
-  bool found = false;
-  std::vector<PathNode> path;
+  bool found = false; ///< whether a path was found
+  std::vector<PathNode> path; ///< the path, node by node
 };
 
 /// The last index of the straight one-layer run of `path` that starts at index i and goes on through i + 1.

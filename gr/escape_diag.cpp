@@ -55,11 +55,14 @@ using route_charge::chargeLayers;
 
 /// The 2D picture: per 2D edge, capacity and use; edges numbered H first (y * (nx-1) + x), then V (nH + y * nx + x).
 struct Grid2 {
-  int nx = 0, ny = 0;
-  size_t nH = 0, nV = 0;
-  std::vector<long long> cap, use;
+  int nx = 0, ny = 0; ///< the grid's size in tiles, nx and ny
+  size_t nH = 0, nV = 0; ///< the number of horizontal (n h) and vertical (n v) edges
+  std::vector<long long> cap, use; ///< capacity (cap) and use of each edge
+  /// The index of the horizontal edge (h) from (x, y) to (x + 1, y).
   size_t h(int x, int y) const { return static_cast<size_t>(y) * (nx - 1) + x; }
+  /// The index of the vertical edge (v) from (x, y) to (x, y + 1).
   size_t v(int x, int y) const { return nH + static_cast<size_t>(y) * nx + x; }
+  /// The number of edges.
   size_t edges() const { return nH + nV; }
 };
 
@@ -107,22 +110,24 @@ long long modeCap(const std::vector<long long> &cap, size_t b, size_t e) {
   return best;
 }
 
+/// The result of the diagnosis.
 struct Result {
-  size_t pinTiles = 0, walledIn = 0, crowded = 0, walls = 0;
-  size_t overEdges = 0;
+  size_t pinTiles = 0, walledIn = 0, crowded = 0, walls = 0; ///< pin tiles, those walled in, those crowded, and the wall edges (walls)
+  size_t overEdges = 0; ///< overflowed edges (over edges)
   // Escape pressure and the local cut bound: every net with a pin in tile t and a pin elsewhere crosses t's boundary at least once, charging
   // at least its width plus the smallest spacing; excess_t = max(0, that need - t's boundary capacity). An edge
   // borders two tiles, so total 2D overflow >= sum(excess) / 2; tiles of one checkerboard colour share no edge, so
   // it is also >= the sum over either colour. bound() is the largest of the three.
   double pressTop = 0, pressCut = 0; ///< escape pressure of the most crowded pin tile, and of the last one in the top 1%
-  size_t forcedTiles = 0;
-  long long excessAll = 0, excessEven = 0, excessOdd = 0;
+  size_t forcedTiles = 0; ///< tiles whose nets must overflow their boundary (forced tiles)
+  long long excessAll = 0, excessEven = 0, excessOdd = 0; ///< excess summed over all tiles, and over each checkerboard colour (even, odd)
+  /// The lower bound on overflow these excesses prove.
   long long bound() const { return std::max({(excessAll + 1) / 2, excessEven, excessOdd}); }
-  long long overUnits = 0;
+  long long overUnits = 0; ///< units of overflow in all (over units)
   /// zones: name -> (edges in zone, overflowed edges in zone, overflow units in zone)
   std::vector<std::string> zone;
-  std::vector<size_t> zEdges, zOver;
-  std::vector<long long> zUnits;
+  std::vector<size_t> zEdges, zOver; ///< per zone (z): its edges, and its overflowed edges (over)
+  std::vector<long long> zUnits; ///< per zone (z): its units of overflow
   std::vector<std::vector<long long>> rayLen; ///< per pin tile, its four ray lengths (tests)
   std::vector<size_t> crowdEdges;              ///< boundary edges of the crowded tiles (2D numbering), sorted
 };
@@ -183,8 +188,8 @@ std::vector<char> findWalls(const Grid2 &m, double wallFrac, Result &r) {
 
 /** Escape demand per tile (nets with a pin in it and a pin elsewhere) and which tiles hold a pin. */
 struct TileDemand {
-  std::vector<long long> demand, need;
-  std::vector<char> pinTile;
+  std::vector<long long> demand, need; ///< per tile: the nets that must leave it (demand), and the capacity they need
+  std::vector<char> pinTile; ///< whether the tile holds a pin
 };
 
 /** Collects the escape demand of every net the contest routes, per tile. */
@@ -269,7 +274,7 @@ RayScan castRays(const Grid2 &m, const std::vector<char> &wall, int x0, int y0, 
 
 /** The edge sets some zones are made of, filled while the pin tiles are scanned. */
 struct ZoneSets {
-  std::vector<char> ray, crowd, pinAdj;
+  std::vector<char> ray, crowd, pinAdj; ///< edge sets: those the rays of walled-in pin tiles cross, the boundaries of crowded pin tiles (crowd), the boundaries of all pin tiles (pin adj)
 };
 
 /** Scans every pin tile: casts its rays, notes walled-in tiles, forced excess and the escape pressure. */

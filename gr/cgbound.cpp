@@ -111,14 +111,14 @@ bool parseReal(const char *s, double &out) {
 }
 /// The command line of an analysis run (everything after the window).
 struct Options {
-  Settings st;
-  std::string seedPath, exportPath, sampleOut;
+  Settings st; ///< st, the bound's settings
+  std::string seedPath, exportPath, sampleOut; ///< paths: the seed route, the exported trees, the sampled choice's output
   int samples = -1, repairPasses = 100; ///< Part 233: samples drawn (-1: off) and repair passes on each start
   double mipTime = -1;                  ///< Part 233: --mip SECONDS (exact choice among the trees; needs --sample)
   bool mipAll = false;                  ///< --mip-pool all: every tree in the last master, not only the mix
   double lnsTime = -1, lnsPieceTime = 30; ///< Part 233: --lns SECONDS (piecewise exact choice; needs --sample)
   int lnsNets = 300;                      ///< --lns-nets N per piece, --lns-piece-time S per piece
-  bool fixOutside = false;
+  bool fixOutside = false; ///< whether --fix-outside is set
 };
 
 // Applies option a with value v. Returns 0 when applied, 1 when a number option's value is not a number, 2 when the
@@ -211,11 +211,11 @@ int checkOptions(const Options &o) {
 
 /// The design, the window, the graph, the nets and the starting trees of a run.
 struct Window {
-  Design d;
-  Region r{};
-  Graph G;
-  std::vector<NetTerms> nets;
-  std::vector<std::vector<int>> seed;
+  Design d; ///< the design (d)
+  Region r{}; ///< the region (r): the window's tiles
+  Graph G; ///< the region's graph (G)
+  std::vector<NetTerms> nets; ///< the nets with wire or pins in the region
+  std::vector<std::vector<int>> seed; ///< seed: per net, the edges of its starting tree
 };
 
 // The number of nets with more pin nodes than --exact.
@@ -313,9 +313,9 @@ void exportHeaviest(const Options &o, const Window &w, const Result &res) {
 
 /// One start of the rounding experiment: a pick, repaired.
 struct Job {
-  std::string name;
-  Pick p;
-  RepairStats rs;
+  std::string name; ///< the job's name
+  Pick p; ///< the pick (p): one tree per net
+  RepairStats rs; ///< repair statistics (rs)
 };
 
 // Part 233: the starts -- the seed's own trees (the control; nets it lacks take their heaviest tree), each net's

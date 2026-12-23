@@ -67,20 +67,23 @@ std::string envS(const char *k, const char *d) {
 
 /// A 2D grid: capacity per H edge (x,y)-(x+1,y) and V edge (x,y)-(x,y+1), in capacity units (summed over layers).
 struct Grid2 {
-  int nx = 0, ny = 0;
-  std::vector<double> capH, capV;
+  int nx = 0, ny = 0; ///< the grid's size in tiles, nx and ny
+  std::vector<double> capH, capV; ///< capacity (cap) of each horizontal (H) and vertical (V) edge
+  /// The index of the horizontal edge (h) from (x, y) to (x + 1, y).
   size_t h(int x, int y) const { return static_cast<size_t>(y) * (nx - 1) + x; }
+  /// The index of the vertical edge (v) from (x, y) to (x, y + 1).
   size_t v(int x, int y) const { return static_cast<size_t>(y) * nx + x; }
 };
 
 /// A path candidate of a sub-net from (x1,y1) to (x2,y2): kind 0 = H then V (bend at (x2,y1)), 1 = V then H (bend at
 /// (x1,y2)), 2 = Z with H-V-H (bends at (m,y1), (m,y2)), 3 = Z with V-H-V (bends at (x1,m), (x2,m)).
 struct Cand {
-  int kind, m;
+  int kind, m; ///< kind, and the middle column or row m of a Z
 };
+/// A sub-net (sub): two pin tiles of a net to join.
 struct Sub {
-  int net;
-  int x1, y1, x2, y2;
+  int net; ///< its net
+  int x1, y1, x2, y2; ///< its ends, (x1, y1) and (x2, y2)
   int first, count; ///< candidates [first, first + count)
 };
 
@@ -134,15 +137,16 @@ int bends(const Sub &s, const Cand &c) {
   return 2;
 }
 
+/// The problem: the grid, the sub-nets and their candidates.
 struct Problem {
-  Grid2 g;
+  Grid2 g; ///< the 2D grid (g)
   std::vector<double> amount; ///< amount per net: track use in capacity units
-  std::vector<Sub> subs;
-  std::vector<Cand> cands;
+  std::vector<Sub> subs; ///< the sub-nets (subs)
+  std::vector<Cand> cands; ///< the path candidates (cands) of all sub-nets
   std::vector<std::vector<std::pair<int, int>>> netTiles; ///< per net: its distinct pin tiles (for the writer)
-  std::vector<long long> netId;
-  std::vector<std::string> netName;
-  int zPerOrient = 0;
+  std::vector<long long> netId; ///< each net's id in the design
+  std::vector<std::string> netName; ///< each net's name
+  int zPerOrient = 0; ///< Z candidates per orientation (z per orient)
 };
 
 // The rectilinear minimum spanning tree, RMST (Prim, Manhattan) over a net's distinct pin tiles; returns its edges.
@@ -273,11 +277,12 @@ Problem build(const Design &d, int zPerOrient) {
   return P;
 }
 
+/// The optimizer's settings.
 struct Settings {
-  int iters = 1000, threads = 8, tauEvery = 100, report = 100;
-  double lr = 0.3, wOf = 500, wBend = 4, wWl = 0.5, scale = 1, tauDecay = 0.9;
-  std::string f = "sigmoid";
-  unsigned seed = 1;
+  int iters = 1000, threads = 8, tauEvery = 100, report = 100; ///< iterations (iters), threads, iterations between temperature steps (tau every), and between report lines
+  double lr = 0.3, wOf = 500, wBend = 4, wWl = 0.5, scale = 1, tauDecay = 0.9; ///< learning rate (lr), the weights of overflow (w of), bends (w bend) and wirelength (w wl), the overflow term's scale, and the temperature's decay (tau decay)
+  std::string f = "sigmoid"; ///< f, the overflow term's function
+  unsigned seed = 1; ///< the random seed
 };
 
 // fval: the value (v) and derivative (dv), f and f', of the overflow term, at x = (demand - capacity) / (track x scale).
@@ -302,8 +307,8 @@ inline void fval(const std::string &f, double x, double &v, double &dv) {
 /// Overflow of a discrete choice (choice[i] = candidate index within sub-net i), in tracks: sum over edges of
 /// max(0, usage - capacity) / track, with track = the smallest net amount (2 on ISPD 2008: width 1 + spacing 1).
 struct Discrete {
-  double overflow = 0, maxOver = 0;
-  long long wire = 0, bendCount = 0;
+  double overflow = 0, maxOver = 0; ///< total overflow, and the most over capacity on one edge (max over)
+  long long wire = 0, bendCount = 0; ///< wire edges used, and the bend count
 };
 Discrete evaluate(const Problem &P, const std::vector<int> &choice) {
   std::vector<double> uh(P.g.capH.size(), 0), uv(P.g.capV.size(), 0);
@@ -335,13 +340,14 @@ Discrete evaluate(const Problem &P, const std::vector<int> &choice) {
 /// The expected loss and its gradient with respect to the logits, for given Gumbel noise and temperature. Kept apart
 /// from the optimizer so the self-test can check the gradient against finite differences.
 struct Engine {
-  const Problem &P;
-  const Settings &S;
-  int T;
-  double track;
-  std::vector<double> candLen, candBend, prob, grad;
-  std::vector<std::vector<double>> dh, dv;
-  std::vector<double> GH, GV;
+  const Problem &P; ///< the problem (P)
+  const Settings &S; ///< the settings (S)
+  int T; ///< the thread count (T)
+  double track; ///< track: the smallest net amount, one track's use
+  std::vector<double> candLen, candBend, prob, grad; ///< per candidate (cand): its length (len), bends (bend), probability (prob) and gradient (grad)
+  std::vector<std::vector<double>> dh, dv; ///< each thread's own demand on horizontal (dh) and vertical (dv) edges
+  std::vector<double> GH, GV; ///< the overflow term's gradient on horizontal (GH) and vertical (GV) edges
+  /// An engine for problem p with settings s.
   Engine(const Problem &p, const Settings &s) : P(p), S(s), T(std::max(1, s.threads)) {
     track = *std::min_element(P.amount.begin(), P.amount.end());
     size_t nc = P.cands.size();
@@ -362,6 +368,7 @@ struct Engine {
     GH.assign(P.g.capH.size(), 0);
     GV.assign(P.g.capV.size(), 0);
   }
+  /// Runs fn on the T threads in parallel (par), each with its own share of 0..n.
   template <class F> void par(size_t n, F &&fn) {
     std::vector<std::thread> th;
     for (int t = 0; t < T; ++t) {
@@ -583,7 +590,8 @@ Design tinyDesign(const std::string &text) { return readGrText(text, "selftest")
 
 /// Collects the self-test results; prints each as "pass" or "FAIL".
 struct SelfCheck {
-  bool ok = true;
+  bool ok = true; ///< whether every check has passed so far (ok)
+  /// Notes one check: c is whether it passed, `what` names it.
   void operator()(bool c, const char *what) {
     std::cerr << "dgr selftest: " << what << ": " << (c ? "pass" : "FAIL") << "\n";
     ok &= c;
