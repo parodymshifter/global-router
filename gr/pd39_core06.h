@@ -58,9 +58,9 @@ template <class F> void forChargedEdges(const RoutingGrid &g, const std::vector<
 
 /// Which nets lie on each tile edge, kept up to date as chains move them.
 struct EvictIndex {
-  const RoutingGrid &g;
-  std::vector<RoutedNet> &nets;
-  std::vector<std::vector<int>> onH, onV;
+  const RoutingGrid &g;                   ///< the grid
+  std::vector<RoutedNet> &nets;           ///< every net
+  std::vector<std::vector<int>> onH, onV; ///< per horizontal and vertical edge: the nets on it
 
   /// Enters a net on the edges it is charged for.
   void add(int id) {

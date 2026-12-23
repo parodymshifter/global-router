@@ -459,8 +459,9 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
 
 /// A straight piece of a net: its direction, the row or column it lies in, and its two ends along it.
 struct ShiftRun {
-  bool horiz;
-  int cross, lo, hi;
+  bool horiz; ///< whether it runs along a row
+  int cross;  ///< its row (column)
+  int lo, hi; ///< its two ends
 
   /// The edge from `a` to `a + 1` along the run's direction, in row (column) c.
   ShiftLegalPiecesUE along(int a, int c) const { return horiz ? ShiftLegalPiecesUE{true, a, c} : ShiftLegalPiecesUE{false, c, a}; }

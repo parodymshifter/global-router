@@ -4,19 +4,20 @@
 
 /// One two-ended search: grows the sources' tree (forward) and the sinks' tree (backward) until no better meeting is possible.
 template <class Pot> struct BidirLoop {
-  const RoutingGrid &g;
-  const Prices &prices;
-  SearchRegion &region;
-  const Pot &pot;      // the potential of a tile
-  const double pS, pT; // the least potential of a source, the largest of a sink
-  const int x0, y0, x1, y1; // the search box
-  const int amount;
-  const bool isH, isV; // the directions the 2D plane has
-  double mu = std::numeric_limits<double>::infinity();       // the best route found so far
-  double minEdgeG = std::numeric_limits<double>::infinity(); // least forward distance on a border the box could grow past
-  double topF = std::numeric_limits<double>::infinity();     // the forward heap's top at the last check
-  int meetF = -1, meetB = -1; // where the best route's two halves meet
-  long long nf = 0, nb = 0;   // tiles expanded forward and backward
+  const RoutingGrid &g;     ///< the grid
+  const Prices &prices;     ///< the edge prices the search reads
+  SearchRegion &region;     ///< both trees' distances and heaps
+  const Pot &pot;           ///< the potential of a tile
+  const double pS;          ///< the least potential of a source
+  const double pT;          ///< the largest potential of a sink
+  const int x0, y0, x1, y1; ///< the search box
+  const int amount;         ///< what the net takes of an edge: its width and the spacing
+  const bool isH, isV;      ///< the directions the 2D plane has
+  double mu = std::numeric_limits<double>::infinity();       ///< the cost of the best route found so far
+  double minEdgeG = std::numeric_limits<double>::infinity(); ///< least forward distance on a border the box could grow past
+  double topF = std::numeric_limits<double>::infinity();     ///< the forward heap's top at the last check
+  int meetF = -1, meetB = -1; ///< the tiles where the best route's two halves meet
+  long long nf = 0, nb = 0;   ///< tiles expanded forward and backward
 
   /// Runs the search to its stop.
   void run() {

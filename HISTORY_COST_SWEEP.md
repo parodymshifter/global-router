@@ -21998,5 +21998,14 @@ The adaptec1 difference (1%) and the newblue1 one are within what such a machine
 `record:` lines of the timed builds (adaptec1 also with `VROUTE_SLOW_ROUNDS=0`); the new one was built from the working tree committed with this Part:
 ```
 record: router pd39 (/Users/bobboyd/Code/GlobalRouterTemp/p291/new/pd39) sha256 cfce12c68351e50a built 2026-12-23 12:16:39; source 37d4033eb99b uncommitted: gr/pd39_bidir.h, gr/pd39_core01.h, gr/pd39_core03.h, gr/pd39_core04.h, gr/pd39_core05.h, gr/pd39_core06.h, gr/pd39_core07.h, gr/pd39_core08.h, gr/pd39_core14.h, gr/pd39_core15.h, gr/pd39_core16.h, gr/pd39_core17.h, gr/pd39_core18.h, gr/pd39_core19.h, gr/pd39_core20.h, gr/pd39_la_dump.h; sha256 90b6990655be2194; config @gr/standard.env @gr/fast08.env @gr/speed08.env -> 51 settings sha256 6d461ac9e2658c18
-record: router pd39 (/Users/bobboyd/Code/GlobalRouterTemp/p291/old/pd39) sha256 79245669ec1de424 built 2026-12-23 12:13:32; source 37d4033eb99b uncommitted: gr/pd39_bidir.h, gr/pd39_core01.h, gr/pd39_core03.h, gr/pd39_core04.h, gr/pd39_core05.h, gr/pd39_core06.h, gr/pd39_core07.h, gr/pd39_core08.h, gr/pd39_core14.h, gr/pd39_core15.h, gr/pd39_core16.h, gr/pd39_core17.h, gr/pd39_core18.h, gr/pd39_core19.h, gr/pd39_core20.h, gr/pd39_la_dump.h; sha256 90b6990655be2194; binary older than its source; config @gr/standard.env @gr/fast08.env @gr/speed08.env -> 51 settings sha256 6d461ac9e2658c18
+record: router pd39 (/Users/bobboyd/Code/GlobalRouterTemp/p291/old/pd39) sha256 79245669ec1de424 built 2026-12-23 12:13:32; source 37d4033eb99b, no uncommitted change; config @gr/standard.env @gr/fast08.env @gr/speed08.env -> 51 settings sha256 6d461ac9e2658c18
 ```
+
+The old build's line was printed after the edits and named them as its source; corrected here: it was built at 12:13 from a clean 37d4033 (`git status`
+in the same command was empty), before the first edit.
+
+**Teamscale after the push** (`GlobalRouterRuns/p291_ten_functions/findings_after.json`, against Part 290's list): 4,387 -> 4,335 findings, none red. Long
+methods 401 -> 391, deep nesting 313 -> 278, clones still 4, and none of the new functions is long or deep. Unused variables 39 -> 0: 3 were fixed in
+37d4033; why the other 36, the false alarms of Part 290, are gone was not checked. Up: missing interface comments 1,851 -> 1,869 and comments called unrelated
+332 -> 350, most of them on the new structs' members, which got doc comments afterwards (comments only: the machine code is identical). Three of the
+new functions take more than 7 parameters (`laDumpInstance` 14, `shiftRunAside` 12, `patternPieceCost` 8).

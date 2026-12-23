@@ -5,7 +5,7 @@
 
 /// The dump file, and the two number formats it holds.
 struct LaDumpFile {
-  std::ofstream f;
+  std::ofstream f; ///< the open file
 
   /// Writes a 32-bit integer.
   void i32(int32_t v) { f.write(reinterpret_cast<const char *>(&v), sizeof v); }
