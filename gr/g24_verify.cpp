@@ -578,7 +578,10 @@ void print(const Report &rep) {
 // ---------------------------------------------------------------------------
 namespace selftest {
 
-using namespace g24;
+using g24::Net;
+using g24::Report;
+using g24::Resources;
+using g24::Scorer;
 static int failures = 0;
 static void check(bool c, const std::string &what) {
   std::cout << (c ? "  ok   " : "  FAIL ") << what << "\n";

@@ -200,6 +200,17 @@ void printCounts(const Map &m) {
 }
 
 } // namespace gmap
+using gmap::Map;
+using gmap::build;
+using gmap::chargeLayers;
+using gmap::classify;
+using gmap::kBlocked;
+using gmap::kBlue;
+using gmap::kGreen;
+using gmap::kOrange;
+using gmap::kRed;
+using gmap::kViolet;
+using gmap::kYellow;
 
 /// The selftest namespace: the checks --selftest runs.
 namespace selftest {
@@ -213,7 +224,6 @@ static void check(bool c, const std::string &what) {
 }
 int run() {
   std::cout << "grmap self test\n";
-  using namespace gmap;
   // Class boundaries, exactly as stated: 50% is violet, just over is blue,
   // 75% blue, 90% green, 95% yellow, exactly full orange, over red; no
   // capacity: blocked, or red if used.

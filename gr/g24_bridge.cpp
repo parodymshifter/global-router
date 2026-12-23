@@ -56,7 +56,10 @@ namespace selftest {
 
 int run() {
   std::cout << "g24_bridge self test\n";
-  using namespace g24;
+  using g24::Net;
+  using g24::Resources;
+  using g24::SolutionReport;
+  using g24::writeGr;
   // 4 x 3 GCells, 3 layers: M1 (not routable), M2 horizontal, M3 vertical.
   // M2 capacities 2 tracks everywhere but 1.5 at (1,1); M3 3 tracks
   // everywhere but 0 at (2,0).

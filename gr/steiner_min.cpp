@@ -25,7 +25,20 @@
 #include <string>
 #include <vector>
 
-using namespace std;
+using std::binary_search;
+using std::cin;
+using std::find;
+using std::getline;
+using std::istringstream;
+using std::make_pair;
+using std::max;
+using std::min;
+using std::mt19937;
+using std::pair;
+using std::sort;
+using std::string;
+using std::unique;
+using std::vector;
 typedef pair<long, long> P;
 
 static long md(const P &a, const P &b) { return labs(a.first - b.first) + labs(a.second - b.second); }
@@ -77,8 +90,10 @@ static vector<P> hanan(const vector<P> &p) {
   for (auto &q : p) {
     xs.push_back(q.first), ys.push_back(q.second);
   }
-  sort(xs.begin(), xs.end()); xs.erase(unique(xs.begin(), xs.end()), xs.end());
-  sort(ys.begin(), ys.end()); ys.erase(unique(ys.begin(), ys.end()), ys.end());
+  sort(xs.begin(), xs.end());
+  xs.erase(unique(xs.begin(), xs.end()), xs.end());
+  sort(ys.begin(), ys.end());
+  ys.erase(unique(ys.begin(), ys.end()), ys.end());
   vector<P> h;
   for (long x : xs) {
     for (long y : ys) {
@@ -361,7 +376,10 @@ static vector<P> dedup(vector<P> p) {
 static int selftest() {
   int bad = 0;
   auto chk = [&](bool ok, const char *what) {
-    if (!ok) { printf("FAIL %s\n", what); bad++; }
+    if (!ok) {
+      printf("FAIL %s\n", what);
+      bad++;
+    }
   };
   vector<P> star = {P(0, 0), P(4, 0), P(2, 2)};
   chk(exact(star) == 6 && mst(star) == 8 && one_steiner(star) == 6, "three-point star 6 / 8");
@@ -383,7 +401,10 @@ static int selftest() {
         p.push_back(P(rng() % 7, rng() % 7));
       }
       p = dedup(p);
-      if (exact(p) != brute(p)) { chk(false, "exact == brute force"); break; }
+      if (exact(p) != brute(p)) {
+        chk(false, "exact == brute force");
+        break;
+      }
     }
   }
   for (int r = 0; r < 100; r++) {
@@ -394,8 +415,14 @@ static int selftest() {
     p = dedup(p);
     long h = hpwl(p), e = exact(p), s = one_steiner(p), m = mst(p);
     long b = batched(p);
-    if (!(h <= e && e <= s && s <= m && 3 * e >= 2 * m)) { chk(false, "hpwl <= exact <= 1-Steiner <= mst, 3 exact >= 2 mst"); break; }
-    if (!(e <= b && b <= m)) { chk(false, "exact <= batched <= mst"); break; }
+    if (!(h <= e && e <= s && s <= m && 3 * e >= 2 * m)) {
+      chk(false, "hpwl <= exact <= 1-Steiner <= mst, 3 exact >= 2 mst");
+      break;
+    }
+    if (!(e <= b && b <= m)) {
+      chk(false, "exact <= batched <= mst");
+      break;
+    }
   }
   chk(batched(star) == 6 && batched(plus) == 4, "batched on the star and the plus sign");
   {  // mst_with against a full MST, on random sets
@@ -463,7 +490,10 @@ int main(int argc, char **argv) {
       return 2;
     }
   }
-  if (exact_max > 16) { fprintf(stderr, "--exact-max above 16 needs too much memory\n"); return 2; }
+  if (exact_max > 16) {
+    fprintf(stderr, "--exact-max above 16 needs too much memory\n");
+    return 2;
+  }
   string line;
   while (getline(cin, line)) {
     istringstream is(line);

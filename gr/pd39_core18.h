@@ -553,7 +553,14 @@ double viaDemandCost(const RoutingGrid &g, const RealUsage &ru, int x, int y, in
   return c;
 }
 
-} using namespace p3d; // namespace p3d; the file-scope using: pattern3DNet's generated parts (Part 286)
+} // namespace p3d
+using p3d::key2;
+using p3d::localOverflow2008;
+using p3d::mode2008;
+using p3d::runCost;
+using p3d::viaDemandCost;
+using p3d::viaUnit;
+using p3d::wlEdge;
 
 /// Part 264 (trace only): PD39ROUTE_P3D_DUMP=prefix,every writes every `every`-th pattern3DNet call that reaches its
 /// dynamic program as a binary instance (prefix.<n>.bin): the key nodes, pieces and alternative shapes, every run's
@@ -605,7 +612,6 @@ struct Pattern3DNetP3dDumpWriter {
 
 // pattern3DNet, part 1: the next statements of the test
 template <class T0, class T1> void pattern3DNetPart1(T0 &rn, T1 &sc) {
-  using namespace p3d;
   sc.unit.clear();
   for (const Seg &s : rn.segs) {
     if (s.l1 != s.l2) {
@@ -627,7 +633,6 @@ template <class T0, class T1> void pattern3DNetPart1(T0 &rn, T1 &sc) {
 
 // pattern3DNet, part 2: the next statements of the test
 template <class T0> void pattern3DNetPart2(T0 &sc) {
-  using namespace p3d;
   sc.nodeKey.clear();
   for (const auto &e : sc.unit) {
     int x = std::get<1>(e), y = std::get<2>(e);
@@ -640,7 +645,6 @@ template <class T0> void pattern3DNetPart2(T0 &sc) {
 
 // pattern3DNet, part 3: pin layer ranges per node; a pin off the wire tree: leave this net alone
 template <class T0, class T1, class T2> void pattern3DNetPart3(T0 &sc, T1 &N, T2 &nodeOf) {
-  using namespace p3d;
   sc.la.clear();
   sc.lb.clear();
   for (const auto &e : sc.unit) {
@@ -669,7 +673,6 @@ template <class T0, class T1, class T2> void pattern3DNetPart3(T0 &sc, T1 &N, T2
 
 // pattern3DNet, part 4: the next statements of the test
 template <class T0, class T1, class T2> void pattern3DNetPart4(T0 &sc, T1 &N, T2 &root) {
-  using namespace p3d;
   sc.parent.assign(N, -1);
   sc.bfs.assign(1, root);
   sc.parent[root] = root;
@@ -686,7 +689,6 @@ template <class T0, class T1, class T2> void pattern3DNetPart4(T0 &sc, T1 &N, T2
 
 // pattern3DNet, part 5: the next statements of the test
 template <class T0, class T1, class T2, class T3> void pattern3DNetPart5(T0 &sc, T1 &N, T2 &isPin, T3 &root) {
-  using namespace p3d;
   sc.kidStart.assign(N + 1, 0);
   for (int v : sc.bfs) {
     if (v != root) {
@@ -719,13 +721,11 @@ template <class T0, class T1, class T2, class T3> void pattern3DNetPart5(T0 &sc,
 
 // pattern3DNet, part 6: the next statements of the test
 template <class T0, class T1> void pattern3DNetPart6(T0 &sc, T1 &root) {
-  using namespace p3d;
   sc.keys.assign(1, sc.nodeKey[root]);
 }
 
 // pattern3DNet, part 7: the next statements of the test
 template <class T0, class T1, class T2, class T3> void pattern3DNetPart7(T0 &sc, T1 &N, T2 &root, T3 &keyNode) {
-  using namespace p3d;
   keyNode.assign(1, root);
   sc.keyIdx.assign(N, -1);
   sc.keyIdx[root] = 0;
@@ -737,7 +737,6 @@ template <class T0, class T1, class T2, class T3> void pattern3DNetPart7(T0 &sc,
 
 // pattern3DNet, part 8: the next statements of the test
 template <class T0, class T1> void pattern3DNetPart8(T0 &sc, T1 &pieceLen) {
-  using namespace p3d;
   pieceLen.clear();
   sc.altBegin.assign(1, 0);
   sc.cornerBegin.assign(1, 0);

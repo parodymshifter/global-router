@@ -7,7 +7,6 @@
 
 // pattern3DNet, part 10: the next statements of the test
 template <class T0, class T1, class T2> void pattern3DNetPart10(T0 &sc, T1 &P, T2 &K) {
-  using namespace p3d;
   sc.parentPiece.assign(K, -1);
   for (size_t p = 0; p < P; ++p) {
     sc.parentPiece[sc.pieceChild[p]] = static_cast<int>(p);
@@ -16,13 +15,11 @@ template <class T0, class T1, class T2> void pattern3DNetPart10(T0 &sc, T1 &P, T
 
 // pattern3DNet, part 11: the next statements of the test
 template <class T0> void pattern3DNetPart11(T0 &keyRows) {
-  using namespace p3d;
   keyRows.clear();
 }
 
 // pattern3DNet, part 12: the next statements of the test
 template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void pattern3DNetPart12(T0 &rn, T1 &L, T2 &sc, T3 &nodeOf, T4 &pieceLen, T5 &K, T6 &keyRows, T7 &keyMax, T8 &tte) {
-  using namespace p3d;
   if (tte && static_cast<size_t>(L) == gTimingTree.R.size()) {
     static thread_local std::vector<int> kOrder, kParent, kLen;
     static thread_local std::vector<double> kCap, kCrit;
@@ -65,7 +62,6 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
 
 // pattern3DNet, part 13: 2. Rip the net up, then the DP (children before parents: reverse key order).
 template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void pattern3DNetPart13(T0 &ru, T1 &rvu, T2 &charge, T3 &L, T4 &sc, T5 &p3dDumpThis, T6 &dumpOff, T7 &dumpRc, T8 &dumpVd) {
-  using namespace p3d;
   if (p3dDumpThis) {
     const int na = static_cast<int>(sc.cornerBegin.size()) - 1;
     dumpOff.assign(na + 1, 0);
@@ -81,7 +77,6 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
 
 // pattern3DNet, part 14: node resolution: node[k][ref] (ref = L means root/virtual), flat
 template <class T0, class T1, class T2, class T3, class T4, class T5> void pattern3DNetPart14(T0 &L, T1 &kInf, T2 &sc, T3 &P, T4 &K, T5 &nAlts) {
-  using namespace p3d;
   sc.altH.assign(static_cast<size_t>(nAlts) * L * L, kInf);
   sc.layOff.assign(nAlts + 1, 0);
   for (int a = 0; a < nAlts; ++a) {
@@ -104,7 +99,6 @@ template <class T0, class T1, class T2, class T3, class T4, class T5> void patte
 
 // pattern3DNet, part 15: the next statements of the test
 template <class T0, class T1, class T2> void pattern3DNetPart15(T0 &L, T1 &sc, T2 &K) {
-  using namespace p3d;
   sc.keyVd.assign(static_cast<size_t>(K) * L, 0.0);
   sc.keyVdReady.assign(K, 0);
 }
@@ -168,7 +162,6 @@ struct Pattern3DNetPart16CasePieceBias {
 
 // pattern3DNetPart16Case, part 1: the next statements of the test
 template <class T0, class T1, class T2, class T3> void pattern3DNetPart16CasePart1(T0 &L, T1 &prepareNode, T2 &resolveNode, T3 &k) {
-  using namespace p3d;
   prepareNode(k);
   if (k != 0) {
     for (int ref = 0; ref < L; ++ref) {
@@ -181,7 +174,6 @@ template <class T0, class T1, class T2, class T3> void pattern3DNetPart16CasePar
 
 // pattern3DNetPart16Case, part 2: the next statements of the test
 template <class T0, class T1, class T2, class T3> void pattern3DNetPart16CasePart2(T0 &L, T1 &keyRows, T2 &keyMax, T3 &k) {
-  using namespace p3d;
   if (!keyRows.empty()) {
     tLayerBias = keyRows.data() + static_cast<size_t>(k) * static_cast<size_t>(L);
     tLayerBiasMax = keyMax[static_cast<size_t>(k)];
@@ -190,7 +182,6 @@ template <class T0, class T1, class T2, class T3> void pattern3DNetPart16CasePar
 
 // pattern3DNetPart16CasePart3Case, part 1: pd36route: each inner corner's via-demand row, once per alt.
 template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14> void pattern3DNetPart16CasePart3CasePart1(T0 &g, T1 &ru, T2 &L, T3 &kInf, T4 &sc, T5 &p3dDumpThis, T6 &dumpOff, T7 &dumpRc, T8 &dumpVd, T9 &width, T10 &candidates, T11 &viaDemandRow, T12 &a, T13 &al, T14 &R) {
-  using namespace p3d;
   sc.rc.assign(R * L, kInf);
   for (size_t r = 0; r < R; ++r) {
     bool hr = al[r].y == al[r + 1].y;
@@ -272,7 +263,6 @@ inline void solveAltLayers(Pattern3DNetScratch &sc, int L, double kInf, size_t R
 
 // pattern3DNetPart16CasePart3Case, part 3: the next statements of the test
 template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void pattern3DNetPart16CasePart3CasePart3(T0 &L, T1 &kInf, T2 &sc, T3 &k, T4 &p, T5 &ah, T6 &ai) {
-  using namespace p3d;
   for (int lf = 0; lf < L; ++lf) {
     for (int ll = 0; ll < L; ++ll) {
       double nk = sc.nodeCost[static_cast<size_t>(k) * (L + 1) + ll];
@@ -291,7 +281,6 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> 
 
 // pattern3DNetPart16CasePart3Case: the body of a loop of pattern3DNetPart16CasePart3.
 template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14> void pattern3DNetPart16CasePart3Case(T0 &g, T1 &ru, T2 &L, T3 &kInf, T4 &sc, T5 &p3dDumpThis, T6 &dumpOff, T7 &dumpRc, T8 &dumpVd, T9 &width, T10 &candidates, T11 &viaDemandRow, T12 &k, T13 &p, T14 &a) {
-  using namespace p3d;
   const Point *al = &sc.corners[sc.cornerBegin[a]];
   const size_t R = static_cast<size_t>(sc.cornerBegin[a + 1] - sc.cornerBegin[a]) - 1;
   pattern3DNetPart16CasePart3CasePart1(g, ru, L, kInf, sc, p3dDumpThis, dumpOff, dumpRc, dumpVd, width, candidates, viaDemandRow, a, al, R);
@@ -304,7 +293,6 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
 
 // pattern3DNetPart16Case, part 3: pd36route: each inner corner's via-demand row, once per alt.
 template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13> void pattern3DNetPart16CasePart3(T0 &g, T1 &ru, T2 &L, T3 &kInf, T4 &sc, T5 &p3dDumpThis, T6 &dumpOff, T7 &dumpRc, T8 &dumpVd, T9 &width, T10 &candidates, T11 &viaDemandRow, T12 &k, T13 &p) {
-  using namespace p3d;
   for (int a = sc.altBegin[p]; a < sc.altBegin[p + 1]; ++a) {
     pattern3DNetPart16CasePart3Case(g, ru, L, kInf, sc, p3dDumpThis, dumpOff, dumpRc, dumpVd, width, candidates, viaDemandRow, k, p, a);
   }
@@ -312,7 +300,6 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
 
 // pattern3DNetPart16Case: the body of a loop of pattern3DNetPart16.
 template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16> bool pattern3DNetPart16Case(T0 &g, T1 &ru, T2 &L, T3 &kInf, T4 &sc, T5 &keyRows, T6 &keyMax, T7 &p3dDumpThis, T8 &dumpOff, T9 &dumpRc, T10 &dumpVd, T11 &width, T12 &candidates, T13 &viaDemandRow, T14 &prepareNode, T15 &resolveNode, T16 &k) {
-  using namespace p3d;
   Pattern3DNetPart16CasePieceBias pieceBias; // Part 227: its runs priced with the piece's own row (restored after the piece)
   pattern3DNetPart16CasePart1(L, prepareNode, resolveNode, k);
   if (k == 0) {
@@ -326,7 +313,6 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
 
 // pattern3DNet, part 16: the piece ending at k: compute G
 template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16> void pattern3DNetPart16(T0 &g, T1 &ru, T2 &L, T3 &kInf, T4 &sc, T5 &K, T6 &keyRows, T7 &keyMax, T8 &p3dDumpThis, T9 &dumpOff, T10 &dumpRc, T11 &dumpVd, T12 &width, T13 &candidates, T14 &viaDemandRow, T15 &prepareNode, T16 &resolveNode) {
-  using namespace p3d;
   for (int k = K - 1; k >= 0; --k) {
     if (pattern3DNetPart16Case(g, ru, L, kInf, sc, keyRows, keyMax, p3dDumpThis, dumpOff, dumpRc, dumpVd, width, candidates, viaDemandRow, prepareNode, resolveNode, k)) {
       break;
@@ -419,7 +405,6 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
 
 // pattern3DNet, part 18: the next statements of the test
 template <class T0, class T1, class T2, class T3, class T4, class T5> void pattern3DNetPart18(T0 &L, T1 &sc, T2 &xOf, T3 &yOf, T4 &segs, T5 &emitStack) {
-  using namespace p3d;
   sc.todo.assign(1, {0, L}); // (key, ref)
   while (!sc.todo.empty()) {
     auto [k, ref] = sc.todo.back();
@@ -449,7 +434,6 @@ template <class T0, class T1, class T2, class T3, class T4, class T5> void patte
 
 // pattern3DNetLambdaChargeSegs: the body of the helper chargeSegs of pattern3DNet.
 template <class T0, class T1, class T2, class T3> auto pattern3DNetLambdaChargeSegs(T0 &g, T1 &ru, T2 &rvu, T3 &rn, const std::vector<Seg> &ss, NetCharge &c) {
-  using namespace p3d;
   for (const Seg &s : ss) {
     if (s.l1 == s.l2) {
       int am = rn.net->minWidth + g.minSpacing[s.l1];
@@ -480,7 +464,6 @@ template <class T0, class T1, class T2, class T3> auto pattern3DNetLambdaChargeS
 // pattern3DNetLambdaBuildStepAB: the body of the helper buildStepAB of pattern3DNet.
 // pattern3DNetLambdaBuildStepAB, part 1: the next statements of the test
 template <class T0> void pattern3DNetLambdaBuildStepABPart1(T0 &stepAB) {
-  using namespace p3d;
   stepAB.clear();
 }
 
@@ -619,7 +602,6 @@ template <class T0, class T1, class T2, class T3> auto pattern3DNetLambdaBuildSt
 
 // pattern3DNetLambdaStepBias: the body of the helper stepBias of pattern3DNet.
 template <class T0, class T1, class T2> auto pattern3DNetLambdaStepBias(T0 &tte, T1 &stepAB, T2 &stepKey, bool useAB, int x, int y, bool h, int l, long long demand, double capT) -> double {
-  using namespace p3d;
   if (useAB) {
     auto it = stepAB.find(stepKey(x, y, h));
     if (it != stepAB.end()) {
@@ -640,7 +622,6 @@ template <class T0, class T1, class T2> auto pattern3DNetLambdaStepBias(T0 &tte,
 
 // pattern3DNetLambdaWlAndVias: the body of the helper wlAndVias of pattern3DNet.
 template <class T0, class T1, class T2, class T3, class T4> auto pattern3DNetLambdaWlAndVias(T0 &g, T1 &ru, T2 &tte, T3 &buildStepAB, T4 &stepBias, const std::vector<Seg> &ss) {
-  using namespace p3d;
   const bool useAB = tte && tLayerBias && !mode2008() && buildStepAB(ss);
   double t = 0;
   for (const Seg &s : ss) {
@@ -670,20 +651,17 @@ template <class T0, class T1, class T2, class T3, class T4> auto pattern3DNetLam
 
 // pattern3DNet, part 19: the next statements of the test
 template <class T0, class T1, class T2> void pattern3DNetPart19(T0 &segs, T1 &chargeSegs, T2 &fresh) {
-  using namespace p3d;
   chargeSegs(segs, fresh);
 }
 
 // pattern3DNet, part 20: the next statements of the test
 template <class T0, class T1, class T2, class T3> void pattern3DNetPart20(T0 &ru, T1 &rvu, T2 &charge, T3 &fresh) {
-  using namespace p3d;
   undoCharge(ru, rvu, fresh);
   applyCharge(ru, rvu, charge);
 }
 
 // pattern3DNet, part 21: the next statements of the test
 template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void pattern3DNetPart21(T0 &ru, T1 &rvu, T2 &rn, T3 &charge, T4 &gainOut, T5 &segs, T6 &fresh, T7 &sNew, T8 &sOld) {
-  using namespace p3d;
   undoCharge(ru, rvu, charge);
   applyCharge(ru, rvu, fresh);
   charge = std::move(fresh);

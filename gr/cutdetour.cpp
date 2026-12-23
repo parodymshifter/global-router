@@ -160,6 +160,7 @@ std::string pctStr(std::vector<int> v, double q) {
 }
 
 } // namespace cd
+using cd::Result;
 
 /// The selftest namespace: the checks --selftest runs.
 namespace selftest {
@@ -173,7 +174,6 @@ static void check(bool c, const std::string &what) {
 }
 int run() {
   std::cout << "cutdetour self test\n";
-  using namespace cd;
   // A line of 10 edges, unit 2: spare 4 everywhere except edges 4 and 5 at
   // -2 each (one net over). Nearest room: 1 from each. Window: from 4,
   // d = 1 covers 3,4,5 = 4 - 2 - 2 = 0 -> 1; from 5 likewise 1.

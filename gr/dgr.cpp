@@ -48,7 +48,12 @@
 #include <tuple>
 #include <vector>
 
-using namespace gr_io;
+using gr_io::Design;
+using gr_io::Net;
+using gr_io::Pin;
+using gr_io::RoutingGrid;
+using gr_io::readGr;
+using gr_io::readGrText;
 
 namespace {
 

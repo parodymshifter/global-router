@@ -9,7 +9,6 @@
 /// keys; false when the net is left alone (no route, a pin off the tree, more than 2000 pieces). P pieces, K keys, tte the timing entry.
 static inline bool pattern3DNetShape(RoutedNet &rn, Pattern3DNetScratch &sc, int L, std::vector<int> &pieceLen, std::vector<double> &keyRows,
                               std::vector<double> &keyMax, const TimingTree::Entry *&tte, size_t &P, int &K) {
-  using namespace p3d;
   pattern3DNetPart1(rn, sc);
   if (sc.unit.empty()) {
     return false;
@@ -77,7 +76,6 @@ static bool pattern3DNetSolve(const RoutingGrid &g, RealUsage &ru, RealViaUsage 
                               DumpClock::time_point &dumpT2, std::vector<double> &keyRows, std::vector<double> &keyMax,
                               const size_t &P, const int &K, const IsPin &isPin, const XOf &xOf, const YOf &yOf,
                               Pattern3DNetP3dDumpWriter &p3dDumpWriter) {
-  using namespace p3d;
   std::vector<int> &keyNode = sc.keyNode; // key index -> node
   const bool p3dDumpThis =
       gP3dDump.every > 0 && gP3dDump.seen.fetch_add(1, std::memory_order_relaxed) % gP3dDump.every == 0;
@@ -114,7 +112,6 @@ static bool pattern3DNetSolve(const RoutingGrid &g, RealUsage &ru, RealViaUsage 
 template <class XOf, class YOf>
 static bool pattern3DNetCommit(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, RoutedNet &rn, NetCharge &charge, double &gainOut,
                                Pattern3DNetScratch &sc, int L, const TimingTree::Entry *tte, const XOf &xOf, const YOf &yOf) {
-  using namespace p3d;
   std::vector<Seg> segs;
   auto emitStack = [&](int x, int y, int lo, int hi) {
     for (int l = lo; l < hi; ++l) {

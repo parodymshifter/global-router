@@ -291,8 +291,14 @@ inline void detourProbe(const RoutingGrid &g, const Usage &usage, const Prices &
                  long long mazeNs) {
   auto t0 = std::chrono::steady_clock::now();
   auto key = [](int x, int y) { return (static_cast<long long>(x) << 32) | static_cast<unsigned>(y); };
-  auto roomH = [&](int x, int y) { size_t i = g.hIndex(x, y, 0); return usage.capH[i] - usage.h[i]; };
-  auto roomV = [&](int x, int y) { size_t i = g.vIndex(x, y, 0); return usage.capV[i] - usage.v[i]; };
+  auto roomH = [&](int x, int y) {
+    size_t i = g.hIndex(x, y, 0);
+    return usage.capH[i] - usage.h[i];
+  };
+  auto roomV = [&](int x, int y) {
+    size_t i = g.vIndex(x, y, 0);
+    return usage.capV[i] - usage.v[i];
+  };
   double mazeCost = 0;
   bool mazeFits = true;
   detourProbePart1(g, prices, amount, mazeEdges, roomH, roomV, mazeCost, mazeFits);

@@ -323,6 +323,10 @@ std::vector<double> naturalBands(std::vector<double> v, int k) {
 }
 
 } // namespace hr
+using hr::Cluster;
+using hr::Grid;
+using hr::Ring;
+using hr::naturalBands;
 
 /// The selftest namespace: the checks --selftest runs.
 namespace selftest {
@@ -336,7 +340,6 @@ static void check(bool c, const std::string &what) {
 }
 // The first fixture: a 40 x 30 die with a hot core, a warm band around it and one warm tile on the right.
 hr::Grid dieFixture() {
-  using namespace hr;
   Grid g;
   g.nx = 40;
   g.ny = 30;
@@ -362,7 +365,6 @@ hr::Grid dieFixture() {
 }
 
 void testRings(const hr::Grid &g, const std::vector<hr::Cluster> &cl) {
-  using namespace hr;
   // "most" (90%): left goes 18 -> 15 (x 17 and 16 are warm), bottom 13 ->
   // 10, top 16 -> 19; right: x 24 has 1 warm tile of 10 on its line (90%
   // cool) -> stops at 24. Rectangle x 15-24, y 10-19: 10 x 10.
@@ -377,7 +379,6 @@ void testRings(const hr::Grid &g, const std::vector<hr::Cluster> &cl) {
 }
 
 void testEdgeHotspot(const hr::Grid &g) {
-  using namespace hr;
   // A hotspot against the die edge: the left side stops at x 0, flagged.
   Grid e = g;
   for (int y = 11; y <= 18; ++y) {
@@ -398,7 +399,6 @@ void testEdgeHotspot(const hr::Grid &g) {
 }
 
 void testWindowCenters() {
-  using namespace hr;
   // Centers by block mean: scattered full tiles (every 3rd tile in a field
   // at 0.6) are not a center at window 7; a solid 9 x 9 full block is, and
   // so is a lone overflowed tile.
@@ -430,7 +430,6 @@ void testWindowCenters() {
 }
 
 void testDistanceAndBands(const hr::Grid &g, const std::vector<hr::Cluster> &cl) {
-  using namespace hr;
   // Part 96: distance to cool on the first fixture: the core's middle tile
   // (19,14) is 4 from the nearest cool tile (x 15 or y 10 lines are cool;
   // x 16-23 and y 11-18 are warm or hot), a band tile (17,14) is 2.
@@ -461,7 +460,6 @@ void testDistanceAndBands(const hr::Grid &g, const std::vector<hr::Cluster> &cl)
 
 int run() {
   std::cout << "hotring self test\n";
-  using namespace hr;
   const hr::Grid g = dieFixture();
   std::vector<Cluster> cl = clusters(g, centerMask(g, 0.95f, 1), 5);
   check(cl.size() == 1 && cl[0].hot == 16 && cl[0].red == 1 && cl[0].box.x0 == 18 && cl[0].box.x1 == 21 &&

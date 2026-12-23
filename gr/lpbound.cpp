@@ -49,7 +49,10 @@
 
 #include <fstream>
 
-using namespace gr_io;
+using gr_io::Design;
+using gr_io::Net;
+using gr_io::RoutingGrid;
+using gr_io::readGr;
 
 #include <algorithm>
 #include <cmath>

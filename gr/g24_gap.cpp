@@ -312,6 +312,15 @@ void tallyNets(const std::vector<Net> &nets, const Dist &d, const std::vector<Ne
 }
 
 } // namespace gap
+using gap::Acc;
+using gap::Access;
+using gap::Dist;
+using gap::Net;
+using gap::NetCost;
+using gap::Pt;
+using gap::Resources;
+using gap::kClassName;
+using gap::viaFloor;
 
 /// The selftest namespace: the checks --selftest runs.
 namespace selftest {
@@ -319,7 +328,6 @@ namespace selftest {
 
 int run() {
   std::cout << "g24_gap self test\n";
-  using namespace gap;
   // 4 x 3 GCells, x pitches 10 20 30, y pitches 5 7; 3 layers, M2
   // horizontal, M3 vertical.
   const char *cap = "3 4 3\n1 4 1 1 1\n10 20 30\n5 7\n"
@@ -367,7 +375,6 @@ int main(int argc, char **argv) {
     std::cerr << "usage: " << argv[0] << " <design.cap> <design.net> <solution>\n";
     return 2;
   }
-  using namespace gap;
   Resources r;
   std::vector<Net> nets;
   std::string err;

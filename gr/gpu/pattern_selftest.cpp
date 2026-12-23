@@ -17,7 +17,17 @@
 
 #include "pattern_kernel.h"
 
-using namespace gpu;
+using gpu::CpuPatternBackend;
+using gpu::IPatternBackend;
+using gpu::PatternBatch;
+using gpu::PatternGrid;
+using gpu::PatternResult;
+using gpu::candidateCount;
+using gpu::forEachCandidateEdge;
+using gpu::kCostMax;
+using gpu::kCostOne;
+using gpu::quantizeCost;
+using gpu::selectPatternBackend;
 
 /// The number of failures so far.
 static int failures = 0;

@@ -472,17 +472,30 @@ inline void testNetClock() {
   saved.swap(gNetTime);
   // Part 133: spin for 2 ms of this thread's CPU time (an elapsed-time spin can get less CPU than that on
   // a loaded machine, now that the clock counts CPU time)
-  auto spin = [] { const double t = threadCpuSeconds(); while (threadCpuSeconds() - t < 0.002) {} };
-  { NetClock off(&fake[0], kNtMaze); spin(); }
+  auto spin = [] {
+    const double t = threadCpuSeconds();
+    while (threadCpuSeconds() - t < 0.002) {
+    }
+  };
+  {
+    NetClock off(&fake[0], kNtMaze);
+    spin();
+  }
   bool offOk = gNetTime.empty();
   gNetBase = fake.data();
   gNetTime.assign(fake.size(), std::array<float, 4>{0, 0, 0, 0});
   {
     NetClock outer(&fake[1], kNtLayer);
     spin();
-    { NetClock inner(&fake[2], kNtMaze); spin(); }
+    {
+      NetClock inner(&fake[2], kNtMaze);
+      spin();
+    }
   }
-  { NetClock none(nullptr, kNt3D); spin(); }
+  {
+    NetClock none(nullptr, kNt3D);
+    spin();
+  }
   addNetTime(&fake[0], kNtPattern, 0.5);
   bool ok = gNetTime[1][kNtLayer] >= 0.004f && gNetTime[2][kNtMaze] == 0.0f && gNetTime[0][kNtPattern] == 0.5f &&
             gNetTime[0][kNtMaze] == 0.0f && tNetClockDepth == 0;
@@ -493,7 +506,10 @@ inline void testNetClock() {
   gNetBase = fake.data();
   saved.swap(gNetTime);
   gNetTime.assign(fake.size(), std::array<float, 4>{0, 0, 0, 0});
-  { NetClock nap(&fake[0], kNtMaze); std::this_thread::sleep_for(std::chrono::milliseconds(50)); }
+  {
+    NetClock nap(&fake[0], kNtMaze);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  }
   bool cpuOnly = gNetTime[0][kNtMaze] < 0.01f;
   gNetTime.swap(saved);
   gNetBase = savedBase;

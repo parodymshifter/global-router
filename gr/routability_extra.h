@@ -528,7 +528,12 @@ bool netTimeStats(const char *path, size_t nNets, const std::vector<std::pair<si
     step.push_back(pl.second > 0 ? v / static_cast<double>(pl.second) : 0);
     if (v > 0 && pl.second > 0) {
       double x = std::log(static_cast<double>(pl.second)), y = std::log(v);
-      sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y; ++m;
+      sx += x;
+      sy += y;
+      sxx += x * x;
+      syy += y * y;
+      sxy += x * y;
+      ++m;
     }
   }
   if (tt.empty()) {
