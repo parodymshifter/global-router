@@ -71,10 +71,10 @@ void updateViaHistory(const RoutingGrid &g, ViaPrices &vp, const RealViaUsage &r
 // ---------------------------------------------------------------------------
 struct WirePrices {
   std::vector<double> histH, histV;
-  // pd35route (memory): 1-byte saturating streaks (were int); identical for
-  // any streak threshold <= 255 (updateWireHistory refuses more).
+  /// pd35route (memory): 1-byte saturating streaks (were int); identical for
+  /// any streak threshold <= 255 (updateWireHistory refuses more).
   std::vector<uint8_t> streakH, streakV;
-  OpStacks histOpsH, histOpsV; // pd35route: sparse (see OpStacks)
+  OpStacks histOpsH, histOpsV; ///< pd35route: sparse (see OpStacks)
   explicit WirePrices(const RoutingGrid &g, bool allocate = true)
       : histH(allocate ? g.hCount() : 0, 1.0), histV(allocate ? g.vCount() : 0, 1.0),
         streakH(allocate ? g.hCount() : 0, 0), streakV(allocate ? g.vCount() : 0, 0) {}
@@ -120,21 +120,21 @@ void updateWireHistory(const RoutingGrid &g, WirePrices &wp, const RealUsage &ru
   updateWireHistoryDir(wp.histV, wp.streakV, wp.histOpsV, ru.v, g.vcap, hg);
 }
 
-// A net's real topology, reconstructed from rn.segs geometry rather than
-// read from rn.mst -- see the file header for why rn.mst cannot be
-// trusted (escalated/MSMV nets never update it). Every wire leg gets
-// split at every other leg's endpoint that lies strictly inside its own
-// span (a mid-span MSMV attachment point), so no edge's endpoint is ever
-// buried inside another edge's span -- the result is a genuine tree.
+/// A net's real topology, reconstructed from rn.segs geometry rather than
+/// read from rn.mst -- see the file header for why rn.mst cannot be
+/// trusted (escalated/MSMV nets never update it). Every wire leg gets
+/// split at every other leg's endpoint that lies strictly inside its own
+/// span (a mid-span MSMV attachment point), so no edge's endpoint is ever
+/// buried inside another edge's span -- the result is a genuine tree.
 struct NetTree {
   std::vector<Point> nodes;
   struct Edge {
-    int a, b; // node indices
+    int a, b; ///< node indices
     bool horizontal;
     int cross, lo, hi;
   };
   std::vector<Edge> edges;
-  std::vector<std::vector<int>> adj; // node index -> incident edge indices
+  std::vector<std::vector<int>> adj; ///< node index -> incident edge indices
 };
 
 /// Orders a layer-assignment tree's nodes breadth first from `root`: parent (-1 at the root), the edge's length and its index per
@@ -164,8 +164,8 @@ static bool treeRowsOrder(const NetTree &t, int root, std::vector<int> &order, s
   return order.size() == N;
 }
 
-// Roots a layer-assignment NetTree at the driver and sets tEdgeRows for its edges, when PD39ROUTE_TIMING_TREE lists
-// the net and it is biased (tLayerBias set). Fallback (driver or a sink not a node): leaves tEdgeRows null.
+/// Roots a layer-assignment NetTree at the driver and sets tEdgeRows for its edges, when PD39ROUTE_TIMING_TREE lists
+/// the net and it is biased (tLayerBias set). Fallback (driver or a sink not a node): leaves tEdgeRows null.
 struct TreeRowsScope {
   const double *prevRows = tEdgeRows, *prevMax = tEdgeRowMax;
   TreeRowsScope(const Net *n, const NetTree &t, int L) {
@@ -234,33 +234,33 @@ struct TreeRowsScope {
   }
 };
 
-// Returns false if the raw segment geometry doesn't reduce to a clean
-// tree (a redundant/overlapping leg produced a cycle, or some other
-// unexpected disconnection) -- callers must fall back to the
-// independent-greedy path on failure, never treat a failed
-// reconstruction as safe to route around silently. This is the
-// self-protecting escape hatch this generation's own known risks
-// disclose: giant nets and other least-exercised shapes degrade to
-// fr5route's own already-proven-correct behavior rather than risking a
-// new correctness bug on unusual topology.
-// pd3route: `dropCycles` (kNthu mode) skips a tile stretch that would
-// close a cycle instead of failing the whole net -- a cycle-closing
-// stretch is redundant wire (its ends are already connected), so dropping
-// it keeps the net connected and only removes wire. Without it a net whose
-// wires form a cycle (e.g. a giant net's fixed-pattern route) fell back to
-// the old greedy per-segment layer choice, which put adaptec1's 2271-pin
-// n7807 on zero-capacity layers (all 16 of its remaining overflow, Part
-// 62). `pinTiles`: pins lying on a wire become nodes too, so every edge is
-// split at pins and a dropped stretch can never contain one.
-// pd39route (Part 133): the same tree as buildNetTreeReference (below; kept
-// for the self-test), in O(n log n). The reference re-sorted its whole node
-// index every 16 new nodes and tested every pin against every leg -- both
-// quadratic, and 43% of layer assignment's time on the nets of 10 ms or
-// more (mempool_cluster_ranking, Part 132). Here: every node is known before
-// the first edge (leg endpoints, then pins lying on a leg, in that order),
-// so the first-seen order comes from one sort; pins are tested against legs
-// sorted by line with a running maximum of their far ends; a leg's interior
-// nodes are one range of nodes sorted by (line, position).
+/// Returns false if the raw segment geometry doesn't reduce to a clean
+/// tree (a redundant/overlapping leg produced a cycle, or some other
+/// unexpected disconnection) -- callers must fall back to the
+/// independent-greedy path on failure, never treat a failed
+/// reconstruction as safe to route around silently. This is the
+/// self-protecting escape hatch this generation's own known risks
+/// disclose: giant nets and other least-exercised shapes degrade to
+/// fr5route's own already-proven-correct behavior rather than risking a
+/// new correctness bug on unusual topology.
+/// pd3route: `dropCycles` (kNthu mode) skips a tile stretch that would
+/// close a cycle instead of failing the whole net -- a cycle-closing
+/// stretch is redundant wire (its ends are already connected), so dropping
+/// it keeps the net connected and only removes wire. Without it a net whose
+/// wires form a cycle (e.g. a giant net's fixed-pattern route) fell back to
+/// the old greedy per-segment layer choice, which put adaptec1's 2271-pin
+/// n7807 on zero-capacity layers (all 16 of its remaining overflow, Part
+/// 62). `pinTiles`: pins lying on a wire become nodes too, so every edge is
+/// split at pins and a dropped stretch can never contain one.
+/// pd39route (Part 133): the same tree as buildNetTreeReference (below; kept
+/// for the self-test), in O(n log n). The reference re-sorted its whole node
+/// index every 16 new nodes and tested every pin against every leg -- both
+/// quadratic, and 43% of layer assignment's time on the nets of 10 ms or
+/// more (mempool_cluster_ranking, Part 132). Here: every node is known before
+/// the first edge (leg endpoints, then pins lying on a leg, in that order),
+/// so the first-seen order comes from one sort; pins are tested against legs
+/// sorted by line with a running maximum of their far ends; a leg's interior
+/// nodes are one range of nodes sorted by (line, position).
 struct BuildNetTreeCand {
   long long key;
   int seq, x, y;
@@ -268,12 +268,12 @@ struct BuildNetTreeCand {
 
 struct BuildNetTreeScratch {
   std::vector<BuildNetTreeCand> cand;
-  std::vector<std::pair<long long, int>> index; // (key, node), sorted by key
-  std::vector<std::pair<long long, int>> fresh; // nodes made after the index (defensive)
-  std::vector<std::pair<int, int>> first;       // (sequence, cand position) of each key's first sighting
+  std::vector<std::pair<long long, int>> index; ///< (key, node), sorted by key
+  std::vector<std::pair<long long, int>> fresh; ///< nodes made after the index (defensive)
+  std::vector<std::pair<int, int>> first;       ///< (sequence, cand position) of each key's first sighting
   std::vector<const Seg *> legs;
-  std::vector<std::array<int, 3>> hLegs, vLegs; // (line, lo, running max of hi within the line)
-  std::vector<std::array<int, 3>> byRow, byCol; // (y, x, node), (x, y, node)
+  std::vector<std::array<int, 3>> hLegs, vLegs; ///< (line, lo, running max of hi within the line)
+  std::vector<std::array<int, 3>> byRow, byCol; ///< (y, x, node), (x, y, node)
   std::vector<int> uf;
   std::vector<std::pair<int, int>> onLine;
 };
@@ -534,13 +534,13 @@ bool buildNetTree(const std::vector<Seg> &segs, NetTree &t, bool dropCycles = fa
   return true;
 }
 
-// pd39route (Part 133): the pre-Part-133 tree builder, unchanged, kept only
-// as the self-test's reference for buildNetTree above.
+/// pd39route (Part 133): the pre-Part-133 tree builder, unchanged, kept only
+/// as the self-test's reference for buildNetTree above.
 struct BuildNetTreeReferenceScratch {
-  std::vector<std::pair<long long, int>> index; // (key, node), sorted by key
-  std::vector<std::pair<long long, int>> fresh; // added since the last sort
+  std::vector<std::pair<long long, int>> index; ///< (key, node), sorted by key
+  std::vector<std::pair<long long, int>> fresh; ///< added since the last sort
   std::vector<const Seg *> legs;
-  std::vector<std::pair<int, int>> byY, byX; // (coord, node), sorted
+  std::vector<std::pair<int, int>> byY, byX; ///< (coord, node), sorted
   std::vector<int> uf;
   std::vector<std::pair<int, int>> onLine;
 };
@@ -762,10 +762,10 @@ bool buildNetTreeReference(const std::vector<Seg> &segs, NetTree &t, bool dropCy
 constexpr double kLaOverflowPenalty = 1e6;
 constexpr double kLaBalance = 1e-4;
 
-// Part 263 (trace only): PD39ROUTE_LA_DUMP=prefix,every writes every `every`-th layerAssignDP call that succeeds as
-// a binary instance (prefix.<n>.bin): the tree, each node's pin layers, each edge's wire cost per layer and each
-// node's via-demand terms as this call priced them, the answer, and the call's own time -- so a GPU version of the
-// dynamic program can be timed offline on real problems (gr/gpu/la_metal_bench.mm). Never read by routing.
+/// Part 263 (trace only): PD39ROUTE_LA_DUMP=prefix,every writes every `every`-th layerAssignDP call that succeeds as
+/// a binary instance (prefix.<n>.bin): the tree, each node's pin layers, each edge's wire cost per layer and each
+/// node's via-demand terms as this call priced them, the answer, and the call's own time -- so a GPU version of the
+/// dynamic program can be timed offline on real problems (gr/gpu/la_metal_bench.mm). Never read by routing.
 struct LaDump {
   std::string prefix;
   long long every = 0;

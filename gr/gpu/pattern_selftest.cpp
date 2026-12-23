@@ -133,7 +133,7 @@ int main() {
   }
   CpuPatternBackend cpu;
 
-  // Bit-identity: many shapes of grid and batch, including tiny/degenerate.
+  /// Bit-identity: many shapes of grid and batch, including tiny/degenerate.
   struct Case {
     int nx, ny;
     size_t n;

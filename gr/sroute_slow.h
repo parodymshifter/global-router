@@ -43,7 +43,7 @@ struct SearchRegion : RegionBox {
   }
 };
 
-// An entry of the search queue: A* priority, distance so far, node index.
+/// An entry of the search queue: A* priority, distance so far, node index.
 struct QueueEntry {
   double priority, dist;
   int index;
@@ -52,7 +52,7 @@ struct QueueCmp {
   bool operator()(const QueueEntry &a, const QueueEntry &b) const { return a.priority > b.priority; }
 };
 
-// One bounded A* search from p1 to p2 over the search region (all layers), with the nested-capacity edge costs.
+/// One bounded A* search from p1 to p2 over the search region (all layers), with the nested-capacity edge costs.
 class BoundedSearch {
  public:
   BoundedSearch(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp, SearchRegion &region, Point p2,

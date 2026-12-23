@@ -44,7 +44,7 @@ using gr_io::RoutingGrid;
 namespace cd {
 
 struct Usage2D {
-  std::vector<long long> hu, hc, vu, vc; // per 2D edge: h index y*(nx-1)+x, v index y*nx+x
+  std::vector<long long> hu, hc, vu, vc; ///< per 2D edge: h index y*(nx-1)+x, v index y*nx+x
 };
 
 Usage2D charge(std::istream &in, const Design &d) {
@@ -75,7 +75,7 @@ Usage2D charge(std::istream &in, const Design &d) {
 }
 
 struct Result {
-  std::vector<int> nearest, window; // per overflowed edge; INT_MAX = none
+  std::vector<int> nearest, window; ///< per overflowed edge; INT_MAX = none
   long long overflowedEdges = 0, overflow = 0;
 };
 

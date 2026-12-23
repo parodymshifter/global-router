@@ -32,7 +32,8 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
         if (round > 0 && !netOverflowed(g, u, rn)) {
           return;
         }
-        struct Mark { // Part 197 (trace): this thread is in a slow-tier task until the task returns
+        /// Part 197 (trace): this thread is in a slow-tier task until the task returns
+        struct Mark {
           Mark(int r) { gSlowTaskRoundHere = r; }
           ~Mark() { gSlowTaskRoundHere = -1; }
         } mark(round);
@@ -601,15 +602,15 @@ RunReport route(const Design &d, int maxFastRounds, int maxSlowRounds, double ep
 // mismatches together with real vias (a separate, unoptimized pass).
 // ---------------------------------------------------------------------------
 
-// The real per-layer analogue of this file's own (inherited) 2D-collapsed
-// LayerPlan, which discards all real per-layer information. Built exactly
-// the way the pre-collapse routers built theirs (vroute.cpp/mroute.cpp's
-// own LayerPlan): a real layer is a horizontal candidate if hCapLayer[l]>0,
-// a vertical candidate if vCapLayer[l]>0 -- CLAUDE.md's "preferred
-// direction is expressed as zero capacity in the other direction" made
-// concrete. The empty-fallback branches reproduce the same degenerate-case
-// handling (route either direction on any layer) when a whole design
-// declares zero capacity in one direction on every layer.
+/// The real per-layer analogue of this file's own (inherited) 2D-collapsed
+/// LayerPlan, which discards all real per-layer information. Built exactly
+/// the way the pre-collapse routers built theirs (vroute.cpp/mroute.cpp's
+/// own LayerPlan): a real layer is a horizontal candidate if hCapLayer[l]>0,
+/// a vertical candidate if vCapLayer[l]>0 -- CLAUDE.md's "preferred
+/// direction is expressed as zero capacity in the other direction" made
+/// concrete. The empty-fallback branches reproduce the same degenerate-case
+/// handling (route either direction on any layer) when a whole design
+/// declares zero capacity in one direction on every layer.
 struct RealLayerPlan {
   std::vector<int> hLayers, vLayers;
   explicit RealLayerPlan(const RoutingGrid &g) {
@@ -634,11 +635,11 @@ struct RealLayerPlan {
   }
 };
 
-// Fresh, independent per-real-layer usage tracking -- this file's own
-// Usage/Prices are sized only for the synthetic 2D grid (h2dCount/
-// v2dCount) and cannot represent real per-layer state at all.
-// pd35route (memory): 4-byte counters (were 8): a layer edge's usage is a
-// few thousand at most; checkIndexWidth guards the index range.
+/// Fresh, independent per-real-layer usage tracking -- this file's own
+/// Usage/Prices are sized only for the synthetic 2D grid (h2dCount/
+/// v2dCount) and cannot represent real per-layer state at all.
+/// pd35route (memory): 4-byte counters (were 8): a layer edge's usage is a
+/// few thousand at most; checkIndexWidth guards the index range.
 struct RealUsage {
   std::vector<int32_t> h, v;
   explicit RealUsage(const RoutingGrid &g) : h(g.hCount(), 0), v(g.vCount(), 0) {}
@@ -677,11 +678,11 @@ std::vector<int> viaCapacityPerLayerPair(const RoutingGrid &g) {
   return cap;
 }
 
-// Real per-via-site usage, count-based (a flat +1 per crossing, matching
-// mroute.cpp's own convention -- via capacity is about physical site
-// count, not net width, unlike wire capacity).
+/// Real per-via-site usage, count-based (a flat +1 per crossing, matching
+/// mroute.cpp's own convention -- via capacity is about physical site
+/// count, not net width, unlike wire capacity).
 struct RealViaUsage {
-  std::vector<int32_t> usage; // pd35route: 4-byte (was 8)
+  std::vector<int32_t> usage; ///< pd35route: 4-byte (was 8)
   explicit RealViaUsage(const RoutingGrid &g) : usage(viaCount(g), 0) {
     // Part 215 (review F5): charge logs keep via indices in 32 bits (rvuIdx); a grid with more via sites stops here
     if (usage.size() > std::numeric_limits<uint32_t>::max()) {
@@ -703,9 +704,9 @@ struct RealViaUsage {
 // exact amount added, since wire charges are width-dependent, not a flat
 // +1; rvu.usage entries are always a flat +1 so a bare index suffices).
 // ---------------------------------------------------------------------------
-// pd35route (memory): 8-byte charge entries (were 16) and 4-byte via
-// indices (were 8); every layer-edge and via-site index fits 32 bits on any
-// grid checkIndexWidth accepts.
+/// pd35route (memory): 8-byte charge entries (were 16) and 4-byte via
+/// indices (were 8); every layer-edge and via-site index fits 32 bits on any
+/// grid checkIndexWidth accepts.
 struct ChargeEntry {
   uint32_t idx;
   int32_t amount;
@@ -746,19 +747,19 @@ void undoCharge(RealUsage &ru, RealViaUsage &rvu, const NetCharge &c) {
   }
 }
 
-// pd33route: ISPD 2024 via demand (PD33ROUTE_VIA_DEMAND=1, the 2024 path
-// only; HISTORY_COST_SWEEP.md Part 103). The contest evaluator charges a
-// via between layers z and z+1 at GCell (x, y), for z >= 1, half a track
-// on each of the two layer-z GCells beside (x, y) along z's direction (a
-// full track on the one inside at the grid edge) -- unless the net has a
-// layer-z wire covering (x, y), endpoints included; each (x, y, z) at most
-// once per net. In toDesign's units (half tracks; GCell (x, y) on a
-// horizontal layer is edge (x,y)-(x+1,y)) that is 1 unit on each of the two
-// layer-z edges at tile (x, y), 2 on the one at the grid edge. Charged into
-// RealUsage with the net's wires, so layer assignment's overflow, its
-// reroute choice and its best-round rule all see it.
+/// pd33route: ISPD 2024 via demand (PD33ROUTE_VIA_DEMAND=1, the 2024 path
+/// only; HISTORY_COST_SWEEP.md Part 103). The contest evaluator charges a
+/// via between layers z and z+1 at GCell (x, y), for z >= 1, half a track
+/// on each of the two layer-z GCells beside (x, y) along z's direction (a
+/// full track on the one inside at the grid edge) -- unless the net has a
+/// layer-z wire covering (x, y), endpoints included; each (x, y, z) at most
+/// once per net. In toDesign's units (half tracks; GCell (x, y) on a
+/// horizontal layer is edge (x,y)-(x+1,y)) that is 1 unit on each of the two
+/// layer-z edges at tile (x, y), 2 on the one at the grid edge. Charged into
+/// RealUsage with the net's wires, so layer assignment's overflow, its
+/// reroute choice and its best-round rule all see it.
 struct ViaDemandModel {
   bool on = false;
-  std::vector<int> dir; // per layer: 0 horizontal, 1 vertical, -1 none
+  std::vector<int> dir; ///< per layer: 0 horizontal, 1 vertical, -1 none
 };
 ViaDemandModel gViaDemand;

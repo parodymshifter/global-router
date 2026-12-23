@@ -453,12 +453,12 @@ void runCommutingDagPlan(const CommutingDagPlan &plan, int threads, const std::f
   runCommutingDagPlanPart5(tRun0);
 }
 
-// pd37route: the pattern stage's batch coloring. Pieces (by coarse-cell
-// box, in order) go to the first batch none of whose pieces shares a cell
-// with them. patternColorFirstFit is pd36route's scan (every batch's
-// occupancy grid, first free); patternColorBatches gets the same answer
-// from a bitset of occupied batches per cell -- the first zero bit of the
-// OR over the piece's cells -- without a grid per batch.
+/// pd37route: the pattern stage's batch coloring. Pieces (by coarse-cell
+/// box, in order) go to the first batch none of whose pieces shares a cell
+/// with them. patternColorFirstFit is pd36route's scan (every batch's
+/// occupancy grid, first free); patternColorBatches gets the same answer
+/// from a bitset of occupied batches per cell -- the first zero bit of the
+/// OR over the piece's cells -- without a grid per batch.
 struct PatternCellBox {
   int cx0, cy0, cx1, cy1;
 };
@@ -569,19 +569,19 @@ std::vector<std::vector<int>> patternColorBatches(const std::vector<PatternCellB
   return batches;
 }
 
-// pd38route: PD38ROUTE_FRAMES=<dir> -- frames for a video trace of the run
-// (read only: routes are unchanged). Each frame is the 2D congestion map,
-// the router's own 2D view: per GCell, the worst of its four 2D edges by
-// usage / capacity (layers summed), mean-pooled into blocks so the longer
-// side has at most PD38ROUTE_FRAME_SIDE (640) tiles, and the share of each
-// block's GCells whose usage changed since the previous frame. File:
-// "GRMAP2\0\0", int32 nx, ny, nx*ny float ratio, nx*ny uint8 class (grmap's
-// classes), nx*ny float activity in [0, 1]. frames.tsv lists each frame:
-// index, file, stage, label, seconds since the start, 2D overflow, changed
-// GCells. PD38ROUTE_FRAME_SPLIT (12): pieces of the pattern stage's first
-// round per frame (its dependency graph runs in that many consecutive
-// slices: a prefix of the order holds every dependency of its positions,
-// so the routes are the same).
+/// pd38route: PD38ROUTE_FRAMES=<dir> -- frames for a video trace of the run
+/// (read only: routes are unchanged). Each frame is the 2D congestion map,
+/// the router's own 2D view: per GCell, the worst of its four 2D edges by
+/// usage / capacity (layers summed), mean-pooled into blocks so the longer
+/// side has at most PD38ROUTE_FRAME_SIDE (640) tiles, and the share of each
+/// block's GCells whose usage changed since the previous frame. File:
+/// "GRMAP2\0\0", int32 nx, ny, nx*ny float ratio, nx*ny uint8 class (grmap's
+/// classes), nx*ny float activity in [0, 1]. frames.tsv lists each frame:
+/// index, file, stage, label, seconds since the start, 2D overflow, changed
+/// GCells. PD38ROUTE_FRAME_SPLIT (12): pieces of the pattern stage's first
+/// round per frame (its dependency graph runs in that many consecutive
+/// slices: a prefix of the order holds every dependency of its positions,
+/// so the routes are the same).
 struct FrameDumper {
   bool on = false;
   std::string dir;
@@ -590,11 +590,11 @@ struct FrameDumper {
   std::chrono::steady_clock::time_point t0;
   std::vector<int64_t> prevSum;
   std::ofstream index;
-  // tier 2 channels, per pooled tile (fNNNN.ch beside each frame): vias per GCell, the
-  // usage-weighted mean metal layer (1-based), how far that mean moved since the last
-  // 3D frame, maze searches covering the tile this round, nets carried (conflicts) here.
+  /// tier 2 channels, per pooled tile (fNNNN.ch beside each frame): vias per GCell, the
+  /// usage-weighted mean metal layer (1-based), how far that mean moved since the last
+  /// 3D frame, maze searches covering the tile this round, nets carried (conflicts) here.
   std::vector<float> chVia, chLayer, chShift, chSearch, chConflict;
-  std::vector<float> prevLayer; // per GCell
+  std::vector<float> prevLayer; ///< per GCell
   void ensureCh() {
     if (chVia.empty()) {
       const size_t pn = static_cast<size_t>(pnx) * pny;
@@ -621,7 +621,7 @@ struct FrameDumper {
       }
     }
   }
-  // per GCell: vias through it, and the mean layer of its wire (< 0: none)
+  /// per GCell: vias through it, and the mean layer of its wire (< 0: none)
   void setLayerInfo(const RoutingGrid &g, const std::vector<float> &via, const std::vector<float> &layer) {
     init(g);
     ensureCh();
@@ -765,7 +765,7 @@ struct FrameDumper {
     const long long overflow = overflowOf(h2dCount(g), uh, ch) + overflowOf(v2dCount(g), uv, cv);
     emitFrame(g, stage, label, sum, cnt, changed, overflow, nChanged);
   }
-  // writes one frame's grid and channel files and its line of the index: the pooled worst usage ratio, its class and its activity
+  /// writes one frame's grid and channel files and its line of the index: the pooled worst usage ratio, its class and its activity
   void emitFrame(const RoutingGrid &g, const std::string &stage, const std::string &label, const std::vector<double> &sum,
                  const std::vector<int> &cnt, const std::vector<int> &changed, long long overflow, long long nChanged) {
     const size_t pn = static_cast<size_t>(pnx) * pny;

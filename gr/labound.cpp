@@ -49,28 +49,28 @@ namespace {
 
 const double kInf = 1e300;
 
-// One net's 2D tree over unit tile edges, rooted.
+/// One net's 2D tree over unit tile edges, rooted.
 struct NetTree {
   int net = -1;
-  int demandH = 2;                  // minimum width + spacing (all 2008 layers share spacing; checked at load)
-  std::vector<int> nodeX, nodeY;    // tiles
-  std::vector<int> parent;          // node -> parent node (-1 root)
-  std::vector<int> parentEdge;      // node -> the 2D edge to its parent: index into the global edge list, -1 root
-  std::vector<char> parentHoriz;    // node -> that edge's direction
+  int demandH = 2;                  ///< minimum width + spacing (all 2008 layers share spacing; checked at load)
+  std::vector<int> nodeX, nodeY;    ///< tiles
+  std::vector<int> parent;          ///< node -> parent node (-1 root)
+  std::vector<int> parentEdge;      ///< node -> the 2D edge to its parent: index into the global edge list, -1 root
+  std::vector<char> parentHoriz;    ///< node -> that edge's direction
   std::vector<std::vector<int>> kids;
-  std::vector<int> order;           // root first (BFS)
-  std::vector<int> pinLo, pinHi;    // node -> pin layer range (-1: no pin)
+  std::vector<int> order;           ///< root first (BFS)
+  std::vector<int> pinLo, pinHi;    ///< node -> pin layer range (-1: no pin)
 };
 
 struct Problem {
   int nl = 0;
-  std::vector<int> hl, vl; // layers per direction
-  // a 2D edge id: h edges 0..nH-1 (x, y) -> y*(nx-1)+x, v edges nH + y*nx + x
+  std::vector<int> hl, vl; ///< layers per direction
+  /// a 2D edge id: h edges 0..nH-1 (x, y) -> y*(nx-1)+x, v edges nH + y*nx + x
   int nx = 0, ny = 0;
   size_t nH = 0, nV = 0;
-  std::vector<int> capH, capV; // per (edge, layer): [edge * nl + l]
+  std::vector<int> capH, capV; ///< per (edge, layer): [edge * nl + l]
   std::vector<NetTree> nets;
-  long long routeVias = 0; // the route file's own via count (its layer assignment)
+  long long routeVias = 0; ///< the route file's own via count (its layer assignment)
 };
 
 size_t hEdge(const Problem &p, int x, int y) { return static_cast<size_t>(y) * (p.nx - 1) + x; }
@@ -146,11 +146,11 @@ bool buildTree(const Problem &p, const std::vector<std::pair<char, std::pair<int
   return true;
 }
 
-// The DP: per node, best[v][l] = least cost of v's subtree given the edge to v's parent sits on layer l.
-// Returns the net's minimum of vias + priced wire; fills choice (per node, its parent edge's layer) if asked.
+/// The DP: per node, best[v][l] = least cost of v's subtree given the edge to v's parent sits on layer l.
+/// Returns the net's minimum of vias + priced wire; fills choice (per node, its parent edge's layer) if asked.
 struct Scratch {
-  std::vector<double> best;      // node * nl + l
-  std::vector<double> kidBest;   // per kid, per layer (reused)
+  std::vector<double> best;      ///< node * nl + l
+  std::vector<double> kidBest;   ///< per kid, per layer (reused)
 };
 
 // Node range cost: given the layers that must meet at u (parent layer lp or none, pin range), choose [lo, hi] covering
@@ -269,7 +269,7 @@ long long viasOf(const Problem &p, const NetTree &t, const std::vector<int> &cho
 
 struct Result {
   double lower = 0;
-  long long upper = LLONG_MAX; // best feasible assignment found (or the route's)
+  long long upper = LLONG_MAX; ///< best feasible assignment found (or the route's)
   int iters = 0;
 };
 

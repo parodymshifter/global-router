@@ -49,19 +49,19 @@ namespace {
 
 struct Edge {
   long T = 0, M = 0;
-  double fixed = 0; // load of the nets that do not move
+  double fixed = 0; ///< load of the nets that do not move
 };
 
 struct Var {
   int net = -1;
   int col = -1;
   double x = 0;
-  std::vector<std::pair<int, double>> use; // (edge, demand)
+  std::vector<std::pair<int, double>> use; ///< (edge, demand)
 };
 
 struct Problem {
   std::vector<Edge> edges;
-  std::vector<std::vector<int>> netVars; // net -> its variables
+  std::vector<std::vector<int>> netVars; ///< net -> its variables
   std::vector<Var> vars;
 };
 
@@ -132,20 +132,20 @@ bool readProblem(std::istream &in, Problem &p, std::string &err) {
 
 struct WalkStats {
   int steps = 0, released = 0, heldMax = 0;
-  double before = 0, after = 0; // cost over the listed edges: fractional mix, rounded
-  double maxResidual = 0;       // the largest held-row residual seen in a step (projection accuracy)
+  double before = 0, after = 0; ///< cost over the listed edges: fractional mix, rounded
+  double maxResidual = 0;       ///< the largest held-row residual seen in a step (projection accuracy)
 };
 
 const double kWalkFreeze = 1e-9;
 
-// The walk's state: the problem (a private copy), the current load on each edge, and which weights still move and
-// which edges are held at capacity, released, or free.
+/// The walk's state: the problem (a private copy), the current load on each edge, and which weights still move and
+/// which edges are held at capacity, released, or free.
 struct WalkState {
   Problem p;
   int nV = 0, nE = 0;
   std::vector<double> load;
   std::vector<char> alive, held, released;
-  std::vector<std::vector<int>> edgeVars; // the weights using each edge
+  std::vector<std::vector<int>> edgeVars; ///< the weights using each edge
   double slack(int e) const { return static_cast<double>(p.edges[e].T) - p.edges[e].fixed - load[e]; }
 };
 

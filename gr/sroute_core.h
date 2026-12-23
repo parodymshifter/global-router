@@ -16,17 +16,17 @@ constexpr double kForbiddenPrice = 1e9;
 
 struct Prices {
   std::vector<double> h, v;
-  // Second, nested-budget price (see this file's header): mu, driven by
-  // long-range usage against each edge's own alpha*cap sub-budget. Only
-  // long-range nets ever pay this.
+  /// Second, nested-budget price (see this file's header): mu, driven by
+  /// long-range usage against each edge's own alpha*cap sub-budget. Only
+  /// long-range nets ever pay this.
   std::vector<double> muH, muV;
   explicit Prices(const RoutingGrid &g)
       : h(g.hCount(), 1.0), v(g.vCount(), 1.0), muH(g.hCount(), 1.0), muV(g.vCount(), 1.0) {}
 };
 struct Usage {
   std::vector<int> h, v;
-  // Sub-usage: only long-range nets' commits add here, tracked separately
-  // so mu can be negotiated against alpha*cap independent of total usage.
+  /// Sub-usage: only long-range nets' commits add here, tracked separately
+  /// so mu can be negotiated against alpha*cap independent of total usage.
   std::vector<int> longRangeH, longRangeV;
   explicit Usage(const RoutingGrid &g)
       : h(g.hCount(), 0), v(g.vCount(), 0), longRangeH(g.hCount(), 0), longRangeV(g.vCount(), 0) {}
@@ -290,9 +290,9 @@ struct Seg {
 struct ChargeRecord {
   bool horizontal;
   int cross, a, b, layer, amount;
-  // Set at commit time from the committing net's own classification -- kept
-  // on the record itself (not looked up from the net at undo time) so
-  // undoCharge stays self-contained at every one of its call sites.
+  /// Set at commit time from the committing net's own classification -- kept
+  /// on the record itself (not looked up from the net at undo time) so
+  /// undoCharge stays self-contained at every one of its call sites.
   bool longRange = false;
 };
 
@@ -331,15 +331,15 @@ struct RoutedNet {
   std::vector<Seg> segs;
   std::vector<ChargeRecord> charges;
   bool giant = false;
-  // Once true, this net is always routed by the Dijkstra tier from here on
-  // -- see the file header for why there's no reason to downgrade back.
+  /// Once true, this net is always routed by the Dijkstra tier from here on
+  /// -- see the file header for why there's no reason to downgrade back.
   bool escalated = false;
-  // Synthetic detour-slack criticality's w_i (see computeNetTyping) -- 1.0
-  // means no priority, matching every prior router's implicit behavior.
+  /// Synthetic detour-slack criticality's w_i (see computeNetTyping) -- 1.0
+  /// means no priority, matching every prior router's implicit behavior.
   double priorityWeight = 1.0;
-  // Nested-capacity classification (see this file's header) -- top 25% of
-  // the netlist by HPWL. Independent of priorityWeight: a net can be
-  // long-range and low-priority, or short and critical.
+  /// Nested-capacity classification (see this file's header) -- top 25% of
+  /// the netlist by HPWL. Independent of priorityWeight: a net can be
+  /// long-range and low-priority, or short and critical.
   bool longRange = false;
 };
 

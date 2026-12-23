@@ -64,20 +64,20 @@ namespace g24 {
 
 struct Layer {
   std::string name;
-  int dir = 0; // 0 horizontal, 1 vertical
+  int dir = 0; ///< 0 horizontal, 1 vertical
   double minLength = 0;
 };
 
 struct Resources {
   int nLayers = 0, xSize = 0, ySize = 0;
   double unitLength = 0, unitVia = 0;
-  std::vector<double> overflowCost; // per layer
-  std::vector<long long> xPitch, yPitch; // xSize-1, ySize-1
+  std::vector<double> overflowCost; ///< per layer
+  std::vector<long long> xPitch, yPitch; ///< xSize-1, ySize-1
   std::vector<Layer> layers;
-  std::vector<double> cap; // (z * ySize + y) * xSize + x
-  // ISPD 2025 (Part 125): the .cap's PPA weights w1..w4 (WNS, TNS, power,
-  // overflow) when its second line has them; then solutions are written in
-  // DEF units, GCell (x, y) at (x * gcellDbu + gcellDbu / 2, ...).
+  std::vector<double> cap; ///< (z * ySize + y) * xSize + x
+  /// ISPD 2025 (Part 125): the .cap's PPA weights w1..w4 (WNS, TNS, power,
+  /// overflow) when its second line has them; then solutions are written in
+  /// DEF units, GCell (x, y) at (x * gcellDbu + gcellDbu / 2, ...).
   bool ppa = false;
   double ppaWeight[4] = {0, 0, 0, 0};
   long long gcellDbu = 0;
@@ -92,8 +92,8 @@ struct Access {
 struct Net {
   std::string name;
   std::vector<std::vector<Access>> pins;
-  // ISPD 2025 (Part 125): timing[i] is the value a 2025 .net gives after
-  // pin i's name (NaN for a pin without one); empty for ISPD 2024 nets.
+  /// ISPD 2025 (Part 125): timing[i] is the value a 2025 .net gives after
+  /// pin i's name (NaN for a pin without one); empty for ISPD 2024 nets.
   std::vector<float> timing;
 };
 
@@ -340,8 +340,8 @@ inline bool parseAccessList(const std::string &l, size_t i, std::vector<Access> 
 
 class NetGrammar {
 public:
-  // One line (trailing whitespace already trimmed): 1 when `out` is complete (its ")"), 0 to go on, -1 on an
-  // error (err set).
+  /// One line (trailing whitespace already trimmed): 1 when `out` is complete (its ")"), 0 to go on, -1 on an
+  /// error (err set).
   int line(const std::string &l, Net &out, std::string &err) {
     ++lineNo_;
     size_t b = 0;
@@ -394,7 +394,7 @@ public:
     notePinTiming(out, hasValue, value);
     return 0;
   }
-  // At the end of the file: false (err set) if it ends inside a net or a name was used twice.
+  /// At the end of the file: false (err set) if it ends inside a net or a name was used twice.
   bool end(const Net &out, std::string &err) {
     if (state_ != kName) {
       err = "line " + std::to_string(lineNo_) + ": the file ends inside net " + out.name;
@@ -431,14 +431,14 @@ private:
   std::vector<std::pair<Hash, long long>> names_;
 };
 
-// The evaluator's rule: a line with neither '(' nor ')' and more than one
-// character starts a net; a line with '[' is one pin, "(z, x, y)" access
-// tuples. NetStream reads one net at a time (Part 111: the cluster designs'
-// netlists are 2 GB, with 120-character names); readNets is a loop over it.
+/// The evaluator's rule: a line with neither '(' nor ')' and more than one
+/// character starts a net; a line with '[' is one pin, "(z, x, y)" access
+/// tuples. NetStream reads one net at a time (Part 111: the cluster designs'
+/// netlists are 2 GB, with 120-character names); readNets is a loop over it.
 class NetStream {
 public:
   explicit NetStream(std::istream &in) : in_(in) {}
-  // The next net into `out`; false at the end (err set on a format error; Part 155: NetGrammar's rules).
+  /// The next net into `out`; false at the end (err set on a format error; Part 155: NetGrammar's rules).
   bool next(Net &out, std::string &err) {
     std::string line;
     while (std::getline(in_, line)) {
@@ -456,16 +456,16 @@ private:
   NetGrammar grammar_;
 };
 
-// pd37route (HISTORY_COST_SWEEP.md Part 117): readers for the same files
-// without iostream's per-value locale machinery (most of the input time on
-// the 2 GB cluster netlists). They accept the same text and produce the
-// same values as readResources / NetStream above, which stay as they are
-// (g24_verify keeps its own path):
-//   - an integer is what `>> int` reads: whitespace, an optional sign,
-//     digits; the first other character ends it, and none is a failure;
-//   - a decimal is the run of [0-9+-.eE] after the whitespace, converted by
-//     strtod -- the conversion iostream uses -- and must convert fully;
-//   - a line is what std::getline gives (up to '\n', which is dropped).
+/// pd37route (HISTORY_COST_SWEEP.md Part 117): readers for the same files
+/// without iostream's per-value locale machinery (most of the input time on
+/// the 2 GB cluster netlists). They accept the same text and produce the
+/// same values as readResources / NetStream above, which stay as they are
+/// (g24_verify keeps its own path):
+///   - an integer is what `>> int` reads: whitespace, an optional sign,
+///     digits; the first other character ends it, and none is a failure;
+///   - a decimal is the run of [0-9+-.eE] after the whitespace, converted by
+///     strtod -- the conversion iostream uses -- and must convert fully;
+///   - a line is what std::getline gives (up to '\n', which is dropped).
 class FastText {
 public:
   FastText() = default;
@@ -735,7 +735,7 @@ inline bool readResourcesFast(FastText &in, Resources &r, std::string &err) {
   return readResourcesFrom(in, r, err);
 }
 
-// NetStream over FastText: the same lines, through the same NetGrammar (Part 155).
+/// NetStream over FastText: the same lines, through the same NetGrammar (Part 155).
 class FastNetStream {
 public:
   explicit FastNetStream(FastText &in) : in_(in) {}

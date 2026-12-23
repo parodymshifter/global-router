@@ -120,9 +120,9 @@ constexpr int kRingLo[kRings] = {0, 1, 3, 6, 11}, kRingHi[kRings] = {0, 2, 5, 10
 struct Cluster {
   long long overflow = 0, edges = 0, nets = 0;
   Box box{INT_MAX, INT_MAX, INT_MIN, INT_MIN};
-  // D3 (filled for the largest hotspots only).
+  /// D3 (filled for the largest hotspots only).
   bool hood = false;
-  std::vector<long long> ovCaps; // 2D capacity of each overflowed 2D edge with a tile in the box
+  std::vector<long long> ovCaps; ///< 2D capacity of each overflowed 2D edge with a tile in the box
   Ring h[kRings], v[kRings];
 };
 
@@ -134,7 +134,7 @@ struct NetWl {
 
 struct Result {
   long long overflow3D = 0, overflow2D = 0, overflowOnClean2D = 0, overflowedEdges = 0;
-  std::vector<Cluster> clusters; // largest overflow first
+  std::vector<Cluster> clusters; ///< largest overflow first
   long long oneBoxNets = 0;
   Box oneBox{0, 0, -1, -1};
   long long wire = 0, vias = 0, mst = 0, hpwl = 0, viaCorner = 0, viaPin = 0, viaStraight = 0, corners = 0;
@@ -318,7 +318,7 @@ std::vector<Box> clusterBoxes(const RoutingGrid &g, Result &r) {
 /** What walking one net's segments finds: its tile orientations, its vias by tile, and the hotspot boxes it touches. */
 struct NetWalk {
   NetWl w;
-  std::unordered_map<long long, int> orient; // tile -> 1 (h) | 2 (v)
+  std::unordered_map<long long, int> orient; ///< tile -> 1 (h) | 2 (v)
   std::map<std::pair<int, int>, long long> viaAt;
   std::vector<char> touches;
   bool touchesOne = false;

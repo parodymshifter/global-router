@@ -128,11 +128,11 @@ bool forcedOverflowReport(const Design &d, const std::vector<RoutedNet> &nets, i
   return true;
 }
 
-// pd38route (test hook, Part 122): when non-null, the slow tier appends one
-// record per round -- its overflow, reroute counts and a hash of every net's
-// route at the round's end -- so a test can compare the slow tier's own
-// trajectory across thread counts and batch settings, whichever state the
-// run finally keeps. Null in every real run: no cost, no effect on routes.
+/// pd38route (test hook, Part 122): when non-null, the slow tier appends one
+/// record per round -- its overflow, reroute counts and a hash of every net's
+/// route at the round's end -- so a test can compare the slow tier's own
+/// trajectory across thread counts and batch settings, whichever state the
+/// run finally keeps. Null in every real run: no cost, no effect on routes.
 struct SlowRoundRecord {
   long long overflow = 0;
   int accepted = 0, rejected = 0;
@@ -168,7 +168,7 @@ template <class Nets> uint64_t routeHashOf(const Nets &nets) {
 }
 
 struct RunReport {
-  int slowReclaims = 0; // pd18route: reclaim passes run inside the slow tier
+  int slowReclaims = 0; ///< pd18route: reclaim passes run inside the slow tier
   std::vector<RoutedNet> nets;
   long long bestOverflow = std::numeric_limits<long long>::max();
   int bestRound = -1;
@@ -176,9 +176,9 @@ struct RunReport {
   int escalatedCount = 0;
   bool convergedToZero = false;
   bool stalled = false;
-  bool slowPlateaued = false; // Part 148: stopped by PD39ROUTE_SLOW_PLATEAU
-  int slowCutRound = -1;      // Part 173: the round PD39ROUTE_SLOW_CUT started after (-1: it did not)
-  int slowOverRound = -1;     // Part 186: the first slow round PD39ROUTE_SLOW_OVER priced (-1: none)
+  bool slowPlateaued = false; ///< Part 148: stopped by PD39ROUTE_SLOW_PLATEAU
+  int slowCutRound = -1;      ///< Part 173: the round PD39ROUTE_SLOW_CUT started after (-1: it did not)
+  int slowOverRound = -1;     ///< Part 186: the first slow round PD39ROUTE_SLOW_OVER priced (-1: none)
 };
 
 // nproute's post-convergence cleanup pass, unmodified: one supervised sweep
@@ -256,11 +256,11 @@ constexpr int kSlowPatience = 5;
 // pieces' tile edges.
 // ---------------------------------------------------------------------------
 
-// pd15route: wire vs pin-tile MST over the non-giant nets (the detour
-// trace). Wire counts the tile edges of a net's charge records.
+/// pd15route: wire vs pin-tile MST over the non-giant nets (the detour
+/// trace). Wire counts the tile edges of a net's charge records.
 struct DetourStats {
   long long wire = 0, mst = 0;
-  long long excessHigh = 0; // excess carried by nets with wire > 1.5 * MST
+  long long excessHigh = 0; ///< excess carried by nets with wire > 1.5 * MST
   long long netsHigh = 0, nets = 0;
 };
 
@@ -352,13 +352,13 @@ void memTrace(const char *stage, const std::vector<RoutedNet> *nets = nullptr) {
   std::cerr << "\n";
 }
 
-// pd36route: the stage report (HISTORY_COST_SWEEP.md Part 115). Every run
-// records, at each stage boundary, the stage's wall time, the footprint,
-// its objective -- 2D overflow for the 2D stages, the router's own score
-// (ISPD 2024) or real wire overflow (2008) for the 3D ones -- the wire and
-// via totals of the nets' segments, and a line of work counts; main prints
-// the table at the end. Measuring is excluded from the stage times.
-// Diagnostics only: nothing routes differently.
+/// pd36route: the stage report (HISTORY_COST_SWEEP.md Part 115). Every run
+/// records, at each stage boundary, the stage's wall time, the footprint,
+/// its objective -- 2D overflow for the 2D stages, the router's own score
+/// (ISPD 2024) or real wire overflow (2008) for the 3D ones -- the wire and
+/// via totals of the nets' segments, and a line of work counts; main prints
+/// the table at the end. Measuring is excluded from the stage times.
+/// Diagnostics only: nothing routes differently.
 struct StageRow {
   std::string name;
   double secs = 0;
@@ -465,28 +465,28 @@ void detourTrace(const char *stage, const std::vector<RoutedNet> &nets) {
 // ---------------------------------------------------------------------------
 
 struct ReclaimSettings {
-  bool enabled = false;   // PD16ROUTE_RECLAIM
-  double ratio = 1.5;     // PD16ROUTE_RECLAIM_RATIO: wire > ratio * pin MST
-  int minExcess = 4;      // PD16ROUTE_RECLAIM_MIN_EXCESS: and wire - MST >= this
-  double mu = 8.0;        // PD16ROUTE_RECLAIM_MU: keep iff saved wire > mu * added overflow
-  int margin = 16;        // PD16ROUTE_RECLAIM_MARGIN: MSMV box margin
-  int passes = 1;         // PD16ROUTE_RECLAIM_PASSES
-  int avoid = -1;         // pd17route: PD17ROUTE_RECLAIM_AVOID (-1 = off)
+  bool enabled = false;   ///< PD16ROUTE_RECLAIM
+  double ratio = 1.5;     ///< PD16ROUTE_RECLAIM_RATIO: wire > ratio * pin MST
+  int minExcess = 4;      ///< PD16ROUTE_RECLAIM_MIN_EXCESS: and wire - MST >= this
+  double mu = 8.0;        ///< PD16ROUTE_RECLAIM_MU: keep iff saved wire > mu * added overflow
+  int margin = 16;        ///< PD16ROUTE_RECLAIM_MARGIN: MSMV box margin
+  int passes = 1;         ///< PD16ROUTE_RECLAIM_PASSES
+  int avoid = -1;         ///< pd17route: PD17ROUTE_RECLAIM_AVOID (-1 = off)
 };
 
-// pd18route: the slow tier's reclaim (set once in main()).
+/// pd18route: the slow tier's reclaim (set once in main()).
 struct SlowReclaim {
-  bool atStop = false; // PD18ROUTE_RECLAIM_AT_STOP
-  int every = 0;       // PD18ROUTE_RECLAIM_EVERY
+  bool atStop = false; ///< PD18ROUTE_RECLAIM_AT_STOP
+  int every = 0;       ///< PD18ROUTE_RECLAIM_EVERY
   ReclaimSettings settings;
 };
 SlowReclaim gSlowReclaim;
 
-// Part 148: the slow tier's plateau stop (PD39ROUTE_SLOW_PLATEAU=window,gain%,floor; window 0 = off): stop
-// once the best overflow has fallen by less than gain% (at least 1 unit) over the last `window` slow rounds
-// while it is still >= floor (plateauReached, as the region and refinement stages use). The slow tier returns
-// its best round either way, so where the best would not have moved again the routes are the same; where it
-// would have (Part 148: newblue3, bigblue3 0.95), the stop trades some of that for time -- a speed setting.
+/// Part 148: the slow tier's plateau stop (PD39ROUTE_SLOW_PLATEAU=window,gain%,floor; window 0 = off): stop
+/// once the best overflow has fallen by less than gain% (at least 1 unit) over the last `window` slow rounds
+/// while it is still >= floor (plateauReached, as the region and refinement stages use). The slow tier returns
+/// its best round either way, so where the best would not have moved again the routes are the same; where it
+/// would have (Part 148: newblue3, bigblue3 0.95), the stop trades some of that for time -- a speed setting.
 struct SlowPlateau {
   int window = 0;
   double gain = 0;
@@ -494,15 +494,15 @@ struct SlowPlateau {
 };
 SlowPlateau gSlowPlateau;
 
-// Part 173: the slow tier's capacity cut (PD39ROUTE_SLOW_CUT=tracks,radius,below,every,full; tracks 0 = off). The
-// region stage's virtual capacity, moved up to the slow tier, whose late rounds are flat (bigblue4: 440 from round
-// 80 to round 135 of 150). Once a round ends at real 2D overflow <= below, every 2D edge within `radius` tiles of
-// the real overflow loses `tracks` tracks (virtualCap's floor applies); every > 0 rebuilds that zone around the
-// overflow of that round every `every` rounds, 0 keeps the first zone.
-//   full 0: the cost only, as in the region stage. Only nets already overflowed move, so only they see it.
-//   full 1: Usage's own capacities, so a full-but-legal edge in the zone counts as overflowed everywhere the slow
-//     tier asks: its nets are ripped up (netOverflowed), its pieces rerouted, and its history grows.
-// Overflow is always judged against real capacity: the best round, the stop checks and the routes returned.
+/// Part 173: the slow tier's capacity cut (PD39ROUTE_SLOW_CUT=tracks,radius,below,every,full; tracks 0 = off). The
+/// region stage's virtual capacity, moved up to the slow tier, whose late rounds are flat (bigblue4: 440 from round
+/// 80 to round 135 of 150). Once a round ends at real 2D overflow <= below, every 2D edge within `radius` tiles of
+/// the real overflow loses `tracks` tracks (virtualCap's floor applies); every > 0 rebuilds that zone around the
+/// overflow of that round every `every` rounds, 0 keeps the first zone.
+///   full 0: the cost only, as in the region stage. Only nets already overflowed move, so only they see it.
+///   full 1: Usage's own capacities, so a full-but-legal edge in the zone counts as overflowed everywhere the slow
+///     tier asks: its nets are ripped up (netOverflowed), its pieces rerouted, and its history grows.
+/// Overflow is always judged against real capacity: the best round, the stop checks and the routes returned.
 struct SlowCutSettings {
   int tracks = 0;
   int radius = 5;
@@ -512,15 +512,15 @@ struct SlowCutSettings {
 };
 SlowCutSettings gSlowCut;
 
-// Part 186 (BEST_RESULTS_PLAN.md B1): the over-capacity cost (Part 179, overClampDemand) in the slow tier
-// (PD39ROUTE_SLOW_OVER=slack[,below]). The region stage alone took newblue3 41778 -> 33702 with it, but the slow
-// tier before it still priced over-full edges with cong^5's full gradient, and that is where newblue3's overflow
-// takes its shape. With slack >= 0 the slow tier's searches read demand capped at capacity + floor(slack x
-// capacity), from the first slow round that starts at or below `below` units of real 2D overflow (omitted: from
-// round 0) to the end of the tier. Only the cost changes: escalation, the best round and every stop are judged on
-// real demand, and the later stages build their own prices (the region stage's own over= is separate).
+/// Part 186 (BEST_RESULTS_PLAN.md B1): the over-capacity cost (Part 179, overClampDemand) in the slow tier
+/// (PD39ROUTE_SLOW_OVER=slack[,below]). The region stage alone took newblue3 41778 -> 33702 with it, but the slow
+/// tier before it still priced over-full edges with cong^5's full gradient, and that is where newblue3's overflow
+/// takes its shape. With slack >= 0 the slow tier's searches read demand capped at capacity + floor(slack x
+/// capacity), from the first slow round that starts at or below `below` units of real 2D overflow (omitted: from
+/// round 0) to the end of the tier. Only the cost changes: escalation, the best round and every stop are judged on
+/// real demand, and the later stages build their own prices (the region stage's own over= is separate).
 struct SlowOverSettings {
-  double slack = -1; // < 0: off
+  double slack = -1; ///< < 0: off
   long long below = LLONG_MAX;
 };
 SlowOverSettings gSlowOver;
@@ -530,7 +530,7 @@ public:
   bool on() const { return on_; }
   int startRound() const { return start_; }
   long long edges() const { return edges_; }
-  // The round boundary: start the cut, or rebuild its zone, as the settings say. `overflow` is the real 2D overflow.
+  /// The round boundary: start the cut, or rebuild its zone, as the settings say. `overflow` is the real 2D overflow.
   void step(const RoutingGrid &g, Usage &u, Prices &pr, int round, long long overflow, bool trace) {
     if (gSlowCut.tracks <= 0) {
       return;
@@ -560,7 +560,7 @@ public:
                 << (gSlowCut.full ? "full" : "price only") << ")\n";
     }
   }
-  // The cut on a Usage rebuilt from the charges (real capacities).
+  /// The cut on a Usage rebuilt from the charges (real capacities).
   void reapply(Usage &u) const {
     if (!on_ || !gSlowCut.full) {
       return;
@@ -595,7 +595,7 @@ private:
 
 struct ReclaimReport {
   long long candidates = 0, kept = 0;
-  long long avoided = 0; // pd17route: nets over the ratio skipped for being near overflow
+  long long avoided = 0; ///< pd17route: nets over the ratio skipped for being near overflow
   long long wireBefore = 0, wireAfter = 0, overflowBefore = 0, overflowAfter = 0;
   double seconds = 0;
 };

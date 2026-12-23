@@ -62,39 +62,60 @@ def judge(jobs: list[dict[str, Any]], linux: str, mac: str) -> Verdict:
     return compare(linux, mac)
 
 
-def selftest() -> int:
-    """Every verdict, on job records shaped like the ones GitHub gave on 2026-12-23."""
-    def job(conclusion: str, runner: int, steps: int) -> list[dict[str, Any]]:
-        return [{'name': MAC_JOB, 'status': 'completed', 'conclusion': conclusion, 'runner_id': runner, 'steps': [{}] * steps}]
+def mac_job(conclusion: str, runner: int, steps: int) -> list[dict[str, Any]]:
+    """A finished macOS job's record, shaped like the ones GitHub gave on 2026-12-23."""
+    return [{'name': MAC_JOB, 'status': 'completed', 'conclusion': conclusion, 'runner_id': runner, 'steps': [{}] * steps}]
 
-    with tempfile.TemporaryDirectory() as top:
-        for folder, text in (('a', 'x'), ('b', 'x'), ('c', 'y')):
-            os.mkdir(os.path.join(top, folder))
-            for name in FILES:
-                with open(os.path.join(top, folder, name), 'w') as f:
-                    f.write(text)
-        a, b, c, none = (os.path.join(top, d) for d in ('a', 'b', 'c', 'none'))
-        cases = [
-            ('no machine', job('cancelled', 0, 0), none, 0, 'No Mac available'),
-            ('no machine, recorded as a failure', job('failure', 0, 0), none, 0, 'No Mac available'),
-            ('same files', job('success', 7, 6), b, 0, 'identical'),
-            ('different files', job('success', 7, 6), c, 1, 'DIFFERENT: short.route'),
-            ('files missing', job('success', 7, 6), none, 1, 'missing'),
-            ('the macOS job failed', job('failure', 7, 6), none, 1, 'ran and ended as "failure"'),
-            ('the macOS job timed out', job('cancelled', 7, 3), none, 1, 'ran and ended as "cancelled"'),
-            ('no such job', [], none, 1, '0 jobs'),
-        ]
-        bad = 0
-        for what, jobs, mac, status, words in cases:
-            got = judge(jobs, a, mac)
-            ok = got[0] == status and words in got[1]
-            bad += not ok
-            print(('ok: ' if ok else 'FAILED: ') + what + ('' if ok else f' -- got {got}'))
+
+def write_files(folder: str, text: str) -> str:
+    """A platform's folder of results, every file holding `text`."""
+    os.mkdir(folder)
+    for name in FILES:
+        with open(os.path.join(folder, name), 'w') as f:
+            f.write(text)
+    return folder
+
+
+def check(what: str, ok: bool, got: object) -> int:
+    """Prints one test's outcome; 1 when it failed."""
+    print(f'ok: {what}' if ok else f'FAILED: {what} -- got {got}')
+    return 0 if ok else 1
+
+
+def test_verdicts(top: str) -> int:
+    """Every verdict, on files under `top`; how many were wrong."""
+    linux, same, other = (write_files(os.path.join(top, d), text) for d, text in (('a', 'x'), ('b', 'x'), ('c', 'y')))
+    none = os.path.join(top, 'none')
+    cases = [
+        ('no machine', mac_job('cancelled', 0, 0), none, 0, 'No Mac available'),
+        ('no machine, recorded as a failure', mac_job('failure', 0, 0), none, 0, 'No Mac available'),
+        ('same files', mac_job('success', 7, 6), same, 0, 'identical'),
+        ('different files', mac_job('success', 7, 6), other, 1, 'DIFFERENT: short.route'),
+        ('files missing', mac_job('success', 7, 6), none, 1, 'missing'),
+        ('the macOS job failed', mac_job('failure', 7, 6), none, 1, 'ran and ended as "failure"'),
+        ('the macOS job timed out', mac_job('cancelled', 7, 3), none, 1, 'ran and ended as "cancelled"'),
+        ('no such job', [], none, 1, '0 jobs'),
+    ]
+    bad = 0
+    for what, jobs, mac, status, words in cases:
+        got = judge(jobs, linux, mac)
+        bad += check(what, got[0] == status and words in got[1], got)
+    return bad
+
+
+def test_states() -> int:
+    """Every state of the macOS job; how many were wrong."""
+    bad = 0
     for want, status, runner in (('waiting', 'queued', 0), ('running', 'in_progress', 7), ('completed', 'completed', 0)):
-        got_state = state([{'name': MAC_JOB, 'status': status, 'runner_id': runner}])
-        bad += got_state != want
-        print(('ok: ' if got_state == want else 'FAILED: ') + 'state ' + want)
-    return 1 if bad else 0
+        got = state([{'name': MAC_JOB, 'status': status, 'runner_id': runner}])
+        bad += check('state ' + want, got == want, got)
+    return bad
+
+
+def selftest() -> int:
+    """The exit status of all the tests."""
+    with tempfile.TemporaryDirectory() as top:
+        return 1 if test_verdicts(top) + test_states() else 0
 
 
 def main() -> int:

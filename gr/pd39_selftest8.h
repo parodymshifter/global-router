@@ -57,10 +57,10 @@ void testScore2DSeam() {
         "score 2D seam: off, present demand exactly");
 }
 
-// pd35route: the joint 3D pattern reroute. A 6 x 4 grid, 4 layers: 0 none
-// (pins), 1 horizontal, 2 vertical, 3 horizontal, capacity 2 tracks
-// everywhere (raw 4). Score model: weight 5, unitVia 4, pitch 100,
-// unitLength 0.05 (5 per GCell).
+/// pd35route: the joint 3D pattern reroute. A 6 x 4 grid, 4 layers: 0 none
+/// (pins), 1 horizontal, 2 vertical, 3 horizontal, capacity 2 tracks
+/// everywhere (raw 4). Score model: weight 5, unitVia 4, pitch 100,
+/// unitLength 0.05 (5 per GCell).
 struct P3DFixture {
   Design d;
   ViaDemandModel savedV;
@@ -553,17 +553,17 @@ void testEvictChains() {
   testEvictChainsPart2(gr, setup, sameSegs);
 }
 
-// Part 150: the wall-aware heuristic. (1) On 40 present-demand fixtures with a congested wall (gaps at varied
-// rows, a decayed WL term, history), the search with the coarse bound finds exactly the cost the plain search
-// finds, and expands fewer nodes in all. (2) Consistency, checked edge by edge: h(u) <= cost(u, v) + h(v) with h =
-// max(Manhattan bound, coarse bound). (3) After coarseLower, a boundary's minimum is at most the cost its edge
-// has once the net's usage is removed. (4) The region stage with the bound clears the row fixture; the key parses.
-// Part 154: SearchHeap expands what the old lazy std::priority_queue did. A lockstep search on random graphs: the
-// old queue (comparator: priority, then index, then dist; stale entries skipped) against SearchHeap, sharing one
-// distance array; each expansion relaxes random neighbours (strictly shorter distances only, as the searches do),
-// with priorities from a coarse random heuristic so ties are common, and sources listed twice. Fails if the
-// sequence of expanded (node, priority) pairs differs, or the count of expansions does (the work-gated stops
-// count them); also checks the priority encoding round-trips, -0.0 and negatives included.
+/// Part 150: the wall-aware heuristic. (1) On 40 present-demand fixtures with a congested wall (gaps at varied
+/// rows, a decayed WL term, history), the search with the coarse bound finds exactly the cost the plain search
+/// finds, and expands fewer nodes in all. (2) Consistency, checked edge by edge: h(u) <= cost(u, v) + h(v) with h =
+/// max(Manhattan bound, coarse bound). (3) After coarseLower, a boundary's minimum is at most the cost its edge
+/// has once the net's usage is removed. (4) The region stage with the bound clears the row fixture; the key parses.
+/// Part 154: SearchHeap expands what the old lazy std::priority_queue did. A lockstep search on random graphs: the
+/// old queue (comparator: priority, then index, then dist; stale entries skipped) against SearchHeap, sharing one
+/// distance array; each expansion relaxes random neighbours (strictly shorter distances only, as the searches do),
+/// with priorities from a coarse random heuristic so ties are common, and sources listed twice. Fails if the
+/// sequence of expanded (node, priority) pairs differs, or the count of expansions does (the work-gated stops
+/// count them); also checks the priority encoding round-trips, -0.0 and negatives included.
 struct QE {
   double priority, dist;
   int index;

@@ -20,11 +20,11 @@ struct Rect {
 };
 
 struct Result {
-  std::vector<Rect> best;      // positive bounds, largest first
-  long long packed = 0;        // greedy sum over rectangles with disjoint boundaries
+  std::vector<Rect> best;      ///< positive bounds, largest first
+  long long packed = 0;        ///< greedy sum over rectangles with disjoint boundaries
   std::vector<Rect> packedSet;
   long long rects = 0;
-  std::vector<Rect> tightest; // highest demand / capacity, whatever the bound (how close a cut comes)
+  std::vector<Rect> tightest; ///< highest demand / capacity, whatever the bound (how close a cut comes)
 };
 
 inline long long hCap2(const gr_io::RoutingGrid &g, int x, int y) {
@@ -63,7 +63,7 @@ template <class F> void forBoundary(const gr_io::RoutingGrid &g, const Rect &r, 
   }
 }
 
-// Nets with a pin tile in the region: their pin bounding box, demand, and the list of distinct pin tiles per region tile.
+/// Nets with a pin tile in the region: their pin bounding box, demand, and the list of distinct pin tiles per region tile.
 struct NetInfo {
   int bx0, by0, bx1, by1;
   long long dk;
@@ -71,7 +71,7 @@ struct NetInfo {
 
 struct RegionNets {
   std::vector<NetInfo> info;
-  std::vector<std::vector<int>> tileNets; // [(y - ry0) * W + (x - rx0)] -> ids into info
+  std::vector<std::vector<int>> tileNets; ///< [(y - ry0) * W + (x - rx0)] -> ids into info
   int W, H;
 };
 

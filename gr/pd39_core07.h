@@ -683,20 +683,20 @@ RegionReport regionNegotiate(const Design &d, std::vector<RoutedNet> &nets, cons
   return rep;
 }
 
-// Part 162: the forced-overflow report -- CLAUDE.md's "return to placement" exit, as information. When the final
-// 2D routes still overflow, the overflowed edges are grouped into hotspots (tiles within 2 of each other), and
-// around each of the largest (PD39ROUTE_FORCED_REPORT_HOTSPOTS, default 8) the cut condition (cut_bound.h, Part
-// 91) is checked for every rectangle up to `maxSide` tiles a side inside the hotspot's box (2 tiles around it,
-// at most 48 x 48 around its worst tile). Reported per hotspot: where, its overflow, the overflow its cuts
-// certify as forced for any router, and its tightest cut (demand of the nets that must cross / boundary
-// capacity) -- 100% or more: forced by pins inside (placement must change); 90-100%: pin-bound, nearly forced;
-// below: through-traffic, not forced by any cut checked (routing could in principle detour). The certified total
-// is a greedy pack of rectangles from all hotspots with disjoint boundaries. With a file path, the crossing nets
-// of each hotspot's tightest cut are written there too. Routes are not changed.
+/// Part 162: the forced-overflow report -- CLAUDE.md's "return to placement" exit, as information. When the final
+/// 2D routes still overflow, the overflowed edges are grouped into hotspots (tiles within 2 of each other), and
+/// around each of the largest (PD39ROUTE_FORCED_REPORT_HOTSPOTS, default 8) the cut condition (cut_bound.h, Part
+/// 91) is checked for every rectangle up to `maxSide` tiles a side inside the hotspot's box (2 tiles around it,
+/// at most 48 x 48 around its worst tile). Reported per hotspot: where, its overflow, the overflow its cuts
+/// certify as forced for any router, and its tightest cut (demand of the nets that must cross / boundary
+/// capacity) -- 100% or more: forced by pins inside (placement must change); 90-100%: pin-bound, nearly forced;
+/// below: through-traffic, not forced by any cut checked (routing could in principle detour). The certified total
+/// is a greedy pack of rectangles from all hotspots with disjoint boundaries. With a file path, the crossing nets
+/// of each hotspot's tightest cut are written there too. Routes are not changed.
 struct ForcedHotspot {
-  int x0 = 0, y0 = 0, x1 = -1, y1 = -1; // the overflowed tiles' box
+  int x0 = 0, y0 = 0, x1 = -1, y1 = -1; ///< the overflowed tiles' box
   long long excess = 0, edges = 0;
-  int wx = 0, wy = 0; // its worst tile
+  int wx = 0, wy = 0; ///< its worst tile
   long long worst = 0;
 };
 

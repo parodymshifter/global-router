@@ -384,13 +384,13 @@ void writeSolution(const std::string &path, const RoutingGrid &g,
   writeSolutionTo(out, g, nets);
 }
 
-// pd33route: the ISPD 2024 input, kept beside the Design for the mechanisms
-// that need what the Design cannot hold. Null on the 2008 path.
+/// pd33route: the ISPD 2024 input, kept beside the Design for the mechanisms
+/// that need what the Design cannot hold. Null on the 2008 path.
 struct G24Input {
   g24::Resources res;
-  // In memory (self tests), or -- pd35route, Part 111 -- empty, with the
-  // netlist streamed from netPath: once into the Design, once more when the
-  // solution is written. `align` re-applies the access-point choice then.
+  /// In memory (self tests), or -- pd35route, Part 111 -- empty, with the
+  /// netlist streamed from netPath: once into the Design, once more when the
+  /// solution is written. `align` re-applies the access-point choice then.
   std::vector<g24::Net> nets;
   std::string netPath;
   bool align = false;

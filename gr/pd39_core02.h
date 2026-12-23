@@ -273,12 +273,12 @@ SteinerResult exactSteinerTree(const std::vector<Point> &pts) {
   return result;
 }
 
-// pd35route (memory, Part 113): 16-bit fields (were int). A route keeps a
-// Seg and a ChargeRecord per tile edge -- ~320M of each on
-// mempool_cluster_ranking, 15.3 GB at 48 bytes a pair -- and every tile
-// coordinate, layer and charge amount here fits 16 bits (checkSegRange
-// refuses a design where one would not). The int constructors keep every
-// existing brace initialisation working; arithmetic promotes to int.
+/// pd35route (memory, Part 113): 16-bit fields (were int). A route keeps a
+/// Seg and a ChargeRecord per tile edge -- ~320M of each on
+/// mempool_cluster_ranking, 15.3 GB at 48 bytes a pair -- and every tile
+/// coordinate, layer and charge amount here fits 16 bits (checkSegRange
+/// refuses a design where one would not). The int constructors keep every
+/// existing brace initialisation working; arithmetic promotes to int.
 struct Seg {
   int16_t x1, y1, l1, x2, y2, l2;
   Seg() = default;
@@ -288,9 +288,9 @@ struct Seg {
 };
 struct ChargeRecord {
   bool horizontal;
-  // pd38route: the byte the compiler would leave as padding after the bool,
-  // named and always zero, so a record has no uninitialised bytes (NetSpill
-  // writes records whole; Valgrind flagged the padding). Same size and layout.
+  /// pd38route: the byte the compiler would leave as padding after the bool,
+  /// named and always zero, so a record has no uninitialised bytes (NetSpill
+  /// writes records whole; Valgrind flagged the padding). Same size and layout.
   uint8_t pad = 0;
   int16_t cross, a, b, layer, amount;
   ChargeRecord() = default;
@@ -348,23 +348,23 @@ struct RoutedNet {
   std::vector<Seg> segs;
   std::vector<ChargeRecord> charges;
   bool giant = false;
-  // Once true, this net is always routed by the Dijkstra tier from here on
-  // -- see the file header for why there's no reason to downgrade back.
+  /// Once true, this net is always routed by the Dijkstra tier from here on
+  /// -- see the file header for why there's no reason to downgrade back.
   bool escalated = false;
-  // This file's own mechanism: the slow tier's search-box margin for this
-  // net, in tiles. -1 means "not set" -- the searches then fall back to
-  // VROUTE_MAX_MARGIN exactly as nv4route does (BoxMode::Fixed).
+  /// This file's own mechanism: the slow tier's search-box margin for this
+  /// net, in tiles. -1 means "not set" -- the searches then fall back to
+  /// VROUTE_MAX_MARGIN exactly as nv4route does (BoxMode::Fixed).
   int boxMargin = -1;
 };
 
-// pd39route (Part 131): per-net routing time, for the difficulty analysis
-// (PD39ROUTE_NET_TIMES=<file>; off by default, routes unchanged). Each
-// stage's per-net work runs inside a NetClock, which adds its wall time to
-// that net's total in one of four kinds; a NetClock inside another on the
-// same thread counts nothing (the outer one already does). The pattern
-// stage's batched round-0 solve is split evenly over its batch's pieces.
-// The file: "GRNT1\n", uint64 net count, then per net (the input's order)
-// four float seconds: pattern, maze search, layer assignment, 3D passes.
+/// pd39route (Part 131): per-net routing time, for the difficulty analysis
+/// (PD39ROUTE_NET_TIMES=<file>; off by default, routes unchanged). Each
+/// stage's per-net work runs inside a NetClock, which adds its wall time to
+/// that net's total in one of four kinds; a NetClock inside another on the
+/// same thread counts nothing (the outer one already does). The pattern
+/// stage's batched round-0 solve is split evenly over its batch's pieces.
+/// The file: "GRNT1\n", uint64 net count, then per net (the input's order)
+/// four float seconds: pattern, maze search, layer assignment, 3D passes.
 enum NetTimeKind { kNtPattern = 0, kNtMaze = 1, kNtLayer = 2, kNt3D = 3 };
 const Net *gNetBase = nullptr;
 std::vector<std::array<float, 4>> gNetTime;
@@ -415,20 +415,20 @@ struct NetClock {
   NetClock &operator=(const NetClock &) = delete;
 };
 
-// This file's own mechanism: how the slow tier's search-box margin is
-// chosen. Fixed reproduces nv4route (VROUTE_MAX_MARGIN for every search).
-// Round mirrors NTHU-Route 2.0's main stage: every net's margin in slow
-// round k is init + k*grow. PerNet widens only the nets that stay
-// overflowed: a net starts at init and grows by grow after each round it
-// is still overflowed. Both non-Fixed modes clamp at cap.
-// pd35route (memory): a delta snapshot of a vector of routed nets. Instead
-// of copying every net at a "best state so far" point, it keeps the
-// original of each net only when that net is first modified after the
-// point -- the state at the point is the current nets with those originals
-// put back. Callers must save(i) before *any* change to nets[i] (route,
-// charges, flags, margin). mark() makes the current state the snapshot;
-// restore() returns nets to it exactly. Memory scales with the nets a
-// stage actually changes, not with the design (Part 110).
+/// This file's own mechanism: how the slow tier's search-box margin is
+/// chosen. Fixed reproduces nv4route (VROUTE_MAX_MARGIN for every search).
+/// Round mirrors NTHU-Route 2.0's main stage: every net's margin in slow
+/// round k is init + k*grow. PerNet widens only the nets that stay
+/// overflowed: a net starts at init and grows by grow after each round it
+/// is still overflowed. Both non-Fixed modes clamp at cap.
+/// pd35route (memory): a delta snapshot of a vector of routed nets. Instead
+/// of copying every net at a "best state so far" point, it keeps the
+/// original of each net only when that net is first modified after the
+/// point -- the state at the point is the current nets with those originals
+/// put back. Callers must save(i) before *any* change to nets[i] (route,
+/// charges, flags, margin). mark() makes the current state the snapshot;
+/// restore() returns nets to it exactly. Memory scales with the nets a
+/// stage actually changes, not with the design (Part 110).
 struct NetDelta {
   std::unordered_map<size_t, RoutedNet> orig;
   void save(const std::vector<RoutedNet> &nets, size_t i) {
@@ -545,20 +545,20 @@ bool parseBoxGrowth(const char *mode, const char *init, const char *grow, const 
   return true;
 }
 
-// pd2route's own mechanism: what the slow tier does with a reroute that
-// made its local overflow worse. kRevert (default) is the inherited
-// supervision rule: undo it. kKeep is NTHU-Route 2.0's rule: keep every new
-// route and let history pricing move nets off over later rounds.
+/// pd2route's own mechanism: what the slow tier does with a reroute that
+/// made its local overflow worse. kRevert (default) is the inherited
+/// supervision rule: undo it. kKeep is NTHU-Route 2.0's rule: keep every new
+/// route and let history pricing move nets off over later rounds.
 enum class AcceptMode { kRevert, kKeep };
 
-// Part 147: annealed acceptance (PD39ROUTE_REFINE_ANNEAL). While `on` (set by refine2D on its own thread
-// only), a reroute that adds dl > 0 units of local overflow is kept with probability exp(-dl / T) instead of
-// always reverted; the draws come from a seeded splitmix64 stream, so a run is reproducible.
+/// Part 147: annealed acceptance (PD39ROUTE_REFINE_ANNEAL). While `on` (set by refine2D on its own thread
+/// only), a reroute that adds dl > 0 units of local overflow is kept with probability exp(-dl / T) instead of
+/// always reverted; the draws come from a seeded splitmix64 stream, so a run is reproducible.
 struct AnnealState {
   bool on = false;
   double T = 0;
   uint64_t rng = 0;
-  long long worse = 0, kept = 0; // worse reroutes seen, and kept, since the last reset
+  long long worse = 0, kept = 0; ///< worse reroutes seen, and kept, since the last reset
 };
 thread_local AnnealState gAnneal;
 

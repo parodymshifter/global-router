@@ -25,9 +25,9 @@
 
 namespace gr_io {
 
-// A problem found while a program checks its settings and inputs (2026-11-24, HISTORY_COST_SWEEP.md Part 216): while
-// failThrows() is set, fail() throws one of these instead of ending the program, so the checker can collect every
-// problem and report them all before stopping (pd39route sets it while it validates, never while it routes).
+/// A problem found while a program checks its settings and inputs (2026-11-24, HISTORY_COST_SWEEP.md Part 216): while
+/// failThrows() is set, fail() throws one of these instead of ending the program, so the checker can collect every
+/// problem and report them all before stopping (pd39route sets it while it validates, never while it routes).
 struct Failure : std::runtime_error {
   using std::runtime_error::runtime_error;
 };
@@ -44,17 +44,17 @@ inline bool &failThrows() {
   std::exit(1);
 }
 
-// An input file that breaks the format (HISTORY_COST_SWEEP.md Part 155): thrown by the readers with
-// "<file>:<line>: <what is wrong>"; readGr turns it into the usual error exit, before any routing starts.
+/// An input file that breaks the format (HISTORY_COST_SWEEP.md Part 155): thrown by the readers with
+/// "<file>:<line>: <what is wrong>"; readGr turns it into the usual error exit, before any routing starts.
 struct InputError : std::runtime_error {
   using std::runtime_error::runtime_error;
 };
 
-// Whitespace tokenizer over a whole file, keeping each token's line. The .gr header is line oriented in
-// practice but not reliably so across benchmark generations, so it is read as a token stream with keywords
-// consumed explicitly; the net, pin and capacity-adjustment records are checked to sit one per line
-// (Part 155), so a record with a missing or extra field is reported where it is instead of shifting every
-// value after it.
+/// Whitespace tokenizer over a whole file, keeping each token's line. The .gr header is line oriented in
+/// practice but not reliably so across benchmark generations, so it is read as a token stream with keywords
+/// consumed explicitly; the net, pin and capacity-adjustment records are checked to sit one per line
+/// (Part 155), so a record with a missing or extra field is reported where it is instead of shifting every
+/// value after it.
 class Tokens {
 public:
   Tokens(const std::string &text, std::string name) : name_(std::move(name)) {
@@ -82,9 +82,9 @@ public:
   }
 
   bool done() const { return pos_ >= toks_.size(); }
-  // "<file>:<line>: " -- the prefix of a problem reported on that line (Part 216)
+  /// "<file>:<line>: " -- the prefix of a problem reported on that line (Part 216)
   std::string where(int line) const { return name_ + ":" + std::to_string(line) + ": "; }
-  // The line of the next token (the file's last line at the end).
+  /// The line of the next token (the file's last line at the end).
   int line() const { return done() ? lastLine_ : lines_[pos_]; }
 
   [[noreturn]] void error(int line, const std::string &msg) const {
@@ -105,7 +105,7 @@ public:
     return toks_[pos_++];
   }
 
-  // A whole decimal integer (optional sign, digits, nothing else) in the range of long long.
+  /// A whole decimal integer (optional sign, digits, nothing else) in the range of long long.
   long long nextInt() {
     const int ln = line();
     std::string t = next();
@@ -123,7 +123,7 @@ public:
       error(ln, "integer '" + t + "' is out of range");
     }
   }
-  // An integer in [lo, hi], `what` naming it in the error.
+  /// An integer in [lo, hi], `what` naming it in the error.
   int nextIntIn(long long lo, long long hi, const std::string &what) {
     const int ln = line();
     long long v = nextInt();
@@ -134,7 +134,7 @@ public:
     return static_cast<int>(v);
   }
 
-  // Consume an expected keyword, case insensitive. False (nothing consumed) if the next token is another word.
+  /// Consume an expected keyword, case insensitive. False (nothing consumed) if the next token is another word.
   bool tryKeyword(const std::string &kw) {
     if (done()) {
       return false;
@@ -157,8 +157,8 @@ public:
     }
   }
 
-  // The next record must be exactly `fields` tokens forming a line of their own (Part 155); `what` names the
-  // record and its fields for the error. Returns the record's line.
+  /// The next record must be exactly `fields` tokens forming a line of their own (Part 155); `what` names the
+  /// record and its fields for the error. Returns the record's line.
   int expectRecord(int fields, const std::string &what) {
     if (done()) {
       error(lastLine_, "unexpected end of file: expected " + what);
@@ -213,14 +213,14 @@ inline std::string readWholeFile(const std::string &path) {
 struct RoutingGrid {
   int nx = 0, ny = 0, nLayers = 0;
 
-  // Origin and tile pitch, used only to map real coordinates to tiles.
+  /// Origin and tile pitch, used only to map real coordinates to tiles.
   long long llx = 0, lly = 0, tileW = 1, tileH = 1;
 
-  // Per layer nominal capacities, before adjustments.
+  /// Per layer nominal capacities, before adjustments.
   std::vector<int> hCapLayer, vCapLayer;
   std::vector<int> minWidth, minSpacing, viaSpacing;
 
-  // Dense per edge capacity.
+  /// Dense per edge capacity.
   std::vector<int> hcap, vcap;
 
   size_t hCount() const {
@@ -258,9 +258,9 @@ struct RoutingGrid {
     }
   }
 
-  // Map a real coordinate to a tile column/row: floor((x - llx) / tileW), as the format defines it (Part 155:
-  // C++ division truncates toward zero, which put a coordinate just below the origin in tile 0 instead of
-  // outside the grid).
+  /// Map a real coordinate to a tile column/row: floor((x - llx) / tileW), as the format defines it (Part 155:
+  /// C++ division truncates toward zero, which put a coordinate just below the origin in tile 0 instead of
+  /// outside the grid).
   static long long floorDiv(long long a, long long b) {
     long long q = a / b;
     return (a % b != 0 && ((a < 0) != (b < 0))) ? q - 1 : q;
@@ -291,7 +291,7 @@ struct RoutingGrid {
 // ---------------------------------------------------------------------------
 
 struct Pin {
-  int x = 0, y = 0, layer = 0; // tile coordinates, zero based layer
+  int x = 0, y = 0, layer = 0; ///< tile coordinates, zero based layer
 };
 
 struct Net {

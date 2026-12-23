@@ -109,15 +109,15 @@ bool parseReal(const char *s, double &out) {
   out = v;
   return true;
 }
-// The command line of an analysis run (everything after the window).
+/// The command line of an analysis run (everything after the window).
 struct Options {
   Settings st;
   std::string seedPath, exportPath, sampleOut;
-  int samples = -1, repairPasses = 100; // Part 233
-  double mipTime = -1;                  // Part 233: --mip SECONDS (exact choice among the trees; needs --sample)
-  bool mipAll = false;                  // --mip-pool all: every tree in the last master, not only the mix
-  double lnsTime = -1, lnsPieceTime = 30; // Part 233: --lns SECONDS (piecewise exact choice; needs --sample)
-  int lnsNets = 300;                      // --lns-nets N per piece, --lns-piece-time S per piece
+  int samples = -1, repairPasses = 100; ///< Part 233
+  double mipTime = -1;                  ///< Part 233: --mip SECONDS (exact choice among the trees; needs --sample)
+  bool mipAll = false;                  ///< --mip-pool all: every tree in the last master, not only the mix
+  double lnsTime = -1, lnsPieceTime = 30; ///< Part 233: --lns SECONDS (piecewise exact choice; needs --sample)
+  int lnsNets = 300;                      ///< --lns-nets N per piece, --lns-piece-time S per piece
   bool fixOutside = false;
 };
 
@@ -209,7 +209,7 @@ int checkOptions(const Options &o) {
   return 0;
 }
 
-// The design, the window, the graph, the nets and the starting trees of a run.
+/// The design, the window, the graph, the nets and the starting trees of a run.
 struct Window {
   Design d;
   Region r{};
@@ -311,7 +311,7 @@ void exportHeaviest(const Options &o, const Window &w, const Result &res) {
   std::cerr << "export " << o.exportPath << ": " << written << " nets\n";
 }
 
-// One start of the rounding experiment: a pick, repaired.
+/// One start of the rounding experiment: a pick, repaired.
 struct Job {
   std::string name;
   Pick p;

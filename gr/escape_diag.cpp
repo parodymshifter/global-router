@@ -53,7 +53,7 @@ namespace esc {
 
 using route_charge::chargeLayers;
 
-// The 2D picture: per 2D edge, capacity and use; edges numbered H first (y * (nx-1) + x), then V (nH + y * nx + x).
+/// The 2D picture: per 2D edge, capacity and use; edges numbered H first (y * (nx-1) + x), then V (nH + y * nx + x).
 struct Grid2 {
   int nx = 0, ny = 0;
   size_t nH = 0, nV = 0;
@@ -114,17 +114,17 @@ struct Result {
   // at least its width plus the smallest spacing; excess_t = max(0, that need - t's boundary capacity). An edge
   // borders two tiles, so total 2D overflow >= sum(excess) / 2; tiles of one checkerboard colour share no edge, so
   // it is also >= the sum over either colour. bound() is the largest of the three.
-  double pressTop = 0, pressCut = 0; // escape pressure of the most crowded pin tile, and of the last one in the top 1%
+  double pressTop = 0, pressCut = 0; ///< escape pressure of the most crowded pin tile, and of the last one in the top 1%
   size_t forcedTiles = 0;
   long long excessAll = 0, excessEven = 0, excessOdd = 0;
   long long bound() const { return std::max({(excessAll + 1) / 2, excessEven, excessOdd}); }
   long long overUnits = 0;
-  // zones: name -> (edges in zone, overflowed edges in zone, overflow units in zone)
+  /// zones: name -> (edges in zone, overflowed edges in zone, overflow units in zone)
   std::vector<std::string> zone;
   std::vector<size_t> zEdges, zOver;
   std::vector<long long> zUnits;
-  std::vector<std::vector<long long>> rayLen; // per pin tile, its four ray lengths (tests)
-  std::vector<size_t> crowdEdges;              // boundary edges of the crowded tiles (2D numbering), sorted
+  std::vector<std::vector<long long>> rayLen; ///< per pin tile, its four ray lengths (tests)
+  std::vector<size_t> crowdEdges;              ///< boundary edges of the crowded tiles (2D numbering), sorted
 };
 
 // Multi-source breadth-first distance over tiles; an edge's distance is the smaller of its two tiles'.
@@ -223,10 +223,10 @@ TileDemand collectDemand(const Design &d, const Grid2 &m) {
 
 /** What casting the four rays of one pin tile finds. */
 struct RayScan {
-  long long bcap = 0;            // capacity of the tile's boundary edges
-  int shortRays = 0;             // rays that hit a wall within two tiles
-  std::vector<long long> lens = std::vector<long long>(4); // ray length per direction
-  std::vector<size_t> rayEdges;  // edges of the short rays
+  long long bcap = 0;            ///< capacity of the tile's boundary edges
+  int shortRays = 0;             ///< rays that hit a wall within two tiles
+  std::vector<long long> lens = std::vector<long long>(4); ///< ray length per direction
+  std::vector<size_t> rayEdges;  ///< edges of the short rays
 };
 
 /** Casts the four rays from tile (x0, y0) until a wall or maxRay tiles; marks the tile's boundary edges. */

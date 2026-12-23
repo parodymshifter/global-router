@@ -85,10 +85,10 @@ struct Segment {
 
 struct Map {
   int nx = 0, ny = 0;
-  std::vector<Cls> tile;           // ny * nx, row 0 = bottom
-  std::vector<float> ratio;        // ny * nx: worst use / capacity over the tile's edges (0 if all blocked)
+  std::vector<Cls> tile;           ///< ny * nx, row 0 = bottom
+  std::vector<float> ratio;        ///< ny * nx: worst use / capacity over the tile's edges (0 if all blocked)
   long long edges[kClasses] = {0}, tiles[kClasses] = {0};
-  long long overflow2D = 0; // sum over 2D edges of max(0, use - cap): a cross-check against the scorer
+  long long overflow2D = 0; ///< sum over 2D edges of max(0, use - cap): a cross-check against the scorer
 };
 
 using route_charge::chargeLayers;

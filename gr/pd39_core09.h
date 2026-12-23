@@ -157,19 +157,19 @@ size_t pickPortfolio(const std::vector<PortfolioResult> &res) {
 struct FallbackReport {
   long long overflowA = 0, wireA = 0, overflowB = 0, wireB = 0;
   bool tookB = false;
-  bool ranA = true; // pd20route: false when B reached zero first and A was skipped
-  bool ranB = true; // pd21route: false when A ended above the threshold and B was skipped
-  bool parallel = false; // pd22route: B ran on a second thread alongside A
+  bool ranA = true; ///< pd20route: false when B reached zero first and A was skipped
+  bool ranB = true; ///< pd21route: false when A ended above the threshold and B was skipped
+  bool parallel = false; ///< pd22route: B ran on a second thread alongside A
   ReclaimReport reclaim;
   RegionReport regionA, regionB;
   RefineReport refineA, refineB;
-  std::vector<PortfolioResult> portfolio; // Part 135: path A's variants (empty = off)
+  std::vector<PortfolioResult> portfolio; ///< Part 135: path A's variants (empty = off)
   size_t portfolioPick = 0;
-  bool portfolioSkipped = false; // gated portfolio: path A ended at or below the threshold, no variants run
-  bool portfolioCancelled = false; // Part 168: speculative variants were running and were cancelled
-  size_t portfolioRunning = 0;     // Part 168: speculative variants still running when path A ended
-  bool portfolioNotStarted = false; // Part 170: path A ended within PD39ROUTE_PORTFOLIO_DELAY; no copies made
-  double portfolioStartedAt = -1.0; // Part 170: seconds into path A when the variants started (-1: after it)
+  bool portfolioSkipped = false; ///< gated portfolio: path A ended at or below the threshold, no variants run
+  bool portfolioCancelled = false; ///< Part 168: speculative variants were running and were cancelled
+  size_t portfolioRunning = 0;     ///< Part 168: speculative variants still running when path A ended
+  bool portfolioNotStarted = false; ///< Part 170: path A ended within PD39ROUTE_PORTFOLIO_DELAY; no copies made
+  double portfolioStartedAt = -1.0; ///< Part 170: seconds into path A when the variants started (-1: after it)
 };
 
 // Part 135: the portfolio's region settings (variant 0 = the run's own) and result slots.
@@ -718,9 +718,9 @@ FallbackReport reclaimWithFallback(const Design &d, std::vector<RoutedNet> &nets
 }
 
 struct PatternStageSettings {
-  bool enabled = true; // PD11ROUTE_PATTERN
-  int rounds = 30;     // PD11ROUTE_PATTERN_ROUNDS
-  int cell = 8;        // PD11ROUTE_PATTERN_CELL
+  bool enabled = true; ///< PD11ROUTE_PATTERN
+  int rounds = 30;     ///< PD11ROUTE_PATTERN_ROUNDS
+  int cell = 8;        ///< PD11ROUTE_PATTERN_CELL
 };
 
 struct PatternStageReport {
@@ -759,18 +759,18 @@ int gSlowTaskEvery = 1;
 int gSlowTaskRound = -1; // set by the slow tier around its runSlowBatched call; -1 elsewhere (region stage)
 
 
-// pd38route: PD38ROUTE_SLOW_BATCH -- pd27route's batched executor (carry +
-// "fresh" conflicts), adapted: replicas copy usage only (prices are shared
-// and read through gLiveOverride), the per-net task writes its own result
-// record, and `save(i)` runs on the main thread before net i changes (the
-// best-snapshot delta). `task(u, region, rn, out)` may change only `rn` and
-// `u` (by charging and undoing rn's routes).
+/// pd38route: PD38ROUTE_SLOW_BATCH -- pd27route's batched executor (carry +
+/// "fresh" conflicts), adapted: replicas copy usage only (prices are shared
+/// and read through gLiveOverride), the per-net task writes its own result
+/// record, and `save(i)` runs on the main thread before net i changes (the
+/// best-snapshot delta). `task(u, region, rn, out)` may change only `rn` and
+/// `u` (by charging and undoing rn's routes).
 struct SlowBatchReport {
   long long batches = 0, committed = 0, unchanged = 0, carried = 0;
-  double searchS = 0, commitS = 0, syncS = 0; // trace
-  double taskS = 0, longestS = 0, topS = 0;      // trace: all tasks, each batch's longest, the run's longest
-  long long popsAll = 0;                         // trace: search pops of every task, carried ones included
-  std::vector<size_t> carriedNets;               // video trace (gRecordCarried): nets carried, in commit order
+  double searchS = 0, commitS = 0, syncS = 0; ///< trace
+  double taskS = 0, longestS = 0, topS = 0;      ///< trace: all tasks, each batch's longest, the run's longest
+  long long popsAll = 0;                         ///< trace: search pops of every task, carried ones included
+  std::vector<size_t> carriedNets;               ///< video trace (gRecordCarried): nets carried, in commit order
 };
 bool gRecordCarried = false; // pd38route: set when PD38ROUTE_FRAMES is on
 
@@ -805,8 +805,8 @@ bool sameCharges2D(const std::vector<ChargeRecord> &a, const std::vector<ChargeR
 // first, so a long search does not start last and hold the batch.
 void runOnThreads(int T, const std::function<void(size_t)> &f); // pd39route (Part 127), defined below
 
-// Part 160: `readBox` (per position in `order`, optional): the box conflict rule -- a net is carried when an
-// earlier commit in its batch touched any tile of its box (tiles of the old and new routes of every changed net).
+/// Part 160: `readBox` (per position in `order`, optional): the box conflict rule -- a net is carried when an
+/// earlier commit in its batch touched any tile of its box (tiles of the old and new routes of every changed net).
 struct RunSlowBatchedDelta {
   std::vector<ChargeRecord> oldC, newC;
 };

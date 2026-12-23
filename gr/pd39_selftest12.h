@@ -141,11 +141,11 @@ void testTimingMultFile() {
   check(!loadTimingMult("pd39route_selftest_no_such_file.txt", 4, v, listed, err), "timing multiplier file: a missing file refused");
 }
 
-// Part 227: PD39ROUTE_TIMING_TREE -- the reader refuses broken files; the per-edge A and B equal the derivatives of
-// the criticality-weighted Elmore delay, found by brute force on the unit steps of a hand-made tree; TreeRowsScope
-// gives a NetTree's edges those rows, and falls back (no rows) when the driver or a sink is off the tree.
+/// Part 227: PD39ROUTE_TIMING_TREE -- the reader refuses broken files; the per-edge A and B equal the derivatives of
+/// the criticality-weighted Elmore delay, found by brute force on the unit steps of a hand-made tree; TreeRowsScope
+/// gives a NetTree's edges those rows, and falls back (no rows) when the driver or a sink is off the tree.
 struct Step {
-  int up, node;   // the step's upper step (-1: the driver) and the tree node its edge leads to
+  int up, node;   ///< the step's upper step (-1: the driver) and the tree node its edge leads to
   double r, c;
 };
 

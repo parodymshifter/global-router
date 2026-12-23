@@ -9,7 +9,7 @@
 
 namespace rt {
 
-// Part 139: the congestion spectrum of a per-GCell field (see the header).
+/// Part 139: the congestion spectrum of a per-GCell field (see the header).
 struct Spectrum {
   bool ok = false, smallOk = false;
   int scale = 1;

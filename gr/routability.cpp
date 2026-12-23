@@ -106,7 +106,7 @@ namespace rt {
 struct NetBox {
   int x0, y0, x1, y1;
   long long amount;
-  std::vector<std::pair<int, int>> tiles; // distinct pin tiles
+  std::vector<std::pair<int, int>> tiles; ///< distinct pin tiles
 };
 
 std::vector<NetBox> boxes(const Design &d) {
@@ -146,7 +146,7 @@ struct Features {
   double util = 0, rudyP99 = 0, rudyP999 = 0, rudyOver = 0, rudyExcess = 0;
   double escMax = 0, escP999 = 0, cut3Max = 0, longShare = 0;
   long long escOver1 = 0, escOver09 = 0, cut3Over1 = 0;
-  Spectrum spec, specX; // Part 139: the RUDY ratio field and its excess over capacity
+  Spectrum spec, specX; ///< Part 139: the RUDY ratio field and its excess over capacity
 };
 
 double pct(std::vector<double> v, double q) {

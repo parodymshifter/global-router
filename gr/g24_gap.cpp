@@ -51,7 +51,7 @@ using g24::Access;
 using g24::Net;
 using g24::Resources;
 
-// Prefix sums of pitches: dist(a, b) over GCells a < b = P[b] - P[a].
+/// Prefix sums of pitches: dist(a, b) over GCells a < b = P[b] - P[a].
 struct Dist {
   std::vector<long long> px, py;
   explicit Dist(const Resources &r) : px(r.xSize, 0), py(r.ySize, 0) {
@@ -270,7 +270,7 @@ int classOf(const Net &n) {
 }
 const char *kClassName[] = {"2 pins", "3 pins", "4-9 pins", "10+ pins"};
 
-// Sums over nets: our wirelength and vias against the references (hpwl, best access point, rmst, iterated 1-Steiner).
+/// Sums over nets: our wirelength and vias against the references (hpwl, best access point, rmst, iterated 1-Steiner).
 struct Acc {
   long long nets = 0, ours = 0, hpwl = 0, best = 0, rmst = 0, steiner = 0, vias = 0, viaFloor = 0;
 };

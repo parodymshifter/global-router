@@ -269,7 +269,7 @@ struct Seg {
 
 struct SolutionReport {
   long long nets = 0, wires = 0, vias = 0, droppedZero = 0, pinFixes = 0, unroutedNets = 0;
-  long long layer0Wires = 0; // ISPD 2025: wires on the bottom layer (the evaluator rejects them)
+  long long layer0Wires = 0; ///< ISPD 2025: wires on the bottom layer (the evaluator rejects them)
 };
 
 inline void appendInt(std::string &o, long long v);

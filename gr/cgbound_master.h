@@ -12,31 +12,31 @@ struct Settings {
   int exact = 7;
   int threads = 8;
   bool trace = true;
-  double gapTol = 0.5; // stop once the certificate is this close to the fractional routing
-  bool ipm = true; // interior point without crossover: central duals, which stabilize column generation
-  // Part 224 (stabilized column generation, both off by default):
-  // smooth (Wentges): price at A * l_best + (1 - A) * l_master, l_best the lengths of the best bound so far; a
-  // smoothed round that finds no cheaper tree is priced again at the master's own lengths (a mispricing), so the
-  // stopping rule is unchanged. The bound is valid at any lengths, so this changes only how fast it rises.
+  double gapTol = 0.5; ///< stop once the certificate is this close to the fractional routing
+  bool ipm = true; ///< interior point without crossover: central duals, which stabilize column generation
+  /// Part 224 (stabilized column generation, both off by default):
+  /// smooth (Wentges): price at A * l_best + (1 - A) * l_master, l_best the lengths of the best bound so far; a
+  /// smoothed round that finds no cheaper tree is priced again at the master's own lengths (a mispricing), so the
+  /// stopping rule is unchanged. The bound is valid at any lengths, so this changes only how fast it rises.
   double smooth = 0;
-  // age N: a tree whose weight stayed below 1e-5 in N consecutive master solves leaves the master (a net's
-  // heaviest tree never does); pricing can bring it back. Keeps the master -- and each solve -- small. 0 = off;
-  // 1 and 2 are refused (they cycle).
+  /// age N: a tree whose weight stayed below 1e-5 in N consecutive master solves leaves the master (a net's
+  /// heaviest tree never does); pricing can bring it back. Keeps the master -- and each solve -- small. 0 = off;
+  /// 1 and 2 are refused (they cycle).
   int age = 0;
 };
 
 struct Result {
-  double lower = 0;    // best certified lower bound
-  double master = kInf; // last master value (fractional routing overflow)
+  double lower = 0;    ///< best certified lower bound
+  double master = kInf; ///< last master value (fractional routing overflow)
   int rounds = 0;
-  bool converged = false; // no cheaper column for any net
-  bool allExact = false;  // every net priced exactly (then lower == master at convergence)
-  std::vector<std::vector<int>> heaviest; // per net, the edges of its heaviest column in the last solved master
-  std::vector<std::vector<std::vector<int>>> trees; // Part 233: per net, its trees above 1e-6 in the last solved master
-  std::vector<std::vector<double>> weight;          // Part 233: and their weights
-  std::vector<std::vector<std::vector<int>>> pool;  // Part 233: per net, every tree in the last solved master (--mip)
-  long long aged = 0;      // Part 224: trees removed by --age
-  int mispriced = 0;       // Part 224: smoothed rounds re-priced at the master's lengths
+  bool converged = false; ///< no cheaper column for any net
+  bool allExact = false;  ///< every net priced exactly (then lower == master at convergence)
+  std::vector<std::vector<int>> heaviest; ///< per net, the edges of its heaviest column in the last solved master
+  std::vector<std::vector<std::vector<int>>> trees; ///< Part 233: per net, its trees above 1e-6 in the last solved master
+  std::vector<std::vector<double>> weight;          ///< Part 233: and their weights
+  std::vector<std::vector<std::vector<int>>> pool;  ///< Part 233: per net, every tree in the last solved master (--mip)
+  long long aged = 0;      ///< Part 224: trees removed by --age
+  int mispriced = 0;       ///< Part 224: smoothed rounds re-priced at the master's lengths
 };
 
 // Runs work on n threads at once and waits for them all.
@@ -51,8 +51,8 @@ void runThreads(int n, F work) {
   }
 }
 
-// Column generation for the fractional min-overflow Steiner packing: the master LP over generated trees (HiGHS, in
-// memory) and the pricing of new trees at its edge duals, one net at a time (exact Steiner for small nets).
+/// Column generation for the fractional min-overflow Steiner packing: the master LP over generated trees (HiGHS, in
+/// memory) and the pricing of new trees at its edge duals, one net at a time (exact Steiner for small nets).
 class ColumnGen {
  public:
   ColumnGen(const Graph &G, const std::vector<NetTerms> &nets, const Settings &st);

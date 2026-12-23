@@ -156,10 +156,10 @@ struct RouterRun {
   int viaRounds = 60;
   int viaPatience = 20;
   HistKnobs wireKnobs;
-  bool align = false;                     // ISPD 2024: PD33ROUTE_AP
-  std::vector<double> timingK, layerR, layerC;  // ISPD 2025: PD39ROUTE_TIMING_LAYERS, _LAYER_R, _LAYER_C
-  double powerK = 0;                      // ISPD 2025: PD39ROUTE_POWER_LAYERS
-  bool skipGiant = false;                 // ISPD 2008: PD39ROUTE_SKIP_GIANT
+  bool align = false;                     ///< ISPD 2024: PD33ROUTE_AP
+  std::vector<double> timingK, layerR, layerC;  ///< ISPD 2025: PD39ROUTE_TIMING_LAYERS, _LAYER_R, _LAYER_C
+  double powerK = 0;                      ///< ISPD 2025: PD39ROUTE_POWER_LAYERS
+  bool skipGiant = false;                 ///< ISPD 2008: PD39ROUTE_SKIP_GIANT
   PatternStageSettings pattern;
   bool slowPieces = false;
   long long stopAt = -1;
@@ -172,10 +172,10 @@ struct RouterRun {
   bool fallbackParallel = false;
   bool reclaimFallback = false;
   double costRel = 0.0;
-  ReclaimSettings reclaimFb; // the fallback's path B reclaim (PD16ROUTE_RECLAIM not read there)
+  ReclaimSettings reclaimFb; ///< the fallback's path B reclaim (PD16ROUTE_RECLAIM not read there)
   bool bFirst = false;
   long long aMax = -1;
-  ReclaimSettings reclaim; // the stand-alone reclaim pass
+  ReclaimSettings reclaim; ///< the stand-alone reclaim pass
   const char *forcedReport = nullptr;
   int forcedSide = 16, forcedSpots = 8;
   const char *netTimes = nullptr;
@@ -188,7 +188,7 @@ struct RouterRun {
 
   int run(int argc, char **argv);
   void commandLine(int argc, char **argv);
-  void readSettings(); // runs the groups below in order (R4)
+  void readSettings(); ///< runs the groups below in order (R4)
   void readSettingsGroup1();
   void readSettingsGroup1a();
   void readSettingsGroup1b();

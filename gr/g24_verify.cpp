@@ -78,17 +78,17 @@ struct Report {
   double wlCost = 0, viaCost = 0, overflowCost = 0, total = 0;
   long long wireLength = 0, vias = 0;
   long long opens = 0, missing = 0, structural = 0;
-  double maxOverflowTracks = 0;  // max over GCells of demand - capacity (tracks)
-  long long overflowedGcells = 0; // GCells with demand > capacity
-  // Per layer (diagnostic, not part of the score): the weighted overflow
-  // cost, the part of it on GCells over capacity, the part a zero-via-demand
-  // solution would pay (wire demand only), and the floor (no demand at all).
+  double maxOverflowTracks = 0;  ///< max over GCells of demand - capacity (tracks)
+  long long overflowedGcells = 0; ///< GCells with demand > capacity
+  /// Per layer (diagnostic, not part of the score): the weighted overflow
+  /// cost, the part of it on GCells over capacity, the part a zero-via-demand
+  /// solution would pay (wire demand only), and the floor (no demand at all).
   struct LayerDetail {
     double loss = 0, lossOver = 0, lossWireOnly = 0, floor = 0;
     long long over = 0;
   };
   std::vector<LayerDetail> layers;
-  std::vector<std::string> problems; // first few structural messages
+  std::vector<std::string> problems; ///< first few structural messages
   bool legal() const { return opens == 0 && missing == 0 && structural == 0; }
 };
 
@@ -112,7 +112,7 @@ public:
     return std::move(sc.rep);
   }
 
-  // Part 278, after score(): the demand rows described in the file header.
+  /// Part 278, after score(): the demand rows described in the file header.
   std::string demandText() const {
     std::string o;
     char buf[32];
@@ -129,10 +129,10 @@ public:
     return o;
   }
 
-  // After score(): the per-GCell grid described in the file header.
+  /// After score(): the per-GCell grid described in the file header.
   struct Grid {
     int nx = 0, ny = 0;
-    std::vector<float> ratio;   // row-major, y * nx + x
+    std::vector<float> ratio;   ///< row-major, y * nx + x
     std::vector<uint8_t> cls;
   };
   Grid congestionGrid(int maxSide, bool mean = false) const {
@@ -208,9 +208,9 @@ private:
     std::unordered_map<std::string, int> byName;
     std::vector<char> seen;
     std::vector<long long> viasPerLayer;
-    int cur = -1; // net index, -1 outside a net
+    int cur = -1; ///< net index, -1 outside a net
     bool inBody = false, skipping = false, bad = false;
-    std::vector<std::array<int, 3>> viaLoc; // x, y, z (lower layer)
+    std::vector<std::array<int, 3>> viaLoc; ///< x, y, z (lower layer)
 
     /** Indexes the nets by name for a solution over `nLayers` layers. */
     Scan(const std::vector<Net> &nets, int nLayers) : seen(nets.size(), 0), viasPerLayer(nLayers, 0) {

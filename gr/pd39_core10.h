@@ -393,9 +393,9 @@ public:
     }
   }
   int size() const { return n_; }
-  // pd39route (Part 127): one caller at a time. A second caller (another
-  // thread, or a task already running on the pool) runs its calls inline
-  // instead -- results never depend on which thread runs what.
+  /// pd39route (Part 127): one caller at a time. A second caller (another
+  /// thread, or a task already running on the pool) runs its calls inline
+  /// instead -- results never depend on which thread runs what.
   void run(size_t n, const std::function<void(size_t)> &f) {
     if (!tryRun(n, f, kChunk)) {
       for (size_t i = 0; i < n; ++i) {
@@ -403,8 +403,8 @@ public:
       }
     }
   }
-  // Calls f(i) for every i in [0, n), handing out `chunk` indices at a
-  // time; false (nothing run) if the pool is already in use.
+  /// Calls f(i) for every i in [0, n), handing out `chunk` indices at a
+  /// time; false (nothing run) if the pool is already in use.
   bool tryRun(size_t n, const std::function<void(size_t)> &f, size_t chunk) {
     bool idle = false;
     if (!busy_.compare_exchange_strong(idle, true)) {
@@ -676,7 +676,8 @@ RegionBatchStats regionBatchedRound(const RoutingGrid &g, std::vector<RoutedNet>
           return;
         }
         bool done = false;
-        struct Mark { // Part 197 (trace)
+        /// Part 197 (trace)
+        struct Mark {
           Mark() { gRegionTaskHere = true; }
           ~Mark() { gRegionTaskHere = false; }
         } mark;
@@ -754,17 +755,17 @@ using CellsOfFn = std::function<void(size_t, std::vector<uint32_t> &)>;
 size_t runCommutingDagFn(size_t n, size_t nCells, const CellsOfFn &cellsOf, int threads,
                          const std::function<void(size_t)> &f,
                          const std::function<double(size_t)> *weight = nullptr);
-// pd38route: the graph built once and run any number of times (the 3D
-// passes run the same positions; a box only shrinks when its net is
-// rerouted, so the first pass's graph orders every pair that can overlap
-// later -- more edges than needed, never fewer).
+/// pd38route: the graph built once and run any number of times (the 3D
+/// passes run the same positions; a box only shrinks when its net is
+/// rerouted, so the first pass's graph orders every pair that can overlap
+/// later -- more edges than needed, never fewer).
 struct CommutingDagPlan {
   size_t n = 0, edges = 0;
   std::vector<uint32_t> succStart, succ, indeg;
-  // pd39route (Part 132): when set, each position's bottom level -- its own
-  // estimated work plus the longest estimated chain of work after it -- and
-  // the scheduler runs the ready position with the largest first (critical
-  // path first), not the lowest. Order only: the routes are the same.
+  /// pd39route (Part 132): when set, each position's bottom level -- its own
+  /// estimated work plus the longest estimated chain of work after it -- and
+  /// the scheduler runs the ready position with the largest first (critical
+  /// path first), not the lowest. Order only: the routes are the same.
   std::vector<float> prio;
 };
 CommutingDagPlan buildCommutingDag(size_t n, size_t nCells, const CellsOfFn &cellsOf);
@@ -816,12 +817,13 @@ void setCriticalPathPriority(CommutingDagPlan &plan, const std::function<double(
   plan.prio.assign(bl.begin(), bl.end());
 }
 
-// pd39route (Part 132): the scheduler's ready order. With priorities, the
-// largest bottom level first, ties to the lower position; without, the
-// lowest position first (pd37route's order).
+/// pd39route (Part 132): the scheduler's ready order. With priorities, the
+/// largest bottom level first, ties to the lower position; without, the
+/// lowest position first (pd37route's order).
 struct DagReadyOrder {
   const float *prio = nullptr;
-  bool operator()(uint32_t a, uint32_t b) const { // true: a runs after b
+  /// true: a runs after b
+  bool operator()(uint32_t a, uint32_t b) const {
     if (prio && prio[a] != prio[b]) {
       return prio[a] < prio[b];
     }

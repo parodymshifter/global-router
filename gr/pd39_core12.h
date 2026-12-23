@@ -8,7 +8,7 @@
 struct PatternStage2DPiece {
   int net;
   Point a, b;
-  std::vector<int> edges; // encoded tile edges: (h ? 0 : 1) + 2 * index
+  std::vector<int> edges; ///< encoded tile edges: (h ? 0 : 1) + 2 * index
 };
 
 // patternStage2D, part 1: the next statements of the test
@@ -795,7 +795,7 @@ template <class T0, class T1, class T2, class T3> void routePart10(T0 &g, T1 &us
   quotaStep(0, slowCut.realOverflow(g, usage));
 }
 
-// routePart11Case, part 1: the per-net body of pd37route's loop from its overflow check on,
+/// routePart11Case, part 1: the per-net body of pd37route's loop from its overflow check on,
 struct RoutePart11CasePart1Part1CaseBatchOut {
   int accepted = 0, rejected = 0, keptWorse = 0, margin = -1;
   bool ran = false;

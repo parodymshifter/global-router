@@ -159,9 +159,9 @@ WlReport wlRecover2D(const Design &d, std::vector<RoutedNet> &nets, const WlSett
 // ---------------------------------------------------------------------------
 
 struct RebuildSettings {
-  bool enabled = true; // PD8ROUTE_REBUILD
-  int margin = 16;     // PD8ROUTE_REBUILD_MARGIN: tiles around the pins' bbox (adaptec1: 8 -> 5991122, 16 -> 5958029)
-  int maxPins = 32;    // PD8ROUTE_REBUILD_MAX_PINS: larger nets are left alone (cost)
+  bool enabled = true; ///< PD8ROUTE_REBUILD
+  int margin = 16;     ///< PD8ROUTE_REBUILD_MARGIN: tiles around the pins' bbox (adaptec1: 8 -> 5991122, 16 -> 5958029)
+  int maxPins = 32;    ///< PD8ROUTE_REBUILD_MAX_PINS: larger nets are left alone (cost)
 };
 
 std::set<UnitEdge> unitEdgesOf(const std::vector<Seg> &segs) {
@@ -415,26 +415,26 @@ size_t laApplyFirst(std::vector<size_t> &order, const std::vector<long long> &id
   return n;
 }
 
-// pd35route: the joint 3D pattern reroute (PD35ROUTE_PATTERN3D=k passes;
-// ISPD 2024 score path only; see the file header). Per net: the route's
-// 2D wires form a tree (cycle edges dropped, non-pin leaves pruned); its
-// key nodes are pin GCells and branch/leaf GCells; a piece is the chain
-// between two key nodes. Each piece may keep its shape or take either L
-// (one straight run if its ends are aligned); its runs and every node's
-// via stack choose layers in one tree DP, everything priced at the exact
-// marginal score with the net ripped up: unitLength x pitch + w (loss(d+a)
-// - loss(d)) per wire GCell, unitVia per via, and the via-demand marginal
-// of every stack layer no wire at that GCell covers. The new route is kept
-// only if score (over every GCell either version touches) + wirelength +
-// vias is lower -- the exact change in the total.
+/// pd35route: the joint 3D pattern reroute (PD35ROUTE_PATTERN3D=k passes;
+/// ISPD 2024 score path only; see the file header). Per net: the route's
+/// 2D wires form a tree (cycle edges dropped, non-pin leaves pruned); its
+/// key nodes are pin GCells and branch/leaf GCells; a piece is the chain
+/// between two key nodes. Each piece may keep its shape or take either L
+/// (one straight run if its ends are aligned); its runs and every node's
+/// via stack choose layers in one tree DP, everything priced at the exact
+/// marginal score with the net ripped up: unitLength x pitch + w (loss(d+a)
+/// - loss(d)) per wire GCell, unitVia per via, and the via-demand marginal
+/// of every stack layer no wire at that GCell covers. The new route is kept
+/// only if score (over every GCell either version touches) + wirelength +
+/// vias is lower -- the exact change in the total.
 struct Pattern3DSettings {
-  int passes = 0; // PD35ROUTE_PATTERN3D
+  int passes = 0; ///< PD35ROUTE_PATTERN3D
   bool trace = false;
-  // The ISPD 2008 cost (set on the .gr path): a wire GCell costs 1, plus
-  // kLaOverflowPenalty per unit it pushes over capacity; a via 1 per layer
-  // crossed; no via demand. A reroute is kept only if kLaOverflowPenalty x
-  // (overflow over the touched edges) + tiles + vias falls -- overflow
-  // first, then the scored wirelength, as the 2008 ranking orders them.
+  /// The ISPD 2008 cost (set on the .gr path): a wire GCell costs 1, plus
+  /// kLaOverflowPenalty per unit it pushes over capacity; a via 1 per layer
+  /// crossed; no via demand. A reroute is kept only if kLaOverflowPenalty x
+  /// (overflow over the touched edges) + tiles + vias falls -- overflow
+  /// first, then the scored wirelength, as the 2008 ranking orders them.
   bool mode2008 = false;
 };
 Pattern3DSettings gPattern3D;
@@ -442,23 +442,23 @@ Pattern3DSettings gPattern3D;
 struct Pattern3DStats {
   long long nets = 0, accepted = 0;
   double gain = 0;
-  long long skipped = 0; // pd38route: PD38ROUTE_P3D_SKIP (counted in nets too)
+  long long skipped = 0; ///< pd38route: PD38ROUTE_P3D_SKIP (counted in nets too)
 };
 
-// pd38route: PD38ROUTE_P3D_SKIP=1. A net is reexamined only if something in
-// its box changed since it was last examined. Its choice depends only on
-// the usage inside its box (plus one GCell, already in netBoxOf) and on its
-// own route, so with neither changed it would keep its route again. Each
-// coarse cell holds the stamp of the last net accepted with that cell in its
-// box (2 * sequence + 1; an examination is 2 * sequence), so a net is
-// reexamined when one of its cells carries a stamp above its last
-// examination, its own acceptance included. Nets sharing a cell are ordered
-// by the dependency graph, so the stamps a net reads do not depend on the
-// thread count.
+/// pd38route: PD38ROUTE_P3D_SKIP=1. A net is reexamined only if something in
+/// its box changed since it was last examined. Its choice depends only on
+/// the usage inside its box (plus one GCell, already in netBoxOf) and on its
+/// own route, so with neither changed it would keep its route again. Each
+/// coarse cell holds the stamp of the last net accepted with that cell in its
+/// box (2 * sequence + 1; an examination is 2 * sequence), so a net is
+/// reexamined when one of its cells carries a stamp above its last
+/// examination, its own acceptance included. Nets sharing a cell are ordered
+/// by the dependency graph, so the stamps a net reads do not depend on the
+/// thread count.
 struct Pattern3DMemo {
   int pass = 0;
   std::vector<int64_t> cellStamp, lastExam;
-  CommutingDagPlan plan; // PD38ROUTE_P3D_REUSE: the first pass's graph
+  CommutingDagPlan plan; ///< PD38ROUTE_P3D_REUSE: the first pass's graph
 };
 bool gP3dSkip = false;
 bool gP3dReuse = false; // PD38ROUTE_P3D_REUSE
@@ -468,7 +468,7 @@ bool gP3dSkipTestAll = false;    // self-test control: skip every net after the 
 namespace p3d {
 
 struct Alt {
-  std::vector<Point> corners; // u, bends..., v
+  std::vector<Point> corners; ///< u, bends..., v
 };
 
 inline long long key2(int x, int y) { return (static_cast<long long>(y) << 32) | static_cast<unsigned>(x); }
@@ -551,12 +551,12 @@ double viaDemandCost(const RoutingGrid &g, const RealUsage &ru, int x, int y, in
 
 } using namespace p3d; // namespace p3d; the file-scope using: pattern3DNet's generated parts (Part 286)
 
-// Part 264 (trace only): PD39ROUTE_P3D_DUMP=prefix,every writes every `every`-th pattern3DNet call that reaches its
-// dynamic program as a binary instance (prefix.<n>.bin): the key nodes, pieces and alternative shapes, every run's
-// wire cost per layer and every corner's and key node's via-demand costs as this call priced them, the program's
-// result (the root's cost, each piece's best cost per first layer and the choice behind it), and the call's time in
-// three parts (tree build, dynamic program with its pricing, the rest) -- so a GPU version can be timed offline on
-// real problems (gr/gpu/p3d_metal_bench.mm). Never read by routing.
+/// Part 264 (trace only): PD39ROUTE_P3D_DUMP=prefix,every writes every `every`-th pattern3DNet call that reaches its
+/// dynamic program as a binary instance (prefix.<n>.bin): the key nodes, pieces and alternative shapes, every run's
+/// wire cost per layer and every corner's and key node's via-demand costs as this call priced them, the program's
+/// result (the root's cost, each piece's best cost per first layer and the choice behind it), and the call's time in
+/// three parts (tree build, dynamic program with its pricing, the rest) -- so a GPU version can be timed offline on
+/// real problems (gr/gpu/p3d_metal_bench.mm). Never read by routing.
 struct P3dDump {
   std::string prefix;
   long long every = 0;
@@ -570,15 +570,15 @@ using DumpClock = std::chrono::steady_clock; // Part 264 (trace only)
 struct Pattern3DNetScratch {
   std::vector<std::tuple<int, int, int>> unit;
   std::vector<long long> nodeKey;
-  std::vector<int> la, lb;                 // links, in link order
-  std::vector<int> adjStart, adjFill, adj; // CSR, neighbours in link order
+  std::vector<int> la, lb;                 ///< links, in link order
+  std::vector<int> adjStart, adjFill, adj; ///< CSR, neighbours in link order
   std::vector<int> parent, bfs, kidStart, kidFill, kid, nkids, keyIdx, keyNode, pinLo, pinHi;
   std::vector<char> dead;
   std::vector<long long> keys;
-  std::vector<int> pieceBegin, pieceEnd;     // per key: its child pieces
-  std::vector<int> pieceParent, pieceChild;  // per piece: key indices
-  std::vector<int> altBegin;                 // per piece: first alt (size pieces + 1)
-  std::vector<int> cornerBegin;              // per alt: first corner (size alts + 1)
+  std::vector<int> pieceBegin, pieceEnd;     ///< per key: its child pieces
+  std::vector<int> pieceParent, pieceChild;  ///< per piece: key indices
+  std::vector<int> altBegin;                 ///< per piece: first alt (size pieces + 1)
+  std::vector<int> cornerBegin;              ///< per alt: first corner (size alts + 1)
   std::vector<Point> corners, path, cur;
   std::vector<int> parentPiece;
   std::vector<double> G, nodeCost, keyVd, cornerVd, rc, curD, nxtD, altH;

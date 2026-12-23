@@ -57,8 +57,8 @@ inline int64_t quantizeCost(double c) {
 
 struct PatternGrid {
   int nx = 0, ny = 0;
-  std::vector<int64_t> h; // (nx-1) * ny: edge (x,y)-(x+1,y) at y*(nx-1)+x
-  std::vector<int64_t> v; // nx * (ny-1): edge (x,y)-(x,y+1) at y*nx+x
+  std::vector<int64_t> h; ///< (nx-1) * ny: edge (x,y)-(x+1,y) at y*(nx-1)+x
+  std::vector<int64_t> v; ///< nx * (ny-1): edge (x,y)-(x,y+1) at y*nx+x
 };
 
 struct PatternBatch {
@@ -67,7 +67,7 @@ struct PatternBatch {
 };
 
 struct PatternResult {
-  std::vector<int32_t> best; // candidate index, -1 if none
+  std::vector<int32_t> best; ///< candidate index, -1 if none
   std::vector<int64_t> cost;
 };
 
@@ -140,9 +140,9 @@ public:
   virtual void solve(const PatternGrid &g, const PatternBatch &b, PatternResult &r) = 0;
 };
 
-// The CPU reference: exactly the algorithm every GPU backend implements --
-// per-row and per-column prefix sums, then per piece an ascending scan of
-// its candidates keeping the first strict minimum.
+/// The CPU reference: exactly the algorithm every GPU backend implements --
+/// per-row and per-column prefix sums, then per piece an ascending scan of
+/// its candidates keeping the first strict minimum.
 class CpuPatternBackend : public IPatternBackend {
 public:
   std::string name() const override { return "cpu"; }
@@ -210,14 +210,14 @@ public:
   }
 };
 
-// pd36route (HISTORY_COST_SWEEP.md Part 115): the same results as
-// CpuPatternBackend without its whole-grid prefix sums per batch -- each
-// piece sums its own bounding box (every row and column of it, which is all
-// its candidates read). Costs are integers, so a run's sum is the same
-// whether taken from global or local prefix sums; the scan order and the
-// strict-minimum rule are the reference's. A batch's pieces have disjoint
-// boxes, so a batch costs at most one pass over the grid, and a late round
-// with a few small pieces costs almost nothing.
+/// pd36route (HISTORY_COST_SWEEP.md Part 115): the same results as
+/// CpuPatternBackend without its whole-grid prefix sums per batch -- each
+/// piece sums its own bounding box (every row and column of it, which is all
+/// its candidates read). Costs are integers, so a run's sum is the same
+/// whether taken from global or local prefix sums; the scan order and the
+/// strict-minimum rule are the reference's. A batch's pieces have disjoint
+/// boxes, so a batch costs at most one pass over the grid, and a late round
+/// with a few small pieces costs almost nothing.
 class CpuLocalPatternBackend : public IPatternBackend {
 public:
   std::string name() const override { return "cpu"; }

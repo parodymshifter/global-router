@@ -59,7 +59,7 @@ using gr_io::RoutingGrid;
 
 struct Segment {
   int x1, y1, l1;
-  int x2, y2, l2; // tile coordinates, zero based layers
+  int x2, y2, l2; ///< tile coordinates, zero based layers
 };
 
 struct RoutedNet {
@@ -139,25 +139,25 @@ std::vector<RoutedNet> readSolution(const std::string &path,
 // ---------------------------------------------------------------------------
 
 struct Report {
-  // Geometry problems, found before anything else is trusted.
+  /// Geometry problems, found before anything else is trusted.
   long long malformedSegments = 0;
   long long outOfBoundsSegments = 0;
 
-  // Connectivity.
+  /// Connectivity.
   long long disconnectedNets = 0;
   long long netsWithMissingPins = 0;
   long long unroutedNets = 0;
 
-  // Congestion.
+  /// Congestion.
   long long totalOverflow = 0;
   int maxOverflow = 0;
   long long overflowedEdges = 0;
 
   // Size.
-  long long wirelength = 0; // unit grid edges, width weighted
+  long long wirelength = 0; ///< unit grid edges, width weighted
   long long viaCount = 0;
 
-  std::vector<std::string> firstProblems; // capped sample for the user
+  std::vector<std::string> firstProblems; ///< capped sample for the user
 
   void note(const std::string &s) {
     if (firstProblems.size() < 20) {
@@ -172,7 +172,7 @@ struct Report {
   }
 };
 
-// Union find over the tiles a single net touches.
+/// Union find over the tiles a single net touches.
 class DisjointSet {
 public:
   int add() {
@@ -203,11 +203,11 @@ namespace {
 
 /** The edges and tiles one routed net covers, collected segment by segment. */
 struct NetTrace {
-  // Per net edge lists, charged once per occurrence rather than deduplicated:
-  // the official ISPD scorer (eval2008.pl) charges every segment as written,
-  // so a net that emits overlapping segments pays for the overlap. Verified
-  // against eval2008.pl's total-overflow and wirelength output directly --
-  // deduplicating here silently undercounted both.
+  /// Per net edge lists, charged once per occurrence rather than deduplicated:
+  /// the official ISPD scorer (eval2008.pl) charges every segment as written,
+  /// so a net that emits overlapping segments pays for the overlap. Verified
+  /// against eval2008.pl's total-overflow and wirelength output directly --
+  /// deduplicating here silently undercounted both.
   std::vector<size_t> hEdges, vEdges;
   std::unordered_set<long long> nodes;
   std::vector<std::pair<long long, long long>> links;

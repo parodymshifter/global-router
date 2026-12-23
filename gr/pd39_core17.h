@@ -13,11 +13,11 @@ struct ViaNegotiationReport {
   bool stalled = false;
 };
 
-// This file's own new mechanism: bundles one history mechanism's own 8
-// knobs into a single by-value struct, so negotiateViaAssignment's own
-// signature (now configuring two independent history mechanisms, via and
-// wire) doesn't grow past 20 raw parameters. Every field's default matches
-// nv1route's own previous raw-parameter defaults exactly.
+/// This file's own new mechanism: bundles one history mechanism's own 8
+/// knobs into a single by-value struct, so negotiateViaAssignment's own
+/// signature (now configuring two independent history mechanisms, via and
+/// wire) doesn't grow past 20 raw parameters. Every field's default matches
+/// nv1route's own previous raw-parameter defaults exactly.
 struct HistKnobs {
   double step = 0.05;
   HistMode mode = HistMode::kAdditive;
@@ -29,23 +29,23 @@ struct HistKnobs {
   double exponentEscalation = 0.0;
 };
 
-// The whole new stage, replacing fr7route's own one-shot assignLayers: drop
-// any inherited degenerate zero-length segments, then either (default)
-// reconstruct each net's real tree once and run round 0 of the joint
-// via-cost/capacity-aware DP (see buildNetTree/layerAssignDP/commitNetTree
-// above) exactly like fr7route's own single pass, then keep negotiating --
-// or, if NV2ROUTE_VIA_AWARE=0 opts out globally, fall back to fr5route's
-// own already-proven-correct independent-greedy-plus-stitching path (no
-// negotiation loop makes sense without via-awareness). A net whose tree
-// reconstruction or DP fails in round 0 (should be rare -- see
-// buildNetTree's own comment) falls back to the same greedy path for that
-// one net, still charged for consistency, and is never revisited again
-// (there is no DP result to renegotiate). Mutates `nets` in place -- called
-// once, after route() has fully converged, and before writeSolution.
-// pd3route: which layer assignment runs. kInherited is nv2route's, byte
-// for byte. kNthu is NTHU-Route 2.0's approach (Layerassignment.cpp): unit
-// tile edges, hard wire capacity, via count as the objective, and NTHU's
-// net order -- see the file header.
+/// The whole new stage, replacing fr7route's own one-shot assignLayers: drop
+/// any inherited degenerate zero-length segments, then either (default)
+/// reconstruct each net's real tree once and run round 0 of the joint
+/// via-cost/capacity-aware DP (see buildNetTree/layerAssignDP/commitNetTree
+/// above) exactly like fr7route's own single pass, then keep negotiating --
+/// or, if NV2ROUTE_VIA_AWARE=0 opts out globally, fall back to fr5route's
+/// own already-proven-correct independent-greedy-plus-stitching path (no
+/// negotiation loop makes sense without via-awareness). A net whose tree
+/// reconstruction or DP fails in round 0 (should be rare -- see
+/// buildNetTree's own comment) falls back to the same greedy path for that
+/// one net, still charged for consistency, and is never revisited again
+/// (there is no DP result to renegotiate). Mutates `nets` in place -- called
+/// once, after route() has fully converged, and before writeSolution.
+/// pd3route: which layer assignment runs. kInherited is nv2route's, byte
+/// for byte. kNthu is NTHU-Route 2.0's approach (Layerassignment.cpp): unit
+/// tile edges, hard wire capacity, via count as the objective, and NTHU's
+/// net order -- see the file header.
 enum class LaMode { kInherited, kNthu };
 
 bool parseLaMode(const char *v, LaMode &out, std::string &err) {
@@ -368,13 +368,13 @@ PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Prices &pr
 // ---------------------------------------------------------------------------
 
 struct WlSettings {
-  bool enabled = true; // PD7ROUTE_WL
+  bool enabled = true; ///< PD7ROUTE_WL
   // Defaults from the adaptec1 sweep (HISTORY_COST_SWEEP.md Part 69): the
   // box margin mattered more than the corner cost (bend 3 / 4 passes:
   // margin 3 -> 6050170 scored WL, margin 8 -> 5991707).
-  int passes = 4;      // PD7ROUTE_WL_PASSES
-  double bend = 3.0;   // PD7ROUTE_WL_BEND: cost of a corner, in tile edges
-  int margin = 8;      // PD7ROUTE_WL_MARGIN: box around the two parts
+  int passes = 4;      ///< PD7ROUTE_WL_PASSES
+  double bend = 3.0;   ///< PD7ROUTE_WL_BEND: cost of a corner, in tile edges
+  int margin = 8;      ///< PD7ROUTE_WL_MARGIN: box around the two parts
 };
 
 bool parseWlSettings(const char *enabled, const char *passes, const char *bend, const char *margin,

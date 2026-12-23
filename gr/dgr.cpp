@@ -65,7 +65,7 @@ std::string envS(const char *k, const char *d) {
   return v && *v ? v : d;
 }
 
-// A 2D grid: capacity per H edge (x,y)-(x+1,y) and V edge (x,y)-(x,y+1), in capacity units (summed over layers).
+/// A 2D grid: capacity per H edge (x,y)-(x+1,y) and V edge (x,y)-(x,y+1), in capacity units (summed over layers).
 struct Grid2 {
   int nx = 0, ny = 0;
   std::vector<double> capH, capV;
@@ -73,15 +73,15 @@ struct Grid2 {
   size_t v(int x, int y) const { return static_cast<size_t>(y) * nx + x; }
 };
 
-// A path candidate of a sub-net from (x1,y1) to (x2,y2): kind 0 = H then V (bend at (x2,y1)), 1 = V then H (bend at
-// (x1,y2)), 2 = Z with H-V-H (bends at (m,y1), (m,y2)), 3 = Z with V-H-V (bends at (x1,m), (x2,m)).
+/// A path candidate of a sub-net from (x1,y1) to (x2,y2): kind 0 = H then V (bend at (x2,y1)), 1 = V then H (bend at
+/// (x1,y2)), 2 = Z with H-V-H (bends at (m,y1), (m,y2)), 3 = Z with V-H-V (bends at (x1,m), (x2,m)).
 struct Cand {
   int kind, m;
 };
 struct Sub {
   int net;
   int x1, y1, x2, y2;
-  int first, count; // candidates [first, first + count)
+  int first, count; ///< candidates [first, first + count)
 };
 
 // Calls fn(isH, x, y) for every unit edge of a candidate; a degenerate leg contributes nothing.
@@ -136,10 +136,10 @@ int bends(const Sub &s, const Cand &c) {
 
 struct Problem {
   Grid2 g;
-  std::vector<double> amount; // per net: track use in capacity units
+  std::vector<double> amount; ///< per net: track use in capacity units
   std::vector<Sub> subs;
   std::vector<Cand> cands;
-  std::vector<std::vector<std::pair<int, int>>> netTiles; // per net: its distinct pin tiles (for the writer)
+  std::vector<std::vector<std::pair<int, int>>> netTiles; ///< per net: its distinct pin tiles (for the writer)
   std::vector<long long> netId;
   std::vector<std::string> netName;
   int zPerOrient = 0;
@@ -299,8 +299,8 @@ inline void fval(const std::string &f, double x, double &v, double &dv) {
   }
 }
 
-// Overflow of a discrete choice (choice[i] = candidate index within sub-net i), in tracks: sum over edges of
-// max(0, usage - capacity) / track, with track = the smallest net amount (2 on ISPD 2008: width 1 + spacing 1).
+/// Overflow of a discrete choice (choice[i] = candidate index within sub-net i), in tracks: sum over edges of
+/// max(0, usage - capacity) / track, with track = the smallest net amount (2 on ISPD 2008: width 1 + spacing 1).
 struct Discrete {
   double overflow = 0, maxOver = 0;
   long long wire = 0, bendCount = 0;
@@ -332,8 +332,8 @@ Discrete evaluate(const Problem &P, const std::vector<int> &choice) {
   return r;
 }
 
-// The expected loss and its gradient with respect to the logits, for given Gumbel noise and temperature. Kept apart
-// from the optimizer so the self-test can check the gradient against finite differences.
+/// The expected loss and its gradient with respect to the logits, for given Gumbel noise and temperature. Kept apart
+/// from the optimizer so the self-test can check the gradient against finite differences.
 struct Engine {
   const Problem &P;
   const Settings &S;
@@ -371,7 +371,7 @@ struct Engine {
       x.join();
     }
   }
-  // Returns the loss; fills gtheta (dLoss/dtheta) and prob.
+  /// Returns the loss; fills gtheta (dLoss/dtheta) and prob.
   double lossGrad(const std::vector<double> &theta, const std::vector<double> &gum, double tau,
                   std::vector<double> &gtheta) {
     const size_t ns = P.subs.size();
@@ -581,7 +581,7 @@ Settings readSettings() {
 
 Design tinyDesign(const std::string &text) { return readGrText(text, "selftest"); }
 
-// Collects the self-test results; prints each as "pass" or "FAIL".
+/// Collects the self-test results; prints each as "pass" or "FAIL".
 struct SelfCheck {
   bool ok = true;
   void operator()(bool c, const char *what) {

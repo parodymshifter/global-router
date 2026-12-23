@@ -60,7 +60,7 @@ namespace hr {
 struct Grid {
   int nx = 0, ny = 0;
   std::vector<float> ratio;
-  std::vector<uint8_t> cls; // 5 = overflowed
+  std::vector<uint8_t> cls; ///< 5 = overflowed
   float at(int x, int y) const { return ratio[static_cast<size_t>(y) * nx + x]; }
 };
 
@@ -163,7 +163,7 @@ std::vector<Cluster> clusters(const Grid &g, const std::vector<char> &mask, int 
 
 struct Ring {
   Box rect;
-  bool edgeHit[4] = {false, false, false, false}; // left, right, bottom, top reached the die edge before cooling
+  bool edgeHit[4] = {false, false, false, false}; ///< left, right, bottom, top reached the die edge before cooling
 };
 
 // Share of cool tiles along one side line of the rectangle.

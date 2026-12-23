@@ -62,13 +62,13 @@ using namespace gr_io;
 namespace {
 
 struct Graph {
-  int nNodes = 0; // region tiles, then O (index nNodes - 1)
+  int nNodes = 0; ///< region tiles, then O (index nNodes - 1)
   struct Edge {
     int a, b;
     double cap;
   };
   std::vector<Edge> edges;
-  std::vector<std::vector<std::pair<int, int>>> adj; // node -> (neighbor, edge)
+  std::vector<std::vector<std::pair<int, int>>> adj; ///< node -> (neighbor, edge)
 };
 
 struct NetTerms {
@@ -102,11 +102,11 @@ struct Result {
   int bestIter = -1;
 };
 
-// Working arrays of one bound() call; the shortest-path stamps let each search start without clearing them.
+/// Working arrays of one bound() call; the shortest-path stamps let each search start without clearing them.
 struct BoundWork {
   std::vector<double> len, use, avg, dist;
   std::vector<int> par, seen, mark;
-  std::vector<std::vector<std::vector<int>>> pathCache; // [source terminal][target terminal] -> edges of the path
+  std::vector<std::vector<std::vector<int>>> pathCache; ///< [source terminal][target terminal] -> edges of the path
   int stamp = 0, netStamp = 0;
   explicit BoundWork(const Graph &G)
       : len(G.edges.size(), 0.0), use(G.edges.size()), avg(G.edges.size(), 0.0), dist(G.nNodes), par(G.nNodes),

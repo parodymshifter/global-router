@@ -188,7 +188,7 @@ static long one_steiner(const vector<P> &t) {
 }
 
 
-// MST edges (length, a, b) of p, sorted by length (Prim, O(n^2)).
+/// MST edges (length, a, b) of p, sorted by length (Prim, O(n^2)).
 typedef struct { long w; int a, b; } E;
 static vector<E> mst_edges(const vector<P> &p) {
   size_t n = p.size();
@@ -327,7 +327,7 @@ static long brute(const vector<P> &t) {  // min over Steiner sets of <= k-2 Hana
   }
   long best = mst(t);
   int k = (int)t.size(), n = (int)c.size();
-  // subsets of size 1..k-2 by recursion
+  /// subsets of size 1..k-2 by recursion
   struct R {
     static void go(const vector<P> &t, const vector<P> &c, int from, int left, vector<P> &cur, long &best) {
       if (left == 0) {

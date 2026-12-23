@@ -21,39 +21,39 @@ constexpr double kForbiddenPrice = 1e9;
 // from nproute unchanged).
 // ---------------------------------------------------------------------------
 
-// `histH`/`histV` are the new permanent term this file adds on top of
-// hroute's `h`/`v` (lambda, the reactive current-round price): initialized
-// to 1.0 (a no-op multiplier) and only ever grown by `updateHistory`, never
-// read or written by the per-net-commit code path lambda uses. Keeping them
-// in the same struct rather than a parallel one is deliberate -- every call
-// site that prices an edge (bestHLayer, bestVLayer, boundedDijkstra) needs
-// both terms together, and threading two structs through the same call
-// chains that already thread one is a needless chance to pass the wrong
-// pair.
-// `streakH`/`streakV` count consecutive round-boundary over-capacity
-// observations per edge -- reset to 0 the instant an edge reads clear,
-// incremented (never decremented, unlike history itself which never
-// decreases even across a clear round) whenever it's still over. Added to
-// support VROUTE_HIST_STREAK, which gates history growth behind N
-// consecutive over-capacity rounds instead of every single one -- see the
-// file header's "Growth trigger" section for why this was worth trying:
-// the default (N=1) reproduces every prior call site's behavior exactly.
-// A single history-growth operation applied to one edge on one round,
-// recorded so it can be undone exactly (not just decayed approximately) on
-// a later clean round. `multiplicative` distinguishes an additive delta
-// (undo: subtract) from a multiplicative factor (undo: divide) -- kroute's
-// three inherited growth modes (add/mult/ratio) map onto exactly these two
-// undo operations, so one struct covers all of them.
+/// `histH`/`histV` are the new permanent term this file adds on top of
+/// hroute's `h`/`v` (lambda, the reactive current-round price): initialized
+/// to 1.0 (a no-op multiplier) and only ever grown by `updateHistory`, never
+/// read or written by the per-net-commit code path lambda uses. Keeping them
+/// in the same struct rather than a parallel one is deliberate -- every call
+/// site that prices an edge (bestHLayer, bestVLayer, boundedDijkstra) needs
+/// both terms together, and threading two structs through the same call
+/// chains that already thread one is a needless chance to pass the wrong
+/// pair.
+/// `streakH`/`streakV` count consecutive round-boundary over-capacity
+/// observations per edge -- reset to 0 the instant an edge reads clear,
+/// incremented (never decremented, unlike history itself which never
+/// decreases even across a clear round) whenever it's still over. Added to
+/// support VROUTE_HIST_STREAK, which gates history growth behind N
+/// consecutive over-capacity rounds instead of every single one -- see the
+/// file header's "Growth trigger" section for why this was worth trying:
+/// the default (N=1) reproduces every prior call site's behavior exactly.
+/// A single history-growth operation applied to one edge on one round,
+/// recorded so it can be undone exactly (not just decayed approximately) on
+/// a later clean round. `multiplicative` distinguishes an additive delta
+/// (undo: subtract) from a multiplicative factor (undo: divide) -- kroute's
+/// three inherited growth modes (add/mult/ratio) map onto exactly these two
+/// undo operations, so one struct covers all of them.
 struct HistOp {
   double amountOrFactor;
   bool multiplicative;
 };
 
-// pd35route (memory): the LIFO history stacks, kept only for the edges or
-// via sites that have one -- a std::vector per element cost 24 bytes on
-// every one of tens of millions, used by the few that ever overflow
-// (bsg_chip_rank: 2.2 GB of empty vectors; Part 107). Same pushes, pops and
-// sizes, so the same history arithmetic.
+/// pd35route (memory): the LIFO history stacks, kept only for the edges or
+/// via sites that have one -- a std::vector per element cost 24 bytes on
+/// every one of tens of millions, used by the few that ever overflow
+/// (bsg_chip_rank: 2.2 GB of empty vectors; Part 107). Same pushes, pops and
+/// sizes, so the same history arithmetic.
 struct OpStacks {
   std::unordered_map<size_t, std::vector<HistOp>> m;
   void push(size_t i, HistOp op) { m[i].push_back(op); }
@@ -133,24 +133,24 @@ std::vector<int> computeCapV2d(const RoutingGrid &g) {
 
 struct Usage {
   std::vector<int> h, v;
-  // This file's own new mechanism: 2D-collapsed capacity, computed once
-  // per Usage construction and carried alongside live usage so every
-  // function that already threads a `Usage` reference (negotiateWire,
-  // updateHistory, totalOverflow, netOverflowed, overflowOverUnion) has
-  // capacity available without a second grid-like parameter.
+  /// This file's own new mechanism: 2D-collapsed capacity, computed once
+  /// per Usage construction and carried alongside live usage so every
+  /// function that already threads a `Usage` reference (negotiateWire,
+  /// updateHistory, totalOverflow, netOverflowed, overflowOverUnion) has
+  /// capacity available without a second grid-like parameter.
   std::vector<int> capH, capV;
   explicit Usage(const RoutingGrid &g)
       : h(h2dCount(g), 0), v(v2dCount(g), 0), capH(computeCapH2d(g)), capV(computeCapV2d(g)) {}
 };
 
-// This file's own mechanism: which pricing model every 2D wire-edge cost
-// reads (see the file header). kLambda is the inherited nv11route model,
-// byte for byte; kPresentDemand is NTHU-Route 2.0's.
+/// This file's own mechanism: which pricing model every 2D wire-edge cost
+/// reads (see the file header). kLambda is the inherited nv11route model,
+/// byte for byte; kPresentDemand is NTHU-Route 2.0's.
 enum class CostModel { kLambda, kPresentDemand, kRefine };
 
 struct CostSettings {
-  CostModel model = CostModel::kLambda; // route()'s default; main() defaults to pd
-  double wlFloor = 0.0;                 // PD1ROUTE_WL_FLOOR: WL term = max(factor, floor)
+  CostModel model = CostModel::kLambda; ///< route()'s default; main() defaults to pd
+  double wlFloor = 0.0;                 ///< PD1ROUTE_WL_FLOOR: WL term = max(factor, floor)
 };
 
 // NTHU-Route 2.0's per-iteration wirelength weight (Construct_2d_tree.cpp):
@@ -259,42 +259,42 @@ struct Prices {
   // Empty for almost every edge (only edges that have ever gone over
   // capacity accumulate entries), so the memory cost is proportional to
   // actual congestion, not grid size.
-  OpStacks histOpsH, histOpsV; // pd35route: sparse (see OpStacks)
+  OpStacks histOpsH, histOpsV; ///< pd35route: sparse (see OpStacks)
   explicit Prices(const RoutingGrid &g)
       : h(h2dCount(g), 1.0), v(v2dCount(g), 1.0), histH(h2dCount(g), 1.0), histV(v2dCount(g), 1.0),
         streakH(h2dCount(g), 0), streakV(v2dCount(g), 0) {}
 
-  // This file's own mechanism: present-demand pricing state. Unused (and
-  // left empty) under kLambda. `live` points at route()'s one Usage object,
-  // so every cost read sees demand as of this instant -- a net ripped off
-  // an edge makes it cheaper at once, no price to decay. pdHist counts the
-  // round boundaries at which the edge was overflowed, starting at 1
-  // (NTHU's Edge_2d::history). Invariant: pdHist <= pdIter, because each
-  // round boundary raises pdHist by at most 1 and pdIter by exactly 1 --
-  // it is what keeps pdShrink above 1/3 (see presentDemandCost).
+  /// This file's own mechanism: present-demand pricing state. Unused (and
+  /// left empty) under kLambda. `live` points at route()'s one Usage object,
+  /// so every cost read sees demand as of this instant -- a net ripped off
+  /// an edge makes it cheaper at once, no price to decay. pdHist counts the
+  /// round boundaries at which the edge was overflowed, starting at 1
+  /// (NTHU's Edge_2d::history). Invariant: pdHist <= pdIter, because each
+  /// round boundary raises pdHist by at most 1 and pdIter by exactly 1 --
+  /// it is what keeps pdShrink above 1/3 (see presentDemandCost).
   CostModel model = CostModel::kLambda;
   const Usage *live = nullptr;
   std::vector<int> pdHistH, pdHistV;
   int pdIter = 1;
   double pdFactor = pdFactorForIter(1);
   double pdWlFloor = 0.0;
-  // Self-test hook only: >= 0 replaces heuristicScale()'s answer, so a
-  // test can show what an inadmissible (unscaled) heuristic does.
+  /// Self-test hook only: >= 0 replaces heuristicScale()'s answer, so a
+  /// test can show what an inadmissible (unscaled) heuristic does.
   double heuristicScaleOverride = -1.0;
-  // pd22route: virtual capacity. When set (the region stage only), the
-  // present-demand cost prices edge e against virtualCap(cap, red[e]).
+  /// pd22route: virtual capacity. When set (the region stage only), the
+  /// present-demand cost prices edge e against virtualCap(cap, red[e]).
   const std::vector<int> *vredH = nullptr, *vredV = nullptr;
-  // pd39route (Part 135): the region stage's Lagrangian multipliers (PD39ROUTE_REGION_LAGRANGE), one per
-  // 2D edge, added as lambda x demand to the present-demand cost; null = none (the cost unchanged).
+  /// pd39route (Part 135): the region stage's Lagrangian multipliers (PD39ROUTE_REGION_LAGRANGE), one per
+  /// 2D edge, added as lambda x demand to the present-demand cost; null = none (the cost unchanged).
   const std::vector<double> *lagH = nullptr, *lagV = nullptr;
-  // Part 144: the region stage's route-change damping (PD39ROUTE_REGION_DAMP). While a net is rerouted, an
-  // edge whose stamp equals incStamp is on the net's previous route, and the congestion part of its cost (all
-  // but the WL term, which floors the heuristic) is multiplied by 1 - incBeta. Null = off.
+  /// Part 144: the region stage's route-change damping (PD39ROUTE_REGION_DAMP). While a net is rerouted, an
+  /// edge whose stamp equals incStamp is on the net's previous route, and the congestion part of its cost (all
+  /// but the WL term, which floors the heuristic) is multiplied by 1 - incBeta. Null = off.
   const std::vector<uint32_t> *incH = nullptr, *incV = nullptr;
   uint32_t incStamp = 0;
   double incBeta = 0;
-  // Part 179: the region stage's over-capacity cost (PD39ROUTE_REGION_OVER, portfolio key over=). >= 0: the demand
-  // the present-demand cost reads is capped at capacity + floor(overSlack x capacity) (see overClampDemand); < 0 = off.
+  /// Part 179: the region stage's over-capacity cost (PD39ROUTE_REGION_OVER, portfolio key over=). >= 0: the demand
+  /// the present-demand cost reads is capped at capacity + floor(overSlack x capacity) (see overClampDemand); < 0 = off.
   double overSlack = -1;
 };
 
@@ -426,15 +426,15 @@ long long overClampDemand(long long demand, int cap, double slack) {
   return std::min(demand, lim);
 }
 
-// pd34route: the score-aware 2D cost (see the file header).
+/// pd34route: the score-aware 2D cost (see the file header).
 struct Score2D {
   bool on = false;
   bool hist = true;
-  double w = 5;                     // mean overflow weight of the routing layers
-  std::vector<double> wlH, wlV;     // unitLength x pitch, per 2D edge
-  std::vector<double> capH, capV;   // summed real capacity (tracks)
-  std::vector<int> nH, nV;          // routable layers (capacity > 0.001)
-  double minWl = 1;                 // the A* scale
+  double w = 5;                     ///< mean overflow weight of the routing layers
+  std::vector<double> wlH, wlV;     ///< unitLength x pitch, per 2D edge
+  std::vector<double> capH, capV;   ///< summed real capacity (tracks)
+  std::vector<int> nH, nV;          ///< routable layers (capacity > 0.001)
+  double minWl = 1;                 ///< the A* scale
 };
 Score2D gScore2D;
 
@@ -828,21 +828,21 @@ bool parseCostSettings(const char *model, const char *floor, CostSettings &out, 
   return true;
 }
 
-// The permanent term itself. `usage` must be the settled, whole-grid usage
-// snapshot at a round boundary -- never a mid-round, single-net delta, or
-// this stops meaning "has this edge been over capacity for a while" and
-// starts meaning something round-schedule-dependent and noisy. Called once
-// per round (see the three call sites in route()): after phase A's fast
-// tier, after the cleanup pass, and after each phase B slow-tier round.
-//
-// Zero (or negative, from a malformed .gr adjustment) capacity edges are
-// skipped outright, same as negotiateWire's own kForbiddenPrice branch --
-// they are already maximally deterred, and "usage_e / capacity_e" is
-// exactly the kind of division CLAUDE.md's arithmetic-edge-case section
-// warns about when capacity_e == 0. There is no division here (a plain
-// usage > capacity comparison), but the *reason* to skip is the same one:
-// nothing meaningful to accumulate against an edge that was never usable
-// in the first place. See testHistoryIgnoresZeroCapacityEdges.
+/// The permanent term itself. `usage` must be the settled, whole-grid usage
+/// snapshot at a round boundary -- never a mid-round, single-net delta, or
+/// this stops meaning "has this edge been over capacity for a while" and
+/// starts meaning something round-schedule-dependent and noisy. Called once
+/// per round (see the three call sites in route()): after phase A's fast
+/// tier, after the cleanup pass, and after each phase B slow-tier round.
+///
+/// Zero (or negative, from a malformed .gr adjustment) capacity edges are
+/// skipped outright, same as negotiateWire's own kForbiddenPrice branch --
+/// they are already maximally deterred, and "usage_e / capacity_e" is
+/// exactly the kind of division CLAUDE.md's arithmetic-edge-case section
+/// warns about when capacity_e == 0. There is no division here (a plain
+/// usage > capacity comparison), but the *reason* to skip is the same one:
+/// nothing meaningful to accumulate against an edge that was never usable
+/// in the first place. See testHistoryIgnoresZeroCapacityEdges.
 enum class HistMode { kAdditive, kMultiplicative, kRatio };
 
 constexpr double kHistoryCap = 1e6; // defensive ceiling; never reached in
@@ -955,16 +955,16 @@ void updateHistory(const RoutingGrid &, Prices &pr, const Usage &u, double histS
   updateHistoryDir<false>(pr, u, hg);
 }
 
-// This file's own new mechanism: the 2D collapse means there is exactly
-// one synthetic "layer" -- index 0 -- shared by both the H and V edge
-// arrays (which are already separate, so no real ambiguity), standing in
-// for "the 2D plane" rather than any real physical layer. Every call site
-// that asks "is layer l horizontal/vertical" (bestHLayer/bestVLayer,
-// boundedDijkstra, multiSourceDijkstra) is only ever asked about l == 0,
-// and a 2D node must be able to relax in *both* directions from the same
-// synthetic layer (unlike a real layer, which is exclusively one
-// direction) -- hence isH/isV both always true, unconditionally, rather
-// than looked up from vroute's own per-layer hCapLayer/vCapLayer scan.
+/// This file's own new mechanism: the 2D collapse means there is exactly
+/// one synthetic "layer" -- index 0 -- shared by both the H and V edge
+/// arrays (which are already separate, so no real ambiguity), standing in
+/// for "the 2D plane" rather than any real physical layer. Every call site
+/// that asks "is layer l horizontal/vertical" (bestHLayer/bestVLayer,
+/// boundedDijkstra, multiSourceDijkstra) is only ever asked about l == 0,
+/// and a 2D node must be able to relax in *both* directions from the same
+/// synthetic layer (unlike a real layer, which is exclusively one
+/// direction) -- hence isH/isV both always true, unconditionally, rather
+/// than looked up from vroute's own per-layer hCapLayer/vCapLayer scan.
 struct LayerPlan {
   std::vector<int> hLayers{0}, vLayers{0};
   explicit LayerPlan(const RoutingGrid &) {}

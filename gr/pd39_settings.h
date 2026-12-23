@@ -49,7 +49,7 @@ struct Info {
   const char *name;
   Kind kind;
   const char *meaning;
-  const char *allowed = nullptr; // Part 216: a Text setting's words, '|'-separated, checked at start-up
+  const char *allowed = nullptr; ///< Part 216: a Text setting's words, '|'-separated, checked at start-up
 };
 
 // Sorted by name in byte order (strcmp), for find(); the self-test checks the order.
@@ -255,11 +255,11 @@ inline constexpr Info kTable[] = {
 };
 inline constexpr size_t kCount = sizeof(kTable) / sizeof(kTable[0]);
 
-// Each setting's default, the value the router uses when the setting is unset (2026-11-26, the user: "full explanation
-// of the run time options values and implications"). Same names in the same order as kTable (the self-test and
-// gr/settings_check.py check that). Read from the code, each at its read site: a field's initializer, the parser's
-// unset branch, or the read's fallback value -- "unset (off)" for a setting whose mechanism runs only when it is set.
-// Settings files (the .env files in gr/) override these; `pd39route --settings` prints both.
+/// Each setting's default, the value the router uses when the setting is unset (2026-11-26, the user: "full explanation
+/// of the run time options values and implications"). Same names in the same order as kTable (the self-test and
+/// gr/settings_check.py check that). Read from the code, each at its read site: a field's initializer, the parser's
+/// unset branch, or the read's fallback value -- "unset (off)" for a setting whose mechanism runs only when it is set.
+/// Settings files (the .env files in gr/) override these; `pd39route --settings` prints both.
 struct Default {
   const char *name;
   const char *value;
@@ -466,17 +466,17 @@ inline constexpr Default kDefaults[] = {
 };
 static_assert(sizeof(kDefaults) / sizeof(kDefaults[0]) == kCount, "kDefaults must list every setting in kTable");
 
-// Part 257 (the user, 2026-12-12: "make sure that any terms that are ignored are flagged in the logs as being
-// ignored"): settings the router reads only when another setting is set, or only for an ISPD 2024 / 2025 design. Each
-// row was found at its read site (gr/pd39_run.h: the read sits inside the parent's `if`, or inside `if (g24Mode)`), and
-// a set child whose condition fails changes nothing. Rows: the child; the settings any one of which it needs ('|'
-// separated, nullptr: none); whether it acts only on an ISPD 2024 / 2025 design; why; and `off`: when given, the rule
-// is instead "ignored when every parent is set to exactly this value" (a stage switched off). The stage rows were each
-// traced to their uses: the setting's variable is read only inside that stage (Part 257). Settings a stage shares with
-// another are left out even when it is off -- e.g. PD38ROUTE_SLOW_LPT, _CONFLICT and PD39ROUTE_SLOW_SEARCHES also act in
-// the batched region stage, PD7ROUTE_WL_BEND in the tree rebuild, and PD39ROUTE_SLOW_OVER is applied before the first
-// slow round. Not covered: the region, refinement and reclaim stages (their settings are shared with the fallback and
-// the portfolio), and PD3ROUTE_LA_FROM (which skips every 2D stage).
+/// Part 257 (the user, 2026-12-12: "make sure that any terms that are ignored are flagged in the logs as being
+/// ignored"): settings the router reads only when another setting is set, or only for an ISPD 2024 / 2025 design. Each
+/// row was found at its read site (gr/pd39_run.h: the read sits inside the parent's `if`, or inside `if (g24Mode)`), and
+/// a set child whose condition fails changes nothing. Rows: the child; the settings any one of which it needs ('|'
+/// separated, nullptr: none); whether it acts only on an ISPD 2024 / 2025 design; why; and `off`: when given, the rule
+/// is instead "ignored when every parent is set to exactly this value" (a stage switched off). The stage rows were each
+/// traced to their uses: the setting's variable is read only inside that stage (Part 257). Settings a stage shares with
+/// another are left out even when it is off -- e.g. PD38ROUTE_SLOW_LPT, _CONFLICT and PD39ROUTE_SLOW_SEARCHES also act in
+/// the batched region stage, PD7ROUTE_WL_BEND in the tree rebuild, and PD39ROUTE_SLOW_OVER is applied before the first
+/// slow round. Not covered: the region, refinement and reclaim stages (their settings are shared with the fallback and
+/// the portfolio), and PD3ROUTE_LA_FROM (which skips every 2D stage).
 struct Need {
   const char *child;
   const char *parents;

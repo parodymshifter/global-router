@@ -20,7 +20,7 @@ namespace {
 const double kWire = 1e-4; // per edge: shorter trees win ties; far below one unit of overflow on any route
 
 struct Pick {
-  std::vector<std::vector<int>> tree; // net -> edges
+  std::vector<std::vector<int>> tree; ///< net -> edges
 };
 
 double regionOverflow(const Graph &G, const std::vector<double> &load) {
@@ -35,7 +35,7 @@ struct RepairStats {
   double before = 0, after = 0;
   int passes = 0;
   size_t moves = 0;
-  size_t wire = 0; // region edges over all nets' trees, after
+  size_t wire = 0; ///< region edges over all nets' trees, after
 };
 
 // The marginal overflow of putting a net of demand d on each edge, given the load without it, plus kWire per edge.
@@ -58,8 +58,8 @@ void freshTree(const Graph &G, const NetTerms &n, const std::vector<double> &len
   std::sort(fresh.begin(), fresh.end());
 }
 
-// Best-response descent over one pick: each net on an over-capacity edge, one at a time, moves to the cheapest of its
-// master trees, its current tree and a new tree under the marginal overflow.
+/// Best-response descent over one pick: each net on an over-capacity edge, one at a time, moves to the cheapest of its
+/// master trees, its current tree and a new tree under the marginal overflow.
 class Repairer {
  public:
   Repairer(const Graph &G, const std::vector<NetTerms> &nets, const std::vector<std::vector<std::vector<int>>> &trees,
@@ -191,11 +191,11 @@ void writePick(const std::string &path, const Region &r, const Graph &G, const s
   }
 }
 
-// Part 233, idea #7's exact choice (--mip): one tree per net chosen exactly among candidate trees -- an integer
-// program, min sum_e o_e + kWire x wire, sum_j x_kj = 1 per net, sum_kj d_k [e in S_kj] x_kj - o_e <= c_e, x binary,
-// o >= 0 -- solved by HiGHS's branch and bound from the given start (an incumbent, so the answer is never worse than
-// it). Nets with one candidate are constants. The MIP's dual bound is a bound over these candidates only, not on the
-// window: a tree outside the pool can beat it.
+/// Part 233, idea #7's exact choice (--mip): one tree per net chosen exactly among candidate trees -- an integer
+/// program, min sum_e o_e + kWire x wire, sum_j x_kj = 1 per net, sum_kj d_k [e in S_kj] x_kj - o_e <= c_e, x binary,
+/// o >= 0 -- solved by HiGHS's branch and bound from the given start (an incumbent, so the answer is never worse than
+/// it). Nets with one candidate are constants. The MIP's dual bound is a bound over these candidates only, not on the
+/// window: a tree outside the pool can beat it.
 struct MipStats {
   double start = 0, bound = 0, overflow = 0, secs = 0;
   size_t freeNets = 0, cols = 0, rows = 0;
@@ -226,8 +226,8 @@ TreeSets mipCandidates(const TreeSets &cand, const Pick &p) {
   return c;
 }
 
-// The loads the exact choice starts from: the start's own load, the load of nets with one candidate (constants), and
-// the edges any net with a choice can touch.
+/// The loads the exact choice starts from: the start's own load, the load of nets with one candidate (constants), and
+/// the edges any net with a choice can touch.
 struct MipLoads {
   std::vector<double> fixedLoad, startLoad;
   std::vector<char> touched;
@@ -263,11 +263,11 @@ MipLoads mipLoads(const Graph &G, const std::vector<NetTerms> &nets, const TreeS
   return ld;
 }
 
-// The integer program of the exact choice: columns x_kj for the nets with a choice, then o_e for the touched edges.
+/// The integer program of the exact choice: columns x_kj for the nets with a choice, then o_e for the touched edges.
 struct MipModel {
   HighsLp lp;
   HighsSolution start;
-  std::vector<std::pair<size_t, int>> colOf; // column -> (net, candidate)
+  std::vector<std::pair<size_t, int>> colOf; ///< column -> (net, candidate)
   std::vector<int> netRow, edgeRow;
   int nRows = 0;
 };
@@ -425,18 +425,18 @@ MipStats mipChoose(const Graph &G, const std::vector<NetTerms> &nets,
   return ms;
 }
 
-// Part 233, the piecewise exact choice (--lns): a large-neighbourhood search over the window. Each piece starts at an
-// over-capacity edge (largest overflow first) and gathers nets breadth first -- the nets whose current tree crosses
-// the edge, then the full or over-capacity edges those trees use, and so on -- up to N nets; those nets choose
-// exactly among their candidate trees plus a fresh tree under the current marginal costs (mipChoose, the current
-// choice as the incumbent, every other net fixed). A piece is kept only if it lowers overflow + kWire x wire, so the
-// objective never rises. Passes repeat over the over-capacity edges until one gains nothing or time runs out.
+/// Part 233, the piecewise exact choice (--lns): a large-neighbourhood search over the window. Each piece starts at an
+/// over-capacity edge (largest overflow first) and gathers nets breadth first -- the nets whose current tree crosses
+/// the edge, then the full or over-capacity edges those trees use, and so on -- up to N nets; those nets choose
+/// exactly among their candidate trees plus a fresh tree under the current marginal costs (mipChoose, the current
+/// choice as the incumbent, every other net fixed). A piece is kept only if it lowers overflow + kWire x wire, so the
+/// objective never rises. Passes repeat over the over-capacity edges until one gains nothing or time runs out.
 struct LnsStats {
   double start = 0, end = 0, secs = 0;
   int pieces = 0, improved = 0, passes = 0;
 };
 
-// The piecewise exact choice as a run: the load of the current pick, the pieces, the statistics.
+/// The piecewise exact choice as a run: the load of the current pick, the pieces, the statistics.
 class Lns {
  public:
   Lns(const Graph &G, const std::vector<NetTerms> &nets, const TreeSets &cand, int exact, double timeLimit,

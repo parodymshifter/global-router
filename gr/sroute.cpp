@@ -198,16 +198,16 @@ struct RunReport {
   int escalatedCount = 0;
   bool convergedToZero = false;
   bool stalled = false;
-  // Per-priority-class breakdown, indexed like kPriorityWeights (0 = least
-  // critical, 4 = most): net count and how many of those nets touch at
-  // least one currently-overflowed edge. This, not the aggregate totals
-  // above, is what actually validates a reallocation mechanism -- see this
-  // file's header.
+  /// Per-priority-class breakdown, indexed like kPriorityWeights (0 = least
+  /// critical, 4 = most): net count and how many of those nets touch at
+  /// least one currently-overflowed edge. This, not the aggregate totals
+  /// above, is what actually validates a reallocation mechanism -- see this
+  /// file's header.
   int bucketNetCount[5] = {0, 0, 0, 0, 0};
   int bucketOverflowedCount[5] = {0, 0, 0, 0, 0};
-  // Same idea, split by nested-capacity classification instead of priority
-  // class: index 0 = local (lambda only), index 1 = long-range (lambda +
-  // mu). This is what actually validates step 2's mechanism.
+  /// Same idea, split by nested-capacity classification instead of priority
+  /// class: index 0 = local (lambda only), index 1 = long-range (lambda +
+  /// mu). This is what actually validates step 2's mechanism.
   int longRangeNetCount[2] = {0, 0};
   int longRangeOverflowedCount[2] = {0, 0};
 };
@@ -476,7 +476,7 @@ void setAlphaPerTile(const RoutingGrid &g, const std::vector<RoutedNet> &nets, c
   }
 }
 
-// One run of the two-tier loop: the grid state (prices, usage), the nets, and the report.
+/// One run of the two-tier loop: the grid state (prices, usage), the nets, and the report.
 struct Run {
   const RoutingGrid &g;
   double epsilon;

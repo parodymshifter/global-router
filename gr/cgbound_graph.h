@@ -10,30 +10,30 @@ const double kInf = std::numeric_limits<double>::infinity();
 const double kEps = 1e-11; // tie-break length on every edge: no zero-length cycles; corrected out of the bound
 
 struct Graph {
-  int nNodes = 0; // region tiles, then O (index nNodes - 1)
+  int nNodes = 0; ///< region tiles, then O (index nNodes - 1)
   struct Edge {
     int a, b;
     double cap;
   };
   std::vector<Edge> edges;
-  std::vector<std::vector<std::pair<int, int>>> adj; // node -> (neighbor, edge)
-  int w = 0;                                          // region width (for node coordinates)
-  std::unordered_map<long long, int> gridEdge;        // (x, y, dir) of a chip edge -> its region edge (--seed)
-  std::vector<std::array<int, 3>> edgeXY;             // region edge -> (x, y, dir) of its chip edge (--export)
-  std::vector<std::vector<std::pair<int, int>>> adjIn; // Part 233: adj without O's edges (--fix-outside views)
+  std::vector<std::vector<std::pair<int, int>>> adj; ///< node -> (neighbor, edge)
+  int w = 0;                                          ///< region width (for node coordinates)
+  std::unordered_map<long long, int> gridEdge;        ///< (x, y, dir) of a chip edge -> its region edge (--seed)
+  std::vector<std::array<int, 3>> edgeXY;             ///< region edge -> (x, y, dir) of its chip edge (--export)
+  std::vector<std::vector<std::pair<int, int>>> adjIn; ///< Part 233: adj without O's edges (--fix-outside views)
   static long long key(int x, int y, int dir) { return (static_cast<long long>(y) << 32) | (x << 1) | dir; }
 };
 
 struct NetTerms {
-  std::vector<int> terms; // distinct nodes, sorted
+  std::vector<int> terms; ///< distinct nodes, sorted
   double demand;
   std::string name;
-  // Part 233, --fix-outside: the net's outside wire is held fixed. Each connected piece of it that reaches the
-  // region is node G.nNodes + c of the net's own view of the graph (viewOf), joined to the region only through the
-  // chip edges the seed crosses there: cross = (region edge, piece c). Empty in the default (one free O) model.
+  /// Part 233, --fix-outside: the net's outside wire is held fixed. Each connected piece of it that reaches the
+  /// region is node G.nNodes + c of the net's own view of the graph (viewOf), joined to the region only through the
+  /// chip edges the seed crosses there: cross = (region edge, piece c). Empty in the default (one free O) model.
   std::vector<std::pair<int, int>> cross;
   int nComp = 0;
-  bool fixedOutside = false; // true for every net under --fix-outside, even one with no outside piece
+  bool fixedOutside = false; ///< true for every net under --fix-outside, even one with no outside piece
 };
 
 Graph buildGraph(const RoutingGrid &g, const Region &r) {
@@ -210,24 +210,24 @@ const Graph &viewOf(const Graph &G, const NetTerms &n, Graph &buf) {
   return buf;
 }
 
-// Part 233, --fix-outside: nets and starting trees from a route file with its outside wire held fixed. Per net that
-// has wire in the region: its region edges (one end or both inside) are its seed tree; its wire with both ends
-// outside is split into connected pieces; the pieces that reach a region edge become its outside nodes, and those
-// holding a pin are terminals beside its inside pin tiles. A net left with fewer than two terminals (wire that only
-// passes through, or a detour out and back) keeps its region wire as fixed background load (bg, per region edge).
+/// Part 233, --fix-outside: nets and starting trees from a route file with its outside wire held fixed. Per net that
+/// has wire in the region: its region edges (one end or both inside) are its seed tree; its wire with both ends
+/// outside is split into connected pieces; the pieces that reach a region edge become its outside nodes, and those
+/// holding a pin are terminals beside its inside pin tiles. A net left with fewer than two terminals (wire that only
+/// passes through, or a detour out and back) keeps its region wire as fixed background load (bg, per region edge).
 struct Fixed {
   std::vector<NetTerms> nets;
   std::vector<std::vector<int>> seed;
   std::vector<double> bg;
   size_t touched = 0, background = 0, pieces = 0;
 };
-// The connected pieces of one net's wire outside the region (--fix-outside): a union-find over the outside tiles the
-// wire passes through.
+/// The connected pieces of one net's wire outside the region (--fix-outside): a union-find over the outside tiles the
+/// wire passes through.
 struct OutsidePieces {
-  std::unordered_map<long long, int> uf; // outside tile -> union-find index
+  std::unordered_map<long long, int> uf; ///< outside tile -> union-find index
   std::vector<int> par;
   static long long tkey(int x, int y) { return (static_cast<long long>(y) << 32) | static_cast<unsigned>(x); }
-  // The union-find index of tile (x, y), made on first use.
+  /// The union-find index of tile (x, y), made on first use.
   int id(int x, int y) {
     auto [it, fresh] = uf.emplace(tkey(x, y), static_cast<int>(par.size()));
     if (fresh) {
@@ -235,16 +235,16 @@ struct OutsidePieces {
     }
     return it->second;
   }
-  // The representative of a's piece (with path compression).
+  /// The representative of a's piece (with path compression).
   int root(int a) { return par[a] == a ? a : par[a] = root(par[a]); }
-  // Joins the pieces holding tiles (x1, y1) and (x2, y2).
+  /// Joins the pieces holding tiles (x1, y1) and (x2, y2).
   void join(int x1, int y1, int x2, int y2) {
     int a = root(id(x1, y1)), b = root(id(x2, y2));
     par[a] = b;
   }
 };
 
-// Reads a route file for --fix-outside: one net's wire at a time, from its header line to the next.
+/// Reads a route file for --fix-outside: one net's wire at a time, from its header line to the next.
 class FixedReader {
  public:
   FixedReader(const Design &d, const Region &r, const Graph &G)

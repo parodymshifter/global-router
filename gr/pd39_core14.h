@@ -79,38 +79,38 @@ void chargeViaDemand(const RoutingGrid &g, RealUsage &ru, const std::vector<Seg>
   }
 }
 
-// pd33route: layer assignment priced in the ISPD 2024 score's own terms
-// (PD33ROUTE_LA_COST=score; needs PD33ROUTE_VIA_DEMAND=1; Part 103). The
-// evaluator charges each routing-layer GCell w_z * loss(demand, capacity),
-// loss = exp(0.5 * (d - c)) in tracks when c > 0.001, exp(0.75 * 2d) when c
-// is 0 and d > 0 -- soft: one track over a full GCell costs 5 (e^0.5 - 1)
-// = 3.2 at weight 5, less than one via (4). NTHU's cost (overflow as a hard
-// constraint, then vias) buys vias to avoid any overflow; this one pays for
-// each tile and each via-demand charge its exact marginal score,
-// w_z (loss(d + a) - loss(d)), and unitVia per via. Wirelength does not
-// depend on the layer, so it is left out. In negotiation rounds a net's new
-// assignment is kept only if it lowers the score over the edges its old and
-// new charges touch plus its own via cost -- the exact change in the total,
-// since the score is a sum over GCells -- so the total never rises and the
-// best-round restore (by overflow) is skipped.
+/// pd33route: layer assignment priced in the ISPD 2024 score's own terms
+/// (PD33ROUTE_LA_COST=score; needs PD33ROUTE_VIA_DEMAND=1; Part 103). The
+/// evaluator charges each routing-layer GCell w_z * loss(demand, capacity),
+/// loss = exp(0.5 * (d - c)) in tracks when c > 0.001, exp(0.75 * 2d) when c
+/// is 0 and d > 0 -- soft: one track over a full GCell costs 5 (e^0.5 - 1)
+/// = 3.2 at weight 5, less than one via (4). NTHU's cost (overflow as a hard
+/// constraint, then vias) buys vias to avoid any overflow; this one pays for
+/// each tile and each via-demand charge its exact marginal score,
+/// w_z (loss(d + a) - loss(d)), and unitVia per via. Wirelength does not
+/// depend on the layer, so it is left out. In negotiation rounds a net's new
+/// assignment is kept only if it lowers the score over the edges its old and
+/// new charges touch plus its own via cost -- the exact change in the total,
+/// since the score is a sum over GCells -- so the total never rises and the
+/// best-round restore (by overflow) is skipped.
 struct ScoreModel {
   bool on = false;
-  double roundGain = 0; // score removed by the current round's accepted nets
-  std::vector<double> w;          // per layer
+  double roundGain = 0; ///< score removed by the current round's accepted nets
+  std::vector<double> w;          ///< per layer
   double unitVia = 0;
-  // Part 222 (2026-11-29): the evaluator's idle loss of the GCells no edge reaches -- the last column of every
-  // horizontal layer and the last row of every vertical one (an edge belongs to its lower-left GCell). Constant: those
-  // cells never carry demand. Zero on the 2024 designs (their boundary cells have no capacity), 7772 on visible ariane.
+  /// Part 222 (2026-11-29): the evaluator's idle loss of the GCells no edge reaches -- the last column of every
+  /// horizontal layer and the last row of every vertical one (an edge belongs to its lower-left GCell). Constant: those
+  /// cells never carry demand. Zero on the 2024 designs (their boundary cells have no capacity), 7772 on visible ariane.
   double boundaryFloor = 0;
-  std::vector<double> capH, capV; // tracks, per edge index (the GCell's)
-  // pd35route (memory): when a design has at most 256 distinct capacity
-  // values (mempool_cluster: 88), each edge keeps a 1-byte index into
-  // capTable instead of a double -- the same doubles, an eighth of the
-  // memory. capH / capV are then empty (tests fill them directly).
+  std::vector<double> capH, capV; ///< tracks, per edge index (the GCell's)
+  /// pd35route (memory): when a design has at most 256 distinct capacity
+  /// values (mempool_cluster: 88), each edge keeps a 1-byte index into
+  /// capTable instead of a double -- the same doubles, an eighth of the
+  /// memory. capH / capV are then empty (tests fill them directly).
   std::vector<uint8_t> capIdxH, capIdxV;
   std::vector<double> capTable;
-  // pd36route: lossTable[k * (kLossMaxDh + 1) + dh] = g24Loss(dh,
-  // capTable[k]), filled by buildLossTable once capTable is final.
+  /// pd36route: lossTable[k * (kLossMaxDh + 1) + dh] = g24Loss(dh,
+  /// capTable[k]), filled by buildLossTable once capTable is final.
   static constexpr int kLossMaxDh = 511;
   std::vector<double> lossTable;
   double capOf(bool h, size_t i) const {
@@ -119,42 +119,42 @@ struct ScoreModel {
     }
     return capIdxV.empty() ? capV[i] : capTable[capIdxV[i]];
   }
-  // pd35route: the pattern reroute's wirelength term.
+  /// pd35route: the pattern reroute's wirelength term.
   double unitLength = 0;
   std::vector<long long> xPitch, yPitch;
 };
 ScoreModel gScore;
 
-// pd39route (Part 133): timing-driven layer choice, ISPD 2025 (off unless
-// PD39ROUTE_TIMING_LAYERS is set). A 2025 .net gives every pin a slack
-// (seconds); a net's is its lowest. Nets with negative slack fall in three
-// classes by slack / the design's worst (>= 0.1, >= 0.4, >= 0.7 -- near-zero
-// slack stays unclassed, CLAUDE.md "Net typing"), and a classed net's wire on
-// layer l costs, per GCell step, its wirelength term times k[class] x
-// R_l / max R in addition: delay-weighted wirelength, steering critical nets
-// to the upper metal (NanGate45: metal9-10 have ~1/95 of metal2's resistance).
-// Layer assignment's dynamic program and the 3D pattern passes both add it,
-// for the net they are placing (tLayerBias).
+/// pd39route (Part 133): timing-driven layer choice, ISPD 2025 (off unless
+/// PD39ROUTE_TIMING_LAYERS is set). A 2025 .net gives every pin a slack
+/// (seconds); a net's is its lowest. Nets with negative slack fall in three
+/// classes by slack / the design's worst (>= 0.1, >= 0.4, >= 0.7 -- near-zero
+/// slack stays unclassed, CLAUDE.md "Net typing"), and a classed net's wire on
+/// layer l costs, per GCell step, its wirelength term times k[class] x
+/// R_l / max R in addition: delay-weighted wirelength, steering critical nets
+/// to the upper metal (NanGate45: metal9-10 have ~1/95 of metal2's resistance).
+/// Layer assignment's dynamic program and the 3D pattern passes both add it,
+/// for the net they are placing (tLayerBias).
 struct TimingLayerModel {
   bool on = false;
-  std::vector<float> slack;                 // per Design net (id order); NaN = no value
-  std::vector<uint8_t> cls;                 // per net: 0 (unclassed) .. 3 (most critical)
-  double k[4] = {0, 0, 0, 0};               // per class
-  std::vector<double> relR;                 // per layer: R_l / max R
-  // Part 133: PD39ROUTE_POWER_LAYERS -- every net's wire on layer l also
-  // pays kp x C_l / max C (switching power grows with wire capacitance;
-  // NanGate45's metal4-8 have the most, metal9-10 the least).
+  std::vector<float> slack;                 ///< per Design net (id order); NaN = no value
+  std::vector<uint8_t> cls;                 ///< per net: 0 (unclassed) .. 3 (most critical)
+  double k[4] = {0, 0, 0, 0};               ///< per class
+  std::vector<double> relR;                 ///< per layer: R_l / max R
+  /// Part 133: PD39ROUTE_POWER_LAYERS -- every net's wire on layer l also
+  /// pays kp x C_l / max C (switching power grows with wire capacitance;
+  /// NanGate45's metal4-8 have the most, metal9-10 the least).
   double kp = 0;
-  std::vector<double> relC;                 // per layer: C_l / max C (empty: no power term)
-  // Part 133: PD39ROUTE_TIMING_REF -- the slack the classes are measured
-  // against: < 0, the worst; else the refQ-quantile of the negative slacks
-  // (one outlier net no longer leaves every other net unclassed).
+  std::vector<double> relC;                 ///< per layer: C_l / max C (empty: no power term)
+  /// Part 133: PD39ROUTE_TIMING_REF -- the slack the classes are measured
+  /// against: < 0, the worst; else the refQ-quantile of the negative slacks
+  /// (one outlier net no longer leaves every other net unclassed).
   double refQ = -1;
-  double worstSlack = 0; // the lowest net slack (classify sets it; the weight scaling's slack)
-  // Part 133 calibration: PD39ROUTE_TIMING_KMIN -- after any scaling, the top
-  // class's k is at least this (all three scaled together). On 8 designs a
-  // weak bias made timing worse (it lifts parts of a critical net, adding
-  // vias, without enough low-resistance wire); every timing win had k3 >= ~17.
+  double worstSlack = 0; ///< the lowest net slack (classify sets it; the weight scaling's slack)
+  /// Part 133 calibration: PD39ROUTE_TIMING_KMIN -- after any scaling, the top
+  /// class's k is at least this (all three scaled together). On 8 designs a
+  /// weak bias made timing worse (it lifts parts of a critical net, adding
+  /// vias, without enough low-resistance wire); every timing win had k3 >= ~17.
   double kMin = 0;
   void applyFloor() {
     if (kMin > 0 && k[3] > 0 && k[3] < kMin) {
@@ -164,13 +164,13 @@ struct TimingLayerModel {
       }
     }
   }
-  std::vector<std::vector<double>> bias;    // [class][layer] = k[class] * relR[layer] + kp * relC[layer]
+  std::vector<std::vector<double>> bias;    ///< [class][layer] = k[class] * relR[layer] + kp * relC[layer]
   bool rowOn[4] = {false, false, false, false};
   double rowMax[4] = {0, 0, 0, 0};
   size_t counts[4] = {0, 0, 0, 0};
-  // PD39ROUTE_TIMING_GATE=1: a layer's lower resistance counts only on a
-  // GCell edge with room for the net; on a full one the wire pays k[class]
-  // (the highest resistance's term), so the bias never buys overflow.
+  /// PD39ROUTE_TIMING_GATE=1: a layer's lower resistance counts only on a
+  /// GCell edge with room for the net; on a full one the wire pays k[class]
+  /// (the highest resistance's term), so the bias never buys overflow.
   bool gate = false;
   // Part 205: PD39ROUTE_TIMING_BENEFIT=g[,M[,P]] -- the timing term of a classed net's bias times
   // (W / W_ref)^g within [1/M, M], W = (HPWL + P x sinks) x sinks in GCell steps (P: a sink pin's capacitance in
@@ -180,27 +180,27 @@ struct TimingLayerModel {
   // modelled critical delay by two thirds, re-ordering inside a net by 2-6%. So the weight is per net: a long net
   // with many sinks bids more for metal9-10 than a short two-pin one. The power term is not scaled. Off (g 0):
   // byte-identical.
-  std::vector<float> hpwl, sinks; // per net, from the reader (pins' bounding box half-perimeter; pins - 1)
-  std::vector<float> mult;        // per net: the timing term's multiplier (empty: off)
+  std::vector<float> hpwl, sinks; ///< per net, from the reader (pins' bounding box half-perimeter; pins - 1)
+  std::vector<float> mult;        ///< per net: the timing term's multiplier (empty: off)
   // Part 245: PD39ROUTE_POWER_MULT=<file> -- a multiplier per net for the power term (kp x C_l / max C) of its class
   // row and of its path-aware tree rows (TimingTree::Entry::pm), first use the driver's switching activity relative to
   // the wire-weighted mean, so the term's total pull is unchanged and lands on wire that switches (Part 245 A0: on
   // visible mempool_group 47% of signal wire is on nets that never switch). A net with its own row
   // (PD39ROUTE_TIMING_ROWS) keeps the row as given: its power part is the rows file's. Empty: off, byte-identical.
-  std::vector<float> pmult;       // per net (empty: off)
+  std::vector<float> pmult;       ///< per net (empty: off)
   // Part 215: PD39ROUTE_TIMING_ROWS=<file> -- a listed net's whole bias row (one value per layer, timing and power
   // together) given outright, in place of its class's row and any multiplier: a delay model computed outside the
   // router (first use: Elmore with the driver's resistance) is scored without a rebuild. Empty: off.
-  std::vector<int32_t> rowOf;     // per net: index of its row in rowVals / rowL, or -1
-  std::vector<double> rowVals;    // rows, rowL values each
+  std::vector<int32_t> rowOf;     ///< per net: index of its row in rowVals / rowL, or -1
+  std::vector<double> rowVals;    ///< rows, rowL values each
   size_t rowL = 0;
-  // benefitQ (the fourth field): the reference W. In [0, 1]: that quantile of the classed nets' W (0.5: the first
-  // form, which only raised the pull -- the low tail of W is tight, no net fell below 0.78 -- and bought overflow:
-  // ariane -4.054 -> -4.073, mempool_tile_wrap -0.926 -> -0.625, Part 205). -1 (default): the W_ref at which the
-  // wire-weighted mean multiplier is 1, so the total pull is unchanged and only its distribution moves -- what
-  // Part 204's ceiling measured.
+  /// benefitQ (the fourth field): the reference W. In [0, 1]: that quantile of the classed nets' W (0.5: the first
+  /// form, which only raised the pull -- the low tail of W is tight, no net fell below 0.78 -- and bought overflow:
+  /// ariane -4.054 -> -4.073, mempool_tile_wrap -0.926 -> -0.625, Part 205). -1 (default): the W_ref at which the
+  /// wire-weighted mean multiplier is 1, so the total pull is unchanged and only its distribution moves -- what
+  /// Part 204's ceiling measured.
   double benefitG = 0, benefitM = 8, benefitP = 7, benefitRef = 0, benefitQ = -1;
-  size_t benefitHi = 0, benefitLo = 0; // trace: nets at the upper / lower bound
+  size_t benefitHi = 0, benefitLo = 0; ///< trace: nets at the upper / lower bound
 
   /// Part 205: each classed net's W = (wire + P x sinks) x sinks (0 for the others); the classed ones also in `classed`.
   std::vector<double> benefitWeights(std::vector<double> &classed) const {
@@ -295,8 +295,8 @@ struct TimingLayerModel {
     }
     return rowMax[cls[static_cast<size_t>(n->id)]];
   }
-  // classes from slack (the thresholds above); returns the reference slack
-  // (the worst, or the refQ-quantile of the negative slacks)
+  /// classes from slack (the thresholds above); returns the reference slack
+  /// (the worst, or the refQ-quantile of the negative slacks)
   double classify() {
     double worst = 0;
     std::vector<float> neg;
@@ -455,7 +455,7 @@ thread_local double tLayerBiasMax = 0; // that net's k[class] (the gate's full-e
 struct LayerBiasScope {
   const double *prev;
   double prevMax;
-  double row[16]; // Part 205: this net's own row when the benefit weighting scales its timing term
+  double row[16]; ///< Part 205: this net's own row when the benefit weighting scales its timing term
   explicit LayerBiasScope(const Net *n) : prev(tLayerBias), prevMax(tLayerBiasMax) {
     tLayerBias = gTiming.biasFor(n);
     tLayerBiasMax = gTiming.biasMaxFor(n);
@@ -510,41 +510,41 @@ inline double layerBiasAt(int l, long long demand, double cap) {
   return tLayerBias[l];
 }
 
-// Part 227 (#1 of recaps/unexplored-2026-11-26.md): PD39ROUTE_TIMING_TREE=<file> -- path-aware Elmore weights. A
-// listed net's wire is weighed per GCell step by where the step sits in its tree, rooted at the driver, instead of
-// one row for the whole net (PD39ROUTE_TIMING_ROWS, Part 215). Putting a step of length 1 um on layer l changes the
-// net's criticality-weighted Elmore delay sum_s crit_s x delay_s by
-//     w(l) = C_l x A + R_l x B,
-//     A = R_drv x crit_total + sum over the steps f above this one of r x crit_below(f) + r / 2 x crit_below(v)
-//         (the resistance each critical sink shares with the step: the step's capacitance loads them through it),
-//     B = crit_below(v) x C_down,  C_down = (steps below v + 1/2) x um x c + the sink pins' capacitance below v
-// (v the step's far end; r, c: the mean R and C of metal2-L per GCell step and per um, standing in for the wire's
-// unknown layers above and below). Its row on the step is knet x w(l) + kp x C_l / max C, the same form and units as
-// elmore_rows.py's per-net row, which is the special case A = R_drv, B = one C_down for the whole net. With the
-// sinks' crit summing to 1 the two agree in size at the driver; what changes is the order of the layers along the
-// tree (Part 224's offline check: 9.6-22.9% of layer pairs ordered differently). A listed net whose driver or some
-// sink is not on its tree keeps its row (counted). Off: nothing here runs, so the routes are byte-identical.
-//
-// The file: '#' lines are comments; first a line "tree <um> <kp>" (GCell width in microns, the power term's
-// weight), then one line per net: "<net index> <knet> <R_drv kOhm> <m> m x (<pin> <cap fF> <crit>)", <pin> the
-// sink's index in the net's pin list (1 .. pins - 1; pin 0 is the driver), so its tile is the router's own (the
-// access point it chose); knet > 0, every value finite, cap and crit >= 0, crit summing to 1 (+-1e-3).
+/// Part 227 (#1 of recaps/unexplored-2026-11-26.md): PD39ROUTE_TIMING_TREE=<file> -- path-aware Elmore weights. A
+/// listed net's wire is weighed per GCell step by where the step sits in its tree, rooted at the driver, instead of
+/// one row for the whole net (PD39ROUTE_TIMING_ROWS, Part 215). Putting a step of length 1 um on layer l changes the
+/// net's criticality-weighted Elmore delay sum_s crit_s x delay_s by
+///     w(l) = C_l x A + R_l x B,
+///     A = R_drv x crit_total + sum over the steps f above this one of r x crit_below(f) + r / 2 x crit_below(v)
+///         (the resistance each critical sink shares with the step: the step's capacitance loads them through it),
+///     B = crit_below(v) x C_down,  C_down = (steps below v + 1/2) x um x c + the sink pins' capacitance below v
+/// (v the step's far end; r, c: the mean R and C of metal2-L per GCell step and per um, standing in for the wire's
+/// unknown layers above and below). Its row on the step is knet x w(l) + kp x C_l / max C, the same form and units as
+/// elmore_rows.py's per-net row, which is the special case A = R_drv, B = one C_down for the whole net. With the
+/// sinks' crit summing to 1 the two agree in size at the driver; what changes is the order of the layers along the
+/// tree (Part 224's offline check: 9.6-22.9% of layer pairs ordered differently). A listed net whose driver or some
+/// sink is not on its tree keeps its row (counted). Off: nothing here runs, so the routes are byte-identical.
+///
+/// The file: '#' lines are comments; first a line "tree <um> <kp>" (GCell width in microns, the power term's
+/// weight), then one line per net: "<net index> <knet> <R_drv kOhm> <m> m x (<pin> <cap fF> <crit>)", <pin> the
+/// sink's index in the net's pin list (1 .. pins - 1; pin 0 is the driver), so its tile is the router's own (the
+/// access point it chose); knet > 0, every value finite, cap and crit >= 0, crit summing to 1 (+-1e-3).
 struct TimingTree {
   struct Sink {
-    int pin;          // index in the net's pins (>= 1)
+    int pin;          ///< index in the net's pins (>= 1)
     double cap, crit;
   };
   struct Entry {
     double knet = 0, rdrv = 0;
-    double pm = 1; // Part 245: the net's power multiplier (PD39ROUTE_POWER_MULT; 1 when off)
-    uint32_t s0 = 0, s1 = 0; // its sinks, [s0, s1) in sinks
+    double pm = 1; ///< Part 245: the net's power multiplier (PD39ROUTE_POWER_MULT; 1 when off)
+    uint32_t s0 = 0, s1 = 0; ///< its sinks, [s0, s1) in sinks
   };
   double um = 0, kp = 0;
-  std::vector<int32_t> of;        // per net: its entry, or -1
+  std::vector<int32_t> of;        ///< per net: its entry, or -1
   std::vector<Entry> entries;
   std::vector<Sink> sinks;
-  std::vector<double> R, C;       // per layer, kOhm/um and fF/um (PD39ROUTE_LAYER_R / _C)
-  double rstep = 0, cstepUm = 0;  // the mean R of metal2-L per GCell step; the mean C per um
+  std::vector<double> R, C;       ///< per layer, kOhm/um and fF/um (PD39ROUTE_LAYER_R / _C)
+  double rstep = 0, cstepUm = 0;  ///< the mean R of metal2-L per GCell step; the mean C per um
   double cmax = 0;
   bool on() const { return !entries.empty(); }
   const Entry *entryFor(const Net *n) const {
@@ -553,7 +553,7 @@ struct TimingTree {
     }
     return &entries[static_cast<size_t>(of[static_cast<size_t>(n->id)])];
   }
-  // counters (trace): trees given path-aware rows, and fallbacks to the net's row (driver or a sink off its tree)
+  /// counters (trace): trees given path-aware rows, and fallbacks to the net's row (driver or a sink off its tree)
   std::atomic<size_t> used{0}, fellBack{0};
   void setLayers(const std::vector<double> &r, const std::vector<double> &c) {
     R = r;
@@ -568,9 +568,9 @@ struct TimingTree {
     cstepUm = cs / n;
     cmax = C.empty() ? 0 : *std::max_element(C.begin(), C.end());
   }
-  // A and B (see above) of every edge of a rooted tree, averaged over the edge's steps. Nodes 0..N-1; `order` lists
-  // them root first, every node after its parent; parent[v] (root: -1), len[v] the steps of the edge parent -> v,
-  // cap[v] / crit[v] the sink pins at v. A[v], B[v] belong to the edge parent -> v (the root's are 0).
+  /// A and B (see above) of every edge of a rooted tree, averaged over the edge's steps. Nodes 0..N-1; `order` lists
+  /// them root first, every node after its parent; parent[v] (root: -1), len[v] the steps of the edge parent -> v,
+  /// cap[v] / crit[v] the sink pins at v. A[v], B[v] belong to the edge parent -> v (the root's are 0).
   void nodeAB(const Entry &e, const std::vector<int> &order, const std::vector<int> &parent,
               const std::vector<int> &len, const std::vector<double> &cap, const std::vector<double> &crit,
               std::vector<double> &A, std::vector<double> &B) const {
@@ -597,11 +597,11 @@ struct TimingTree {
       shared[v] = shared[u] + rstep * cb * n;
     }
   }
-  // The row of one step from its A and B: knet x (C_l x A + R_l x B) + pm x kp x C_l / max C.
+  /// The row of one step from its A and B: knet x (C_l x A + R_l x B) + pm x kp x C_l / max C.
   double rowAt(const Entry &e, double A, double B, size_t l) const {
     return e.knet * (C[l] * A + R[l] * B) + (cmax > 0 ? e.pm * kp * C[l] / cmax : 0.0);
   }
-  // rows[v * L + l] and rmax[v] for every edge parent -> v (nodeAB's inputs; the root's row is unused)
+  /// rows[v * L + l] and rmax[v] for every edge parent -> v (nodeAB's inputs; the root's row is unused)
   void edgeRows(const Entry &e, const std::vector<int> &order, const std::vector<int> &parent,
                 const std::vector<int> &len, const std::vector<double> &cap, const std::vector<double> &crit,
                 std::vector<double> &rows, std::vector<double> &rmax) const {
@@ -855,8 +855,8 @@ struct ViaPrices {
   std::vector<double> hist;
   std::vector<int> streak;
   OpStacks histOps;
-  // pd35route: `alloc` false (layer assignment's NTHU mode, whose cost never
-  // reads via-site history) keeps it empty.
+  /// pd35route: `alloc` false (layer assignment's NTHU mode, whose cost never
+  /// reads via-site history) keeps it empty.
   explicit ViaPrices(const RoutingGrid &g, bool alloc = true)
       : hist(alloc ? viaCount(g) : 0, 1.0), streak(alloc ? viaCount(g) : 0, 0) {}
 };

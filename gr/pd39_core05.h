@@ -25,17 +25,17 @@ bool parseBoxCaps(const char *region, const char *refine, int &regionCap, int &r
 struct RefineReport {
   long long before = 0, after = 0;
   int itersRun = 0;
-  bool plateaued = false; // pd12route: stopped by the plateau rule
-  double seconds = 0;     // pd12route: stage wall time
-  int lastMargin = 0;     // pd13route: the margin of the last round run
-  long long annealWorse = 0, annealKept = 0; // Part 147: worse reroutes seen / kept by annealing
-  long long shiftCandidates = 0, shiftShifted = 0, shiftWire = 0; // Part 152: the lateral-shift probe
-  long long evictTried = 0, evictKept = 0, evictMoved = 0, evictWire = 0; // Part 191: eviction chains
+  bool plateaued = false; ///< pd12route: stopped by the plateau rule
+  double seconds = 0;     ///< pd12route: stage wall time
+  int lastMargin = 0;     ///< pd13route: the margin of the last round run
+  long long annealWorse = 0, annealKept = 0; ///< Part 147: worse reroutes seen / kept by annealing
+  long long shiftCandidates = 0, shiftShifted = 0, shiftWire = 0; ///< Part 152: the lateral-shift probe
+  long long evictTried = 0, evictKept = 0, evictMoved = 0, evictWire = 0; ///< Part 191: eviction chains
   long long evictBefore = -1, evictAfter = -1;
-  bool cancelled = false; // Part 168: stopped by a cancel flag
-  bool lowStopped = false; // Part 168: stopped by PD39ROUTE_REFINE_STOP
-  int lastGain = -1;       // Part 168 (trace): the last iteration that lowered the best (-1: none)
-  int longestWait = 0;     // Part 168 (trace): the most iterations without gain that a later gain ended
+  bool cancelled = false; ///< Part 168: stopped by a cancel flag
+  bool lowStopped = false; ///< Part 168: stopped by PD39ROUTE_REFINE_STOP
+  int lastGain = -1;       ///< Part 168 (trace): the last iteration that lowered the best (-1: none)
+  int longestWait = 0;     ///< Part 168 (trace): the most iterations without gain that a later gain ended
 };
 
 // Part 168 (trace): how a refinement's gains were spread over its iterations.
@@ -107,9 +107,9 @@ bool parsePlateauSettings(const char *region, const char *refine, const char *ga
 // helpers it needs, buildNetTree/splitToUnitEdges; see its definition).
 struct TileBox;
 struct PieceStats {
-  bool ok = true; // false: the net's wiring is not a tree -- caller falls back to a whole-net reroute
+  bool ok = true; ///< false: the net's wiring is not a tree -- caller falls back to a whole-net reroute
   int pieces = 0, reverted = 0;
-  int patterned = 0; // pd10route: pieces rerouted by an L/Z shape, no maze search
+  int patterned = 0; ///< pd10route: pieces rerouted by an L/Z shape, no maze search
 };
 
 // Part 235 (idea #11, trace only): PD39ROUTE_DETOUR_PROBE=N. For 1 in N of the piece reroutes that reach the maze
@@ -135,7 +135,7 @@ inline bool detourProbeSample(long long endA, long long endB) {
   h ^= h >> 29;
   return h % static_cast<unsigned long long>(gDetourProbe) == 0;
 }
-// mazeEdges: the maze route's unit tile edges as (horizontal, x, y), (x,y)-(x+1,y) or (x,y)-(x,y+1).
+/// mazeEdges: the maze route's unit tile edges as (horizontal, x, y), (x,y)-(x+1,y) or (x,y)-(x,y+1).
 struct DetourProbeCand {
   double cost;
   int dx, dy;
@@ -351,15 +351,15 @@ PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Prices &pr
                             SearchRegion &region, RoutedNet &rn, int margin, AcceptMode accept,
                             const TileBox *box);
 
-// Part 152: lateral shifts ("make room", Part 151's option 1). For each legal net (none of its edges over
-// capacity), in net order: if a straight piece of its tree -- a maximal run of unit edges in one row (column)
-// between key tiles (pins, or tiles of degree other than 2) -- uses a target edge (one with no room for one more
-// net, lying within `radius` parallel rows (columns) of an over-capacity edge, or over capacity itself), try
-// replacing the piece by a U of the same two ends shifted s = 1, -1, 2, -2, ... k rows (columns) over. The first
-// U whose every edge has room for this net and whose tiles, other than the two ends, are not already on the net
-// is kept: the net stays a connected tree, no edge goes over capacity (every new edge had room; the old ones only
-// lose usage), and the net's wire grows by 2|s|. At most one shift per net. Overflow is unchanged by the pass
-// itself; it frees tracks next to the overflow for refinement to use.
+/// Part 152: lateral shifts ("make room", Part 151's option 1). For each legal net (none of its edges over
+/// capacity), in net order: if a straight piece of its tree -- a maximal run of unit edges in one row (column)
+/// between key tiles (pins, or tiles of degree other than 2) -- uses a target edge (one with no room for one more
+/// net, lying within `radius` parallel rows (columns) of an over-capacity edge, or over capacity itself), try
+/// replacing the piece by a U of the same two ends shifted s = 1, -1, 2, -2, ... k rows (columns) over. The first
+/// U whose every edge has room for this net and whose tiles, other than the two ends, are not already on the net
+/// is kept: the net stays a connected tree, no edge goes over capacity (every new edge had room; the old ones only
+/// lose usage), and the net's wire grows by 2|s|. At most one shift per net. Overflow is unchanged by the pass
+/// itself; it frees tracks next to the overflow for refinement to use.
 struct ShiftOutcome {
   long long candidates = 0, shifted = 0, wireAdded = 0;
 };
@@ -665,25 +665,25 @@ ShiftOutcome shiftLegalPieces(const RoutingGrid &g, Usage &usage, std::vector<Ro
 }
 
 
-// Part 191: blocker eviction chains ("make room", Part 151's option 2). Lateral shifts (Part 152) could move 2 of
-// ~1500 legal nets: the parallel rows beside a hotspot are full along the whole run. A chain sends the blockers
-// further away. For an overflowed net N (most overflow first, then smallest box):
-//   1. its wanted route: N rerouted against a copy of the usage in which every legal edge (at or under capacity
-//      with N on the grid) has room for N -- as if the legal nets on it could move -- while the edges already over
-//      capacity keep their demand (refinement's cost: a full edge costs 1, any other kRefineEps);
-//   2. N's wanted route is committed to the real usage, pushing the edges it takes from legal nets over capacity;
-//   3. the nets on the edges it pushed over capacity -- edges that were full but legal before ("blockers",
-//      longest box first, at most `blockers` of them) -- are rerouted one by one under refinement's own cost, each
-//      while it still has an edge over capacity, and each kept only if the overflow over its old and new edges does
-//      not rise (refinement's revert rule);
-//   4. the chain is kept only if the design's total 2D overflow fell; otherwise N and every blocker are put back
-//      exactly (supervised, CLAUDE.md: a new move class is accepted per move, never as a batch).
-// At most `nets` candidates per pass; each search uses box margin `margin`. Deterministic (one thread, fixed order).
+/// Part 191: blocker eviction chains ("make room", Part 151's option 2). Lateral shifts (Part 152) could move 2 of
+/// ~1500 legal nets: the parallel rows beside a hotspot are full along the whole run. A chain sends the blockers
+/// further away. For an overflowed net N (most overflow first, then smallest box):
+///   1. its wanted route: N rerouted against a copy of the usage in which every legal edge (at or under capacity
+///      with N on the grid) has room for N -- as if the legal nets on it could move -- while the edges already over
+///      capacity keep their demand (refinement's cost: a full edge costs 1, any other kRefineEps);
+///   2. N's wanted route is committed to the real usage, pushing the edges it takes from legal nets over capacity;
+///   3. the nets on the edges it pushed over capacity -- edges that were full but legal before ("blockers",
+///      longest box first, at most `blockers` of them) -- are rerouted one by one under refinement's own cost, each
+///      while it still has an edge over capacity, and each kept only if the overflow over its old and new edges does
+///      not rise (refinement's revert rule);
+///   4. the chain is kept only if the design's total 2D overflow fell; otherwise N and every blocker are put back
+///      exactly (supervised, CLAUDE.md: a new move class is accepted per move, never as a batch).
+/// At most `nets` candidates per pass; each search uses box margin `margin`. Deterministic (one thread, fixed order).
 struct EvictOutcome {
   long long tried = 0, kept = 0, blockersTried = 0, blockersMoved = 0, wireAdded = 0;
   long long before = 0, after = 0;
-  // diagnostics (trace): chains whose wanted route needed no one to move; blocker reroutes kept inside chains that
-  // were then undone; failed chains whose blockers all left the wanted route's edges (the total still did not fall)
+  /// diagnostics (trace): chains whose wanted route needed no one to move; blocker reroutes kept inside chains that
+  /// were then undone; failed chains whose blockers all left the wanted route's edges (the total still did not fall)
   long long noBlockers = 0, movedInFailed = 0, clearedButFailed = 0;
 };
 

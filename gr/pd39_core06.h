@@ -449,86 +449,86 @@ bool parseCostRel(const char *v, double &out, std::string &err) {
 }
 
 struct RegionSettings {
-  bool enabled = false; // PD5ROUTE_REGION
-  int expand = 5;       // PD5ROUTE_REGION_EXPAND: tiles added around the overflow's bbox
-  int rounds = 60;      // PD5ROUTE_REGION_ROUNDS
-  int boxInit = 10;     // PD5ROUTE_REGION_BOX_INIT: MSMV margin in round 0
-  int boxGrow = 2;      // PD5ROUTE_REGION_BOX_GROW: added per round
-  bool pieces = false;  // pd6route: PD6ROUTE_PIECES
-  int costWindow = 0;         // pd14route: PD14ROUTE_REGION_COST_WINDOW (0 = off)
-  long long costPops = 0;     // pd14route: PD14ROUTE_REGION_COST_POPS
-  // Part 199: PD39ROUTE_REGION_COST_REROUTES=N (0 = off) -- the work-gated stop also fires when the window's rounds
-  // rerouted at least N nets (the count each round's trace line reports) without the gain. Expansions stopped
-  // measuring a round's cost once the search could run from both ends (Part 198: 43x fewer per round on bigblue4,
-  // 5x on newblue7, so no rescaled PD14ROUTE_REGION_COST_POPS fits both); a round's reroutes do not depend on how
-  // each is searched, and stay deterministic. 1.6 M per 150 rounds is 3.2e10 expansions at bigblue4's one-ended
-  // 19060 per reroute: replayed on the sixteen one-ended traces it stops exactly where the expansion rule did.
+  bool enabled = false; ///< PD5ROUTE_REGION
+  int expand = 5;       ///< PD5ROUTE_REGION_EXPAND: tiles added around the overflow's bbox
+  int rounds = 60;      ///< PD5ROUTE_REGION_ROUNDS
+  int boxInit = 10;     ///< PD5ROUTE_REGION_BOX_INIT: MSMV margin in round 0
+  int boxGrow = 2;      ///< PD5ROUTE_REGION_BOX_GROW: added per round
+  bool pieces = false;  ///< pd6route: PD6ROUTE_PIECES
+  int costWindow = 0;         ///< pd14route: PD14ROUTE_REGION_COST_WINDOW (0 = off)
+  long long costPops = 0;     ///< pd14route: PD14ROUTE_REGION_COST_POPS
+  /// Part 199: PD39ROUTE_REGION_COST_REROUTES=N (0 = off) -- the work-gated stop also fires when the window's rounds
+  /// rerouted at least N nets (the count each round's trace line reports) without the gain. Expansions stopped
+  /// measuring a round's cost once the search could run from both ends (Part 198: 43x fewer per round on bigblue4,
+  /// 5x on newblue7, so no rescaled PD14ROUTE_REGION_COST_POPS fits both); a round's reroutes do not depend on how
+  /// each is searched, and stay deterministic. 1.6 M per 150 rounds is 3.2e10 expansions at bigblue4's one-ended
+  /// 19060 per reroute: replayed on the sixteen one-ended traces it stops exactly where the expansion rule did.
   long long costReroutes = 0;
-  int plateau = 0;            // pd12route: PD12ROUTE_REGION_PLATEAU (0 = off)
-  double plateauGain = 0.01;  // pd12route: PD12ROUTE_PLATEAU_GAIN / 100
-  long long plateauMin = 0;   // pd12route: PD12ROUTE_PLATEAU_MIN
-  int boxCap = 0;             // pd13route: PD13ROUTE_*_BOX_CAP (0 = uncapped)
-  int vcapTracks = 0;         // pd22route: PD22ROUTE_VCAP (0 = off)
-  int vcapRadius = 5;         // pd22route: PD22ROUTE_VCAP_RADIUS
-  double lagrange = 0;        // pd39route (Part 135): PD39ROUTE_REGION_LAGRANGE, the multipliers' step (0 = off)
-  ExpMult expMult;            // Part 289: PD39ROUTE_REGION_EXPMULT, replaces that step when on
-  double overSlack = -1;      // Part 179: PD39ROUTE_REGION_OVER, the over-capacity cost's slack (< 0 = off)
-  // Part 138: PD39ROUTE_REGION_BOX_EVIDENCE = step (0 = off): each net keeps its own margin, from boxInit,
-  // grown by `step` (to boxCap) after a reroute whose search was box-limited and left the net overflowed,
-  // instead of every net's margin being boxInit + boxGrow x round.
+  int plateau = 0;            ///< pd12route: PD12ROUTE_REGION_PLATEAU (0 = off)
+  double plateauGain = 0.01;  ///< pd12route: PD12ROUTE_PLATEAU_GAIN / 100
+  long long plateauMin = 0;   ///< pd12route: PD12ROUTE_PLATEAU_MIN
+  int boxCap = 0;             ///< pd13route: PD13ROUTE_*_BOX_CAP (0 = uncapped)
+  int vcapTracks = 0;         ///< pd22route: PD22ROUTE_VCAP (0 = off)
+  int vcapRadius = 5;         ///< pd22route: PD22ROUTE_VCAP_RADIUS
+  double lagrange = 0;        ///< pd39route (Part 135): PD39ROUTE_REGION_LAGRANGE, the multipliers' step (0 = off)
+  ExpMult expMult;            ///< Part 289: PD39ROUTE_REGION_EXPMULT, replaces that step when on
+  double overSlack = -1;      ///< Part 179: PD39ROUTE_REGION_OVER, the over-capacity cost's slack (< 0 = off)
+  /// Part 138: PD39ROUTE_REGION_BOX_EVIDENCE = step (0 = off): each net keeps its own margin, from boxInit,
+  /// grown by `step` (to boxCap) after a reroute whose search was box-limited and left the net overflowed,
+  /// instead of every net's margin being boxInit + boxGrow x round.
   int evidenceStep = 0;
-  // Part 138: PD39ROUTE_REGION_WL_FLOOR (>= 0; 0 = off, NTHU's decay): the region stage's present-demand
-  // WL term is max(factor, floor). PD1ROUTE_WL_FLOOR never reached this stage (its own CostSettings).
+  /// Part 138: PD39ROUTE_REGION_WL_FLOOR (>= 0; 0 = off, NTHU's decay): the region stage's present-demand
+  /// WL term is max(factor, floor). PD1ROUTE_WL_FLOOR never reached this stage (its own CostSettings).
   double wlFloor = 0;
-  std::string dumpTag = "A"; // Part 140 (trace): this stage's file name tag (A, A<variant>, B)
-  // Part 141: PD39ROUTE_REGION_BOX_CAP_B -- the reclaim path's region box cap (-1 = the same as boxCap). That
-  // path starts from the overflow the reclaim injects (bigblue2: 20734), which needs wider boxes.
+  std::string dumpTag = "A"; ///< Part 140 (trace): this stage's file name tag (A, A<variant>, B)
+  /// Part 141: PD39ROUTE_REGION_BOX_CAP_B -- the reclaim path's region box cap (-1 = the same as boxCap). That
+  /// path starts from the overflow the reclaim injects (bigblue2: 20734), which needs wider boxes.
   int boxCapB = -1;
-  // Part 144: damping for the residue's oscillation. damp (PD39ROUTE_REGION_DAMP, 0-1; 0 = off): while a net is
-  // rerouted, the congestion part of the cost of the edges on its previous route is scaled by 1 - damp.
-  // cooldown (PD39ROUTE_REGION_COOLDOWN, rounds; 0 = off): a net rerouted in round r is not rerouted in rounds
-  // r+1 .. r+cooldown.
+  /// Part 144: damping for the residue's oscillation. damp (PD39ROUTE_REGION_DAMP, 0-1; 0 = off): while a net is
+  /// rerouted, the congestion part of the cost of the edges on its previous route is scaled by 1 - damp.
+  /// cooldown (PD39ROUTE_REGION_COOLDOWN, rounds; 0 = off): a net rerouted in round r is not rerouted in rounds
+  /// r+1 .. r+cooldown.
   double damp = 0;
   int cooldown = 0;
-  // Part 150: PD39ROUTE_REGION_WALL_H=B[,from] (B 0 = off): the wall-aware heuristic with minima kept per block
-  // of B rows / columns, from region round `from` on.
+  /// Part 150: PD39ROUTE_REGION_WALL_H=B[,from] (B 0 = off): the wall-aware heuristic with minima kept per block
+  /// of B rows / columns, from region round `from` on.
   int wallB = 0, wallFrom = 0;
-  // Part 146: PD39ROUTE_REGION_ABORT=above,rounds (above 0 = off): when more than `above` units of 2D overflow
-  // enter the stage and its best is still not below its start after `rounds` rounds, stop -- such a stage
-  // returned its start in every run seen (Part 142), so the routes are the same, sooner.
+  /// Part 146: PD39ROUTE_REGION_ABORT=above,rounds (above 0 = off): when more than `above` units of 2D overflow
+  /// enter the stage and its best is still not below its start after `rounds` rounds, stop -- such a stage
+  /// returned its start in every run seen (Part 142), so the routes are the same, sooner.
   long long abortAbove = 0;
   int abortRounds = 20;
-  // Part 159 (track A, step A2): PD39ROUTE_REGION_BATCH=B[,spread] (B 0 = off) -- path A's rounds through the
-  // slow tier's batched executor: each batch of B nets searched against a snapshot on PD37ROUTE_THREADS threads,
-  // committed in net order, "fresh" conflicts carried to the next batch; the round's nets dealt round-robin over
-  // spread x spread-tile cells first (0 = net order). Deterministic, the same at any thread count; not
-  // byte-identical to the sequential stage.
+  /// Part 159 (track A, step A2): PD39ROUTE_REGION_BATCH=B[,spread] (B 0 = off) -- path A's rounds through the
+  /// slow tier's batched executor: each batch of B nets searched against a snapshot on PD37ROUTE_THREADS threads,
+  /// committed in net order, "fresh" conflicts carried to the next batch; the round's nets dealt round-robin over
+  /// spread x spread-tile cells first (0 = net order). Deterministic, the same at any thread count; not
+  /// byte-identical to the sequential stage.
   int batch = 0, batchSpread = 0;
-  // Part 160: PD39ROUTE_REGION_BATCH=B,spread,1 -- the box conflict rule: a net is carried when an earlier commit
-  // in its batch touched any tile it can read (its net box plus the search margin), not only when it would push
-  // an edge an earlier commit filled. PD39ROUTE_REGION_BATCH_UNTIL=K (0 = every round): batched rounds before
-  // round K, sequential from K on.
+  /// Part 160: PD39ROUTE_REGION_BATCH=B,spread,1 -- the box conflict rule: a net is carried when an earlier commit
+  /// in its batch touched any tile it can read (its net box plus the search margin), not only when it would push
+  /// an edge an earlier commit filled. PD39ROUTE_REGION_BATCH_UNTIL=K (0 = every round): batched rounds before
+  /// round K, sequential from K on.
   bool batchBox = false;
   int batchUntil = 0;
-  // Part 161: PD39ROUTE_REGION_BATCH_ADAPT=F (0 = off): the stage's round budget is counted in sequential rounds,
-  // a batched round counting 1/F (a batched round costs a third to a quarter of a sequential one; Part 160: twice
-  // the rounds recovered newblue1). While batched, a stall -- its best not improved by the plateau gain within the
-  // plateau window, with no overflow floor (the standard's plateau floor, 1000, never lets the plateau rule act on
-  // a residue) -- switches it to sequential rounds for the rest of the budget, with fresh windows.
+  /// Part 161: PD39ROUTE_REGION_BATCH_ADAPT=F (0 = off): the stage's round budget is counted in sequential rounds,
+  /// a batched round counting 1/F (a batched round costs a third to a quarter of a sequential one; Part 160: twice
+  /// the rounds recovered newblue1). While batched, a stall -- its best not improved by the plateau gain within the
+  /// plateau window, with no overflow floor (the standard's plateau floor, 1000, never lets the plateau rule act on
+  /// a residue) -- switches it to sequential rounds for the rest of the budget, with fresh windows.
   int batchAdapt = 0;
-  // Part 163: PD39ROUTE_REGION_BATCH_ROUNDS=F (0 = off): a batched (path A) stage gets F x the round budget, all
-  // batched -- Parts 160-161's rule (newblue1 30 = sequential, newblue4 148 vs 154). Unlike raising
-  // PD5ROUTE_REGION_ROUNDS, it leaves the reclaim path's sequential region stage as it is.
+  /// Part 163: PD39ROUTE_REGION_BATCH_ROUNDS=F (0 = off): a batched (path A) stage gets F x the round budget, all
+  /// batched -- Parts 160-161's rule (newblue1 30 = sequential, newblue4 148 vs 154). Unlike raising
+  /// PD5ROUTE_REGION_ROUNDS, it leaves the reclaim path's sequential region stage as it is.
   int batchRounds = 0;
-  // Part 165: PD39ROUTE_REGION_BATCH_MAX=N (0 = no limit): batch only a stage entering with at most N units of 2D
-  // overflow -- the hotspot regime; a stage entering with more (newblue3's spread overflow, 41504) runs
-  // sequentially with its normal budget (Part 163: batched, it ended worse and slower).
+  /// Part 165: PD39ROUTE_REGION_BATCH_MAX=N (0 = no limit): batch only a stage entering with at most N units of 2D
+  /// overflow -- the hotspot regime; a stage entering with more (newblue3's spread overflow, 41504) runs
+  /// sequentially with its normal budget (Part 163: batched, it ended worse and slower).
   long long batchMax = 0;
-  // Part 167: PD39ROUTE_REGION_BATCH_FALLBACK=G (0 = off): a batched stage that ends having improved on its start
-  // by less than G units (1: never beat its start -- Part 166's bigblue4, 406 -> 406 in 150 batched rounds where
-  // sequential rounds reach 396) puts its members back on their entry routes and runs again as the sequential
-  // stage, with its normal budget. The rerun is the sequential stage exactly: the stage builds its usage and
-  // prices from the routes it is given.
+  /// Part 167: PD39ROUTE_REGION_BATCH_FALLBACK=G (0 = off): a batched stage that ends having improved on its start
+  /// by less than G units (1: never beat its start -- Part 166's bigblue4, 406 -> 406 in 150 batched rounds where
+  /// sequential rounds reach 396) puts its members back on their entry routes and runs again as the sequential
+  /// stage, with its normal budget. The rerun is the sequential stage exactly: the stage builds its usage and
+  /// prices from the routes it is given.
   long long batchFallback = 0;
 };
 
@@ -560,7 +560,7 @@ bool parseRegionSettings(const char *enabled, const char *expand, const char *ro
 }
 
 struct TileBox {
-  int x0, y0, x1, y1; // inclusive tile bounds
+  int x0, y0, x1, y1; ///< inclusive tile bounds
 };
 
 bool tileInBox(const TileBox *box, int x, int y) {
@@ -629,24 +629,24 @@ struct RegionReport {
   long long before = 0, after = 0;
   int regionNets = 0, roundsRun = 0;
   TileBox box{0, 0, -1, -1};
-  bool costStopped = false; // pd14route: stopped by the work-gated rule
-  long long pops = 0;       // pd14route: search-node expansions in the stage
-  bool plateaued = false; // pd12route: stopped by the plateau rule
-  double seconds = 0;     // pd12route: stage wall time
-  int lastMargin = 0;     // pd13route: the margin of the last round run
-  long long vcapEdges = 0; // pd22route: 2D edges priced against a virtual capacity
-  int vcapReduction = 0;   // pd22route: capacity units taken off each
-  bool cancelled = false;  // pd22route: stopped by the fallback's cancel flag
-  bool aborted = false;    // Part 146: stopped early, no better than its start (PD39ROUTE_REGION_ABORT)
-  int switchedAt = -1;     // Part 161: the round a batched stage switched to sequential (-1: it did not)
-  int threadsMin = 0, threadsMax = 0; // Part 165: the fewest and most threads a batched round ran on
-  bool fallbackDue = false;    // Part 167: a batched stage short of PD39ROUTE_REGION_BATCH_FALLBACK, routes reset
-  int fallbackFrom = -1;       // Part 167: the batched rounds run before the sequential rerun (-1: none)
-  long long fallbackBest = 0;  // Part 167: the batched rounds' best
-  double fallbackSeconds = 0;  // Part 167: their time (included in `seconds`)
-  long long wallBuilds = 0, wallLowered = 0; // Part 150: the wall-aware heuristic's table
-  long long evReroutes = 0, evLimited = 0, evGrew = 0; // Part 138: box evidence, summed over rounds
-  double evMeanMargin = 0;                               // Part 138: members' mean margin at the end
+  bool costStopped = false; ///< pd14route: stopped by the work-gated rule
+  long long pops = 0;       ///< pd14route: search-node expansions in the stage
+  bool plateaued = false; ///< pd12route: stopped by the plateau rule
+  double seconds = 0;     ///< pd12route: stage wall time
+  int lastMargin = 0;     ///< pd13route: the margin of the last round run
+  long long vcapEdges = 0; ///< pd22route: 2D edges priced against a virtual capacity
+  int vcapReduction = 0;   ///< pd22route: capacity units taken off each
+  bool cancelled = false;  ///< pd22route: stopped by the fallback's cancel flag
+  bool aborted = false;    ///< Part 146: stopped early, no better than its start (PD39ROUTE_REGION_ABORT)
+  int switchedAt = -1;     ///< Part 161: the round a batched stage switched to sequential (-1: it did not)
+  int threadsMin = 0, threadsMax = 0; ///< Part 165: the fewest and most threads a batched round ran on
+  bool fallbackDue = false;    ///< Part 167: a batched stage short of PD39ROUTE_REGION_BATCH_FALLBACK, routes reset
+  int fallbackFrom = -1;       ///< Part 167: the batched rounds run before the sequential rerun (-1: none)
+  long long fallbackBest = 0;  ///< Part 167: the batched rounds' best
+  double fallbackSeconds = 0;  ///< Part 167: their time (included in `seconds`)
+  long long wallBuilds = 0, wallLowered = 0; ///< Part 150: the wall-aware heuristic's table
+  long long evReroutes = 0, evLimited = 0, evGrew = 0; ///< Part 138: box evidence, summed over rounds
+  double evMeanMargin = 0;                               ///< Part 138: members' mean margin at the end
 };
 
 // pd22route: the virtual-capacity zone. Every 2D edge with an end tile
@@ -782,11 +782,11 @@ NetBox netBoxOf(const RoutingGrid &g, const RoutedNet &rn) {
                 std::min(g.ny - 1, b.y1 + 1)};
 }
 
-// Part 159: one region round through runSlowBatched (PD39ROUTE_REGION_BATCH); defined after it.
+/// Part 159: one region round through runSlowBatched (PD39ROUTE_REGION_BATCH); defined after it.
 struct RegionBatchStats {
   long long rerouted = 0, batches = 0, committed = 0, unchanged = 0, carried = 0;
-  double searchS = 0, commitS = 0, syncS = 0, taskS = 0, longestS = 0; // Part 164 (trace): the phases' times
-  int threads = 0;                                                      // Part 165: the round's thread count
+  double searchS = 0, commitS = 0, syncS = 0, taskS = 0, longestS = 0; ///< Part 164 (trace): the phases' times
+  int threads = 0;                                                      ///< Part 165: the round's thread count
 };
 RegionBatchStats regionBatchedRound(const RoutingGrid &g, std::vector<RoutedNet> &nets, const std::vector<size_t> &list,
                                     Usage &usage, Prices &prices, const LayerPlan &lp, int margin, const TileBox *box,

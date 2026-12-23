@@ -127,9 +127,9 @@ private:
 /// The net's tree with one piece taken out: the parts it falls into, as sets of tiles.
 class PieceCut {
 public:
-  std::vector<char> inPiece; // per unit edge
-  TileList tiles;            // the tiles left and the piece's ends; a tile's number is its place here
-  int rootA, rootB;          // the parts that hold the piece's two ends; equal: the net was not a tree there
+  std::vector<char> inPiece; ///< per unit edge
+  TileList tiles;            ///< the tiles left and the piece's ends; a tile's number is its place here
+  int rootA, rootB;          ///< the parts that hold the piece's two ends; equal: the net was not a tree there
 
   PieceCut(const std::vector<UnitEdge> &ue, const Piece &p) : inPiece(ue.size(), 0) {
     for (int e : p.edges) {

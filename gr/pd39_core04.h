@@ -557,39 +557,39 @@ long long overflowOverUnion(const RoutingGrid &g, const Usage &u,
 
 struct RefineSettings {
   bool enabled = true;
-  int iters = 20;  // NTHU's iteration_p3
-  int boxInit = 10; // NTHU's init_box_size_p3
-  int boxInc = 15;  // NTHU's box_size_inc_p3
-  AcceptMode accept = AcceptMode::kKeep; // NTHU keeps every reroute
-  // Part 213: PD39ROUTE_REFINE_KEEP_ABOVE=N (0 = off): a refinement entered at N or more units of 2D overflow keeps
-  // every reroute whatever `accept` says (newblue3: revert threw away half its reroutes, 33318 -> 31434 with keep).
+  int iters = 20;  ///< NTHU's iteration_p3
+  int boxInit = 10; ///< NTHU's init_box_size_p3
+  int boxInc = 15;  ///< NTHU's box_size_inc_p3
+  AcceptMode accept = AcceptMode::kKeep; ///< NTHU keeps every reroute
+  /// Part 213: PD39ROUTE_REFINE_KEEP_ABOVE=N (0 = off): a refinement entered at N or more units of 2D overflow keeps
+  /// every reroute whatever `accept` says (newblue3: revert threw away half its reroutes, 33318 -> 31434 with keep).
   long long keepAbove = 0;
-  // pd5route: PD5ROUTE_REFINE_ORDER=shuffle reroutes each iteration's
-  // overflowed nets in a seeded random order (seed PD5ROUTE_SEED, mixed with
-  // the iteration) instead of NTHU's fixed (overflow, bbox) order, which on
-  // newblue1 re-derived the same routes every iteration once it plateaued.
+  /// pd5route: PD5ROUTE_REFINE_ORDER=shuffle reroutes each iteration's
+  /// overflowed nets in a seeded random order (seed PD5ROUTE_SEED, mixed with
+  /// the iteration) instead of NTHU's fixed (overflow, bbox) order, which on
+  /// newblue1 re-derived the same routes every iteration once it plateaued.
   bool shuffle = false;
   unsigned seed = 1;
-  bool pieces = false; // pd6route: PD6ROUTE_PIECES
-  int plateau = 0;            // pd12route: PD12ROUTE_REFINE_PLATEAU (0 = off)
-  double plateauGain = 0.01;  // pd12route: PD12ROUTE_PLATEAU_GAIN / 100
-  long long plateauMin = 0;   // pd12route: PD12ROUTE_PLATEAU_MIN
-  int boxCap = 0;             // pd13route: PD13ROUTE_*_BOX_CAP (0 = uncapped)
-  // Part 147: PD39ROUTE_REFINE_ANNEAL=T0,alpha (T0 0 = off): with the revert rule, a worse reroute is kept with
-  // probability exp(-added local overflow / T), T = T0 x alpha^iteration; the best state is still what is kept.
+  bool pieces = false; ///< pd6route: PD6ROUTE_PIECES
+  int plateau = 0;            ///< pd12route: PD12ROUTE_REFINE_PLATEAU (0 = off)
+  double plateauGain = 0.01;  ///< pd12route: PD12ROUTE_PLATEAU_GAIN / 100
+  long long plateauMin = 0;   ///< pd12route: PD12ROUTE_PLATEAU_MIN
+  int boxCap = 0;             ///< pd13route: PD13ROUTE_*_BOX_CAP (0 = uncapped)
+  /// Part 147: PD39ROUTE_REFINE_ANNEAL=T0,alpha (T0 0 = off): with the revert rule, a worse reroute is kept with
+  /// probability exp(-added local overflow / T), T = T0 x alpha^iteration; the best state is still what is kept.
   double annealT0 = 0;
   double annealAlpha = 0.9;
-  // Part 152: PD39ROUTE_REFINE_SHIFT=k[,radius] (k 0 = off): before refinement's first iteration, legal nets'
-  // straight pieces on full edges within `radius` parallel rows (columns) of an overflowed edge are shifted
-  // sideways by up to k rows (columns) where every new edge has room -- making room for the overflowed nets.
+  /// Part 152: PD39ROUTE_REFINE_SHIFT=k[,radius] (k 0 = off): before refinement's first iteration, legal nets'
+  /// straight pieces on full edges within `radius` parallel rows (columns) of an overflowed edge are shifted
+  /// sideways by up to k rows (columns) where every new edge has room -- making room for the overflowed nets.
   int shiftK = 0, shiftRadius = 2;
-  // Part 191: PD39ROUTE_REFINE_EVICT=nets[,margin[,blockers[,passes]]] (nets 0 = off): before refinement's first
-  // iteration, blocker eviction chains (evictChains) for up to `nets` overflowed nets per pass, `passes` passes
-  // while a pass keeps a chain.
+  /// Part 191: PD39ROUTE_REFINE_EVICT=nets[,margin[,blockers[,passes]]] (nets 0 = off): before refinement's first
+  /// iteration, blocker eviction chains (evictChains) for up to `nets` overflowed nets per pass, `passes` passes
+  /// while a pass keeps a chain.
   int evictNets = 0, evictMargin = 10, evictBlockers = 8, evictPasses = 3;
-  // Part 168: PD39ROUTE_REFINE_STOP=W (0 = off): below PD12ROUTE_PLATEAU_MIN, where the plateau rule does not
-  // apply, refinement stops after W iterations in a row without any gain. Its overflow never rises (the revert
-  // rule), and on every residue run traced its last gain came by iteration 9.
+  /// Part 168: PD39ROUTE_REFINE_STOP=W (0 = off): below PD12ROUTE_PLATEAU_MIN, where the plateau rule does not
+  /// apply, refinement stops after W iterations in a row without any gain. Its overflow never rises (the revert
+  /// rule), and on every residue run traced its last gain came by iteration 9.
   int lowStop = 0;
 };
 
