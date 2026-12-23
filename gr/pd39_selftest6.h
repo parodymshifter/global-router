@@ -394,17 +394,17 @@ template <class T0> void testPlateauStopPart5(T0 &rr) {
 
 // testPlateauStop, part 6: the next statements of the test
 template <class T0, class T1, class T2, class T3, class T4> void testPlateauStopPart6(T0 &rw, T1 &fw, T2 &gf, T3 &mn, T4 &err) {
-  check(parsePlateauSettings("50", "10", "2.5", "1000", rw, fw, gf, mn, err) && rw == 50 && fw == 10 &&
+  check(parsePlateauSettings({"50", "10", "2.5", "1000"}, rw, fw, gf, mn, err) && rw == 50 && fw == 10 &&
             gf == 0.025 && mn == 1000,
         "plateau settings parse exactly (percent -> fraction)");
   rw = 7;
-  check(parsePlateauSettings(nullptr, nullptr, nullptr, nullptr, rw, fw, gf, mn, err) && rw == 7 && mn == 1000,
+  check(parsePlateauSettings({nullptr, nullptr, nullptr, nullptr}, rw, fw, gf, mn, err) && rw == 7 && mn == 1000,
         "unset values leave the defaults alone");
-  check(!parsePlateauSettings("-1", nullptr, nullptr, nullptr, rw, fw, gf, mn, err) &&
-            !parsePlateauSettings(nullptr, "x", nullptr, nullptr, rw, fw, gf, mn, err) &&
-            !parsePlateauSettings(nullptr, nullptr, "101", nullptr, rw, fw, gf, mn, err) &&
-            !parsePlateauSettings(nullptr, nullptr, "-0.5", nullptr, rw, fw, gf, mn, err) &&
-            !parsePlateauSettings(nullptr, nullptr, nullptr, "-3", rw, fw, gf, mn, err),
+  check(!parsePlateauSettings({"-1", nullptr, nullptr, nullptr}, rw, fw, gf, mn, err) &&
+            !parsePlateauSettings({nullptr, "x", nullptr, nullptr}, rw, fw, gf, mn, err) &&
+            !parsePlateauSettings({nullptr, nullptr, "101", nullptr}, rw, fw, gf, mn, err) &&
+            !parsePlateauSettings({nullptr, nullptr, "-0.5", nullptr}, rw, fw, gf, mn, err) &&
+            !parsePlateauSettings({nullptr, nullptr, nullptr, "-3"}, rw, fw, gf, mn, err),
         "negative or non-numeric windows or floor, gain outside [0, 100] rejected");
 }
 
@@ -745,14 +745,14 @@ inline void testDetourReclaim() {
   check(r3.candidates == 0 && netWire(n3[0]) == 9, "ratio 1.4: 9 is not > 9.8, A is not a candidate");
   ReclaimSettings p;
   std::string err;
-  check(parseReclaimSettings("1", "2", "6", "0", "24", "3", p, err) && p.enabled && p.ratio == 2 && p.minExcess == 6 &&
+  check(parseReclaimSettings({"1", "2", "6", "0", "24", "3"}, p, err) && p.enabled && p.ratio == 2 && p.minExcess == 6 &&
             p.mu == 0 && p.margin == 24 && p.passes == 3,
         "reclaim settings parse exactly");
-  check(!parseReclaimSettings("yes", nullptr, nullptr, nullptr, nullptr, nullptr, p, err) &&
-            !parseReclaimSettings(nullptr, "1", nullptr, nullptr, nullptr, nullptr, p, err) &&
-            !parseReclaimSettings(nullptr, nullptr, nullptr, "-1", nullptr, nullptr, p, err) &&
-            !parseReclaimSettings(nullptr, nullptr, nullptr, nullptr, "0", nullptr, p, err) &&
-            !parseReclaimSettings(nullptr, nullptr, nullptr, nullptr, nullptr, "0", p, err),
+  check(!parseReclaimSettings({"yes", nullptr, nullptr, nullptr, nullptr, nullptr}, p, err) &&
+            !parseReclaimSettings({nullptr, "1", nullptr, nullptr, nullptr, nullptr}, p, err) &&
+            !parseReclaimSettings({nullptr, nullptr, nullptr, "-1", nullptr, nullptr}, p, err) &&
+            !parseReclaimSettings({nullptr, nullptr, nullptr, nullptr, "0", nullptr}, p, err) &&
+            !parseReclaimSettings({nullptr, nullptr, nullptr, nullptr, nullptr, "0"}, p, err),
         "bad flag, ratio <= 1, negative mu, margin 0, passes 0 rejected");
 }
 

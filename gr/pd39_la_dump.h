@@ -51,15 +51,32 @@ inline void laDumpViaTerms(LaDumpFile &out, const LayerAssignDPLaScratch &sc, in
   }
 }
 
+/// What the dynamic program was given besides the tree and its costs.
+struct LaDumpProblem {
+  int L;          ///< the number of layers (L)
+  double kInf;    ///< the cost that stands for "not possible" (infinite)
+  double viaUnit; ///< the cost of one via; -1 for usage-priced vias (not dumped)
+  bool vdCache;   ///< whether the via-demand terms were cached
+  const std::vector<std::pair<int, int>> *nodePinRange; ///< each node's pin layers (range), or null
+};
+
+/// The dynamic program's answer.
+struct LaDumpAnswer {
+  const std::vector<int> &edgeLayer; ///< each edge's layer
+  int rootLayer;                     ///< the root's layer
+  double rootCost;                   ///< the root's cost, the whole tree's
+  const std::vector<std::pair<int, int>> &nodeStackRange; ///< each node's via stack: its layer range
+  long long ns;                      ///< the time the solution took, in nanoseconds (ns)
+};
+
 /// The answer: the root's layer and cost, each edge's layer, each node's stack range.
-inline void laDumpAnswer(LaDumpFile &out, int rootLayer, double rootCost, const std::vector<int> &edgeLayer,
-                         const std::vector<std::pair<int, int>> &nodeStackRange) {
-  out.i32(rootLayer);
-  out.f64(rootCost);
-  for (int l : edgeLayer) {
+inline void laDumpAnswer(LaDumpFile &out, const LaDumpAnswer &a) {
+  out.i32(a.rootLayer);
+  out.f64(a.rootCost);
+  for (int l : a.edgeLayer) {
     out.i32(l);
   }
-  for (const auto &[lo, hi] : nodeStackRange) {
+  for (const auto &[lo, hi] : a.nodeStackRange) {
     out.i32(lo);
     out.i32(hi);
   }
@@ -74,31 +91,29 @@ template <class VdFill> void laDumpFillTerms(const NetTree &t, const LayerAssign
   }
 }
 
-/// Writes one instance; `ns` is the time its solution took, viaUnit -1 for usage-priced vias (not dumped).
+/// Writes one instance.
 template <class WireCost, class VdFill>
-void laDumpInstance(const NetTree &t, const std::vector<int> &edgeLayer, int rootLayer, double rootCost,
-                    const std::vector<std::pair<int, int>> &nodeStackRange, const std::vector<std::pair<int, int>> *nodePinRange,
-                    const LayerAssignDPLaScratch &sc, int L, double kInf, double viaUnit, bool vdCache,
-                    const WireCost &wireCostForEdge, const VdFill &vdFill, long long ns) {
+void laDumpInstance(const NetTree &t, const LaDumpProblem &p, const LayerAssignDPLaScratch &sc, const LaDumpAnswer &a,
+                    const WireCost &wireCostForEdge, const VdFill &vdFill) {
   const int n = static_cast<int>(t.nodes.size()), m = static_cast<int>(t.edges.size());
-  const std::vector<double> W = laDumpWireCosts(m, L, wireCostForEdge);
-  if (vdCache) {
+  const std::vector<double> W = laDumpWireCosts(m, p.L, wireCostForEdge);
+  if (p.vdCache) {
     laDumpFillTerms(t, sc, vdFill);
   }
   const long long k = gLaDump.written.fetch_add(1, std::memory_order_relaxed);
   LaDumpFile out{std::ofstream(gLaDump.prefix + "." + std::to_string(k) + ".bin", std::ios::binary)};
-  for (int v : {0x3144414C, L, n, m, (vdCache ? 1 : 0) | (nodePinRange ? 2 : 0)}) { // the first: "LAD1"
+  for (int v : {0x3144414C, p.L, n, m, (p.vdCache ? 1 : 0) | (p.nodePinRange ? 2 : 0)}) { // the first: "LAD1"
     out.i32(v);
   }
-  out.f64(viaUnit);
-  out.f64(kInf);
-  laDumpTree(out, t, nodePinRange);
+  out.f64(p.viaUnit);
+  out.f64(p.kInf);
+  laDumpTree(out, t, p.nodePinRange);
   for (double w : W) {
     out.f64(w);
   }
-  if (vdCache) {
-    laDumpViaTerms(out, sc, n, L);
+  if (p.vdCache) {
+    laDumpViaTerms(out, sc, n, p.L);
   }
-  laDumpAnswer(out, rootLayer, rootCost, edgeLayer, nodeStackRange);
-  out.f.write(reinterpret_cast<const char *>(&ns), sizeof ns);
+  laDumpAnswer(out, a);
+  out.f.write(reinterpret_cast<const char *>(&a.ns), sizeof a.ns);
 }

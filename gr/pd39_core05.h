@@ -68,11 +68,19 @@ inline bool plateauReached(const std::vector<long long> &bestAfter, int window, 
 // pd12route: PD12ROUTE_REGION_PLATEAU, PD12ROUTE_REFINE_PLATEAU (rounds,
 // >= 0) and PD12ROUTE_PLATEAU_GAIN (percent, 0-100). Unset leaves a value
 // as it is.
-inline bool parsePlateauSettings(const char *region, const char *refine, const char *gain, const char *minOverflow,
-                          int &regionWindow, int &refineWindow, double &gainFrac, long long &minOut,
-                          std::string &err) {
-  if (!parseAtLeast(region, "PD12ROUTE_REGION_PLATEAU", 0, regionWindow, err) ||
-      !parseAtLeast(refine, "PD12ROUTE_REFINE_PLATEAU", 0, refineWindow, err)) {
+/// The plateau settings as given, each a text or null.
+struct PlateauTexts {
+  const char *region = nullptr;      ///< PD12ROUTE_REGION_PLATEAU, the region stage's window
+  const char *refine = nullptr;      ///< PD12ROUTE_REFINE_PLATEAU, the refinement's window (refine)
+  const char *gain = nullptr;        ///< PD12ROUTE_PLATEAU_GAIN, in percent
+  const char *minOverflow = nullptr; ///< PD12ROUTE_PLATEAU_MIN, the smallest (min) overflow the stop acts at
+};
+
+inline bool parsePlateauSettings(const PlateauTexts &text, int &regionWindow, int &refineWindow, double &gainFrac,
+                                 long long &minOut, std::string &err) {
+  const char *const gain = text.gain, *const minOverflow = text.minOverflow;
+  if (!parseAtLeast(text.region, "PD12ROUTE_REGION_PLATEAU", 0, regionWindow, err) ||
+      !parseAtLeast(text.refine, "PD12ROUTE_REFINE_PLATEAU", 0, refineWindow, err)) {
     return false;
   }
   if (gain) {

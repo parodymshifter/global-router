@@ -209,22 +209,27 @@ inline void runPortfolioVariant(const Design &d, std::vector<RoutedNet> &mine, c
   r.wire = totalWire2D(mine);
 }
 
+/// Part 168: how variants running beside path A are told to stop, and tell that they are done.
+struct VariantSignals {
+  const std::atomic<bool> *cancel = nullptr; ///< set to cancel them, or null
+  std::atomic<int> *done = nullptr;          ///< counts those done, or null
+};
+
 // Variants 1.. on `copies` (one start state each), each on its own thread; the caller joins them. `share`
 // counts every variant running (these, and ungated variant 0 on the calling thread, which the caller adds);
 // each variant leaves it when it finishes (Part 165).
 inline std::vector<std::thread> startPortfolioVariants(const Design &d, std::vector<std::vector<RoutedNet>> &copies,
                                                 const std::vector<RegionSettings> &rs, const RefineSettings &refine,
                                                 std::vector<PortfolioResult> &res, ThreadShare &share,
-                                                const std::atomic<bool> *cancel = nullptr,
-                                                std::atomic<int> *done = nullptr) {
+                                                const VariantSignals &sig = {}) {
   std::vector<std::thread> th;
   share.running.fetch_add(static_cast<int>(res.size()) - 1);
   for (size_t i = 1; i < res.size(); ++i) {
-    th.emplace_back([&d, &copies, &rs, &refine, &res, &share, cancel, done, i]() {
+    th.emplace_back([&d, &copies, &rs, &refine, &res, &share, sig, i]() {
       tShare = &share;
-      runPortfolioVariant(d, copies[i - 1], rs[i], refine, false, res[i], cancel);
-      if (done) {
-        done->fetch_add(1);
+      runPortfolioVariant(d, copies[i - 1], rs[i], refine, false, res[i], sig.cancel);
+      if (sig.done) {
+        sig.done->fetch_add(1);
       }
       share.running.fetch_sub(1);
     });
@@ -364,172 +369,6 @@ struct NetSpill {
   }
 };
 
-// Part 135 (PD39ROUTE_PORTFOLIO_WHEN=after): path A with the run's own settings first; only if it ends above
-// the fallback's threshold (where the reclaim path is skipped anyway) do the other variants run, from path
-// A's start state saved in `start`, each on its own thread. The same variants from the same start as the
-// always-on portfolio, so the same pick and routes; a design that ends at or below the threshold gets
-// exactly the routes it gets without a portfolio, at no extra cost.
-// runPathAGatedEarly, part 1: the next statements of the test
-template <class T0> void runPathAGatedEarlyPart1(T0 &share) {
-  share.running.store(1);
-  share.primary.store(1);
-}
-
-// runPathAGatedEarly, part 2: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void runPathAGatedEarlyPart2(T0 &fr, T1 &t0, T2 &launch, T3 &mu, T4 &cv, T5 &aDone, T6 &launcher) {
-  if (gPortfolioDelay > 0.0) {
-    launcher = std::thread([&]() {
-      std::unique_lock<std::mutex> lk(mu);
-      if (cv.wait_for(lk, std::chrono::duration<double>(gPortfolioDelay), [&]() { return aDone; })) {
-        return;
-      }
-      lk.unlock();
-      fr.portfolioStartedAt = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-      launch();
-    });
-  } else {
-    fr.portfolioStartedAt = 0.0;
-    launch();
-  }
-}
-
-// runPathAGatedEarly, part 3: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11> void runPathAGatedEarlyPart3(T0 &d, T1 &nets, T2 &refine, T3 &trace, T4 &res, T5 &rs, T6 &share, T7 &mu, T8 &cv, T9 &aDone, T10 &launcher, T11 &saved) {
-  tShare = &share;
-  tPrimary = true;
-  runPortfolioVariant(d, nets, rs[0], refine, trace, res[0]);
-  tPrimary = false;
-  tShare = saved;
-  if (launcher.joinable()) {
-    {
-      std::lock_guard<std::mutex> lk(mu);
-      aDone = true;
-    }
-    cv.notify_all();
-    launcher.join();
-  }
-  share.primary.store(0);
-  share.running.fetch_sub(1);
-}
-
-// runPathAGatedEarly, part 4: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void runPathAGatedEarlyPart4(T0 &fr, T1 &onAbove, T2 &res, T3 &cancel, T4 &done, T5 &th, T6 &started, T7 &launch, T8 &above) {
-  fr.portfolioRunning = started ? res.size() - 1 - static_cast<size_t>(done.load()) : res.size() - 1;
-  if (!above) {
-    cancel.store(true);
-  } else if (onAbove) {
-    onAbove();
-  }
-  if (!started) {
-    launch(); // path A ended above the threshold before the delay: the gated portfolio from here
-  }
-  for (std::thread &t : th) {
-    t.join();
-  }
-}
-
-// runPathAGatedEarly, part 5: the next statements of the test
-template <class T0, class T1, class T2, class T3> void runPathAGatedEarlyPart5(T0 &nets, T1 &fr, T2 &res, T3 &copies) {
-  keepBestVariant(nets, copies, res, fr);
-}
-
-// runPathAGatedEarly: the early branch of runPathAGated, which ends its run.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> void runPathAGatedEarly(T0 &d, T1 &nets, T2 &refine, T3 &trace, T4 &fr, T5 &aMax, T6 &start, T7 &onAbove, T8 &res, T9 &rs) {
-  std::vector<std::vector<RoutedNet>> copies(res.size() - 1);
-  ThreadShare share;
-  runPathAGatedEarlyPart1(share);
-  std::atomic<bool> cancel{false};
-  std::atomic<int> done{0};
-  std::vector<std::thread> th;
-  bool started = false;
-  const auto t0 = std::chrono::steady_clock::now();
-  auto launch = [&]() {
-    start.read(copies[0], d.nets.data());
-    for (size_t i = 1; i < copies.size(); ++i) {
-      copies[i] = copies[0];
-    }
-    th = startPortfolioVariants(d, copies, rs, refine, res, share, &cancel, &done);
-    started = true;
-  };
-  std::mutex mu;
-  std::condition_variable cv;
-  bool aDone = false;
-  std::thread launcher;
-  runPathAGatedEarlyPart2(fr, t0, launch, mu, cv, aDone, launcher);
-  ThreadShare *const saved = tShare;
-  runPathAGatedEarlyPart3(d, nets, refine, trace, res, rs, share, mu, cv, aDone, launcher, saved);
-  const bool above = !(res[0].overflow <= aMax || res[0].region.aborted);
-  if (!started && !above) {
-    fr.regionA = res[0].region;
-    fr.refineA = res[0].refine;
-    fr.portfolioSkipped = true;
-    fr.portfolioNotStarted = true;
-    return;
-  }
-  runPathAGatedEarlyPart4(fr, onAbove, res, cancel, done, th, started, launch, above);
-  if (!above) {
-    fr.regionA = res[0].region;
-    fr.refineA = res[0].refine;
-    fr.portfolioSkipped = true;
-    fr.portfolioCancelled = true;
-    return;
-  }
-  runPathAGatedEarlyPart5(nets, fr, res, copies);
-  return;
-}
-
-// runPathAGated, part 1: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5> void runPathAGatedPart1(T0 &d, T1 &nets, T2 &refine, T3 &trace, T4 &res, T5 &rs) {
-  runPortfolioVariant(d, nets, rs[0], refine, trace, res[0]);
-}
-
-// runPathAGated, part 2: the next statements of the test
-template <class T0> void runPathAGatedPart2(T0 &onAbove) {
-  if (onAbove) {
-    onAbove(); // e.g. stop the reclaim path running alongside: its result will not be used
-  }
-}
-
-// runPathAGated, part 3: the next statements of the test
-template <class T0, class T1, class T2> void runPathAGatedPart3(T0 &d, T1 &start, T2 &copies) {
-  start.read(copies[0], d.nets.data());
-  for (size_t i = 1; i < copies.size(); ++i) {
-    copies[i] = copies[0];
-  }
-}
-
-// runPathAGated, part 4: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4> void runPathAGatedPart4(T0 &nets, T1 &fr, T2 &res, T3 &copies, T4 &th) {
-  for (std::thread &t : th) {
-    t.join();
-  }
-  keepBestVariant(nets, copies, res, fr);
-}
-
-inline void runPathAGated(const Design &d, std::vector<RoutedNet> &nets, const RegionSettings &region,
-                   const RefineSettings &refine, bool trace, FallbackReport &fr, long long aMax, NetSpill &start,
-                   const std::function<void()> &onAbove = {}) {
-  std::vector<PortfolioResult> res;
-  const std::vector<RegionSettings> rs = portfolioSettings(region, res);
-  if (gPortfolioSpec) {
-    runPathAGatedEarly(d, nets, refine, trace, fr, aMax, start, onAbove, res, rs);
-    return;
-  }
-  runPathAGatedPart1(d, nets, refine, trace, res, rs);
-  if (res[0].overflow <= aMax || res[0].region.aborted) { // Part 146: an aborted stage gave its start back
-    fr.regionA = res[0].region;
-    fr.refineA = res[0].refine;
-    fr.portfolioSkipped = true;
-    return;
-  }
-  runPathAGatedPart2(onAbove);
-  std::vector<std::vector<RoutedNet>> copies(res.size() - 1);
-  runPathAGatedPart3(d, start, copies);
-  ThreadShare share; // Part 165
-  std::vector<std::thread> th = startPortfolioVariants(d, copies, rs, refine, res, share);
-  runPathAGatedPart4(nets, fr, res, copies, th);
-}
-
 // pd35route (memory): low-memory mode (PD35ROUTE_LOWMEM = auto (default:
 // on above kLowMemNets nets) | 0 | 1). The reclaim fallback then runs its
 // paths in sequence (A, then B only at or below the threshold -- the same
@@ -538,193 +377,15 @@ inline void runPathAGated(const Design &d, std::vector<RoutedNet> &nets, const R
 constexpr size_t kLowMemNets = 2000000;
 bool gLowMem = false;
 
-// reclaimWithFallbackEarly: the early branch of reclaimWithFallback, which ends its run.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> FallbackReport reclaimWithFallbackEarly(T0 &d, T1 &nets, T2 &reclaim, T3 &region, T4 &refine, T5 &trace, T6 &aMax, T7 &vcapB, T8 &fr, T9 &g) {
-  // pd35route (memory): A in place; B's start state and, while B runs,
-  // A's result live in temporary files -- one state in memory at a time.
-  const Net *base = d.nets.data();
-  NetSpill start, aFinal;
-  start.write(nets, base);
-  if (!gPortfolio.empty() && gPortfolioAfter) { // Part 135: the portfolio's copies too, if set
-    runPathAGated(d, nets, region, refine, trace, fr, aMax, start);
-  } else {
-    runPathA(d, nets, region, refine, trace, fr);
-  }
-  fr.overflowA = totalOverflow(g, usageFromCharges(g, nets));
-  fr.wireA = totalWire2D(nets);
-  if (fr.overflowA > aMax) {
-    fr.ranB = false;
-    fr.tookB = false;
-    return fr;
-  }
-  aFinal.write(nets, base);
-  std::vector<RoutedNet>().swap(nets);
-  releaseFreedMemory();
-  std::vector<RoutedNet> b;
-  start.read(b, base);
-  RegionSettings regionB = region;
-  regionB.dumpTag = "B"; // Part 140 (trace)
-  if (region.boxCapB >= 0) { // Part 141
-    regionB.boxCap = region.boxCapB;
-  }
-  if (!vcapB) {
-    regionB.vcapTracks = 0;
-  }
-  ReclaimSettings rs = reclaim;
-  rs.enabled = true;
-  fr.reclaim = reclaimDetours(d, b, rs);
-  if (region.enabled) {
-    fr.regionB = regionNegotiate(d, b, regionB, trace);
-  }
-  if (refine.enabled) {
-    fr.refineB = refine2D(d, b, refine, trace);
-  }
-  fr.overflowB = totalOverflow(g, usageFromCharges(g, b));
-  fr.wireB = totalWire2D(b);
-  fr.tookB = fallbackPrefersB(fr.overflowA, fr.wireA, fr.overflowB, fr.wireB);
-  if (fr.tookB) {
-    nets = std::move(b);
-  } else {
-    std::vector<RoutedNet>().swap(b);
-    releaseFreedMemory();
-    aFinal.read(nets, base);
-  }
-  return fr;
-}
+/// When and how the reclaim path B runs beside path A.
+struct FallbackPlan {
+  bool bFirst = false;   ///< pd20route: B first; A is skipped when B reaches zero overflow
+  long long aMax = -1;   ///< pd21route: B counts only when A ends at or below this overflow; -1: always
+  bool parallel = false; ///< pd22route: both paths at once (in parallel)
+  bool vcapB = true;     ///< whether path B's region stage keeps the via-capacity reduction (vcap)
+};
 
-// reclaimWithFallback, part 1: the next statements of the test
-template <class T0, class T1, class T2> void reclaimWithFallbackPart1(T0 &region, T1 &vcapB, T2 &regionB) {
-  regionB.dumpTag = "B"; // Part 140 (trace)
-  if (region.boxCapB >= 0) { // Part 141
-    regionB.boxCap = region.boxCapB;
-  }
-  if (!vcapB) {
-    regionB.vcapTracks = 0;
-  }
-}
-
-// reclaimWithFallback, part 2: the next statements of the test
-template <class T0, class T1, class T2, class T3> void reclaimWithFallbackPart2(T0 &d, T1 &nets, T2 &gateA, T3 &startA) {
-  if (gateA) {
-    startA.write(nets, d.nets.data());
-  }
-}
-
-// reclaimWithFallbackStep: one statement of reclaimWithFallback that may end its run; true (or a value) when it did.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14> std::optional<FallbackReport> reclaimWithFallbackStep(T0 &d, T1 &nets, T2 &reclaim, T3 &region, T4 &refine, T5 &bFirst, T6 &aMax, T7 &parallel, T8 &fr, T9 &g, T10 &b, T11 &regionB, T12 &cancelB, T13 &runA, T14 &runB) {
-if (aMax >= 0 && parallel) {
-  // pd22route: B on a second thread from the start; cancelled (and
-  // discarded) if A ends above the threshold. `nets` belongs to this
-  // thread, `b` to B's; `d` is read-only; each writes its own fields of fr.
-  std::thread tb([&]() {
-    ReclaimSettings rs = reclaim;
-    rs.enabled = true;
-    fr.reclaim = reclaimDetours(d, b, rs);
-    if (region.enabled) {
-      fr.regionB = regionNegotiate(d, b, regionB, false, &cancelB);
-    }
-    if (refine.enabled && !cancelB.load()) {
-      fr.refineB = refine2D(d, b, refine, false);
-    }
-  });
-  runA();
-  fr.overflowA = totalOverflow(g, usageFromCharges(g, nets));
-  fr.wireA = totalWire2D(nets);
-  if (fr.overflowA > aMax) {
-    cancelB.store(true);
-  }
-  tb.join();
-  fr.parallel = true;
-  if (fr.overflowA > aMax) {
-    fr.ranB = false;
-    fr.tookB = false;
-    fr.reclaim = ReclaimReport{};
-    fr.regionB = RegionReport{};
-    fr.refineB = RefineReport{};
-    return std::optional<FallbackReport>(fr);
-  }
-} else if (aMax >= 0) {
-  // pd21route: A first; B only when A is at or below the threshold.
-  runA();
-  fr.overflowA = totalOverflow(g, usageFromCharges(g, nets));
-  fr.wireA = totalWire2D(nets);
-  if (fr.overflowA > aMax) {
-    fr.ranB = false;
-    fr.tookB = false;
-    return std::optional<FallbackReport>(fr);
-  }
-  runB();
-} else if (bFirst) {
-  // pd20route: B first; at zero overflow A cannot do better on overflow.
-  runB();
-  fr.overflowB = totalOverflow(g, usageFromCharges(g, b));
-  fr.wireB = totalWire2D(b);
-  if (fr.overflowB == 0) {
-    fr.ranA = false;
-    fr.tookB = true;
-    nets = std::move(b);
-    return std::optional<FallbackReport>(fr);
-  }
-  runA();
-} else {
-  runA();
-  runB();
-}
-  return std::nullopt;
-}
-
-// reclaimWithFallback, part 3: the next statements of the test
-template <class T0, class T1, class T2, class T3> void reclaimWithFallbackPart3(T0 &nets, T1 &fr, T2 &g, T3 &b) {
-  fr.overflowA = totalOverflow(g, usageFromCharges(g, nets));
-  fr.overflowB = totalOverflow(g, usageFromCharges(g, b));
-  fr.wireA = totalWire2D(nets);
-  fr.wireB = totalWire2D(b);
-  fr.tookB = fallbackPrefersB(fr.overflowA, fr.wireA, fr.overflowB, fr.wireB);
-  if (fr.tookB) {
-    nets = std::move(b);
-  }
-}
-
-inline FallbackReport reclaimWithFallback(const Design &d, std::vector<RoutedNet> &nets, const ReclaimSettings &reclaim,
-                                   const RegionSettings &region, const RefineSettings &refine, bool trace,
-                                   bool bFirst = false, long long aMax = -1, bool parallel = false,
-                                   bool vcapB = true) {
-  FallbackReport fr;
-  const RoutingGrid &g = d.grid;
-  if (gLowMem && aMax >= 0) {
-    return reclaimWithFallbackEarly(d, nets, reclaim, region, refine, trace, aMax, vcapB, fr, g);
-  }
-  std::vector<RoutedNet> b = nets;
-  RegionSettings regionB = region;
-  reclaimWithFallbackPart1(region, vcapB, regionB);
-  const bool gateA = !gPortfolio.empty() && gPortfolioAfter && aMax >= 0;
-  NetSpill startA;
-  reclaimWithFallbackPart2(d, nets, gateA, startA);
-  std::atomic<bool> cancelB{false};
-  auto runA = [&]() {
-    if (gateA) {
-      runPathAGated(d, nets, region, refine, trace, fr, aMax, startA, [&]() { cancelB.store(true); });
-    } else {
-      runPathA(d, nets, region, refine, trace, fr);
-    }
-  };
-  auto runB = [&]() {
-    ReclaimSettings rs = reclaim;
-    rs.enabled = true;
-    fr.reclaim = reclaimDetours(d, b, rs);
-    if (region.enabled) {
-      fr.regionB = regionNegotiate(d, b, regionB, trace);
-    }
-    if (refine.enabled) {
-      fr.refineB = refine2D(d, b, refine, trace);
-    }
-  };
-  if (auto optPart = reclaimWithFallbackStep(d, nets, reclaim, region, refine, bFirst, aMax, parallel, fr, g, b, regionB, cancelB, runA, runB)) {
-    return std::move(*optPart);
-  }
-  reclaimWithFallbackPart3(nets, fr, g, b);
-  return fr;
-}
+#include "pd39_fallback.h"
 
 /// The pattern stage's settings.
 struct PatternStageSettings {

@@ -9,7 +9,7 @@ template <class T0, class T1, class T2, class T3> auto testLowMemFallbackMatches
   gLowMem = lowMem;
   Design d = parse("pd35route_selftest_lowmem.gr", gr);
   std::vector<RoutedNet> nets = detourNets(d);
-  fr = reclaimWithFallback(d, nets, rs, region, refine, false, false, aMax);
+  fr = reclaimWithFallback(d, nets, rs, region, refine, false, {false, aMax});
   out.clear();
   for (const RoutedNet &rn : nets) {
     out.push_back(rn.segs);
@@ -36,7 +36,7 @@ template <class T0, class T1, class T2, class T3> auto testLowMemFallbackMatches
     nets[i].segs = {{0, 0, 0, 7, 0, 0}};
   }
   prepareFor2DRefine(d, nets);
-  fr = reclaimWithFallback(d, nets, rs, region, refine, false, false, 10);
+  fr = reclaimWithFallback(d, nets, rs, region, refine, false, {false, 10});
   out.clear();
   for (const RoutedNet &rn : nets) {
     out.push_back(rn.segs);

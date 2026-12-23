@@ -263,9 +263,9 @@ inline void RouterRun::readSettingsGroup8d() {
   step([&] {
     {
     std::string err;
-    if (!parseReclaimSettings(nullptr, settings::get("PD16ROUTE_RECLAIM_RATIO"),
+    if (!parseReclaimSettings({nullptr, settings::get("PD16ROUTE_RECLAIM_RATIO"),
                               settings::get("PD16ROUTE_RECLAIM_MIN_EXCESS"), settings::get("PD16ROUTE_RECLAIM_MU"),
-                              settings::get("PD16ROUTE_RECLAIM_MARGIN"), settings::get("PD16ROUTE_RECLAIM_PASSES"),
+                              settings::get("PD16ROUTE_RECLAIM_MARGIN"), settings::get("PD16ROUTE_RECLAIM_PASSES")},
                               reclaimFb, err) ||
         !parseReclaimAvoid(settings::get("PD17ROUTE_RECLAIM_AVOID"), reclaimFb, err)) {
       fail(err);
@@ -303,9 +303,9 @@ inline void RouterRun::readSettingsGroup8e() {
   step([&] {
     {
     std::string err;
-    if (!parseReclaimSettings(settings::get("PD16ROUTE_RECLAIM"), settings::get("PD16ROUTE_RECLAIM_RATIO"),
+    if (!parseReclaimSettings({settings::get("PD16ROUTE_RECLAIM"), settings::get("PD16ROUTE_RECLAIM_RATIO"),
                               settings::get("PD16ROUTE_RECLAIM_MIN_EXCESS"), settings::get("PD16ROUTE_RECLAIM_MU"),
-                              settings::get("PD16ROUTE_RECLAIM_MARGIN"), settings::get("PD16ROUTE_RECLAIM_PASSES"),
+                              settings::get("PD16ROUTE_RECLAIM_MARGIN"), settings::get("PD16ROUTE_RECLAIM_PASSES")},
                               reclaim, err) ||
         !parseReclaimAvoid(settings::get("PD17ROUTE_RECLAIM_AVOID"), reclaim, err)) {
       fail(err);

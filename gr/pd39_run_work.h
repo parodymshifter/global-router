@@ -141,7 +141,7 @@ inline void RouterRun::printFallbackReport(const FallbackReport &fr) {
 // The reclaim fallback: path A (standard) and path B (reclaim), each with region and refinement, and the pick of the better.
 inline void RouterRun::runReclaimFallback(RegionReport &regRep, RefineReport &refRep) {
   FallbackReport fr = reclaimWithFallback(d, rep.nets, reclaimFb, region, refine, settings::get("VROUTE_TRACE") != nullptr,
-                                          bFirst, aMax, fallbackParallel, vcapB);
+                                          {bFirst, aMax, fallbackParallel, vcapB});
   printFallbackReport(fr);
   regRep = fr.tookB ? fr.regionB : fr.regionA;
   refRep = fr.tookB ? fr.refineB : fr.refineA;
@@ -242,7 +242,7 @@ inline void RouterRun::assignLayers(ViaNegotiationReport &viaRep) {
 // Writes the solution file (the ISPD 2024 / 2025 writer reports what it added) and notes it in the stage table.
 inline void RouterRun::writeSolutionFile() {
   if (g24Mode) {
-    g24::SolutionReport sr = writeG24Solution(outPath, g24In, d.grid, rep.nets);
+    g24::SolutionReport sr = writeG24Solution(outPath, g24In, rep.nets);
     std::cerr << (g24In.res.ppa ? "ISPD 2025 solution (DEF units): " : "ISPD 2024 solution: ") << sr.nets
               << " nets, " << sr.wires << " wires, " << sr.vias << " vias, " << sr.pinFixes << " pins given a via, "
               << sr.unroutedNets << " single-GCell nets given a via stack, " << sr.droppedZero

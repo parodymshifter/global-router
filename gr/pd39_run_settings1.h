@@ -298,8 +298,8 @@ inline void RouterRun::readSettingsGroup3a() {
       std::string err;
       double gain = 0.01;
       long long minOverflow = 0;
-      if (!parsePlateauSettings(settings::get("PD12ROUTE_REGION_PLATEAU"), settings::get("PD12ROUTE_REFINE_PLATEAU"),
-                                settings::get("PD12ROUTE_PLATEAU_GAIN"), settings::get("PD12ROUTE_PLATEAU_MIN"),
+      if (!parsePlateauSettings({settings::get("PD12ROUTE_REGION_PLATEAU"), settings::get("PD12ROUTE_REFINE_PLATEAU"),
+                                settings::get("PD12ROUTE_PLATEAU_GAIN"), settings::get("PD12ROUTE_PLATEAU_MIN")},
                                 region.plateau, refine.plateau, gain, minOverflow, err)) {
         fail(err);
       }

@@ -746,6 +746,15 @@ struct FrameDumper {
     return over;
   }
 
+  /// One frame's figures, pooled over blocks of GCells.
+  struct FramePool {
+    std::vector<double> sum;  ///< per block, its GCells' worst usage ratios summed
+    std::vector<int> cnt;     ///< per block, the count of GCells that are not blocked (cnt)
+    std::vector<int> changed; ///< per block, the GCells whose usage changed since the last frame
+    long long overflow = 0;   ///< the design's 2D overflow
+    long long nChanged = 0;   ///< all the GCells that changed
+  };
+
   /// Writes one frame. uh(i), ch(i): usage and capacity of 2D horizontal edge i (= hIndex(x, y, 0)); uv, cv likewise.
   template <class UH, class CH, class UV, class CV>
   void frame(const RoutingGrid &g, const std::string &stage, const std::string &label, UH uh, CH ch, UV uv, CV cv) {
@@ -754,44 +763,41 @@ struct FrameDumper {
     }
     init(g);
     const size_t n = static_cast<size_t>(g.nx) * g.ny, pn = static_cast<size_t>(pnx) * pny;
-    std::vector<double> sum(pn, 0.0);
-    std::vector<int> cnt(pn, 0), changed(pn, 0);
-    long long nChanged = 0;
+    FramePool p{std::vector<double>(pn, 0.0), std::vector<int>(pn, 0), std::vector<int>(pn, 0)};
     const bool first = prevSum.empty();
     prevSum.resize(n, 0);
     for (size_t gi = 0; gi < n; ++gi) {
       const int x = static_cast<int>(gi % g.nx), y = static_cast<int>(gi / g.nx);
       const size_t o = static_cast<size_t>(y / bs) * pnx + x / bs;
       const CellLoad load = cellLoad(g, x, y, uh, ch, uv, cv);
-      sum[o] += load.blocked ? 0.0 : std::min(3.0, load.worst);
-      cnt[o] += !load.blocked;
+      p.sum[o] += load.blocked ? 0.0 : std::min(3.0, load.worst);
+      p.cnt[o] += !load.blocked;
       const bool moved = !first && load.used != prevSum[gi];
-      changed[o] += moved;
-      nChanged += moved;
+      p.changed[o] += moved;
+      p.nChanged += moved;
       prevSum[gi] = load.used;
     }
-    const long long overflow = overflowOf(h2dCount(g), uh, ch) + overflowOf(v2dCount(g), uv, cv);
-    emitFrame(g, stage, label, sum, cnt, changed, overflow, nChanged);
+    p.overflow = overflowOf(h2dCount(g), uh, ch) + overflowOf(v2dCount(g), uv, cv);
+    emitFrame(g, stage, label, p);
   }
-  /// writes one frame's grid and channel files and its line of the index: the pooled worst usage ratio, its class and its activity
-  void emitFrame(const RoutingGrid &g, const std::string &stage, const std::string &label, const std::vector<double> &sum,
-                 const std::vector<int> &cnt, const std::vector<int> &changed, long long overflow, long long nChanged) {
+  /// A usage ratio's class, 0 (up to half full) to 5 (over capacity).
+  static uint8_t ratioClass(double q) { return q > 1 + 1e-9 ? 5 : q > 1 - 1e-9 ? 4 : q >= 0.9 ? 3 : q > 0.75 ? 2 : q > 0.5 ? 1 : 0; }
+
+  /// Writes the grid file `name`: each block's mean worst ratio, its class (6: blocked) and its activity.
+  void writeGrid(const RoutingGrid &g, const std::string &name, const FramePool &p) {
     const size_t pn = static_cast<size_t>(pnx) * pny;
     std::vector<float> ratio(pn, 0.0f), act(pn, 0.0f);
     std::vector<uint8_t> cls(pn, 6);
     for (size_t o = 0; o < pn; ++o) {
       int bx = static_cast<int>(o % pnx), by = static_cast<int>(o / pnx);
       int gw = std::min(bs, g.nx - bx * bs), gh = std::min(bs, g.ny - by * bs);
-      act[o] = static_cast<float>(changed[o]) / static_cast<float>(std::max(1, gw * gh));
-      if (!cnt[o]) {
-        continue;
+      act[o] = static_cast<float>(p.changed[o]) / static_cast<float>(std::max(1, gw * gh));
+      if (p.cnt[o]) {
+        const double q = p.sum[o] / p.cnt[o];
+        ratio[o] = static_cast<float>(q);
+        cls[o] = ratioClass(q);
       }
-      double q = sum[o] / cnt[o];
-      ratio[o] = static_cast<float>(q);
-      cls[o] = q > 1 + 1e-9 ? 5 : q > 1 - 1e-9 ? 4 : q >= 0.9 ? 3 : q > 0.75 ? 2 : q > 0.5 ? 1 : 0;
     }
-    char name[32];
-    std::snprintf(name, sizeof name, "f%04d.grid", idx);
     std::ofstream f(dir + "/" + name, std::ios::binary);
     if (!f) {
       fail("PD38ROUTE_FRAMES: cannot write " + dir + "/" + name);
@@ -803,14 +809,18 @@ struct FrameDumper {
     f.write(reinterpret_cast<const char *>(ratio.data()), static_cast<std::streamsize>(pn * sizeof(float)));
     f.write(reinterpret_cast<const char *>(cls.data()), static_cast<std::streamsize>(pn));
     f.write(reinterpret_cast<const char *>(act.data()), static_cast<std::streamsize>(pn * sizeof(float)));
-    {
-      char cname[32];
-      std::snprintf(cname, sizeof cname, "f%04d.ch", idx);
-      writeChannels(cname);
-    }
+  }
+
+  /// Emits one frame: its grid and channel files and its line of the index.
+  void emitFrame(const RoutingGrid &g, const std::string &stage, const std::string &label, const FramePool &p) {
+    char name[32], cname[32];
+    std::snprintf(name, sizeof name, "f%04d.grid", idx);
+    std::snprintf(cname, sizeof cname, "f%04d.ch", idx);
+    writeGrid(g, name, p);
+    writeChannels(cname);
     index << idx << "\t" << name << "\t" << stage << "\t" << label << "\t"
-          << std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() << "\t" << overflow << "\t"
-          << nChanged << "\n";
+          << std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() << "\t" << p.overflow << "\t"
+          << p.nChanged << "\n";
     index.flush();
     ++idx;
   }

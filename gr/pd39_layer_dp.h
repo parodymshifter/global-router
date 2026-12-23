@@ -342,7 +342,7 @@ struct LayerDp {
             std::chrono::steady_clock::time_point start) {
     const long long ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count();
     const double viaUnit = nthuCost ? (gScore.on ? gScore.unitVia : 1.0) : -1.0; // -1: usage-priced vias (not dumped)
-    laDumpInstance(t, edgeLayer, root.layer, root.cost, nodeStackRange, nodePinRange, sc, L, kInf, viaUnit, vdCache,
-                   [&](int ei, int l) { return wireCost(ei, l); }, [&](int u, int, int) { fillViaTerms(u); }, ns);
+    laDumpInstance(t, {L, kInf, viaUnit, vdCache, nodePinRange}, sc, {edgeLayer, root.layer, root.cost, nodeStackRange, ns},
+                   [&](int ei, int l) { return wireCost(ei, l); }, [&](int u, int, int) { fillViaTerms(u); });
   }
 };

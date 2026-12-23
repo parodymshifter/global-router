@@ -751,7 +751,7 @@ inline void testReclaimPathBoxCap() {
     nets[2].segs = {{10, 3, 0, 15, 3, 0}};
     nets[3].segs = {{10, 3, 0, 15, 3, 0}};
     prepareFor2DRefine(d, nets);
-    return reclaimWithFallback(d, nets, rs, region, refine, false, false, 0);
+    return reclaimWithFallback(d, nets, rs, region, refine, false, {false, 0});
   };
   FallbackReport same = run(-1), wide = run(7);
   check(same.ranB && wide.ranB && same.regionA.lastMargin == 2 && same.regionB.lastMargin == 2 &&

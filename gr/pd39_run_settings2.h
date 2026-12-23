@@ -367,9 +367,9 @@ inline void RouterRun::readSettingsGroup6a() {
     {
       std::string err;
       ReclaimSettings rs;
-      if (!parseReclaimSettings(nullptr, settings::get("PD16ROUTE_RECLAIM_RATIO"),
+      if (!parseReclaimSettings({nullptr, settings::get("PD16ROUTE_RECLAIM_RATIO"),
                                 settings::get("PD16ROUTE_RECLAIM_MIN_EXCESS"), settings::get("PD16ROUTE_RECLAIM_MU"),
-                                settings::get("PD16ROUTE_RECLAIM_MARGIN"), settings::get("PD16ROUTE_RECLAIM_PASSES"),
+                                settings::get("PD16ROUTE_RECLAIM_MARGIN"), settings::get("PD16ROUTE_RECLAIM_PASSES")},
                                 rs, err) ||
           !parseReclaimAvoid(settings::get("PD17ROUTE_RECLAIM_AVOID"), rs, err) ||
           !parseSlowReclaim(settings::get("PD18ROUTE_RECLAIM_AT_STOP"), settings::get("PD18ROUTE_RECLAIM_EVERY"),

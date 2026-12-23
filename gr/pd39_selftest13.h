@@ -210,7 +210,7 @@ inline void testG24StreamingMatchesInMemory() {
   rs[1].net = &ds.nets[2];
   rm[1].segs = rs[1].segs = {{0, 1, 0, 0, 1, 2}, {0, 1, 2, 0, 3, 2}};
   std::string a = "pd35route_selftest_stream_a.sol", b = "pd35route_selftest_stream_b.sol";
-  g24::SolutionReport ra = writeG24Solution(a, mem, dm.grid, rm), rb = writeG24Solution(b, st, ds.grid, rs);
+  g24::SolutionReport ra = writeG24Solution(a, mem, rm), rb = writeG24Solution(b, st, rs);
   std::stringstream ta, tb;
   ta << std::ifstream(a).rdbuf();
   tb << std::ifstream(b).rdbuf();
@@ -221,7 +221,7 @@ inline void testG24StreamingMatchesInMemory() {
   std::string c = "pd37route_selftest_stream_c.sol", e = "pd37route_selftest_stream_e.sol";
   int savedT = gThreads;
   gThreads = 4;
-  g24::SolutionReport rc = writeG24Solution(c, st, ds.grid, rs), re = writeG24Solution(e, mem, dm.grid, rm);
+  g24::SolutionReport rc = writeG24Solution(c, st, rs), re = writeG24Solution(e, mem, rm);
   gThreads = savedT;
   std::stringstream tc, te;
   tc << std::ifstream(c).rdbuf();

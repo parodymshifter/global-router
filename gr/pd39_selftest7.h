@@ -87,7 +87,7 @@ inline void testFallbackBFirst() {
     Design d = parse("pd20route_selftest_fallback.gr", gr);
     std::vector<RoutedNet> nets = detourNets(d);
     FallbackSettings fs;
-    fr = reclaimWithFallback(d, nets, fs.rs, fs.region, fs.refine, false, bFirst);
+    fr = reclaimWithFallback(d, nets, fs.rs, fs.region, fs.refine, false, {bFirst});
     std::vector<std::vector<Seg>> out;
     for (const RoutedNet &rn : nets) {
       out.push_back(rn.segs);
@@ -122,7 +122,7 @@ inline void testFallbackAFirstThreshold() {
   auto run = [&](long long aMax, FallbackReport &fr) {
     Design d = parse("pd21route_selftest_fallback.gr", gr);
     std::vector<RoutedNet> nets = detourNets(d);
-    fr = reclaimWithFallback(d, nets, fs.rs, fs.region, fs.refine, false, false, aMax);
+    fr = reclaimWithFallback(d, nets, fs.rs, fs.region, fs.refine, false, {false, aMax});
     return totalWire2D(nets);
   };
   FallbackReport both, afirst;
@@ -135,7 +135,7 @@ inline void testFallbackAFirstThreshold() {
                     "nC 2 2 1\n5 5 1\n75 5 1\n0\n";
   Design d = parse("pd21route_selftest_row.gr", row);
   std::vector<RoutedNet> nets = rowNets(d, 0);
-  FallbackReport stuck = reclaimWithFallback(d, nets, fs.rs, fs.region, fs.refine, false, false, 10);
+  FallbackReport stuck = reclaimWithFallback(d, nets, fs.rs, fs.region, fs.refine, false, {false, 10});
   check(stuck.overflowA > 10 && !stuck.ranB && !stuck.tookB,
         "A ends above the threshold (" + std::to_string(stuck.overflowA) + " > 10): B never runs, A kept");
 }
@@ -352,7 +352,7 @@ inline void testFallbackParallelMatchesSequential() {
       }
     }
     prepareFor2DRefine(d, nets);
-    fr = reclaimWithFallback(d, nets, fs.rs, fs.region, fs.refine, false, false, fixture ? 0 : 10, parallel);
+    fr = reclaimWithFallback(d, nets, fs.rs, fs.region, fs.refine, false, {false, fixture ? 0 : 10, parallel});
     std::vector<std::vector<int>> out;
     for (const RoutedNet &rn : nets) {
       out.emplace_back();
@@ -396,7 +396,7 @@ inline void testVirtualCapPathAOnly() {
     RegionSettings region = fs.region;
     region.vcapTracks = tracks;
     region.vcapRadius = 0;
-    return reclaimWithFallback(d, nets, fs.rs, region, fs.refine, false, false, -1, false, vcapB);
+    return reclaimWithFallback(d, nets, fs.rs, region, fs.refine, false, {false, -1, false, vcapB});
   };
   FallbackReport off = run(0, true), aOnly = run(1, false), both = run(1, true);
   check(aOnly.regionA.vcapEdges > 0 && aOnly.regionB.vcapEdges == 0,
@@ -456,7 +456,7 @@ inline void testG24DesignMatchesBridge() {
   nets[0].segs = {{0, 0, 0, 0, 0, 1}, {0, 0, 1, 3, 0, 1}, {3, 0, 1, 3, 0, 2}, {3, 0, 2, 3, 2, 2}};
   nets[1].net = &nat.nets[1];
   std::string sol = "pd33route_selftest.g24sol";
-  g24::SolutionReport sr = writeG24Solution(sol, in, nat.grid, nets);
+  g24::SolutionReport sr = writeG24Solution(sol, in, nets);
   std::ifstream f(sol);
   std::stringstream text;
   text << f.rdbuf();

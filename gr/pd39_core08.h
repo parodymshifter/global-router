@@ -86,8 +86,12 @@ template <class T0, class T1, class T2> void forcedOverflowReportPart6(T0 &path,
   std::sort(packedAll.begin(), packedAll.end(), [](const cut::Rect &a, const cut::Rect &b) { return a.bound > b.bound; });
 }
 
-// forcedOverflowReport, part 7: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7> void forcedOverflowReportPart7(T0 &path, T1 &g, T2 &total, T3 &t0, T4 &packedAll, T5 &usedH, T6 &usedV, T7 &certified) {
+/// The overflow the cuts' rectangles certify together: their bounds summed, taken in order, skipping one whose boundary shares an edge
+/// with an earlier one's.
+inline long long certifiedOverflow(const RoutingGrid &g, const std::vector<cut::Rect> &packedAll) {
+  const size_t T = static_cast<size_t>(g.nx) * g.ny;
+  std::vector<char> usedH(T, 0), usedV(T, 0);
+  long long certified = 0;
   for (const cut::Rect &r : packedAll) {
     bool clash = false;
     cut::forBoundary(g, r, [&](bool hz, int x, int y) { clash = clash || (hz ? usedH : usedV)[static_cast<size_t>(y) * g.nx + x]; });
@@ -97,10 +101,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
     cut::forBoundary(g, r, [&](bool hz, int x, int y) { (hz ? usedH : usedV)[static_cast<size_t>(y) * g.nx + x] = 1; });
     certified += r.bound;
   }
-  std::cerr << "forced-overflow report: at least " << certified << " of the 2D overflow " << total
-            << " is forced for any router (cuts checked); "
-            << std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() << " s"
-            << (path.empty() ? "" : "; crossing nets written to " + path) << "\n";
+  return certified;
 }
 
 inline bool forcedOverflowReport(const Design &d, const std::vector<RoutedNet> &nets, int maxSide, int maxHotspots,
@@ -122,9 +123,11 @@ inline bool forcedOverflowReport(const Design &d, const std::vector<RoutedNet> &
   forcedOverflowReportPart4(path, f);
   reportHotspots(d, maxSide, maxHotspots, hs, packedAll, f);
   forcedOverflowReportPart6(path, packedAll, f);
-  std::vector<char> usedH(T, 0), usedV(T, 0);
-  long long certified = 0;
-  forcedOverflowReportPart7(path, g, total, t0, packedAll, usedH, usedV, certified);
+  const long long certified = certifiedOverflow(g, packedAll);
+  std::cerr << "forced-overflow report: at least " << certified << " of the 2D overflow " << total
+            << " is forced for any router (cuts checked); "
+            << std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() << " s"
+            << (path.empty() ? "" : "; crossing nets written to " + path) << "\n";
   return true;
 }
 
@@ -789,36 +792,47 @@ inline ReclaimReport reclaimDetours(const Design &d, std::vector<RoutedNet> &net
 
 // PD16ROUTE_RECLAIM (0/1), _RATIO (> 1), _MIN_EXCESS (>= 0), _MU (>= 0),
 // _MARGIN (>= 1), _PASSES (>= 1). Unset leaves a value as it is.
-inline bool parseReclaimSettings(const char *on, const char *ratio, const char *minExcess, const char *mu, const char *margin,
-                          const char *passes, ReclaimSettings &out, std::string &err) {
+/// The reclaim settings as given, each a text or null.
+struct ReclaimTexts {
+  const char *on = nullptr;        ///< PD16ROUTE_RECLAIM: 1 turns the stage on
+  const char *ratio = nullptr;     ///< PD16ROUTE_RECLAIM_RATIO
+  const char *minExcess = nullptr; ///< PD16ROUTE_RECLAIM_MIN_EXCESS, the smallest (min) excess
+  const char *mu = nullptr;        ///< PD16ROUTE_RECLAIM_MU
+  const char *margin = nullptr;    ///< PD16ROUTE_RECLAIM_MARGIN
+  const char *passes = nullptr;    ///< PD16ROUTE_RECLAIM_PASSES
+};
+
+/// Reads the number v, if given, into dst; it must be above lo (strict) or at least lo. False, with err, if it is not.
+inline bool parseReclaimNumber(const char *v, const char *name, double lo, bool strict, double &dst, std::string &err) {
+  if (!v) {
+    return true;
+  }
+  char *end = nullptr;
+  double x = std::strtod(v, &end);
+  if (end == v || *end != '\0' || !std::isfinite(x) || (strict ? !(x > lo) : !(x >= lo))) {
+    err = std::string(name) + " must be a number " + (strict ? "> " : ">= ") + std::to_string(lo) + " (got '" + v + "')";
+    return false;
+  }
+  dst = x;
+  return true;
+}
+
+inline bool parseReclaimSettings(const ReclaimTexts &text, ReclaimSettings &out, std::string &err) {
   ReclaimSettings r = out;
-  if (on) {
-    std::string v(on);
+  if (text.on) {
+    std::string v(text.on);
     if (v != "0" && v != "1") {
       err = "PD16ROUTE_RECLAIM must be 0 or 1 (got '" + v + "')";
       return false;
     }
     r.enabled = v == "1";
   }
-  auto num = [&](const char *v, const char *name, double lo, bool strict, double &dst) {
-    if (!v) {
-      return true;
-    }
-    char *end = nullptr;
-    double x = std::strtod(v, &end);
-    if (end == v || *end != '\0' || !std::isfinite(x) || (strict ? !(x > lo) : !(x >= lo))) {
-      err = std::string(name) + " must be a number " + (strict ? "> " : ">= ") + std::to_string(lo) + " (got '" + v +
-            "')";
-      return false;
-    }
-    dst = x;
-    return true;
-  };
   double rat = r.ratio, mx = r.minExcess, m = r.mu, mg = r.margin, ps = r.passes;
-  if (!num(ratio, "PD16ROUTE_RECLAIM_RATIO", 1.0, true, rat) ||
-      !num(minExcess, "PD16ROUTE_RECLAIM_MIN_EXCESS", 0.0, false, mx) ||
-      !num(mu, "PD16ROUTE_RECLAIM_MU", 0.0, false, m) || !num(margin, "PD16ROUTE_RECLAIM_MARGIN", 1.0, false, mg) ||
-      !num(passes, "PD16ROUTE_RECLAIM_PASSES", 1.0, false, ps)) {
+  if (!parseReclaimNumber(text.ratio, "PD16ROUTE_RECLAIM_RATIO", 1.0, true, rat, err) ||
+      !parseReclaimNumber(text.minExcess, "PD16ROUTE_RECLAIM_MIN_EXCESS", 0.0, false, mx, err) ||
+      !parseReclaimNumber(text.mu, "PD16ROUTE_RECLAIM_MU", 0.0, false, m, err) ||
+      !parseReclaimNumber(text.margin, "PD16ROUTE_RECLAIM_MARGIN", 1.0, false, mg, err) ||
+      !parseReclaimNumber(text.passes, "PD16ROUTE_RECLAIM_PASSES", 1.0, false, ps, err)) {
     return false;
   }
   r.ratio = rat;
