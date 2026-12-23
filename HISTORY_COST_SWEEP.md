@@ -21925,3 +21925,12 @@ Because the routes are byte-identical to ones already scored, `eval2008.pl` was 
 
 **A trap in Part 286's record:** its `sroute` hash `31e02211e168bb6c` is a SHA-1; the SHA-256 of the same file, the kind every `pd39route` hash here is, is
 `c9956bface7d73a2`.
+
+`record:` for the timed builds, both with `@standard.env @fast08.env @speed08.env` (51 settings, sha256 6d461ac9e2658c18; adaptec1 also with
+`VROUTE_SLOW_ROUNDS=0`): final build pd39f sha256 86b60f6b8912bfa1, built 2026-12-23 02:31:22 from the working tree that became 66fefcf (a clean export of
+66fefcf compiles to the same machine code), source digest cb99114e42cd3cf3; build before pd39c sha256 b07cb612323810ad, built 01:42:26 from what became
+8cfb3bf (checked the same way).
+
+**Teamscale after the push** (`GlobalRouterRuns/p290_clones/findings_after.json`): 4,387 findings, all yellow, none red (4,543 before). Clones 127 -> 4, the
+two groups left on purpose. Along the way: long methods 453 -> 401, deep nesting 341 -> 313, long files 81 -> 80. Up, mostly from the new shared headers:
+missing doc comments 1,837 -> 1,851, methods defined in a header 559 -> 581, comments called unrelated 315 -> 332, includes after code 13 -> 21.
