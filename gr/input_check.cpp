@@ -238,8 +238,8 @@ const char *kNet = "netA\n(\n[(0, 0, 0)]\n[(0, 3, 0), (0, 3, 1)]\n)\n"
                    "netB\n(\n[(0, 1, 1)]\n[(0, 1, 2)]\n)\n";
 
 struct Read24 {
-  std::string err;           ///< the error, "" if both readers accepted
-  bool agree = true;         ///< agreement: the iostream and FastText readers gave the same verdict and message
+  std::string err;           ///< err: the error, "" if both readers accepted
+  bool agree = true;         ///< whether they agree: the iostream and FastText readers gave the same verdict and message
   std::vector<g24::Net> nets; ///< the nets, from the FastText reader
   g24::Resources res;
 };

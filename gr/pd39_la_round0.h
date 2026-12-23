@@ -70,7 +70,7 @@ struct LayerNegotiation {
   RealUsage ru;                   ///< ru: wire usage per layer
   RealViaUsage rvu;               ///< rvu: via usage
   std::vector<int> viaCap;        ///< via capacity per layer pair
-  ViaPrices vp;                   ///< via prices: the via history
+  ViaPrices vp;                   ///< vp: the via prices, the via history
   bool viaAware = true;           ///< NV2ROUTE_VIA_AWARE
   bool wireAware = true;          ///< NV2ROUTE_WIRE_AWARE
   const bool keepWireHist;        ///< whether wire history is kept
@@ -80,8 +80,8 @@ struct LayerNegotiation {
   std::vector<NetCharge> charges; ///< per net: what it charges
   std::vector<NetTree> trees;     ///< per net: its tree (not under kNthu, which rebuilds it)
   const bool pack16;              ///< pack routes: whether 2D routes fit the 16-bit form
-  std::vector<std::vector<NegotiateViaAssignmentSeg16>> segs2D16; ///< 2D segments per net: its route, packed
-  std::vector<std::vector<Seg>> segs2D;   ///< 2D segments per net: its route, when it does not fit
+  std::vector<std::vector<NegotiateViaAssignmentSeg16>> segs2D16; ///< segs per net: its 2D route, packed
+  std::vector<std::vector<Seg>> segs2D;   ///< segs per net: its 2D route, when it does not fit
   std::vector<char> usesTreeDP;   ///< per net: whether the tree DP placed it
   std::atomic<long long> laFailTree{0};   ///< Part 213: trees that could not be built
   std::atomic<long long> laFailDp{0};     ///< Part 213: DP failures: built trees with no assignment

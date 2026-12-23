@@ -208,7 +208,7 @@ private:
     std::unordered_map<std::string, int> byName;
     std::vector<char> seen;
     std::vector<long long> viasPerLayer;
-    int cur = -1; ///< the current net's index, -1 outside a net
+    int cur = -1; ///< cur: the current net's index, -1 outside a net
     bool inBody = false, skipping = false, bad = false;
     std::vector<std::array<int, 3>> viaLoc; ///< via locations: x, y, z (lower layer)
 

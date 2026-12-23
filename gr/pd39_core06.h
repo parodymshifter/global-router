@@ -467,7 +467,7 @@ struct RegionSettings {
   int plateau = 0;            ///< pd12route: PD12ROUTE_REGION_PLATEAU (0 = off)
   double plateauGain = 0.01;  ///< pd12route: PD12ROUTE_PLATEAU_GAIN / 100
   long long plateauMin = 0;   ///< pd12route: PD12ROUTE_PLATEAU_MIN
-  int boxCap = 0;             ///< pd13route: PD13ROUTE_*_BOX_CAP (0 = uncapped)
+  int boxCap = 0;             ///< pd13route: the box margin's cap, PD13ROUTE_*_BOX_CAP; 0: none
   int vcapTracks = 0;         ///< pd22route: PD22ROUTE_VCAP (0 = off)
   int vcapRadius = 5;         ///< pd22route: PD22ROUTE_VCAP_RADIUS
   double lagrange = 0;        ///< pd39route (Part 135): PD39ROUTE_REGION_LAGRANGE, the multipliers' step (0 = off)

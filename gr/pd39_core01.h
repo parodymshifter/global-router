@@ -433,10 +433,10 @@ struct Score2D {
   bool on = false;
   bool hist = true;
   double w = 5;                     ///< mean overflow weight of the routing layers
-  std::vector<double> wlH, wlV;     ///< wirelength cost: unitLength x pitch, per 2D edge
-  std::vector<double> capH, capV;   ///< capacity: summed real capacity (tracks)
+  std::vector<double> wlH, wlV;     ///< wl: the wirelength cost, unitLength x pitch, per 2D edge
+  std::vector<double> capH, capV;   ///< cap: summed real capacity (tracks)
   std::vector<int> nH, nV;          ///< number (nH, nV) of routable layers (capacity > 0.001)
-  double minWl = 1;                 ///< the least wirelength cost, the A* scale
+  double minWl = 1;                 ///< min wl: the least wirelength cost, the A* scale
 };
 Score2D gScore2D;
 

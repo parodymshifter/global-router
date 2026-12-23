@@ -760,6 +760,6 @@ inline void undoCharge(RealUsage &ru, RealViaUsage &rvu, const NetCharge &c) {
 /// reroute choice and its best-round rule all see it.
 struct ViaDemandModel {
   bool on = false;
-  std::vector<int> dir; ///< direction per layer: 0 horizontal, 1 vertical, -1 none
+  std::vector<int> dir; ///< dir: the direction per layer: 0 horizontal, 1 vertical, -1 none
 };
 ViaDemandModel gViaDemand;

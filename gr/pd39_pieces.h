@@ -103,7 +103,7 @@ public:
 private:
   const std::vector<UnitEdge> &ue_;
   const std::set<long long> &pins_;
-  std::map<long long, std::vector<int>> adj_; // adjacency: tile -> its edges
+  std::map<long long, std::vector<int>> adj_; // adj, the adjacency: tile -> its edges
   std::vector<char> used_;
 
   bool isKey(long long t) { return pins_.count(t) || adj_[t].size() != 2; }

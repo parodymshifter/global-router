@@ -69,7 +69,7 @@ struct Problem {
   /// a 2D edge id: h edges 0..nH-1 (x, y) -> y*(nx-1)+x, v edges nH + y*nx + x
   int nx = 0, ny = 0;
   size_t nH = 0, nV = 0;
-  std::vector<int> capH, capV; ///< capacity per (edge, layer): [edge * nl + l]
+  std::vector<int> capH, capV; ///< cap: capacity per (edge, layer): [edge * nl + l]
   std::vector<NetTree> nets;
   long long routeVias = 0; ///< the route file's own via count (its layer assignment)
 };

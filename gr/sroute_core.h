@@ -225,6 +225,7 @@ inline double netRichRisk(const RoutingGrid &g, const std::vector<double> &densi
 // minWidth already is.
 // ---------------------------------------------------------------------------
 
+/// The splitmix hash of x.
 inline uint64_t splitmix64(uint64_t x) {
   x += 0x9E3779B97F4A7C15ULL;
   x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ULL;

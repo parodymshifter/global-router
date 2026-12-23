@@ -90,7 +90,7 @@ class ColumnGen {
   std::vector<std::vector<std::vector<int>>> cols; // net -> its columns (cols), each as its edges
   std::vector<std::vector<int>> colIndex;          // net -> the HiGHS index of each of its columns
   std::vector<std::vector<int>> colAge;            // Part 224: net -> the age of each of its columns, in rounds at zero weight
-  std::vector<double> len, lenEps, lenSm, lenBest; // lengths; lenBest: Part 224, --smooth's stability centre
+  std::vector<double> len, lenEps, lenSm, lenBest; // len: the lengths; lenBest: Part 224, --smooth's stability centre
   std::vector<double> lb;
   std::vector<std::vector<int>> cand;
   std::vector<char> better;

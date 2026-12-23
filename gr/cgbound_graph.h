@@ -17,7 +17,7 @@ struct Graph {
     double cap;
   };
   std::vector<Edge> edges;
-  std::vector<std::vector<std::pair<int, int>>> adj; ///< adjacency: each node's neighbours, with the edge to each
+  std::vector<std::vector<std::pair<int, int>>> adj; ///< adj, the adjacency: each node's neighbours, with the edge to each
   int w = 0;                                          ///< region width (for node coordinates)
   std::unordered_map<long long, int> gridEdge;        ///< (x, y, dir) of a chip edge -> its region edge (--seed)
   std::vector<std::array<int, 3>> edgeXY;             ///< region edge -> (x, y, dir) of its chip edge (--export)
@@ -26,7 +26,7 @@ struct Graph {
 };
 
 struct NetTerms {
-  std::vector<int> terms; ///< terminals: distinct nodes, sorted
+  std::vector<int> terms; ///< terms, the terminals: distinct nodes, sorted
   double demand;
   std::string name;
   /// Part 233, --fix-outside: the net's outside wire is held fixed. Each connected piece of it that reaches the

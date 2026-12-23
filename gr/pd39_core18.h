@@ -571,7 +571,7 @@ struct Pattern3DNetScratch {
   std::vector<std::tuple<int, int, int>> unit;
   std::vector<long long> nodeKey;
   std::vector<int> la, lb;                 ///< la and lb, the two ends of the links, in link order
-  std::vector<int> adjStart, adjFill, adj; ///< adjacency in CSR form, neighbours in link order
+  std::vector<int> adjStart, adjFill, adj; ///< adj: the adjacency in CSR form, neighbours in link order
   std::vector<int> parent, bfs, kidStart, kidFill, kid, nkids, keyIdx, keyNode, pinLo, pinHi;
   std::vector<char> dead;
   std::vector<long long> keys;

@@ -61,7 +61,7 @@ namespace hr {
 struct Grid {
   int nx = 0, ny = 0;
   std::vector<float> ratio;
-  std::vector<uint8_t> cls; ///< class of each tile (5 = overflowed)
+  std::vector<uint8_t> cls; ///< cls: the class of each tile (5 = overflowed)
   float at(int x, int y) const { return ratio[static_cast<size_t>(y) * nx + x]; }
 };
 
@@ -319,6 +319,7 @@ std::vector<double> naturalBands(std::vector<double> v, int k) {
 
 /// The selftest namespace: the checks --selftest runs.
 namespace selftest {
+/// The number of failures so far.
 static int failures = 0;
 static void check(bool c, const std::string &what) {
   std::cout << (c ? "  ok   " : "  FAIL ") << what << "\n";

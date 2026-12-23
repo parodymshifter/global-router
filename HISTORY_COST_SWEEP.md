@@ -22175,3 +22175,9 @@ The user, 2026-12-23: the next cheapest groups of Teamscale's findings. Comments
 **Checks:** all 23 programs' object files, the router's included, are byte-identical before and after, so routes, speed and the binary are those of Part 294 and
 were not measured again. `pd39route --selftest` passes; `e2e_settings.py` 74 of 74; `settings_check.py` ok; mypy clean on 52 files; the ten edited scripts that have
 a self-test pass it. Reading the code behind the comments corrected four drafts before they were committed (`pdFactorForIter` falls from 0.993 towards 0; it does not rise).
+
+**Teamscale after the first push (4250b2a), and a second pass:** 3,260 -> 2,774, none red: unrelated comments 426 -> 65, missing comments 1,355 -> 1,295, redundant
+brackets 60 -> 0, commented-out code 6 -> 1. Three things were off. Teamscale does not count a `///<` comment *after* a function declaration (81 in `pd39_run.h`): they moved to the line
+above. `boxCap`'s comment in `pd39_core06.h` had not been reworded (only its twin in `pd39_core04.h`). And a comment must name an abbreviation as written (`adj`, `cls`,
+`dir`), not only spelled out. The second pass (`second.py`) fixes these; the 13 programs it touches compile to byte-identical objects. Names of one letter and a digit
+(`x0`, `pS`, `kR`) stay flagged whatever the comment says, and are left.

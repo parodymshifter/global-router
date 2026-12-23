@@ -225,7 +225,7 @@ TileDemand collectDemand(const Design &d, const Grid2 &m) {
 struct RayScan {
   long long bcap = 0;            ///< bcap: capacity of the tile's boundary edges
   int shortRays = 0;             ///< rays that hit a wall within two tiles
-  std::vector<long long> lens = std::vector<long long>(4); ///< lengths: ray length per direction
+  std::vector<long long> lens = std::vector<long long>(4); ///< lens: the ray length per direction
   std::vector<size_t> rayEdges;  ///< edges of the short rays
 };
 
@@ -479,6 +479,7 @@ void print(const Result &r, size_t edges) {
 
 /// The selftest namespace: the checks --selftest runs.
 namespace selftest {
+/// The number of failures so far.
 int failures = 0;
 void check(bool c, const std::string &what) {
   std::printf("  %s %s\n", c ? "ok  " : "FAIL", what.c_str());

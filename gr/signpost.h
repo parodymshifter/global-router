@@ -25,6 +25,7 @@
 /// The router's profiling markers (grprof).
 namespace grprof {
 
+/// Whether the markers are enabled (GR_SIGNPOSTS=1).
 inline bool enabled() {
   static const bool on = [] {
     const char *v = std::getenv("GR_SIGNPOSTS");

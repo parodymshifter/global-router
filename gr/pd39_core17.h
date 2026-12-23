@@ -407,7 +407,7 @@ struct BendSearch {
   int x1;                   ///< x1, its right column
   int y1;                   ///< y1, its top row
   int w;                    ///< its width
-  std::vector<double> dist; ///< distance per state: the cheapest cost so far
+  std::vector<double> dist; ///< dist: the distance per state: the cheapest cost so far
   std::vector<int> par;     ///< per state: the state before it, -1 at a source
   std::vector<char> isSink; ///< per tile: whether it is a sink
   int sx0;                  ///< the sinks' bounding box: left (sx0)

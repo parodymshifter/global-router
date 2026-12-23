@@ -105,8 +105,8 @@ inline bool sameFile(const std::string &a, const std::string &b) {
 /// One run of the router: the command line, the settings, the inputs, the work.
 struct RouterRun {
   // ---- the command line (prog: the program's name) ----
-  std::string prog = "pd39route"; ///< the program's name, for the usage text
-  bool g24Mode = false; ///< whether the design is in the ISPD 2024 / 2025 format
+  std::string prog = "pd39route"; ///< prog: the program's name, for the usage text
+  bool g24Mode = false; ///< the mode: whether the design is in the ISPD 2024 / 2025 format
   std::string inGr, inCap, inNet, outPath; ///< the input files (.gr, or .cap and .net) and the output path
   bool commandLineOk = true; ///< whether the command line names a run
   // ---- every problem found before the work, in the order found ----
@@ -154,7 +154,7 @@ struct RouterRun {
   RegionSettings region; ///< the region stage's settings
   RefineSettings refine; ///< the refinement's settings
   AcceptMode accept{}; ///< whether the slow tier accepts every reroute or reverts the worse ones
-  bool twoDOnly = false; ///< whether the run stops after the 2D stages
+  bool twoDOnly = false; ///< whether only the 2D stages run
   double viaWeight = 1.0; ///< the via cost's weight
   HistKnobs viaKnobs; ///< the via history's settings (knobs)
   int viaRounds = 60; ///< most rounds of the via negotiation
@@ -172,13 +172,13 @@ struct RouterRun {
   bool laPins = true; ///< whether layer assignment (LA) makes a node's stack reach its pins' layers
   RebuildSettings rebuild; ///< the tree rebuild's settings
   WlSettings wl; ///< the wirelength (WL) recovery's settings
-  bool vcapB = true; ///< whether the fallback's path B uses the virtual capacity too
+  bool vcapB = true; ///< whether the fallback's path B uses the virtual capacity (vcap) too
   bool fallbackParallel = false; ///< whether the fallback's paths run in parallel
   bool reclaimFallback = false; ///< whether the detour reclaim runs with a fallback
-  double costRel = 0.0; ///< the region stage's work gate relative to the design's size (0: off)
+  double costRel = 0.0; ///< the region stage's work (cost) gate relative to the design's size (0: off)
   ReclaimSettings reclaimFb; ///< the fallback's path B reclaim (PD16ROUTE_RECLAIM not read there)
   bool bFirst = false; ///< whether the fallback runs path B first
-  long long aMax = -1; ///< path B runs only if path A ends at an overflow of at most this maximum (-1: always)
+  long long aMax = -1; ///< path B runs only if path A ends at an overflow of at most this max (-1: always)
   ReclaimSettings reclaim; ///< the stand-alone reclaim pass
   const char *forcedReport = nullptr; ///< where the forced-overflow report goes, or null
   int forcedSide = 16, forcedSpots = 8; ///< the forced-overflow report's hotspot side in tiles, and its number of hotspots
@@ -188,89 +188,170 @@ struct RouterRun {
   std::chrono::steady_clock::time_point t0; ///< when the run started
   G24Input g24In; ///< the ISPD 2024 / 2025 input
   Design d; ///< the design (d)
-  RunReport rep; ///< the routing's report, with the nets' routes
+  RunReport rep; ///< rep: the routing's report, with the nets' routes
 
-  int run(int argc, char **argv); ///< runs it all: the checks, then the work; returns the exit status
-  void commandLine(int argc, char **argv); ///< reads and checks the command line
-  void readSettings(); ///< reads the settings: runs the groups below in order (R4)
-  void readSettingsGroup1(); ///< reads settings group 1: 20 steps, from PD37ROUTE_THREADS to VROUTE_HIST_STEP
-  void readSettingsGroup1a(); ///< reads settings group 1a: 4 steps, from PD37ROUTE_THREADS to PD38ROUTE_P3D_REUSE
-  void readSettingsGroup1b(); ///< reads settings group 1b: 4 steps, from PD38ROUTE_P3D_SKIP to PD38ROUTE_SLOW_SPREAD
-  void readSettingsGroup1c(); ///< reads settings group 1c: 3 steps, from PD38ROUTE_SLOW_CONFLICT to PD39ROUTE_SLOW_SEARCHES
-  void readSettingsGroup1d(); ///< reads settings group 1d: 3 steps, from PD39ROUTE_SLOW_TASKS to PD37ROUTE_CELL
-  void readSettingsGroup1e(); ///< reads settings group 1e: 6 steps, from PD39ROUTE_LA_CELL to VROUTE_HIST_STEP
-  void readSettingsGroup2(); ///< reads settings group 2: 17 steps, from VROUTE_HIST_FACTOR to PD4ROUTE_REFINE
-  void readSettingsGroup2a(); ///< reads settings group 2a: 8 steps, from VROUTE_HIST_FACTOR to VROUTE_MSMV
-  void readSettingsGroup2b(); ///< reads settings group 2b: 7 steps, from FR3ROUTE_STEINERIZE to PD3ROUTE_LA_FROM
-  void readSettingsGroup2c(); ///< reads settings group 2c: 1 step, PD5ROUTE_REGION
-  void readSettingsGroup2d(); ///< reads settings group 2d: 1 step, PD4ROUTE_REFINE
-  void readSettingsGroup3(); ///< reads settings group 3: 26 steps, from PD12ROUTE_REGION_PLATEAU to PD39ROUTE_TIMING_REF
-  void readSettingsGroup3a(); ///< reads settings group 3a: 2 steps, from PD12ROUTE_REGION_PLATEAU on
-  void readSettingsGroup3b(); ///< reads settings group 3b: 8 steps, from PD2ROUTE_ACCEPT to NV2ROUTE_HIST_SCALE
-  void readSettingsGroup3c(); ///< reads settings group 3c: 8 steps, from NV2ROUTE_HIST_RELAX to NV2ROUTE_WIRE_HIST_MODE
-  void readSettingsGroup3d(); ///< reads settings group 3d: 6 steps, from NV2ROUTE_WIRE_HIST_STREAK to PD33ROUTE_AP
-  void readSettingsGroup3e(); ///< reads settings group 3e: 2 steps, from PD39ROUTE_POWER_LAYERS to PD39ROUTE_TIMING_REF
-  void readSettingsGroup4(); ///< reads settings group 4: 16 steps, from PD39ROUTE_TIMING_LAYERS to PD39ROUTE_SKIP_GIANT
-  void readSettingsGroup4a(); ///< reads settings group 4a: 3 steps, from PD39ROUTE_TIMING_LAYERS to PD39ROUTE_TIMING_KMIN
-  void readSettingsGroup4b(); ///< reads settings group 4b: 4 steps, from PD39ROUTE_TIMING_SCALE to PD33ROUTE_LA_COST
-  void readSettingsGroup4c(); ///< reads settings group 4c: 4 steps, from PD34ROUTE_2D_COST to PD33ROUTE_VIA_DEMAND
-  void readSettingsGroup4d(); ///< reads settings group 4d: 4 steps, from PD33ROUTE_LA_COST to PD35ROUTE_PATTERN3D
-  void readSettingsGroup4e(); ///< reads settings group 4e: 1 step, PD39ROUTE_SKIP_GIANT
-  void readSettingsGroup5(); ///< reads settings group 5: 13 steps, from PD11ROUTE_PATTERN to PD9ROUTE_STOP_AT
-  void readSettingsGroup5a(); ///< reads settings group 5a: 3 steps, from PD11ROUTE_PATTERN to PD10ROUTE_PATTERN_FIRST
-  void readSettingsGroup5b(); ///< reads settings group 5b: 3 steps, from PD39ROUTE_REGION_SPEC to PD9ROUTE_SLOW_PIECES
-  void readSettingsGroup5c(); ///< reads settings group 5c: 2 steps, from PD39ROUTE_SEARCH_DUMP to PD39ROUTE_P3D_DUMP
-  void readSettingsGroup5d(); ///< reads settings group 5d: 2 steps, from PD39ROUTE_LA_DUMP to PD39ROUTE_SLOW_PLATEAU
-  void readSettingsGroup5e(); ///< reads settings group 5e: 3 steps, from PD39ROUTE_SLOW_CUT to PD9ROUTE_STOP_AT
-  void readSettingsGroup6(); ///< reads settings group 6: 10 steps, from PD16ROUTE_RECLAIM_RATIO to PD6ROUTE_PIECES
-  void readSettingsGroup6a(); ///< reads settings group 6a: 4 steps, from PD16ROUTE_RECLAIM_RATIO to PD39ROUTE_SKIP_GIANT
-  void readSettingsGroup6b(); ///< reads settings group 6b: 3 steps, from PD39ROUTE_PRICE_SEED to PD7ROUTE_LA_PINS
-  void readSettingsGroup6c(); ///< reads settings group 6c: 3 steps, from PD8ROUTE_REBUILD to PD6ROUTE_PIECES
-  void readSettingsGroup7(); ///< reads settings group 7: 12 steps, from PD22ROUTE_VCAP to PD39ROUTE_REGION_LAGRANGE
-  void readSettingsGroup7a(); ///< reads settings group 7a: 3 steps, from PD22ROUTE_VCAP to PD39ROUTE_REGION_WALL_H
-  void readSettingsGroup7b(); ///< reads settings group 7b: 2 steps, from PD39ROUTE_REGION_DAMP to PD39ROUTE_REGION_COOLDOWN
-  void readSettingsGroup7c(); ///< reads settings group 7c: 1 step, PD39ROUTE_REGION_BATCH
-  void readSettingsGroup7d(); ///< reads settings group 7d: 4 steps, from PD39ROUTE_REGION_A1 to PD39ROUTE_REGION_WL_FLOOR
-  void readSettingsGroup7e(); ///< reads settings group 7e: 2 steps, from PD39ROUTE_REGION_BOX_EVIDENCE to PD39ROUTE_REGION_LAGRANGE
-  void readSettingsExpMult(); ///< reads the settings of the exponential multipliers (Part 289)
-  void readRegionBatchChildren(); ///< reads the settings under PD39ROUTE_REGION_BATCH
-  void printRegionBatch(int B, int sp); ///< prints the batched region stage's start-up trace
-  void readSettingsGroup8(); ///< reads settings group 8: 22 steps, from PD39ROUTE_REGION_OVER on
-  void readSettingsGroup8a(); ///< reads settings group 8a: 2 steps, from PD39ROUTE_REGION_OVER to PD39ROUTE_PORTFOLIO
-  void readSettingsGroup8b(); ///< reads settings group 8b: 5 steps
-  void readSettingsGroup8c(); ///< reads settings group 8c: 5 steps, the last PD38ROUTE_REGION_COST_REL
-  void readSettingsGroup8d(); ///< reads settings group 8d: 4 steps, from PD16ROUTE_RECLAIM_RATIO on
-  void readSettingsGroup8e(); ///< reads settings group 8e: 6 steps, from PD16ROUTE_RECLAIM to PD39ROUTE_FORCED_REPORT
-  void readSettingsGroup9(); ///< reads settings group 9: 4 steps, from PD39ROUTE_NET_TIMES on
-  void readInputs(); ///< reads and checks the inputs
-  bool readG24Input(bool settingsOk); ///< reads the ISPD 2024 / 2025 input; false if it could not
-  bool readGrInput(); ///< reads the ISPD 2008 input (.gr); false if it could not
-  void readTimingFiles(); ///< reads the files the timing settings name
-  void readTimingSlackFile(); ///< reads PD39ROUTE_TIMING_SLACK's file
-  void classifyTiming(); ///< classes the nets by timing slack
-  void scaleTimingStrength(double &worst); ///< scales the timing term's strength; worst: the worst slack
-  void readTimingBenefit(); ///< reads the timing term's benefit weighting
-  void readTimingMult(); ///< reads the timing multiplier of each net
-  void readTimingRows(); ///< reads the timing rows, a whole layer row per net
-  void readTimingTree(); ///< reads what the path-aware timing rows need
-  void readLaFirst(); ///< reads the nets layer assignment (LA) takes first
-  void readPowerMult(); ///< reads the power multiplier of each net
-  void buildG24ScoreModel(); ///< builds the ISPD 2024 score model
-  void readExtraInputs(); ///< reads the extra inputs: price seed, pin reserve, 2D routes
-  void openSlowTaskDump(); ///< opens the slow tier's task dump
-  void routeTwoD(); ///< routes in 2D, or reads 2D routes
-  void printFallbackReport(const FallbackReport &fr); ///< prints the fallback's report
-  void runReclaimFallback(RegionReport &regRep, RefineReport &refRep); ///< runs the reclaim fallback: paths A and B, the better kept
-  void reclaimAndRegion(RegionReport &regRep); ///< runs the detour reclaim and the region stage
-  void refineRebuildWl(RefineReport &refRep); ///< runs refinement, the tree rebuild and the wirelength (WL) recovery
-  void assignLayers(ViaNegotiationReport &viaRep); ///< assigns the layers
-  void writeSolutionFile(); ///< writes the solution file
-  void writeNetTimes(); ///< writes the nets' times
-  void reportTraces(); ///< reports the traces that show a mechanism acted
-  void reportRounds(const RefineReport &refRep); ///< reports the routing rounds and refinement
-  void reportVia(const ViaNegotiationReport &viaRep); ///< reports the via negotiation's overflow
-  int report() const; ///< reports every problem found; returns the exit status
-  int work(); ///< does the routing work; returns the exit status
+  /// Runs it all: the checks, then the work; returns the exit status.
+  int run(int argc, char **argv);
+  /// Reads and checks the command line.
+  void commandLine(int argc, char **argv);
+  /// Reads the settings: runs the groups below in order (R4).
+  void readSettings();
+  /// Reads settings group 1: 20 steps, from PD37ROUTE_THREADS to VROUTE_HIST_STEP.
+  void readSettingsGroup1();
+  /// Reads settings group 1a: 4 steps, from PD37ROUTE_THREADS to PD38ROUTE_P3D_REUSE.
+  void readSettingsGroup1a();
+  /// Reads settings group 1b: 4 steps, from PD38ROUTE_P3D_SKIP to PD38ROUTE_SLOW_SPREAD.
+  void readSettingsGroup1b();
+  /// Reads settings group 1c: 3 steps, from PD38ROUTE_SLOW_CONFLICT to PD39ROUTE_SLOW_SEARCHES.
+  void readSettingsGroup1c();
+  /// Reads settings group 1d: 3 steps, from PD39ROUTE_SLOW_TASKS to PD37ROUTE_CELL.
+  void readSettingsGroup1d();
+  /// Reads settings group 1e: 6 steps, from PD39ROUTE_LA_CELL to VROUTE_HIST_STEP.
+  void readSettingsGroup1e();
+  /// Reads settings group 2: 17 steps, from VROUTE_HIST_FACTOR to PD4ROUTE_REFINE.
+  void readSettingsGroup2();
+  /// Reads settings group 2a: 8 steps, from VROUTE_HIST_FACTOR to VROUTE_MSMV.
+  void readSettingsGroup2a();
+  /// Reads settings group 2b: 7 steps, from FR3ROUTE_STEINERIZE to PD3ROUTE_LA_FROM.
+  void readSettingsGroup2b();
+  /// Reads settings group 2c: 1 step, PD5ROUTE_REGION.
+  void readSettingsGroup2c();
+  /// Reads settings group 2d: 1 step, PD4ROUTE_REFINE.
+  void readSettingsGroup2d();
+  /// Reads settings group 3: 26 steps, from PD12ROUTE_REGION_PLATEAU to PD39ROUTE_TIMING_REF.
+  void readSettingsGroup3();
+  /// Reads settings group 3a: 2 steps, from PD12ROUTE_REGION_PLATEAU on.
+  void readSettingsGroup3a();
+  /// Reads settings group 3b: 8 steps, from PD2ROUTE_ACCEPT to NV2ROUTE_HIST_SCALE.
+  void readSettingsGroup3b();
+  /// Reads settings group 3c: 8 steps, from NV2ROUTE_HIST_RELAX to NV2ROUTE_WIRE_HIST_MODE.
+  void readSettingsGroup3c();
+  /// Reads settings group 3d: 6 steps, from NV2ROUTE_WIRE_HIST_STREAK to PD33ROUTE_AP.
+  void readSettingsGroup3d();
+  /// Reads settings group 3e: 2 steps, from PD39ROUTE_POWER_LAYERS to PD39ROUTE_TIMING_REF.
+  void readSettingsGroup3e();
+  /// Reads settings group 4: 16 steps, from PD39ROUTE_TIMING_LAYERS to PD39ROUTE_SKIP_GIANT.
+  void readSettingsGroup4();
+  /// Reads settings group 4a: 3 steps, from PD39ROUTE_TIMING_LAYERS to PD39ROUTE_TIMING_KMIN.
+  void readSettingsGroup4a();
+  /// Reads settings group 4b: 4 steps, from PD39ROUTE_TIMING_SCALE to PD33ROUTE_LA_COST.
+  void readSettingsGroup4b();
+  /// Reads settings group 4c: 4 steps, from PD34ROUTE_2D_COST to PD33ROUTE_VIA_DEMAND.
+  void readSettingsGroup4c();
+  /// Reads settings group 4d: 4 steps, from PD33ROUTE_LA_COST to PD35ROUTE_PATTERN3D.
+  void readSettingsGroup4d();
+  /// Reads settings group 4e: 1 step, PD39ROUTE_SKIP_GIANT.
+  void readSettingsGroup4e();
+  /// Reads settings group 5: 13 steps, from PD11ROUTE_PATTERN to PD9ROUTE_STOP_AT.
+  void readSettingsGroup5();
+  /// Reads settings group 5a: 3 steps, from PD11ROUTE_PATTERN to PD10ROUTE_PATTERN_FIRST.
+  void readSettingsGroup5a();
+  /// Reads settings group 5b: 3 steps, from PD39ROUTE_REGION_SPEC to PD9ROUTE_SLOW_PIECES.
+  void readSettingsGroup5b();
+  /// Reads settings group 5c: 2 steps, from PD39ROUTE_SEARCH_DUMP to PD39ROUTE_P3D_DUMP.
+  void readSettingsGroup5c();
+  /// Reads settings group 5d: 2 steps, from PD39ROUTE_LA_DUMP to PD39ROUTE_SLOW_PLATEAU.
+  void readSettingsGroup5d();
+  /// Reads settings group 5e: 3 steps, from PD39ROUTE_SLOW_CUT to PD9ROUTE_STOP_AT.
+  void readSettingsGroup5e();
+  /// Reads settings group 6: 10 steps, from PD16ROUTE_RECLAIM_RATIO to PD6ROUTE_PIECES.
+  void readSettingsGroup6();
+  /// Reads settings group 6a: 4 steps, from PD16ROUTE_RECLAIM_RATIO to PD39ROUTE_SKIP_GIANT.
+  void readSettingsGroup6a();
+  /// Reads settings group 6b: 3 steps, from PD39ROUTE_PRICE_SEED to PD7ROUTE_LA_PINS.
+  void readSettingsGroup6b();
+  /// Reads settings group 6c: 3 steps, from PD8ROUTE_REBUILD to PD6ROUTE_PIECES.
+  void readSettingsGroup6c();
+  /// Reads settings group 7: 12 steps, from PD22ROUTE_VCAP to PD39ROUTE_REGION_LAGRANGE.
+  void readSettingsGroup7();
+  /// Reads settings group 7a: 3 steps, from PD22ROUTE_VCAP to PD39ROUTE_REGION_WALL_H.
+  void readSettingsGroup7a();
+  /// Reads settings group 7b: 2 steps, from PD39ROUTE_REGION_DAMP to PD39ROUTE_REGION_COOLDOWN.
+  void readSettingsGroup7b();
+  /// Reads settings group 7c: 1 step, PD39ROUTE_REGION_BATCH.
+  void readSettingsGroup7c();
+  /// Reads settings group 7d: 4 steps, from PD39ROUTE_REGION_A1 to PD39ROUTE_REGION_WL_FLOOR.
+  void readSettingsGroup7d();
+  /// Reads settings group 7e: 2 steps, from PD39ROUTE_REGION_BOX_EVIDENCE to PD39ROUTE_REGION_LAGRANGE.
+  void readSettingsGroup7e();
+  /// Reads the settings of the exponential multipliers (Part 289).
+  void readSettingsExpMult();
+  /// Reads the settings under PD39ROUTE_REGION_BATCH.
+  void readRegionBatchChildren();
+  /// Prints the batched region stage's start-up trace.
+  void printRegionBatch(int B, int sp);
+  /// Reads settings group 8: 22 steps, from PD39ROUTE_REGION_OVER on.
+  void readSettingsGroup8();
+  /// Reads settings group 8a: 2 steps, from PD39ROUTE_REGION_OVER to PD39ROUTE_PORTFOLIO.
+  void readSettingsGroup8a();
+  /// Reads settings group 8b: 5 steps.
+  void readSettingsGroup8b();
+  /// Reads settings group 8c: 5 steps, the last PD38ROUTE_REGION_COST_REL.
+  void readSettingsGroup8c();
+  /// Reads settings group 8d: 4 steps, from PD16ROUTE_RECLAIM_RATIO on.
+  void readSettingsGroup8d();
+  /// Reads settings group 8e: 6 steps, from PD16ROUTE_RECLAIM to PD39ROUTE_FORCED_REPORT.
+  void readSettingsGroup8e();
+  /// Reads settings group 9: 4 steps, from PD39ROUTE_NET_TIMES on.
+  void readSettingsGroup9();
+  /// Reads and checks the inputs.
+  void readInputs();
+  /// Reads the ISPD 2024 / 2025 input; false if it could not.
+  bool readG24Input(bool settingsOk);
+  /// Reads the ISPD 2008 input (.gr); false if it could not.
+  bool readGrInput();
+  /// Reads the files the timing settings name.
+  void readTimingFiles();
+  /// Reads PD39ROUTE_TIMING_SLACK's file.
+  void readTimingSlackFile();
+  /// Classes the nets by timing slack.
+  void classifyTiming();
+  /// Scales the timing term's strength; worst: the worst slack.
+  void scaleTimingStrength(double &worst);
+  /// Reads the timing term's benefit weighting.
+  void readTimingBenefit();
+  /// Reads the timing multiplier of each net.
+  void readTimingMult();
+  /// Reads the timing rows, a whole layer row per net.
+  void readTimingRows();
+  /// Reads what the path-aware timing rows need.
+  void readTimingTree();
+  /// Reads the nets layer assignment (LA) takes first.
+  void readLaFirst();
+  /// Reads the power multiplier of each net.
+  void readPowerMult();
+  /// Builds the ISPD 2024 score model.
+  void buildG24ScoreModel();
+  /// Reads the extra inputs: price seed, pin reserve, 2D routes.
+  void readExtraInputs();
+  /// Opens the slow tier's task dump.
+  void openSlowTaskDump();
+  /// Routes in 2D, or reads 2D routes.
+  void routeTwoD();
+  /// Prints the fallback's report.
+  void printFallbackReport(const FallbackReport &fr);
+  /// Runs the reclaim fallback: paths A and B, the better kept.
+  void runReclaimFallback(RegionReport &regRep, RefineReport &refRep);
+  /// Runs the detour reclaim and the region stage.
+  void reclaimAndRegion(RegionReport &regRep);
+  /// Runs refinement, the tree rebuild and the wirelength (WL) recovery.
+  void refineRebuildWl(RefineReport &refRep);
+  /// Assigns the layers.
+  void assignLayers(ViaNegotiationReport &viaRep);
+  /// Writes the solution file.
+  void writeSolutionFile();
+  /// Writes the nets' times.
+  void writeNetTimes();
+  /// Reports the traces that show a mechanism acted.
+  void reportTraces();
+  /// Reports the routing rounds and refinement.
+  void reportRounds(const RefineReport &refRep);
+  /// Reports the via negotiation's overflow.
+  void reportVia(const ViaNegotiationReport &viaRep);
+  /// Reports every problem found; returns the exit status.
+  int report() const;
+  /// Does the routing work; returns the exit status.
+  int work();
 };
 
 inline void RouterRun::commandLine(int argc, char **argv) {

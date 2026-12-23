@@ -19,6 +19,7 @@
 
 namespace settings {
 
+/// The name of a setting's kind, as the messages give it.
 inline const char *kindName(Kind k) {
   switch (k) {
   case Kind::Flag: return "flag";

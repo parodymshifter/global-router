@@ -68,7 +68,7 @@ struct Graph {
     double cap;
   };
   std::vector<Edge> edges;
-  std::vector<std::vector<std::pair<int, int>>> adj; ///< adjacency: each node's neighbours, with the edge to each
+  std::vector<std::vector<std::pair<int, int>>> adj; ///< adj, the adjacency: each node's neighbours, with the edge to each
 };
 
 struct NetTerms {

@@ -467,7 +467,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
 
 /// A straight piece of a net: its direction, the row or column it lies in, and its two ends along it.
 struct ShiftRun {
-  bool horiz; ///< horizontal: whether it runs along a row
+  bool horiz; ///< horiz: whether it runs along a row
   int cross;  ///< the line it crosses at: its row (column)
   int lo, hi; ///< its two ends, lo and hi
 

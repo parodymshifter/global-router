@@ -140,7 +140,7 @@ struct TimingLayerModel {
   std::vector<float> slack;                 ///< slack per Design net (id order); NaN = no value
   std::vector<uint8_t> cls;                 ///< class (cls) per net: 0 (unclassed) .. 3 (most critical)
   double k[4] = {0, 0, 0, 0};               ///< strength k per class
-  std::vector<double> relR;                 ///< relative resistance per layer: R_l / max R
+  std::vector<double> relR;                 ///< rel: the relative resistance per layer: R_l / max R
   /// Part 133: PD39ROUTE_POWER_LAYERS -- every net's wire on layer l also
   /// pays kp x C_l / max C (switching power grows with wire capacitance;
   /// NanGate45's metal4-8 have the most, metal9-10 the least).
@@ -187,7 +187,7 @@ struct TimingLayerModel {
   // the wire-weighted mean, so the term's total pull is unchanged and lands on wire that switches (Part 245 A0: on
   // visible mempool_group 47% of signal wire is on nets that never switch). A net with its own row
   // (PD39ROUTE_TIMING_ROWS) keeps the row as given: its power part is the rows file's. Empty: off, byte-identical.
-  std::vector<float> pmult;       ///< power multiplier per net (empty: off)
+  std::vector<float> pmult;       ///< pmult: the power multiplier per net (empty: off)
   // Part 215: PD39ROUTE_TIMING_ROWS=<file> -- a listed net's whole bias row (one value per layer, timing and power
   // together) given outright, in place of its class's row and any multiplier: a delay model computed outside the
   // router (first use: Elmore with the driver's resistance) is scored without a rebuild. Empty: off.
@@ -537,7 +537,7 @@ struct TimingTree {
   struct Entry {
     double knet = 0, rdrv = 0;
     double pm = 1; ///< Part 245: pm, the net's power multiplier (PD39ROUTE_POWER_MULT; 1 when off)
-    uint32_t s0 = 0, s1 = 0; ///< its sinks, s0 to s1:, [s0, s1) in sinks
+    uint32_t s0 = 0, s1 = 0; ///< its sinks: [s0, s1) in sinks
   };
   double um = 0, kp = 0;
   std::vector<int32_t> of;        ///< of[net], per net: its entry, or -1

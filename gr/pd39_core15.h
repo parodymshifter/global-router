@@ -134,7 +134,7 @@ struct NetTree {
     int cross, lo, hi;
   };
   std::vector<Edge> edges;
-  std::vector<std::vector<int>> adj; ///< adjacency: node index -> incident edge indices
+  std::vector<std::vector<int>> adj; ///< adj, the adjacency: node index -> incident edge indices
 };
 
 /// Orders a layer-assignment tree's nodes breadth first from `root`: parent (-1 at the root), the edge's length and its index per

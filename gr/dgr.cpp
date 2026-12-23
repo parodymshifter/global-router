@@ -280,7 +280,7 @@ struct Settings {
   unsigned seed = 1;
 };
 
-// The value (v) and derivative (dv), f and f', of the overflow term, at x = (demand - capacity) / (track x scale).
+// fval: the value (v) and derivative (dv), f and f', of the overflow term, at x = (demand - capacity) / (track x scale).
 inline void fval(const std::string &f, double x, double &v, double &dv) {
   if (f == "relu") {
     v = x > 0 ? x : 0;
