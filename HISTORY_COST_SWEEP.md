@@ -22058,3 +22058,8 @@ All within what this machine varies by; no gain is claimed.
 record: router pd39 (/Users/bobboyd/Code/GlobalRouterTemp/p292/new/pd39) sha256 ec5a3000c3039612 built 2026-12-23 13:25:33; source 60e4b9e88654 uncommitted: gr/pd39_core02.h, gr/pd39_core05.h, gr/pd39_core06.h, gr/pd39_core08.h, gr/pd39_core11.h, gr/pd39_core15.h, gr/pd39_core16.h, gr/pd39_core19.h, gr/pd39_core20.h, gr/pd39_core21.h, gr/pd39_layer_ranges.h; sha256 8e401b65c226fe1b; config @gr/standard.env @gr/fast08.env @gr/speed08.env -> 51 settings sha256 6d461ac9e2658c18
 ```
 The old build: sha256 adbac1716d1037f0, compiled at 12:48 from the source committed as 60e4b9e, on the same settings.
+
+**Teamscale after the push** (`GlobalRouterRuns/p292_ten_functions/findings_after.json`, against the list at 60e4b9e): 4,322 -> 4,298 findings, none red.
+Long methods 391 -> 382, deep nesting 278 -> 256, clones still 4, and none of the new functions is long or deep. Over both Parts: 4,387 -> 4,298, long
+methods 401 -> 382, deep nesting 313 -> 256. Up: comments called unrelated 356 -> 369, on the new structs' members. Four of the new functions take more than
+7 parameters (`pickNodeStack` 10; `addStackDemand`, `prepareKeyNode` and `resolveKeyNode` 8).
