@@ -52,7 +52,6 @@ bool bidirMSMV(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp, 
   };
   double pS = inf, pT = -inf;
   bidirMSMVPart3(region, sources, sinks, haveT, haveS, pot, pS, pT);
-  const double off = pT - pS; // reduced cost of a path = its cost + off
   int same = -1; // a source tile that is a sink: the empty route, as the one-ended search finds at its first pop
   bidirMSMVPart4(region, sources, pf, pot, pS, same);
   auto nodeOf = [&](int i) {
@@ -70,23 +69,20 @@ bool bidirMSMV(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp, 
   }
   bidirMSMVPart5(region, sinks, pb, pot, pT);
   const bool growX0 = x0 > 0, growX1 = x1 < g.nx - 1, growY0 = y0 > 0, growY1 = y1 < g.ny - 1;
-  double mu = inf, minEdgeG = inf, topF = inf;
-  int meetF = -1, meetB = -1;
-  long long nf = 0, nb = 0;
-  const bool isH = lp.isH(0), isV = lp.isV(0);
-  bidirMSMVPart6(g, prices, region, x0, y0, x1, y1, inf, amount, pf, pb, pot, pS, pT, off, growX0, growX1, growY0, growY1, mu, minEdgeG, topF, meetF, meetB, nf, nb, isH, isV);
-  bidirMSMVPart7(nf, nb);
-  if (meetF < 0) {
+  BidirLoop<decltype(pot)> loop{g, prices, region, pot, pS, pT, x0, y0, x1, y1, amount, lp.isH(0), lp.isV(0)};
+  loop.run();
+  bidirMSMVPart7(loop.nf, loop.nb);
+  if (loop.meetF < 0) {
     return false;
   }
   std::vector<int> nodes;
-  bidirMSMVPart8(region, meetF, meetB, nodes);
+  bidirMSMVPart8(region, loop.meetF, loop.meetB, nodes);
   size_t end = nodes.size() - 1;
   bidirMSMVPart9(region, nodes, end);
   size_t begin = 0;
   bidirMSMVPart10(region, nodes, end, begin);
   std::vector<int> simple;
-  bidirMSMVPart11(region, result, foundCost, pS, nodeOf, growX0, growX1, growY0, growY1, mu, minEdgeG, topF, nodes, end, begin, simple);
+  bidirMSMVPart11(region, result, foundCost, pS, nodeOf, growX0, growX1, growY0, growY1, loop.mu, loop.minEdgeG, loop.topF, nodes, end, begin, simple);
   return true;
 }
 

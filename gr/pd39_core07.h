@@ -724,51 +724,64 @@ template <class T0, class T1, class T2, class T3, class T4> void forcedOverflowR
   }
 }
 
-// forcedOverflowReport, part 2: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5> void forcedOverflowReportPart2(T0 &g, T1 &T, T2 &tileExcess, T3 &label, T4 &hs, T5 &queue) {
-  for (size_t t0 = 0; t0 < T; ++t0) {
-    if (tileExcess[t0] == 0 || label[t0] >= 0) {
-      continue;
-    }
-    ForcedHotspot h;
-    h.x0 = h.x1 = static_cast<int>(t0 % g.nx);
-    h.y0 = h.y1 = static_cast<int>(t0 / g.nx);
-    const int id = static_cast<int>(hs.size());
-    queue.assign(1, t0);
-    label[t0] = id;
-    for (size_t q = 0; q < queue.size(); ++q) {
-      const int x = static_cast<int>(queue[q] % g.nx), y = static_cast<int>(queue[q] / g.nx);
-      const long long ex = tileExcess[queue[q]];
-      h.excess += ex;
-      if (ex > h.worst) {
-        h.worst = ex;
-        h.wx = x;
-        h.wy = y;
-      }
-      h.x0 = std::min(h.x0, x);
-      h.x1 = std::max(h.x1, x);
-      h.y0 = std::min(h.y0, y);
-      h.y1 = std::max(h.y1, y);
-      for (int dy = -2; dy <= 2; ++dy) {
-        for (int dx = -2; dx <= 2; ++dx) {
-          const int nx = x + dx, ny = y + dy;
-          if (nx < 0 || ny < 0 || nx >= g.nx || ny >= g.ny) {
-            continue;
-          }
-          const size_t t = static_cast<size_t>(ny) * g.nx + nx;
-          if (tileExcess[t] > 0 && label[t] < 0) {
-            label[t] = id;
-            queue.push_back(t);
-          }
-        }
+/// Adds one overflowed tile to a hotspot: its excess, its place in the box, and whether it is the worst so far.
+inline void addHotspotTile(ForcedHotspot &h, int x, int y, long long ex) {
+  h.excess += ex;
+  if (ex > h.worst) {
+    h.worst = ex;
+    h.wx = x;
+    h.wy = y;
+  }
+  h.x0 = std::min(h.x0, x);
+  h.x1 = std::max(h.x1, x);
+  h.y0 = std::min(h.y0, y);
+  h.y1 = std::max(h.y1, y);
+}
+
+/// Labels the unlabelled overflowed tiles within two of (x, y) and queues them.
+inline void queueHotspotNeighbours(const RoutingGrid &g, const std::vector<long long> &tileExcess, std::vector<int> &label,
+                                   std::vector<size_t> &queue, int x, int y, int id) {
+  for (int ny = std::max(0, y - 2); ny <= std::min(g.ny - 1, y + 2); ++ny) {
+    for (int nx = std::max(0, x - 2); nx <= std::min(g.nx - 1, x + 2); ++nx) {
+      const size_t t = static_cast<size_t>(ny) * g.nx + nx;
+      if (tileExcess[t] > 0 && label[t] < 0) {
+        label[t] = id;
+        queue.push_back(t);
       }
     }
-    h.excess /= 2; // each overflowed edge was counted at both of its tiles
-    hs.push_back(h);
+  }
+}
+
+/// The hotspot that holds tile t0: every overflowed tile reached from it in steps of at most two tiles.
+inline ForcedHotspot growHotspot(const RoutingGrid &g, const std::vector<long long> &tileExcess, std::vector<int> &label, size_t t0,
+                                 int id) {
+  ForcedHotspot h;
+  h.x0 = h.x1 = static_cast<int>(t0 % g.nx);
+  h.y0 = h.y1 = static_cast<int>(t0 / g.nx);
+  std::vector<size_t> queue(1, t0);
+  label[t0] = id;
+  for (size_t q = 0; q < queue.size(); ++q) {
+    const int x = static_cast<int>(queue[q] % g.nx), y = static_cast<int>(queue[q] / g.nx);
+    addHotspotTile(h, x, y, tileExcess[queue[q]]);
+    queueHotspotNeighbours(g, tileExcess, label, queue, x, y, id);
+  }
+  h.excess /= 2; // each overflowed edge was counted at both of its tiles
+  return h;
+}
+
+/// Every hotspot of the design, most excess first.
+inline std::vector<ForcedHotspot> findHotspots(const RoutingGrid &g, const std::vector<long long> &tileExcess) {
+  std::vector<int> label(tileExcess.size(), -1);
+  std::vector<ForcedHotspot> hs;
+  for (size_t t0 = 0; t0 < tileExcess.size(); ++t0) {
+    if (tileExcess[t0] != 0 && label[t0] < 0) {
+      hs.push_back(growHotspot(g, tileExcess, label, t0, static_cast<int>(hs.size())));
+    }
   }
   std::sort(hs.begin(), hs.end(), [](const ForcedHotspot &a, const ForcedHotspot &b) {
     return a.excess != b.excess ? a.excess > b.excess : (a.y0 != b.y0 ? a.y0 < b.y0 : a.x0 < b.x0);
   });
+  return hs;
 }
 
 // forcedOverflowReport, part 3: the next statements of the test

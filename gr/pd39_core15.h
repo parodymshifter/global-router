@@ -80,6 +80,24 @@ struct WirePrices {
         streakH(allocate ? g.hCount() : 0, 0), streakV(allocate ? g.vCount() : 0, 0) {}
 };
 
+/// updateWireHistory for the edges of one direction.
+inline void updateWireHistoryDir(std::vector<double> &hist, std::vector<uint8_t> &streak, OpStacks &ops,
+                                 const std::vector<int32_t> &usage, const std::vector<int> &cap, const HistGrowth &hg) {
+  for (size_t i = 0; i < usage.size(); ++i) {
+    if (usage[i] > cap[i]) {
+      streak[i] += streak[i] < 255 ? 1 : 0;
+      if (streak[i] >= hg.streakThreshold) {
+        growHistory(hist[i], ops, hg, i, usage[i], std::max(1, cap[i]));
+      }
+    } else {
+      streak[i] = 0;
+      if (hg.relaxEnabled) {
+        relaxHistory(hist[i], ops, i);
+      }
+    }
+  }
+}
+
 // Called once per round boundary, same discipline as updateViaHistory.
 // Deliberately no std::max(1, ...) clamp on the `usage > cap` trigger --
 // unlike viaCap (an internal heuristic that is never legitimately zero),
@@ -97,53 +115,9 @@ void updateWireHistory(const RoutingGrid &g, WirePrices &wp, const RealUsage &ru
   if (streakThreshold > 255) {
     fail("wire history streak threshold above 255 (1-byte streaks)");
   }
-  auto update = [&](std::vector<double> &hist, std::vector<uint8_t> &streak,
-                     OpStacks &histOps, const std::vector<int32_t> &usage,
-                     const std::vector<int> &cap) {
-    for (size_t idx = 0; idx < usage.size(); ++idx) {
-      long long u = usage[idx];
-      int c = cap[idx];
-      if (u > c) {
-        if (streak[idx] < 255) {
-          ++streak[idx];
-        }
-        if (streak[idx] < streakThreshold) {
-          continue;
-        }
-        double ratio = scaleByOverflow ? static_cast<double>(u) / std::max(1, c) : 1.0;
-        double before = hist[idx];
-        if (mode == HistMode::kAdditive) {
-          hist[idx] = std::min(kHistoryCap, hist[idx] + histStep * ratio);
-          if (relaxEnabled) {
-            histOps.push(idx, {hist[idx] - before, false});
-          }
-        } else if (mode == HistMode::kMultiplicative) {
-          hist[idx] = std::min(kHistoryCap, hist[idx] * (1.0 + (histFactor - 1.0) * ratio));
-          if (relaxEnabled) {
-            histOps.push(idx, {hist[idx] / before, true});
-          }
-        } else {
-          double effExponent =
-              ratioExponent + exponentEscalation * static_cast<double>(histOps.size(idx));
-          hist[idx] = std::min(
-              kHistoryCap,
-              hist[idx] * detmath::pow(static_cast<double>(u) / std::max(1, c), effExponent));
-          if (relaxEnabled) {
-            histOps.push(idx, {hist[idx] / before, true});
-          }
-        }
-      } else {
-        streak[idx] = 0;
-        if (relaxEnabled && !histOps.empty(idx)) {
-          HistOp op = histOps.pop(idx);
-          hist[idx] = op.multiplicative ? std::max(1.0, hist[idx] / op.amountOrFactor)
-                                         : std::max(1.0, hist[idx] - op.amountOrFactor);
-        }
-      }
-    }
-  };
-  update(wp.histH, wp.streakH, wp.histOpsH, ru.h, g.hcap);
-  update(wp.histV, wp.streakV, wp.histOpsV, ru.v, g.vcap);
+  const HistGrowth hg{histStep, mode, histFactor, streakThreshold, scaleByOverflow, relaxEnabled, ratioExponent, exponentEscalation};
+  updateWireHistoryDir(wp.histH, wp.streakH, wp.histOpsH, ru.h, g.hcap, hg);
+  updateWireHistoryDir(wp.histV, wp.streakV, wp.histOpsV, ru.v, g.vcap, hg);
 }
 
 // A net's real topology, reconstructed from rn.segs geometry rather than

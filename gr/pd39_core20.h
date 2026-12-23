@@ -54,7 +54,7 @@ static bool pattern3DNetShape(RoutedNet &rn, Pattern3DNetScratch &sc, int L, std
     sc.corners.insert(sc.corners.end(), c, c + n);
     sc.cornerBegin.push_back(static_cast<int>(sc.corners.size()));
   };
-  pattern3DNetPart9(sc, xOf, yOf, isKey, keyNode, pieceLen, pushAlt);
+  listPiecesAndShapes(sc, xOf, yOf, isKey, pieceLen, pushAlt);
   P = sc.pieceParent.size();
   if (P > 2000) {
     return false;

@@ -340,76 +340,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   }
 }
 
-// layerAssignDP, part 13: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17> void layerAssignDPPart13(T0 &t, T1 &edgeLayer, T2 &rootLayer, T3 &nodeStackRange, T4 &nthuCost, T5 &nodePinRange, T6 &n, T7 &laDumpThis, T8 &laDumpT0, T9 &L, T10 &kInf, T11 &wireCostForEdge, T12 &vdCache, T13 &vdTerm, T14 &vdCount, T15 &vdReady, T16 &vdFill, T17 &bestRootCost) {
-  if (laDumpThis) { // Part 263 (trace only): the instance, priced again from the same (unchanged) usage
-    const long long ns =
-        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - laDumpT0).count();
-    const int m = static_cast<int>(t.edges.size());
-    const double viaUnit = nthuCost ? (gScore.on ? gScore.unitVia : 1.0) : -1.0; // -1: usage-priced vias (not dumped)
-    std::vector<double> W(static_cast<size_t>(m) * L);
-    for (int e = 0; e < m; ++e) {
-      for (int l = 0; l < L; ++l) {
-        W[static_cast<size_t>(e) * L + l] = wireCostForEdge(e, l);
-      }
-    }
-    if (vdCache) {
-      for (int u = 0; u < n; ++u) {
-        if (!vdReady[u]) {
-          vdFill(u, t.nodes[u].x, t.nodes[u].y);
-        }
-      }
-    }
-    const long long k = gLaDump.written.fetch_add(1, std::memory_order_relaxed);
-    std::ofstream f(gLaDump.prefix + "." + std::to_string(k) + ".bin", std::ios::binary);
-    auto i32 = [&](int32_t v) { f.write(reinterpret_cast<const char *>(&v), sizeof v); };
-    auto f64 = [&](double v) { f.write(reinterpret_cast<const char *>(&v), sizeof v); };
-    i32(0x3144414C); // "LAD1"
-    i32(L);
-    i32(n);
-    i32(m);
-    i32((vdCache ? 1 : 0) | (nodePinRange ? 2 : 0));
-    f64(viaUnit);
-    f64(kInf);
-    for (int u = 0; u < n; ++u) {
-      i32(t.nodes[u].x);
-      i32(t.nodes[u].y);
-      i32(nodePinRange ? (*nodePinRange)[u].first : -1);
-      i32(nodePinRange ? (*nodePinRange)[u].second : -1);
-    }
-    for (int e = 0; e < m; ++e) {
-      i32(t.edges[e].a);
-      i32(t.edges[e].b);
-      i32(t.edges[e].horizontal ? 1 : 0);
-    }
-    for (double w : W) {
-      f64(w);
-    }
-    if (vdCache) {
-      for (int u = 0; u < n; ++u) {
-        for (int z = 0; z < L; ++z) {
-          const size_t slot = static_cast<size_t>(u) * L + z;
-          const int c = z == 0 ? 0 : vdCount[slot];
-          i32(c);
-          for (int j = 0; j < 2; ++j) {
-            f64(j < c ? vdTerm[slot][j].first : 0.0);
-            f64(j < c ? vdTerm[slot][j].second : 0.0);
-          }
-        }
-      }
-    }
-    i32(rootLayer);
-    f64(bestRootCost);
-    for (int e = 0; e < m; ++e) {
-      i32(edgeLayer[e]);
-    }
-    for (int u = 0; u < n; ++u) {
-      i32(nodeStackRange[u].first);
-      i32(nodeStackRange[u].second);
-    }
-    f.write(reinterpret_cast<const char *>(&ns), sizeof ns);
-  }
-}
+#include "pd39_la_dump.h" // Part 291: the instance dump
 
 bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
                     const std::vector<int> &viaCap, const RealLayerPlan &lp, int width,
@@ -481,7 +412,12 @@ bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
   layerAssignDPPart11(rootLayer, nodeStackRange, bestRootLayer, bestRootRange);
   std::vector<int> &stack = sc.stack;
   layerAssignDPPart12(t, edgeLayer, nodeStackRange, sc, parentEdge, childOfNode, L, rootChildren, bestRootChoice, stack);
-  layerAssignDPPart13(t, edgeLayer, rootLayer, nodeStackRange, nthuCost, nodePinRange, n, laDumpThis, laDumpT0, L, kInf, wireCostForEdge, vdCache, vdTerm, vdCount, vdReady, vdFill, bestRootCost);
+  if (laDumpThis) { // Part 263 (trace only)
+    const long long ns =
+        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - laDumpT0).count();
+    const double viaUnit = nthuCost ? (gScore.on ? gScore.unitVia : 1.0) : -1.0; // -1: usage-priced vias (not dumped)
+    laDumpInstance(t, edgeLayer, rootLayer, bestRootCost, nodeStackRange, nodePinRange, sc, L, kInf, viaUnit, vdCache, wireCostForEdge, vdFill, ns);
+  }
   return true;
 }
 

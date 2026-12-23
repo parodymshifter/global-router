@@ -201,13 +201,10 @@ struct TimingLayerModel {
   // Part 204's ceiling measured.
   double benefitG = 0, benefitM = 8, benefitP = 7, benefitRef = 0, benefitQ = -1;
   size_t benefitHi = 0, benefitLo = 0; // trace: nets at the upper / lower bound
-  void setBenefit() {
-    mult.clear();
-    benefitHi = benefitLo = 0;
-    if (!(benefitG > 0) || hpwl.size() != cls.size() || sinks.size() != cls.size()) {
-      return;
-    }
-    std::vector<double> w(cls.size(), 0.0), classed;
+
+  /// Part 205: each classed net's W = (wire + P x sinks) x sinks (0 for the others); the classed ones also in `classed`.
+  std::vector<double> benefitWeights(std::vector<double> &classed) const {
+    std::vector<double> w(cls.size(), 0.0);
     for (size_t i = 0; i < cls.size(); ++i) {
       if (cls[i] > 0) {
         const double sk = std::max(1.0f, sinks[i]);
@@ -215,51 +212,75 @@ struct TimingLayerModel {
         classed.push_back(w[i]);
       }
     }
+    return w;
+  }
+
+  /// The reference W at quantile benefitQ of the classed nets.
+  double benefitRefAtQuantile(std::vector<double> classed) const {
+    const size_t at = std::min(classed.size() - 1, static_cast<size_t>(benefitQ * static_cast<double>(classed.size())));
+    std::nth_element(classed.begin(), classed.begin() + static_cast<std::ptrdiff_t>(at), classed.end());
+    return classed[at] > 0 ? classed[at] : 1.0;
+  }
+
+  /// The classed nets' wire (HPWL + 1), each times its multiplier at reference W `ref`.
+  double benefitPull(const std::vector<double> &w, double ref) const {
+    double sum = 0;
+    for (size_t i = 0; i < cls.size(); ++i) {
+      if (cls[i] > 0) {
+        sum += std::min(benefitM, std::max(1.0 / benefitM, std::pow(w[i] / ref, benefitG))) * (hpwl[i] + 1.0);
+      }
+    }
+    return sum;
+  }
+
+  /// The reference W at which the mean multiplier, weighted by wire, is 1: bisection on its log (the mean falls as it rises).
+  double benefitRefAtMeanOne(const std::vector<double> &w, const std::vector<double> &classed) const {
+    double lo = std::log(*std::min_element(classed.begin(), classed.end()) / (benefitM * benefitM + 1.0) + 1e-300);
+    double hi = std::log(*std::max_element(classed.begin(), classed.end()) * (benefitM * benefitM + 1.0) + 1e-300);
+    double len = 0;
+    for (size_t i = 0; i < cls.size(); ++i) {
+      len += cls[i] > 0 ? hpwl[i] + 1.0 : 0.0;
+    }
+    for (int it = 0; it < 80; ++it) {
+      const double mid = 0.5 * (lo + hi);
+      (benefitPull(w, std::exp(mid)) > len ? lo : hi) = mid;
+    }
+    return std::exp(0.5 * (lo + hi));
+  }
+
+  /// Sets each classed net's multiplier from its W, held to [1 / M, M], and counts those at the bounds.
+  void setMultipliers(const std::vector<double> &w) {
+    mult.assign(cls.size(), 1.0f);
+    for (size_t i = 0; i < cls.size(); ++i) {
+      if (cls[i] <= 0) {
+        continue;
+      }
+      double m = std::pow(w[i] / benefitRef, benefitG);
+      if (m >= benefitM) {
+        m = benefitM;
+        ++benefitHi;
+      } else if (m <= 1.0 / benefitM) {
+        m = 1.0 / benefitM;
+        ++benefitLo;
+      }
+      mult[i] = static_cast<float>(m);
+    }
+  }
+
+  /// Part 205: the timing term's multiplier per net (empty when the setting is off or no net is classed).
+  void setBenefit() {
+    mult.clear();
+    benefitHi = benefitLo = 0;
+    if (!(benefitG > 0) || hpwl.size() != cls.size() || sinks.size() != cls.size()) {
+      return;
+    }
+    std::vector<double> classed;
+    const std::vector<double> w = benefitWeights(classed);
     if (classed.empty()) {
       return;
     }
-    auto multOf = [&](double wi, double ref) {
-      return std::min(benefitM, std::max(1.0 / benefitM, std::pow(wi / ref, benefitG)));
-    };
-    if (benefitQ >= 0) {
-      const size_t at = std::min(classed.size() - 1, static_cast<size_t>(benefitQ * static_cast<double>(classed.size())));
-      std::nth_element(classed.begin(), classed.begin() + static_cast<std::ptrdiff_t>(at), classed.end());
-      benefitRef = classed[at] > 0 ? classed[at] : 1.0;
-    } else { // the mean multiplier, weighted by wire (HPWL + 1), is 1: bisection on log W_ref (the mean falls as it rises)
-      double lo = std::log(*std::min_element(classed.begin(), classed.end()) / (benefitM * benefitM + 1.0) + 1e-300);
-      double hi = std::log(*std::max_element(classed.begin(), classed.end()) * (benefitM * benefitM + 1.0) + 1e-300);
-      double len = 0;
-      for (size_t i = 0; i < cls.size(); ++i) {
-        if (cls[i] > 0) {
-          len += hpwl[i] + 1.0;
-        }
-      }
-      for (int it = 0; it < 80; ++it) {
-        const double mid = 0.5 * (lo + hi), ref = std::exp(mid);
-        double sum = 0;
-        for (size_t i = 0; i < cls.size(); ++i) {
-          if (cls[i] > 0) {
-            sum += multOf(w[i], ref) * (hpwl[i] + 1.0);
-          }
-        }
-        (sum > len ? lo : hi) = mid;
-      }
-      benefitRef = std::exp(0.5 * (lo + hi));
-    }
-    mult.assign(cls.size(), 1.0f);
-    for (size_t i = 0; i < cls.size(); ++i) {
-      if (cls[i] > 0) {
-        double m = std::pow(w[i] / benefitRef, benefitG);
-        if (m >= benefitM) {
-          m = benefitM;
-          ++benefitHi;
-        } else if (m <= 1.0 / benefitM) {
-          m = 1.0 / benefitM;
-          ++benefitLo;
-        }
-        mult[i] = static_cast<float>(m);
-      }
-    }
+    benefitRef = benefitQ >= 0 ? benefitRefAtQuantile(classed) : benefitRefAtMeanOne(w, classed);
+    setMultipliers(w);
   }
   const double *biasFor(const Net *n) const {
     if (!on || !n || n->id < 0 || static_cast<size_t>(n->id) >= cls.size()) {

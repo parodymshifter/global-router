@@ -457,69 +457,88 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   }
 }
 
-// shiftLegalPiecesPart2CasePart6CasePart1Case, part 3: the U's tiles other than its two ends must not be on the net already
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15> void shiftLegalPiecesPart2CasePart6CasePart1CasePart3(T0 &g, T1 &usage, T2 &k, T3 &out, T4 &key, T5 &amount, T6 &ue, T7 &edgeOf, T8 &room, T9 &adj, T10 &shifted, T11 &piece, T12 &horiz, T13 &cross, T14 &lo, T15 &hi) {
-  for (int m = 1; m <= k && !shifted; ++m) {
-    for (int sgn : {1, -1}) {
-      const int off = sgn * m, c2 = cross + off;
-      if (c2 < 0 || c2 >= (horiz ? g.ny : g.nx)) {
-        continue;
-      }
-      std::vector<ShiftLegalPiecesUE> fresh;
-      auto jog = [&](int along) { // the edges from (along, cross) to (along, c2)
-        for (int c = std::min(cross, c2); c < std::max(cross, c2); ++c) {
-          fresh.push_back(horiz ? ShiftLegalPiecesUE{false, along, c} : ShiftLegalPiecesUE{true, c, along});
-        }
-      };
-      jog(lo);
-      for (int a = lo; a < hi; ++a) {
-        fresh.push_back(horiz ? ShiftLegalPiecesUE{true, a, c2} : ShiftLegalPiecesUE{false, c2, a});
-      }
-      jog(hi);
-      bool ok = true;
-      for (const ShiftLegalPiecesUE &u : fresh) {
-        ok = ok && room(u);
-      }
-      // the U's tiles other than its two ends must not be on the net already
-      const long long endA = horiz ? key(lo, cross) : key(cross, lo), endB = horiz ? key(hi, cross) : key(cross, hi);
-      for (const ShiftLegalPiecesUE &u : fresh) {
-        if (!ok) {
-          break;
-        }
-        for (long long tt : {key(u.x, u.y), u.h ? key(u.x + 1, u.y) : key(u.x, u.y + 1)}) {
-          if (tt != endA && tt != endB && adj.count(tt)) {
-            ok = false;
-            break;
-          }
-        }
-      }
-      if (!ok) {
-        continue;
-      }
-      for (int i : piece) {
-        (ue[i].h ? usage.h : usage.v)[edgeOf(ue[i])] -= amount;
-      }
-      for (const ShiftLegalPiecesUE &u : fresh) {
-        (u.h ? usage.h : usage.v)[edgeOf(u)] += amount;
-      }
-      std::vector<char> inPiece(ue.size(), 0);
-      for (int i : piece) {
-        inPiece[i] = 1;
-      }
-      std::vector<ShiftLegalPiecesUE> next;
-      for (size_t i = 0; i < ue.size(); ++i) {
-        if (!inPiece[i]) {
-          next.push_back(ue[i]);
-        }
-      }
-      next.insert(next.end(), fresh.begin(), fresh.end());
-      ue = std::move(next);
-      out.wireAdded += static_cast<long long>(fresh.size()) - static_cast<long long>(piece.size());
-      ++out.shifted;
-      shifted = true;
-      break;
+/// A straight piece of a net: its direction, the row or column it lies in, and its two ends along it.
+struct ShiftRun {
+  bool horiz;
+  int cross, lo, hi;
+
+  /// The edge from `a` to `a + 1` along the run's direction, in row (column) c.
+  ShiftLegalPiecesUE along(int a, int c) const { return horiz ? ShiftLegalPiecesUE{true, a, c} : ShiftLegalPiecesUE{false, c, a}; }
+  /// The edge from row (column) c to c + 1, at position a along the run.
+  ShiftLegalPiecesUE across(int a, int c) const { return horiz ? ShiftLegalPiecesUE{false, a, c} : ShiftLegalPiecesUE{true, c, a}; }
+};
+
+/// The U that takes the run to row (column) c2: a jog at each end and the run between them.
+inline std::vector<ShiftLegalPiecesUE> shiftDetour(const ShiftRun &run, int c2) {
+  std::vector<ShiftLegalPiecesUE> fresh;
+  auto jog = [&](int a) { // the edges from (a, cross) to (a, c2)
+    for (int c = std::min(run.cross, c2); c < std::max(run.cross, c2); ++c) {
+      fresh.push_back(run.across(a, c));
+    }
+  };
+  jog(run.lo);
+  for (int a = run.lo; a < run.hi; ++a) {
+    fresh.push_back(run.along(a, c2));
+  }
+  jog(run.hi);
+  return fresh;
+}
+
+/// Whether every edge of the U has room, and its tiles other than its two ends are not on the net already.
+template <class Key, class Room, class Adj>
+bool shiftDetourFits(const Key &key, const Room &room, const Adj &adj, const ShiftRun &run, const std::vector<ShiftLegalPiecesUE> &fresh) {
+  const long long endA = run.horiz ? key(run.lo, run.cross) : key(run.cross, run.lo);
+  const long long endB = run.horiz ? key(run.hi, run.cross) : key(run.cross, run.hi);
+  auto isFree = [&](long long t) { return t == endA || t == endB || !adj.count(t); };
+  return std::all_of(fresh.begin(), fresh.end(), room) &&
+         std::all_of(fresh.begin(), fresh.end(), [&](const ShiftLegalPiecesUE &u) {
+           return isFree(key(u.x, u.y)) && isFree(u.h ? key(u.x + 1, u.y) : key(u.x, u.y + 1));
+         });
+}
+
+/// Moves the net's usage from the piece to the U, and the net's edges with it.
+template <class EdgeOf>
+void commitShift(Usage &usage, const EdgeOf &edgeOf, int amount, std::vector<ShiftLegalPiecesUE> &ue, const std::vector<int> &piece,
+                 const std::vector<ShiftLegalPiecesUE> &fresh) {
+  std::vector<char> inPiece(ue.size(), 0);
+  for (int i : piece) {
+    (ue[i].h ? usage.h : usage.v)[edgeOf(ue[i])] -= amount;
+    inPiece[i] = 1;
+  }
+  for (const ShiftLegalPiecesUE &u : fresh) {
+    (u.h ? usage.h : usage.v)[edgeOf(u)] += amount;
+  }
+  std::vector<ShiftLegalPiecesUE> next;
+  for (size_t i = 0; i < ue.size(); ++i) {
+    if (!inPiece[i]) {
+      next.push_back(ue[i]);
     }
   }
+  next.insert(next.end(), fresh.begin(), fresh.end());
+  ue = std::move(next);
+}
+
+/// Moves a straight piece to the nearest row (column) within k that takes it; true when it moved.
+template <class Key, class EdgeOf, class Room, class Adj>
+bool shiftRunAside(const RoutingGrid &g, Usage &usage, int k, ShiftOutcome &out, const Key &key, int amount,
+                   std::vector<ShiftLegalPiecesUE> &ue, const EdgeOf &edgeOf, const Room &room, const Adj &adj,
+                   const std::vector<int> &piece, const ShiftRun &run) {
+  for (int m = 1; m <= k; ++m) {
+    for (int c2 : {run.cross + m, run.cross - m}) {
+      if (c2 < 0 || c2 >= (run.horiz ? g.ny : g.nx)) {
+        continue;
+      }
+      const std::vector<ShiftLegalPiecesUE> fresh = shiftDetour(run, c2);
+      if (!shiftDetourFits(key, room, adj, run, fresh)) {
+        continue;
+      }
+      commitShift(usage, edgeOf, amount, ue, piece, fresh);
+      out.wireAdded += static_cast<long long>(fresh.size()) - static_cast<long long>(piece.size());
+      ++out.shifted;
+      return true;
+    }
+  }
+  return false;
 }
 
 // shiftLegalPiecesPart2CasePart6CasePart1Case: the body of a loop of shiftLegalPiecesPart2CasePart6CasePart1.
@@ -539,7 +558,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   if (!straight || !hasTarget) {
     return;
   }
-  shiftLegalPiecesPart2CasePart6CasePart1CasePart3(g, usage, k, out, key, amount, ue, edgeOf, room, adj, shifted, piece, horiz, cross, lo, hi);
+  shifted = shiftRunAside(g, usage, k, out, key, amount, ue, edgeOf, room, adj, piece, ShiftRun{horiz, cross, lo, hi});
 }
 
 // shiftLegalPiecesPart2CasePart6Case, part 1: the U's tiles other than its two ends must not be on the net already

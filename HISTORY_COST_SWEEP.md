@@ -21952,3 +21952,51 @@ a temporary folder: 755 lets others read and run it, not change it. No change.
 Checks (`pd39h` against the build of bb4597c): no warnings; self-test text identical (993 lines); sanitizer self-test 0 reports; start-up output identical
 over 657 runs (all 198 settings, 69 of them refusals of a wrong word); `e2e_settings.py` 74 of 74; 2024 and 2025 routes `b054d5b1e7c63332` and
 `d59ca236977cfd80` as before; `dwalk` self-test text identical. The 2008 designs were not rerun: no routing code changed.
+
+## Part 291: the ten worst routing functions rewritten to the recommended limits, routes unchanged (2026-12-23)
+
+The user, 2026-12-23: rewrite the ten worst routing functions of `pd39route` (a one-time exception to the 2026-12-22 decision to leave existing code
+at the red bars). Chosen from Part 290's ranking (`GlobalRouterRuns/p290_clones/long_deep_ranking.tsv`: length over 30 and nesting over 3), leaving out
+the settings checks and the file readers, which are not routing code. Target: at most 30 source lines and nesting depth 3.
+
+| function before | lines, depth | now |
+|---|---|---|
+| `layerAssignDPPart13` (instance dump) | 67, 5 | `pd39_la_dump.h`: one function per block of the file |
+| `pattern3DNetPart9` | 66, 5 | `listPiecesAndShapes` and four helpers |
+| `shiftLegalPieces...Part3` | 60, 5 | `ShiftRun`, `shiftDetour`, `shiftDetourFits`, `commitShift`, `shiftRunAside` |
+| `rerouteNetPieces...Part9` | 54, 5 | `bestPatternPiece`, `patternPieceCost`, `candidateEdges`, `noteReadBox` |
+| `updateWireHistory` | 50, 5 | shares `growHistory` / `relaxHistory` with the 2D history |
+| `bidirMSMVPart6` | 72, 4 | `pd39_bidir.h`: `BidirLoop`, one set of steps for both directions |
+| `evictChains` | 68, 4 | `EvictIndex` and three helpers |
+| `forcedOverflowReportPart2` | 43, 5 | `findHotspots`, `growHotspot` and two helpers |
+| `pattern3DNetPart16...Part2` | 42, 5 | `solveAltLayers`, `stepToRun`, `cornerViaCost`, `storeAltLayers` |
+| `setBenefit` | 58, 4 | five helpers, one per step |
+
+The parts take real types where the types are fixed, in place of lists of template parameters. The floating-point expressions and the order of the
+searches' pushes and pops are as before. Sizes were checked with clang-tidy's `readability-function-size`, whose nesting count is one higher than
+Teamscale's (`updateHistoryDir` is its level 4 and was not in Teamscale's findings).
+
+**Checks** (old: 37d4033; `GlobalRouterRuns/p291_ten_functions/`): no warnings; self-test text identical (993 lines); sanitizer self-test 0 reports;
+`e2e_settings.py` 74 of 74; `settings_check.py` ok; routes as recorded: 2024 `b054d5b1e7c63332`, 2025 `d59ca236977cfd80`, adaptec1 with 0 and 3 slow
+rounds `c65d6989a8055a7d`, newblue1 `48b1b7fbdcb6a986`. The routes are byte-identical to ones already scored, so `eval2008.pl` was not run again.
+
+Several of the ten are off in the standard flows, so `diff.py` ran old against new on 46 small cases with them on: lateral shifts (up to 48 in a run),
+eviction chains (up to 8 kept), one- and two-ended search, the wire history's three modes, the timing benefit's two references (2025 ariane), the
+dumps and the overflow report. All 46 routes are identical, and 42 cases in everything compared. The other 4 are thread timing: three layer dumps
+number their files by thread (with every instance written, old and new hold the same set), and one search count varies under load in both
+builds (8 of 80 runs of the old, 10 of 80 of the new, all 160 routes identical).
+
+**Speed: no loss.** Old and new alternating, one router at a time, with desktop applications and a Time Machine backup running:
+
+| design | old, s | new, s |
+|---|---:|---:|
+| adaptec1 (slow tier off) | 140.9, 141.0 | 139.5, 139.0 |
+| newblue1 | 115.2, 136.6 | 114.3, 120.2 |
+
+The adaptec1 difference (1%) and the newblue1 one are within what such a machine varies by; no gain is claimed. 2024 and 2025 (four runs each, about 2.5 s) are level.
+
+`record:` lines of the timed builds (adaptec1 also with `VROUTE_SLOW_ROUNDS=0`); the new one was built from the working tree committed with this Part:
+```
+record: router pd39 (/Users/bobboyd/Code/GlobalRouterTemp/p291/new/pd39) sha256 cfce12c68351e50a built 2026-12-23 12:16:39; source 37d4033eb99b uncommitted: gr/pd39_bidir.h, gr/pd39_core01.h, gr/pd39_core03.h, gr/pd39_core04.h, gr/pd39_core05.h, gr/pd39_core06.h, gr/pd39_core07.h, gr/pd39_core08.h, gr/pd39_core14.h, gr/pd39_core15.h, gr/pd39_core16.h, gr/pd39_core17.h, gr/pd39_core18.h, gr/pd39_core19.h, gr/pd39_core20.h, gr/pd39_la_dump.h; sha256 90b6990655be2194; config @gr/standard.env @gr/fast08.env @gr/speed08.env -> 51 settings sha256 6d461ac9e2658c18
+record: router pd39 (/Users/bobboyd/Code/GlobalRouterTemp/p291/old/pd39) sha256 79245669ec1de424 built 2026-12-23 12:13:32; source 37d4033eb99b uncommitted: gr/pd39_bidir.h, gr/pd39_core01.h, gr/pd39_core03.h, gr/pd39_core04.h, gr/pd39_core05.h, gr/pd39_core06.h, gr/pd39_core07.h, gr/pd39_core08.h, gr/pd39_core14.h, gr/pd39_core15.h, gr/pd39_core16.h, gr/pd39_core17.h, gr/pd39_core18.h, gr/pd39_core19.h, gr/pd39_core20.h, gr/pd39_la_dump.h; sha256 90b6990655be2194; binary older than its source; config @gr/standard.env @gr/fast08.env @gr/speed08.env -> 51 settings sha256 6d461ac9e2658c18
+```

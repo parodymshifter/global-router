@@ -107,10 +107,7 @@ bool forcedOverflowReport(const Design &d, const std::vector<RoutedNet> &nets, i
   if (total == 0) {
     return false;
   }
-  std::vector<int> label(T, -1);
-  std::vector<ForcedHotspot> hs;
-  std::vector<size_t> queue;
-  forcedOverflowReportPart2(g, T, tileExcess, label, hs, queue);
+  std::vector<ForcedHotspot> hs = findHotspots(g, tileExcess);
   const auto t0 = std::chrono::steady_clock::now();
   forcedOverflowReportPart3(maxSide, maxHotspots, total, nEdges, hs);
   std::vector<cut::Rect> packedAll;

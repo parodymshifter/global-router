@@ -737,71 +737,89 @@ template <class T0, class T1> void pattern3DNetPart8(T0 &sc, T1 &pieceLen) {
   sc.corners.clear();
 }
 
-// pattern3DNet, part 9: current shape: corners of the path
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void pattern3DNetPart9(T0 &sc, T1 &xOf, T2 &yOf, T3 &isKey, T4 &keyNode, T5 &pieceLen, T6 &pushAlt) {
-  using namespace p3d;
-  for (size_t ki = 0; ki < sc.keys.size(); ++ki) {
+/// Follows the tree from node u by its child c to the next key node, listing the tiles in sc.path; returns that key node.
+template <class XOf, class YOf, class IsKey>
+int walkToKeyNode(Pattern3DNetScratch &sc, const XOf &xOf, const YOf &yOf, const IsKey &isKey, int u, int c) {
+  sc.path.assign(1, Point{xOf(sc.nodeKey[u]), yOf(sc.nodeKey[u])});
+  int w = c;
+  while (true) {
+    sc.path.push_back({xOf(sc.nodeKey[w]), yOf(sc.nodeKey[w])});
+    if (isKey(w)) {
+      return w;
+    }
+    int nxt = -1;
+    for (int b = sc.kidStart[w]; b < sc.kidStart[w + 1]; ++b) {
+      if (!sc.dead[sc.kid[b]]) {
+        nxt = sc.kid[b];
+      }
+    }
+    w = nxt;
+  }
+}
+
+/// The key index of node w, given one if it has none yet.
+inline int keyIndexOf(Pattern3DNetScratch &sc, int w) {
+  if (sc.keyIdx[w] < 0) {
+    sc.keyIdx[w] = static_cast<int>(sc.keys.size());
+    sc.keys.push_back(sc.nodeKey[w]);
+    sc.keyNode.push_back(w);
+  }
+  return sc.keyIdx[w];
+}
+
+/// The corners of sc.path, its two ends included, in sc.cur.
+inline void cornersOfPath(Pattern3DNetScratch &sc) {
+  sc.cur.assign(1, sc.path.front());
+  for (size_t i = 1; i + 1 < sc.path.size(); ++i) {
+    const bool hPrev = sc.path[i].y == sc.path[i - 1].y, hNext = sc.path[i + 1].y == sc.path[i].y;
+    if (hPrev != hNext) {
+      sc.cur.push_back(sc.path[i]);
+    }
+  }
+  sc.cur.push_back(sc.path.back());
+}
+
+/// Offers the piece's other shapes: the straight run when its ends are aligned, else the L shapes it does not have already.
+template <class PushAlt> void pushOtherShapes(const Pattern3DNetScratch &sc, const PushAlt &pushAlt) {
+  const Point pa = sc.path.front(), pb = sc.path.back();
+  if (pa.x == pb.x || pa.y == pb.y) {
+    if (sc.cur.size() > 2) {
+      const Point st[2] = {pa, pb}; // aligned ends, a bent route: the straight run
+      pushAlt(st, 2);
+    }
+    return;
+  }
+  const Point l1[3] = {pa, {pb.x, pa.y}, pb}; // horizontal first
+  const Point l2[3] = {pa, {pa.x, pb.y}, pb}; // vertical first
+  for (const Point *al : {l1, l2}) {
+    const bool same = sc.cur.size() == 3 && std::equal(al, al + 3, sc.cur.begin(), [](const Point &a, const Point &b) {
+      return a.x == b.x && a.y == b.y;
+    });
+    if (!same) {
+      pushAlt(al, 3);
+    }
+  }
+}
+
+/// pattern3DNet: cuts the tree into pieces between key nodes, each with its present shape and its alternative ones.
+template <class XOf, class YOf, class IsKey, class PushAlt>
+void listPiecesAndShapes(Pattern3DNetScratch &sc, const XOf &xOf, const YOf &yOf, const IsKey &isKey, std::vector<int> &pieceLen,
+                         const PushAlt &pushAlt) {
+  for (size_t ki = 0; ki < sc.keys.size(); ++ki) { // grows while it runs: a piece's far end is a new key
     sc.pieceBegin.push_back(static_cast<int>(sc.pieceParent.size()));
-    int u = keyNode[ki];
+    const int u = sc.keyNode[ki];
     for (int a = sc.kidStart[u]; a < sc.kidStart[u + 1]; ++a) {
-      int c = sc.kid[a];
+      const int c = sc.kid[a];
       if (sc.dead[c]) {
         continue;
       }
-      sc.path.assign(1, Point{xOf(sc.nodeKey[u]), yOf(sc.nodeKey[u])});
-      int w = c;
-      while (true) {
-        sc.path.push_back({xOf(sc.nodeKey[w]), yOf(sc.nodeKey[w])});
-        if (isKey(w)) {
-          break;
-        }
-        int nxt = -1;
-        for (int b = sc.kidStart[w]; b < sc.kidStart[w + 1]; ++b) {
-          if (!sc.dead[sc.kid[b]]) {
-            nxt = sc.kid[b];
-          }
-        }
-        w = nxt;
-      }
-      int vi;
-      if (sc.keyIdx[w] < 0) {
-        vi = static_cast<int>(sc.keys.size());
-        sc.keyIdx[w] = vi;
-        sc.keys.push_back(sc.nodeKey[w]);
-        keyNode.push_back(w);
-      } else {
-        vi = sc.keyIdx[w];
-      }
+      const int w = walkToKeyNode(sc, xOf, yOf, isKey, u, c);
       sc.pieceParent.push_back(static_cast<int>(ki));
-      sc.pieceChild.push_back(vi);
+      sc.pieceChild.push_back(keyIndexOf(sc, w));
       pieceLen.push_back(static_cast<int>(sc.path.size()) - 1);
-      // current shape: corners of the path
-      sc.cur.assign(1, sc.path.front());
-      for (size_t i = 1; i + 1 < sc.path.size(); ++i) {
-        bool hPrev = sc.path[i].y == sc.path[i - 1].y, hNext = sc.path[i + 1].y == sc.path[i].y;
-        if (hPrev != hNext) {
-          sc.cur.push_back(sc.path[i]);
-        }
-      }
-      sc.cur.push_back(sc.path.back());
+      cornersOfPath(sc);
       pushAlt(sc.cur.data(), sc.cur.size());
-      Point pa = sc.path.front(), pb = sc.path.back();
-      if ((pa.x == pb.x || pa.y == pb.y) && sc.cur.size() > 2) {
-        Point st[2] = {pa, pb}; // aligned ends, a bent route: the straight run
-        pushAlt(st, 2);
-      } else if (pa.x != pb.x && pa.y != pb.y) {
-        Point l1[3] = {pa, {pb.x, pa.y}, pb}; // horizontal first
-        Point l2[3] = {pa, {pa.x, pb.y}, pb}; // vertical first
-        for (const Point *al : {l1, l2}) {
-          bool same = sc.cur.size() == 3;
-          for (size_t i = 0; same && i < 3; ++i) {
-            same = al[i].x == sc.cur[i].x && al[i].y == sc.cur[i].y;
-          }
-          if (!same) {
-            pushAlt(al, 3);
-          }
-        }
-      }
+      pushOtherShapes(sc, pushAlt);
       sc.altBegin.push_back(static_cast<int>(sc.cornerBegin.size()) - 1);
     }
     sc.pieceEnd.push_back(static_cast<int>(sc.pieceParent.size()));

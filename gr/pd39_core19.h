@@ -267,9 +267,52 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   }
 }
 
-// pattern3DNetPart16CasePart3Case, part 2: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5> void pattern3DNetPart16CasePart3CasePart2(T0 &L, T1 &kInf, T2 &sc, T3 &R, T4 &ah, T5 &alay) {
-  using namespace p3d;
+/// The vias of the corner before run r, from layer la to lb: their own cost and the demand at the layers between.
+GR_INLINE inline double cornerViaCost(const Pattern3DNetScratch &sc, int L, size_t r, double base, int la, int lb) {
+  double c = base + sc.rc[r * L + lb] + p3d::viaUnit() * std::abs(la - lb);
+  for (int z = std::max(std::min(la, lb) + 1, 1); z < std::max(la, lb); ++z) {
+    c += sc.cornerVd[r * L + z];
+  }
+  return c;
+}
+
+/// One step of the program: the least cost of having run r on each layer (sc.nxtD), from run r - 1's (sc.curD).
+GR_INLINE inline void stepToRun(Pattern3DNetScratch &sc, int L, double kInf, size_t r) {
+  sc.nxtD.assign(L, kInf);
+  for (int la = 0; la < L; ++la) {
+    if (sc.curD[la] >= kInf) {
+      continue;
+    }
+    for (int lb = 0; lb < L; ++lb) {
+      if (sc.rc[r * L + lb] >= kInf) {
+        continue;
+      }
+      const double c = cornerViaCost(sc, L, r, sc.curD[la], la, lb);
+      if (c < sc.nxtD[lb]) {
+        sc.nxtD[lb] = c;
+        sc.from[r * L + lb] = la;
+      }
+    }
+  }
+}
+
+/// Stores the costs of an alternative whose first run is on layer lf, one per last layer, and every run's layer.
+GR_INLINE inline void storeAltLayers(const Pattern3DNetScratch &sc, int L, double kInf, size_t R, int lf, double *ah, int *alay) {
+  for (int ll = 0; ll < L; ++ll) {
+    if (sc.curD[ll] >= kInf) {
+      continue;
+    }
+    ah[lf * L + ll] = sc.curD[ll];
+    int *lay = &alay[static_cast<size_t>(lf * L + ll) * R];
+    lay[R - 1] = ll;
+    for (size_t r = R - 1; r > 0; --r) {
+      lay[r - 1] = sc.from[r * L + lay[r]];
+    }
+  }
+}
+
+/// An alternative's least cost for each first and last layer (ah), and the layers of its R runs (alay).
+inline void solveAltLayers(Pattern3DNetScratch &sc, int L, double kInf, size_t R, double *ah, int *alay) {
   for (int lf = 0; lf < L; ++lf) {
     if (sc.rc[lf] >= kInf) {
       continue;
@@ -278,38 +321,10 @@ template <class T0, class T1, class T2, class T3, class T4, class T5> void patte
     sc.from.assign(R * L, -1);
     sc.curD[lf] = sc.rc[lf];
     for (size_t r = 1; r < R; ++r) {
-      sc.nxtD.assign(L, kInf);
-      for (int la = 0; la < L; ++la) {
-        if (sc.curD[la] >= kInf) {
-          continue;
-        }
-        for (int lb = 0; lb < L; ++lb) {
-          if (sc.rc[r * L + lb] >= kInf) {
-            continue;
-          }
-          double c = sc.curD[la] + sc.rc[r * L + lb] + viaUnit() * std::abs(la - lb);
-          for (int z = std::max(std::min(la, lb) + 1, 1); z < std::max(la, lb); ++z) {
-            c += sc.cornerVd[r * L + z];
-          }
-          if (c < sc.nxtD[lb]) {
-            sc.nxtD[lb] = c;
-            sc.from[r * L + lb] = la;
-          }
-        }
-      }
+      stepToRun(sc, L, kInf, r);
       sc.curD.swap(sc.nxtD);
     }
-    for (int ll = 0; ll < L; ++ll) {
-      if (sc.curD[ll] >= kInf) {
-        continue;
-      }
-      ah[lf * L + ll] = sc.curD[ll];
-      int *lay = &alay[static_cast<size_t>(lf * L + ll) * R];
-      lay[R - 1] = ll;
-      for (size_t r = R - 1; r > 0; --r) {
-        lay[r - 1] = sc.from[r * L + lay[r]];
-      }
-    }
+    storeAltLayers(sc, L, kInf, R, lf, ah, alay);
   }
 }
 
@@ -340,7 +355,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   pattern3DNetPart16CasePart3CasePart1(g, ru, L, kInf, sc, p3dDumpThis, dumpOff, dumpRc, dumpVd, width, candidates, viaDemandRow, a, al, R);
   double *ah = &sc.altH[static_cast<size_t>(a) * L * L];
   int *alay = &sc.altLay[sc.layOff[a]];
-  pattern3DNetPart16CasePart3CasePart2(L, kInf, sc, R, ah, alay);
+  solveAltLayers(sc, L, kInf, R, ah, alay);
   const int ai = a - sc.altBegin[p];
   pattern3DNetPart16CasePart3CasePart3(L, kInf, sc, k, p, ah, ai);
 }

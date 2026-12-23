@@ -897,9 +897,7 @@ struct HistGrowth {
 };
 
 /// Grows an overflowed edge's history by one round, and records what was applied when relaxation can undo it.
-template <bool kH> void growHistory(Prices &pr, const HistGrowth &hg, size_t i, int use, int cap) {
-  double &hist = byDir<kH>(pr.histH, pr.histV)[i];
-  OpStacks &ops = byDir<kH>(pr.histOpsH, pr.histOpsV);
+inline void growHistory(double &hist, OpStacks &ops, const HistGrowth &hg, size_t i, int use, int cap) {
   const double ratio = hg.scaleByOverflow ? static_cast<double>(use) / cap : 1.0;
   const double before = hist;
   if (hg.mode == HistMode::kAdditive) {
@@ -917,12 +915,10 @@ template <bool kH> void growHistory(Prices &pr, const HistGrowth &hg, size_t i, 
 }
 
 /// Undoes the last growth of an edge that is no longer overflowed.
-template <bool kH> void relaxHistory(Prices &pr, size_t i) {
-  OpStacks &ops = byDir<kH>(pr.histOpsH, pr.histOpsV);
+inline void relaxHistory(double &hist, OpStacks &ops, size_t i) {
   if (ops.empty(i)) {
     return;
   }
-  double &hist = byDir<kH>(pr.histH, pr.histV)[i];
   const HistOp op = ops.pop(i);
   hist = std::max(1.0, op.multiplicative ? hist / op.amountOrFactor : hist - op.amountOrFactor);
 }
@@ -931,18 +927,20 @@ template <bool kH> void relaxHistory(Prices &pr, size_t i) {
 template <bool kH> void updateHistoryDir(Prices &pr, const Usage &u, const HistGrowth &hg) {
   const std::vector<int> &use = byDir<kH>(u.h, u.v), &cap = byDir<kH>(u.capH, u.capV);
   std::vector<int> &streak = byDir<kH>(pr.streakH, pr.streakV);
+  std::vector<double> &hist = byDir<kH>(pr.histH, pr.histV);
+  OpStacks &ops = byDir<kH>(pr.histOpsH, pr.histOpsV);
   for (size_t i = 0; i < use.size(); ++i) {
     if (cap[i] <= 0) {
       continue;
     }
     if (use[i] > cap[i]) {
       if (++streak[i] >= hg.streakThreshold) {
-        growHistory<kH>(pr, hg, i, use[i], cap[i]);
+        growHistory(hist[i], ops, hg, i, use[i], cap[i]);
       }
     } else {
       streak[i] = 0;
       if (hg.relaxEnabled) {
-        relaxHistory<kH>(pr, i);
+        relaxHistory(hist[i], ops, i);
       }
     }
   }

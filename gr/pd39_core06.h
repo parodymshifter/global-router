@@ -47,62 +47,39 @@ template <class T0, class T1, class T2, class T3> void evictChainsPart5(T0 &g, T
   out.after = totalOverflow(g, usage);
 }
 
-EvictOutcome evictChains(const RoutingGrid &g, Usage &usage, Prices &prices, LayerPlan &lp, SearchRegion &region,
-                         std::vector<RoutedNet> &nets, int maxNets, int margin, int maxBlockers) {
-  EvictOutcome out;
-  evictChainsPart1(g, usage, out);
-  if (out.before <= 0 || maxNets <= 0) {
-    return out;
-  }
-  std::vector<std::vector<int>> onH(usage.h.size()), onV(usage.v.size());
-  auto forEdges = [&](const std::vector<ChargeRecord> &cs, auto &&f) {
-    for (const ChargeRecord &c : cs) {
-      if (c.horizontal) {
-        for (int x = c.a; x < c.b; ++x) {
-          f(true, g.hIndex(x, c.cross, c.layer));
-        }
-      } else {
-        for (int y = c.a; y < c.b; ++y) {
-          f(false, g.vIndex(c.cross, y, c.layer));
-        }
-      }
+/// Calls f(horizontal, edge index) for every tile edge the charges cover.
+template <class F> void forChargedEdges(const RoutingGrid &g, const std::vector<ChargeRecord> &cs, F &&f) {
+  for (const ChargeRecord &c : cs) {
+    for (int t = c.a; t < c.b; ++t) {
+      f(c.horizontal, c.horizontal ? g.hIndex(t, c.cross, c.layer) : g.vIndex(c.cross, t, c.layer));
     }
-  };
-  auto indexAdd = [&](int id) {
-    forEdges(nets[static_cast<size_t>(id)].charges, [&](bool h, size_t e) { (h ? onH : onV)[e].push_back(id); });
-  };
-  auto indexRemove = [&](int id) {
-    forEdges(nets[static_cast<size_t>(id)].charges, [&](bool h, size_t e) {
+  }
+}
+
+/// Which nets lie on each tile edge, kept up to date as chains move them.
+struct EvictIndex {
+  const RoutingGrid &g;
+  std::vector<RoutedNet> &nets;
+  std::vector<std::vector<int>> onH, onV;
+
+  /// Enters a net on the edges it is charged for.
+  void add(int id) {
+    forChargedEdges(g, nets[static_cast<size_t>(id)].charges, [&](bool h, size_t e) { (h ? onH : onV)[e].push_back(id); });
+  }
+  /// Takes a net off the edges it is charged for.
+  void remove(int id) {
+    forChargedEdges(g, nets[static_cast<size_t>(id)].charges, [&](bool h, size_t e) {
       std::vector<int> &l = (h ? onH : onV)[e];
-      auto it = std::find(l.begin(), l.end(), id);
+      const auto it = std::find(l.begin(), l.end(), id);
       if (it != l.end()) {
         l.erase(it);
       }
     });
-  };
-  evictChainsPart2(nets, indexAdd);
-  auto bboxOf = [&](const RoutedNet &rn) {
-    int x0 = rn.pts[0].x, x1 = x0, y0 = rn.pts[0].y, y1 = y0;
-    for (const Point &p : rn.pts) {
-      x0 = std::min(x0, p.x);
-      x1 = std::max(x1, p.x);
-      y0 = std::min(y0, p.y);
-      y1 = std::max(y1, p.y);
-    }
-    return (x1 - x0) + (y1 - y0);
-  };
-  auto wireOf = [&](const std::vector<ChargeRecord> &cs) {
-    long long w = 0;
-    for (const ChargeRecord &c : cs) {
-      w += c.b - c.a;
-    }
-    return w;
-  };
-  std::vector<std::tuple<long long, int, int>> cand; // (-overflow, bbox, id)
-  evictChainsPart3(g, usage, nets, maxNets, bboxOf, cand);
-  auto putBack = [&](const EvictChainsSaved &s) {
+  }
+  /// Puts a net back on the route it had, its usage with it.
+  void putBack(Usage &usage, const EvictChainsSaved &s) {
     RoutedNet &rn = nets[static_cast<size_t>(s.id)];
-    indexRemove(s.id);
+    remove(s.id);
     for (const ChargeRecord &c : rn.charges) {
       undoCharge(g, usage, c);
     }
@@ -111,10 +88,44 @@ EvictOutcome evictChains(const RoutingGrid &g, Usage &usage, Prices &prices, Lay
     for (const ChargeRecord &c : rn.charges) {
       addCharge2D(g, usage, c);
     }
-    indexAdd(s.id);
-  };
+    add(s.id);
+  }
+};
+
+/// Half the perimeter of the box around a net's pins.
+inline int pinBoxHalfPerimeter(const RoutedNet &rn) {
+  int x0 = rn.pts[0].x, x1 = x0, y0 = rn.pts[0].y, y1 = y0;
+  for (const Point &p : rn.pts) {
+    x0 = std::min(x0, p.x);
+    x1 = std::max(x1, p.x);
+    y0 = std::min(y0, p.y);
+    y1 = std::max(y1, p.y);
+  }
+  return (x1 - x0) + (y1 - y0);
+}
+
+/// The wire the charges cover, in tile edges.
+inline long long chargedWire(const std::vector<ChargeRecord> &cs) {
+  return std::accumulate(cs.begin(), cs.end(), 0LL, [](long long w, const ChargeRecord &c) { return w + (c.b - c.a); });
+}
+
+EvictOutcome evictChains(const RoutingGrid &g, Usage &usage, Prices &prices, LayerPlan &lp, SearchRegion &region,
+                         std::vector<RoutedNet> &nets, int maxNets, int margin, int maxBlockers) {
+  EvictOutcome out;
+  evictChainsPart1(g, usage, out);
+  if (out.before <= 0 || maxNets <= 0) {
+    return out;
+  }
+  EvictIndex index{g, nets, std::vector<std::vector<int>>(usage.h.size()), std::vector<std::vector<int>>(usage.v.size())};
+  auto forEdges = [&](const std::vector<ChargeRecord> &cs, auto &&f) { forChargedEdges(g, cs, f); };
+  auto indexAdd = [&](int id) { index.add(id); };
+  auto indexRemove = [&](int id) { index.remove(id); };
+  auto putBack = [&](const EvictChainsSaved &s) { index.putBack(usage, s); };
+  evictChainsPart2(nets, indexAdd);
+  std::vector<std::tuple<long long, int, int>> cand; // (-overflow, bbox, id)
+  evictChainsPart3(g, usage, nets, maxNets, pinBoxHalfPerimeter, cand);
   const Usage *const liveBefore = gLiveOverride;
-  evictChainsPart4(g, usage, prices, lp, region, nets, margin, maxBlockers, out, onH, onV, forEdges, indexAdd, indexRemove, bboxOf, wireOf, cand, putBack, liveBefore);
+  evictChainsPart4(g, usage, prices, lp, region, nets, margin, maxBlockers, out, index.onH, index.onV, forEdges, indexAdd, indexRemove, pinBoxHalfPerimeter, chargedWire, cand, putBack, liveBefore);
   evictChainsPart5(g, usage, out, liveBefore);
   return out;
 }

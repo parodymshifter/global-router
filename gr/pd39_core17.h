@@ -123,62 +123,63 @@ bool tileInBox(const TileBox *box, int x, int y);
 
 #include "pd39_pieces.h"
 
-// rerouteNetPiecesPart6Case, part 9: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T7, class T8, class T9, class T10, class T11> void rerouteNetPiecesPart6CasePart9(T0 &g, T1 &usage, T2 &prices, T3 &st, T4 &amount, T7 &endA, T8 &endB, T9 &seenT, T10 &fresh, T11 &patterned) {
-  if (patternFirst) {
-    Point pa = tileOf(endA);
-    Point pb = tileOf(endB);
-    if (gReadTiles) { // Part 236: the L / Z candidates lie in the ends' bounding box
-      for (int y = std::min(pa.y, pb.y); y <= std::max(pa.y, pb.y); ++y) {
-        for (int x = std::min(pa.x, pb.x); x <= std::max(pa.x, pb.x); ++x) {
-          gReadTiles->push_back(y * gReadNx + x);
-        }
-      }
-    }
-    double bestCost = std::numeric_limits<double>::infinity();
-    std::vector<UnitEdge> best;
-    for (const Candidate &cand : generateCandidates(pa, pb)) {
-      std::vector<UnitEdge> edges;
-      for (const Leg &leg : cand) {
-        for (int c = leg.a; c < leg.b; ++c) {
-          edges.push_back(leg.horizontal ? UnitEdge{true, c, leg.cross} : UnitEdge{false, leg.cross, c});
-        }
-      }
-      bool fits = true;
-      double cost = 0;
-      for (const UnitEdge &u : edges) {
-        size_t i = u.h ? g.hIndex(u.x, u.y, 0) : g.vIndex(u.x, u.y, 0);
-        long long room = u.h ? usage.capH[i] - usage.h[i] : usage.capV[i] - usage.v[i];
-        if (room < amount) {
-          fits = false;
-          break;
-        }
-        const auto [ka, kb] = endKeys(u);
-        for (long long k : {ka, kb}) {
-          if (k != endA && k != endB && seenT.count(k)) {
-            fits = false;
-            break;
-          }
-        }
-        if (!fits) {
-          break;
-        }
-        cost += u.h ? wireCostH(prices, i, amount) : wireCostV(prices, i, amount);
-      }
-      if (fits && cost < bestCost) {
-        bestCost = cost;
-        best = std::move(edges);
-      }
-    }
-    if (!best.empty()) {
-      fresh = std::move(best);
-      patterned = true;
-      ++st.patterned;
-      if (!gA1Dry) {
-        ++patternedTotal;
-      }
+/// Part 236: notes the tiles the L / Z candidates can read: the ends' bounding box.
+inline void noteReadBox(const Point &pa, const Point &pb) {
+  for (int y = std::min(pa.y, pb.y); y <= std::max(pa.y, pb.y); ++y) {
+    for (int x = std::min(pa.x, pb.x); x <= std::max(pa.x, pb.x); ++x) {
+      gReadTiles->push_back(y * gReadNx + x);
     }
   }
+}
+
+/// A candidate route's legs as unit edges.
+inline std::vector<UnitEdge> candidateEdges(const Candidate &cand) {
+  std::vector<UnitEdge> edges;
+  for (const Leg &leg : cand) {
+    for (int c = leg.a; c < leg.b; ++c) {
+      edges.push_back(leg.horizontal ? UnitEdge{true, c, leg.cross} : UnitEdge{false, leg.cross, c});
+    }
+  }
+  return edges;
+}
+
+/// The cost of a piece's new edges; infinity when one has no room or meets the rest of the net (`tiles`) between the ends.
+template <class Tiles>
+double patternPieceCost(const RoutingGrid &g, const Usage &usage, const Prices &prices, int amount, long long endA, long long endB,
+                        const Tiles &tiles, const std::vector<UnitEdge> &edges) {
+  auto onNet = [&](long long k) { return k != endA && k != endB && tiles.count(k); };
+  double cost = 0;
+  for (const UnitEdge &u : edges) {
+    const size_t i = u.h ? g.hIndex(u.x, u.y, 0) : g.vIndex(u.x, u.y, 0);
+    const long long room = u.h ? usage.capH[i] - usage.h[i] : usage.capV[i] - usage.v[i];
+    const auto [ka, kb] = endKeys(u);
+    if (room < amount || onNet(ka) || onNet(kb)) {
+      return std::numeric_limits<double>::infinity();
+    }
+    cost += u.h ? wireCostH(prices, i, amount) : wireCostV(prices, i, amount);
+  }
+  return cost;
+}
+
+/// The cheapest L or Z route between a piece's ends that fits; empty when none does.
+template <class Tiles>
+std::vector<UnitEdge> bestPatternPiece(const RoutingGrid &g, const Usage &usage, const Prices &prices, int amount, long long endA,
+                                       long long endB, const Tiles &tiles) {
+  const Point pa = tileOf(endA), pb = tileOf(endB);
+  if (gReadTiles) {
+    noteReadBox(pa, pb);
+  }
+  double bestCost = std::numeric_limits<double>::infinity();
+  std::vector<UnitEdge> best;
+  for (const Candidate &cand : generateCandidates(pa, pb)) {
+    std::vector<UnitEdge> edges = candidateEdges(cand);
+    const double cost = patternPieceCost(g, usage, prices, amount, endA, endB, tiles, edges);
+    if (cost < bestCost) {
+      bestCost = cost;
+      best = std::move(edges);
+    }
+  }
+  return best;
 }
 
 // rerouteNetPiecesPart6CaseStep: one statement of rerouteNetPiecesPart6Case that may end its run; true (or a value) when it did.
@@ -284,8 +285,14 @@ bool rerouteNextPiece(const RoutingGrid &g, Usage &usage, const Prices &prices, 
     apply(c, -1);
   }
   std::vector<UnitEdge> fresh;
-  bool patterned = false;
-  rerouteNetPiecesPart6CasePart9(g, usage, prices, st, amount, piece.endA, piece.endB, cut.tiles, fresh, patterned);
+  if (patternFirst) {
+    fresh = bestPatternPiece(g, usage, prices, amount, piece.endA, piece.endB, cut.tiles);
+  }
+  bool patterned = !fresh.empty();
+  if (patterned) {
+    ++st.patterned;
+    patternedTotal += gA1Dry ? 0 : 1;
+  }
   if (auto optPart = rerouteNetPiecesPart6CaseStep(g, usage, prices, lp, region, rn, margin, amount, apply, piece.endA, piece.endB, sources, sinks, cut.tiles, oldCh, fresh, patterned)) {
     return *optPart;
   }
