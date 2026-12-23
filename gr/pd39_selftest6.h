@@ -301,15 +301,15 @@ template <class T0> void testPlateauStopPart1(T0 &h) {
 /// One run of a 2D stage on the stuck fixture: rounds run, best overflow, whether the plateau rule stopped it, and the
 /// overflow its returned nets really carry.
 struct StuckRun {
-  int run = -1;
-  long long after = 0;
-  bool plateaued = false;
-  long long carried = 0;
+  int run = -1; ///< rounds run
+  long long after = 0; ///< the best overflow, after the stage
+  bool plateaued = false; ///< whether the plateau rule stopped it (plateaued)
+  long long carried = 0; ///< the overflow the returned nets carry
 };
 
 /// The three runs of testPlateauStop: no window, window 5 with the floor at the stuck overflow, and one above it.
 struct StuckRuns {
-  StuckRun full, stop, floorAbove;
+  StuckRun full, stop, floorAbove; ///< the three runs: the full one, the stopped one, and the one with its floor above
 };
 
 /// Runs a stage on a fresh copy of the stuck fixture without the plateau rule, with it, and with it out of reach.

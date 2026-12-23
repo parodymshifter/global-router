@@ -228,6 +228,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   double tWork = 0, tWait = 0;
   size_t nQueued = 0, nDirect = 0, nSleeps = 0;
   auto statNow = [&]() { return dagTrace ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point(); };
+  /// Adds a worker's counters to the totals when the worker ends (flush).
   struct Flush { std::function<void()> f; ~Flush() { guardedFlush(f, "a slow-tier worker's counters"); }
   } flush{[&]() {
     if (!dagTrace) {
@@ -460,7 +461,7 @@ inline void runCommutingDagPlan(const CommutingDagPlan &plan, int threads, const
 /// from a bitset of occupied batches per cell -- the first zero bit of the
 /// OR over the piece's cells -- without a grid per batch.
 struct PatternCellBox {
-  int cx0, cy0, cx1, cy1;
+  int cx0, cy0, cx1, cy1; ///< its corners in cells, both included: (cx0, cy0) and (cx1, cy1)
 };
 inline std::vector<std::vector<int>> patternColorFirstFit(const std::vector<PatternCellBox> &bx, int cw, int ch) {
   std::vector<std::vector<int>> batches;
@@ -583,18 +584,19 @@ inline std::vector<std::vector<int>> patternColorBatches(const std::vector<Patte
 /// slices: a prefix of the order holds every dependency of its positions,
 /// so the routes are the same).
 struct FrameDumper {
-  bool on = false;
-  std::string dir;
-  int side = 640, split = 12, idx = 0;
-  int bs = 1, pnx = 0, pny = 0;
-  std::chrono::steady_clock::time_point t0;
-  std::vector<int64_t> prevSum;
-  std::ofstream index;
+  bool on = false; ///< whether frames are written (on)
+  std::string dir; ///< the folder (dir) they go to
+  int side = 640, split = 12, idx = 0; ///< most tiles on the longer side, pattern pieces' slices per round (split), and the next frame's number (idx)
+  int bs = 1, pnx = 0, pny = 0; ///< the block size in GCells (bs) and the frame's size in blocks (pnx, pny)
+  std::chrono::steady_clock::time_point t0; ///< the run's start time (t0)
+  std::vector<int64_t> prevSum; ///< the previous frame's usage per GCell, layers summed (prev sum)
+  std::ofstream index; ///< the index of frames, frames.tsv
   /// tier 2 channels, per pooled tile (fNNNN.ch beside each frame): vias per GCell, the
   /// usage-weighted mean metal layer (1-based), how far that mean moved since the last
   /// 3D frame, maze searches covering the tile this round, nets carried (conflicts) here.
   std::vector<float> chVia, chLayer, chShift, chSearch, chConflict;
   std::vector<float> prevLayer; ///< previous layer's value per GCell
+  /// Ensures the channels (ch) are allocated.
   void ensureCh() {
     if (chVia.empty()) {
       const size_t pn = static_cast<size_t>(pnx) * pny;
@@ -605,6 +607,7 @@ struct FrameDumper {
       chConflict.assign(pn, 0);
     }
   }
+  /// Paints a box on a channel: adds one to every block it touches.
   void paint(std::vector<float> &ch, const RoutingGrid &g, int x0, int y0, int x1, int y1) {
     if (!on) {
       return;
@@ -654,6 +657,7 @@ struct FrameDumper {
       chShift[o] = sc[o] ? static_cast<float>(sh[o] / sc[o]) : 0;
     }
   }
+  /// Writes the channels to a file.
   void writeChannels(const std::string &name) {
     ensureCh();
     std::ofstream f(dir + "/" + name, std::ios::binary);
@@ -677,6 +681,7 @@ struct FrameDumper {
     std::fill(chSearch.begin(), chSearch.end(), 0.0f);
     std::fill(chConflict.begin(), chConflict.end(), 0.0f);
   }
+  /// Sets the frame size and opens the index, once (init).
   void init(const RoutingGrid &g) {
     if (!on || pnx) {
       return;
@@ -806,6 +811,7 @@ struct FrameDumper {
     index.flush();
     ++idx;
   }
+  /// Writes a frame of the 2D usage.
   void frame2D(const RoutingGrid &g, const Usage &u, const std::string &stage, const std::string &label) {
     frame(g, stage, label, [&](size_t i) { return static_cast<long long>(u.h[i]); },
           [&](size_t i) { return static_cast<long long>(u.capH[i]); },

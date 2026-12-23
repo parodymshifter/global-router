@@ -5,9 +5,10 @@
 
 #pragma once
 
+/// A two-pin piece of the pattern stage.
 struct PatternStage2DPiece {
-  int net;
-  Point a, b;
+  int net; ///< the net's index
+  Point a, b; ///< its two ends, a and b
   std::vector<int> edges; ///< encoded tile edges: (h ? 0 : 1) + 2 * index
 };
 
@@ -797,8 +798,8 @@ template <class T0, class T1, class T2, class T3> void routePart10(T0 &g, T1 &us
 
 /// routePart11Case, part 1: the per-net body of pd37route's loop from its overflow check on,
 struct RoutePart11CasePart1Part1CaseBatchOut {
-  int accepted = 0, rejected = 0, keptWorse = 0, margin = -1;
-  bool ran = false;
+  int accepted = 0, rejected = 0, keptWorse = 0, margin = -1; ///< pieces accepted, rejected, kept though worse; and the search margin, or -1
+  bool ran = false; ///< whether the net was rerouted (ran)
 };
 
 // routePart11CasePart1Part1Case, part 1: the next statements of the test

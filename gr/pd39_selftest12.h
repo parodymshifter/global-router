@@ -146,7 +146,7 @@ inline void testTimingMultFile() {
 /// gives a NetTree's edges those rows, and falls back (no rows) when the driver or a sink is off the tree.
 struct Step {
   int up, node;   ///< up: the step's upper step (-1: the driver) and node: the tree node its edge leads to
-  double r, c;
+  double r, c; ///< the step's resistance r and capacitance c
 };
 
 // testTimingTree, part 1: the next statements of the test

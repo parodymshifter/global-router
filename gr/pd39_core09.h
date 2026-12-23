@@ -135,11 +135,12 @@ bool gPortfolioSpec = false;
 // change, never a route.
 double gPortfolioDelay = 0.0;
 
+/// The result of one portfolio variant.
 struct PortfolioResult {
-  std::string spec;
-  long long overflow = 0, wire = 0;
-  RegionReport region;
-  RefineReport refine;
+  std::string spec; ///< the variant's settings, as written (spec)
+  long long overflow = 0, wire = 0; ///< its overflow and wire
+  RegionReport region; ///< its region stage's report
+  RefineReport refine; ///< its refinement's report (refine)
 };
 
 // Picks from the portfolio: index of the best result: least overflow, then least wire, then the earliest.
@@ -154,17 +155,18 @@ inline size_t pickPortfolio(const std::vector<PortfolioResult> &res) {
   return best;
 }
 
+/// The reclaim fallback's report.
 struct FallbackReport {
-  long long overflowA = 0, wireA = 0, overflowB = 0, wireB = 0;
-  bool tookB = false;
+  long long overflowA = 0, wireA = 0, overflowB = 0, wireB = 0; ///< overflow and wire of path A and of path B
+  bool tookB = false; ///< whether path B was taken (took B)
   bool ranA = true; ///< pd20route: whether A ran; false when B reached zero first and A was skipped
   bool ranB = true; ///< pd21route: whether B ran; false when A ended above the threshold and B was skipped
   bool parallel = false; ///< pd22route: in parallel: B ran on a second thread alongside A
-  ReclaimReport reclaim;
-  RegionReport regionA, regionB;
-  RefineReport refineA, refineB;
+  ReclaimReport reclaim; ///< path B's reclaim
+  RegionReport regionA, regionB; ///< the region stage of path A and of path B
+  RefineReport refineA, refineB; ///< the refinement (refine) of path A and of path B
   std::vector<PortfolioResult> portfolio; ///< Part 135: the portfolio, path A's variants (empty = off)
-  size_t portfolioPick = 0;
+  size_t portfolioPick = 0; ///< the portfolio's pick
   bool portfolioSkipped = false; ///< gated portfolio: path A ended at or below the threshold, no variants run
   bool portfolioCancelled = false; ///< Part 168: speculative variants were running and were cancelled
   size_t portfolioRunning = 0;     ///< Part 168: speculative variants still running when path A ended
@@ -273,16 +275,20 @@ inline void runPathA(const Design &d, std::vector<RoutedNet> &nets, const Region
   keepBestVariant(nets, copies, res, fr);
 }
 
+/// Nets written out (spilled) to a temporary file to save memory.
 struct NetSpill {
-  FILE *f = nullptr;
+  FILE *f = nullptr; ///< the temporary file (f), or null
+  /// An empty net spill.
   NetSpill() = default;
   NetSpill(const NetSpill &) = delete;
   NetSpill &operator=(const NetSpill &) = delete;
+  /// Closes the net spill's file, which deletes it.
   ~NetSpill() {
     if (f) {
       std::fclose(f);
     }
   }
+  /// Puts a vector (vec) in the file: its length, then its values.
   template <class T> void putVec(const std::vector<T> &v) {
     uint64_t n = v.size();
     std::fwrite(&n, sizeof n, 1, f);
@@ -290,6 +296,7 @@ struct NetSpill {
       std::fwrite(v.data(), sizeof(T), n, f);
     }
   }
+  /// Gets a vector (vec) back from the file.
   template <class T> void getVec(std::vector<T> &v) {
     uint64_t n = 0;
     if (std::fread(&n, sizeof n, 1, f) != 1) {
@@ -300,6 +307,7 @@ struct NetSpill {
       fail("net spill: short read");
     }
   }
+  /// Writes the nets to a new file.
   void write(const std::vector<RoutedNet> &nets, const Net *base) {
     if (f) {
       std::fclose(f);
@@ -326,6 +334,7 @@ struct NetSpill {
       fail("net spill: write failed (disk full?)");
     }
   }
+  /// Reads the nets back.
   void read(std::vector<RoutedNet> &nets, const Net *base) {
     if (std::fseek(f, 0, SEEK_SET) != 0) { // Part 215 (review F5): rewind cannot report a failure
       fail("net spill: seek failed");
@@ -717,17 +726,19 @@ inline FallbackReport reclaimWithFallback(const Design &d, std::vector<RoutedNet
   return fr;
 }
 
+/// The pattern stage's settings.
 struct PatternStageSettings {
   bool enabled = true; ///< enabled by PD11ROUTE_PATTERN
   int rounds = 30;     ///< PD11ROUTE_PATTERN_ROUNDS
   int cell = 8;        ///< PD11ROUTE_PATTERN_CELL
 };
 
+/// What the pattern stage did (its report).
 struct PatternStageReport {
-  int rounds = 0;
-  long long overflow = 0;
-  size_t pieces = 0;
-  std::string backend;
+  int rounds = 0; ///< rounds run
+  long long overflow = 0; ///< 2D overflow at the end
+  size_t pieces = 0; ///< two-pin pieces routed
+  std::string backend; ///< the backend that ran them
 };
 
 // pd38route: PD38ROUTE_SLOW_DAG (see the file header).
@@ -766,7 +777,7 @@ int gSlowTaskRound = -1; // set by the slow tier around its runSlowBatched call;
 /// best-snapshot delta). `task(u, region, rn, out)` may change only `rn` and
 /// `u` (by charging and undoing rn's routes).
 struct SlowBatchReport {
-  long long batches = 0, committed = 0, unchanged = 0, carried = 0;
+  long long batches = 0, committed = 0, unchanged = 0, carried = 0; ///< batches; reroutes committed; unchanged; carried to a later batch
   double searchS = 0, commitS = 0, syncS = 0; ///< trace: search, commit and sync times in seconds
   double taskS = 0, longestS = 0, topS = 0;      ///< trace: all tasks, each batch's longest, the run's longest
   long long popsAll = 0;                         ///< trace: search pops of every task, carried ones included
@@ -808,7 +819,7 @@ void runOnThreads(int T, const std::function<void(size_t)> &f); // pd39route (Pa
 /// Part 160: `readBox` (per position in `order`, optional): the box conflict rule -- a net is carried when an
 /// earlier commit in its batch touched any tile of its box (tiles of the old and new routes of every changed net).
 struct RunSlowBatchedDelta {
-  std::vector<ChargeRecord> oldC, newC;
+  std::vector<ChargeRecord> oldC, newC; ///< the net's old and new charges
 };
 
 // runSlowBatched, part 1: the next statements of the test

@@ -412,9 +412,10 @@ inline double routerScore(const RoutingGrid &g, const RealUsage &ru, const std::
   return total + gScore.boundaryFloor + gScore.unitVia * static_cast<double>(vias);
 }
 
+/// A segment packed in 16-bit numbers (seg 16).
 struct NegotiateViaAssignmentSeg16 {
-  int16_t x1, y1, x2, y2;
-  int8_t l1, l2;
+  int16_t x1, y1, x2, y2; ///< its two ends, (x1, y1) and (x2, y2)
+  int8_t l1, l2; ///< their layers (l1, l2)
 };
 
 // negotiateViaAssignmentLambdaLaLap: the body of the helper laLap of negotiateViaAssignment.

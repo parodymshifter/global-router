@@ -45,8 +45,8 @@ constexpr double kForbiddenPrice = 1e9;
 /// three inherited growth modes (add/mult/ratio) map onto exactly these two
 /// undo operations, so one struct covers all of them.
 struct HistOp {
-  double amountOrFactor;
-  bool multiplicative;
+  double amountOrFactor; ///< the amount added, or the factor multiplied by
+  bool multiplicative; ///< whether the operation is multiplicative (undone by a division) or additive
 };
 
 /// pd35route (memory): the LIFO history stacks, kept only for the edges or
@@ -55,8 +55,10 @@ struct HistOp {
 /// (bsg_chip_rank: 2.2 GB of empty vectors; Part 107). Same pushes, pops and
 /// sizes, so the same history arithmetic.
 struct OpStacks {
-  std::unordered_map<size_t, std::vector<HistOp>> m;
+  std::unordered_map<size_t, std::vector<HistOp>> m; ///< m: element -> its stack of operations; no entry when it has none
+  /// Pushes one operation on an element's stack.
   void push(size_t i, HistOp op) { m[i].push_back(op); }
+  /// Whether an element's stack is empty.
   bool empty(size_t i) const {
     if (m.empty()) {
       return true;
@@ -64,6 +66,7 @@ struct OpStacks {
     auto it = m.find(i);
     return it == m.end() || it->second.empty();
   }
+  /// The size of an element's stack.
   size_t size(size_t i) const {
     if (m.empty()) {
       return 0;
@@ -71,6 +74,7 @@ struct OpStacks {
     auto it = m.find(i);
     return it == m.end() ? 0 : it->second.size();
   }
+  /// Pops the last operation off an element's stack; the stack must not be empty.
   HistOp pop(size_t i) {
     auto it = m.find(i);
     HistOp op = it->second.back();
@@ -131,14 +135,16 @@ inline std::vector<int> computeCapV2d(const RoutingGrid &g) {
   return cap;
 }
 
+/// The 2D usage: what the routes take of every edge, beside the edges' capacities.
 struct Usage {
-  std::vector<int> h, v;
+  std::vector<int> h, v; ///< h and v: use per horizontal and per vertical 2D edge
   /// This file's own new mechanism: 2D-collapsed capacity (capH, capV), computed once
   /// per Usage construction and carried alongside live usage so every
   /// function that already threads a `Usage` reference (negotiateWire,
   /// updateHistory, totalOverflow, netOverflowed, overflowOverUnion) has
   /// capacity available without a second grid-like parameter.
   std::vector<int> capH, capV;
+  /// The usage of an empty grid.
   explicit Usage(const RoutingGrid &g)
       : h(h2dCount(g), 0), v(v2dCount(g), 0), capH(computeCapH2d(g)), capV(computeCapV2d(g)) {}
 };
@@ -148,6 +154,7 @@ struct Usage {
 /// byte for byte; kPresentDemand is NTHU-Route 2.0's.
 enum class CostModel { kLambda, kPresentDemand, kRefine };
 
+/// The 2D cost model and its settings.
 struct CostSettings {
   CostModel model = CostModel::kLambda; ///< model used: route()'s default; main() defaults to pd
   double wlFloor = 0.0;                 ///< PD1ROUTE_WL_FLOOR: WL term = max(factor, floor)
@@ -249,10 +256,11 @@ inline double pow(double x, double y) {
 /// The present-demand price's factor at an iteration (iter): falls from 0.993 at 0 towards 0.
 inline double pdFactorForIter(int iter) { return 1.0 - detmath::exp(-5.0 * detmath::exp(-0.1 * iter)); }
 
+/// The prices of the 2D edges: what a search pays for congestion.
 struct Prices {
-  std::vector<double> h, v;
-  std::vector<double> histH, histV;
-  std::vector<int> streakH, streakV;
+  std::vector<double> h, v; ///< h and v: price per horizontal and per vertical 2D edge
+  std::vector<double> histH, histV; ///< hist: the history term per edge, horizontal and vertical
+  std::vector<int> streakH, streakV; ///< streak: over-capacity rounds in a row, per edge
   // Per-edge LIFO stack of every still-"active" growth operation -- see
   // this file's header for why a stack (not just a running total) is
   // required: VROUTE_HIST_RELAX pops and undoes exactly one entry, in
@@ -262,6 +270,7 @@ struct Prices {
   // capacity accumulate entries), so the memory cost is proportional to
   // actual congestion, not grid size.
   OpStacks histOpsH, histOpsV; ///< pd35route: the history's growth steps (ops), sparse (see OpStacks)
+  /// The starting prices: 1 on every edge, no history.
   explicit Prices(const RoutingGrid &g)
       : h(h2dCount(g), 1.0), v(v2dCount(g), 1.0), histH(h2dCount(g), 1.0), histV(v2dCount(g), 1.0),
         streakH(h2dCount(g), 0), streakV(v2dCount(g), 0) {}
@@ -275,11 +284,11 @@ struct Prices {
   /// round boundary raises pdHist by at most 1 and pdIter by exactly 1 --
   /// it is what keeps pdShrink above 1/3 (see presentDemandCost).
   CostModel model = CostModel::kLambda;
-  const Usage *live = nullptr;
-  std::vector<int> pdHistH, pdHistV;
-  int pdIter = 1;
-  double pdFactor = pdFactorForIter(1);
-  double pdWlFloor = 0.0;
+  const Usage *live = nullptr; ///< the live usage the costs read, or null under kLambda
+  std::vector<int> pdHistH, pdHistV; ///< pd hist: rounds each edge was overflowed at, from 1
+  int pdIter = 1; ///< pd iter: the round, from 1
+  double pdFactor = pdFactorForIter(1); ///< pd factor: the round's weight of the wirelength term, falling towards 0
+  double pdWlFloor = 0.0; ///< pd wl floor: the least wirelength cost of an edge
   /// Self-test hook only: >= 0 replaces heuristicScale()'s answer, so a
   /// test can show what an inadmissible (unscaled) heuristic does.
   double heuristicScaleOverride = -1.0;
@@ -293,8 +302,8 @@ struct Prices {
   /// edge whose stamp equals incStamp is on the net's previous route, and the congestion part of its cost (all
   /// but the WL term, which floors the heuristic) is multiplied by 1 - incBeta. Null = off.
   const std::vector<uint32_t> *incH = nullptr, *incV = nullptr;
-  uint32_t incStamp = 0;
-  double incBeta = 0;
+  uint32_t incStamp = 0; ///< inc stamp: the stamp that marks the previous route of the net being rerouted
+  double incBeta = 0; ///< inc beta: the share of the congestion cost taken off its previous route
   /// Part 179: the region stage's over-capacity cost (PD39ROUTE_REGION_OVER, portfolio key over=). >= 0: the demand
   /// the present-demand cost reads is capped at capacity + floor(overSlack x capacity) (see overClampDemand); < 0 = off.
   double overSlack = -1;
@@ -430,8 +439,8 @@ inline long long overClampDemand(long long demand, int cap, double slack) {
 
 /// pd34route: the score-aware 2D cost (see the file header).
 struct Score2D {
-  bool on = false;
-  bool hist = true;
+  bool on = false; ///< whether the score-aware 2D cost is on
+  bool hist = true; ///< whether the history (hist) grows under it
   double w = 5;                     ///< mean overflow weight of the routing layers
   std::vector<double> wlH, wlV;     ///< wl: the wirelength cost, unitLength x pitch, per 2D edge
   std::vector<double> capH, capV;   ///< cap: summed real capacity (tracks)
@@ -890,12 +899,12 @@ constexpr double kHistoryCap = 1e6; // defensive ceiling; never reached in
 // reproduces iroute's exact permanent, non-decreasing behavior.
 /// How updateHistory grows an edge's history (its parameters below).
 struct HistGrowth {
-  double step;
-  HistMode mode;
-  double factor;
-  int streakThreshold;
-  bool scaleByOverflow, relaxEnabled;
-  double ratioExponent, exponentEscalation;
+  double step; ///< the additive step
+  HistMode mode; ///< the growth mode: add, mult or ratio
+  double factor; ///< the factor in mult mode
+  int streakThreshold; ///< the streak of over-capacity rounds before it grows
+  bool scaleByOverflow, relaxEnabled; ///< whether steps scale by the overflow, and whether growth is undone (relaxed)
+  double ratioExponent, exponentEscalation; ///< the exponent in ratio mode, and its growth per round
 };
 
 /// Grows an overflowed edge's history by one round, and records what was applied when relaxation can undo it.
@@ -968,9 +977,12 @@ inline void updateHistory(const RoutingGrid &, Prices &pr, const Usage &u, doubl
 /// direction) -- hence isH/isV both always true, unconditionally, rather
 /// than looked up from vroute's own per-layer hCapLayer/vCapLayer scan.
 struct LayerPlan {
-  std::vector<int> hLayers{0}, vLayers{0};
+  std::vector<int> hLayers{0}, vLayers{0}; ///< the layers of each direction: the one collapsed layer, 0
+  /// The layer plan of the 2D stage, the same for every grid.
   explicit LayerPlan(const RoutingGrid &) {}
+  /// Whether the layer is horizontal: the collapsed one is both.
   bool isH(int) const { return true; }
+  /// Whether the layer is vertical: the collapsed one is both.
   bool isV(int) const { return true; }
 };
 

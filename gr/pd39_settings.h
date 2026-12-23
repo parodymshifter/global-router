@@ -34,6 +34,7 @@ extern char **environ;
 
 namespace settings {
 
+/// The kinds of setting, by what its text may be.
 enum class Kind {
   Flag,    // a flag, 0 or 1, checked at start-up (Part 216; before it several took anything but 0 as on)
   OnIfSet, // on when set; its value must be 1, checked at start-up (Part 216; before it any value, even 0, was on)
@@ -45,10 +46,11 @@ enum class Kind {
   File     // a path
 };
 
+/// One setting: its name, kind and meaning.
 struct Info {
-  const char *name;
-  Kind kind;
-  const char *meaning;
+  const char *name; ///< the setting's name
+  Kind kind; ///< its kind
+  const char *meaning; ///< its meaning, in one line
   const char *allowed = nullptr; ///< Part 216: the words allowed in a Text setting, '|'-separated, checked at start-up
 };
 
@@ -261,8 +263,8 @@ inline constexpr size_t kCount = sizeof(kTable) / sizeof(kTable[0]);
 /// unset branch, or the read's fallback value -- "unset (off)" for a setting whose mechanism runs only when it is set.
 /// Settings files (the .env files in gr/) override these; `pd39route --settings` prints both.
 struct Default {
-  const char *name;
-  const char *value;
+  const char *name; ///< the setting's name
+  const char *value; ///< its default value
 };
 inline constexpr Default kDefaults[] = {
     {"FR1ROUTE_TWOD_ONLY", "unset (off: 3D output)"},
@@ -478,11 +480,11 @@ static_assert(sizeof(kDefaults) / sizeof(kDefaults[0]) == kCount, "kDefaults mus
 /// slow round. Not covered: the region, refinement and reclaim stages (their settings are shared with the fallback and
 /// the portfolio), and PD3ROUTE_LA_FROM (which skips every 2D stage).
 struct Need {
-  const char *child;
-  const char *parents;
-  bool g24Only;
-  const char *why;
-  const char *off = nullptr;
+  const char *child; ///< the child setting
+  const char *parents; ///< the parents: any one of them will do
+  bool g24Only; ///< whether it acts only on ISPD 2024 / 2025 designs (g24 only)
+  const char *why; ///< why it cannot act
+  const char *off = nullptr; ///< the parents' value that switches the stage off, or null
 };
 inline constexpr Need kNeeds[] = {
     {"PD34ROUTE_2D_HIST", nullptr, true, "the ISPD 2024 2D cost's history term"},

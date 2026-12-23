@@ -40,8 +40,8 @@ inline bool parseAtLeast(const char *v, const char *name, int lo, int &out, std:
 
 /// One word a setting takes and the value it stands for.
 template <class E> struct Word {
-  const char *text;
-  E value;
+  const char *text; ///< the word's text
+  E value; ///< the value it stands for
 };
 
 /// Reads one of two words.

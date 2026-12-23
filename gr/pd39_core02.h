@@ -17,9 +17,10 @@ inline int median3(int a, int b, int c) {
   return arr[1];
 }
 
+/// The result of a Steiner tree solver: the tree's points and edges.
 struct SteinerResult {
-  std::vector<Point> pts;
-  std::vector<std::pair<int, int>> edges;
+  std::vector<Point> pts; ///< pts: the tree's points
+  std::vector<std::pair<int, int>> edges; ///< the tree's edges, as pairs of indices into pts
 };
 
 // For every degree-2 node i (tree-neighbors a, b): compute the median
@@ -280,20 +281,25 @@ inline SteinerResult exactSteinerTree(const std::vector<Point> &pts) {
 /// refuses a design where one would not). The int constructors keep every
 /// existing brace initialisation working; arithmetic promotes to int.
 struct Seg {
-  int16_t x1, y1, l1, x2, y2, l2;
+  int16_t x1, y1, l1, x2, y2, l2; ///< its two ends (x1, y1, l1) and (x2, y2, l2): column, row, layer
+  /// An empty segment (seg).
   Seg() = default;
+  /// The segment (seg) between two ends.
   Seg(int ax1, int ay1, int al1, int ax2, int ay2, int al2)
       : x1(static_cast<int16_t>(ax1)), y1(static_cast<int16_t>(ay1)), l1(static_cast<int16_t>(al1)),
         x2(static_cast<int16_t>(ax2)), y2(static_cast<int16_t>(ay2)), l2(static_cast<int16_t>(al2)) {}
 };
+/// What one straight run of a route charges: the amount, on every edge from a to b.
 struct ChargeRecord {
-  bool horizontal;
+  bool horizontal; ///< whether the run is horizontal
   /// pd38route: the byte the compiler would leave as padding after the bool,
   /// named and always zero, so a record has no uninitialised bytes (NetSpill
   /// writes records whole; Valgrind flagged the padding). Same size and layout.
   uint8_t pad = 0;
-  int16_t cross, a, b, layer, amount;
+  int16_t cross, a, b, layer, amount; ///< the row (column) it crosses at, its ends a and b, its layer, and the amount charged per edge
+  /// An empty charge record.
   ChargeRecord() = default;
+  /// The charge record of one run.
   ChargeRecord(bool h, int c, int aa, int bb, int l, int am)
       : horizontal(h), cross(static_cast<int16_t>(c)), a(static_cast<int16_t>(aa)), b(static_cast<int16_t>(bb)),
         layer(static_cast<int16_t>(l)), amount(static_cast<int16_t>(am)) {}
@@ -341,13 +347,14 @@ inline void reconcile(std::vector<int> &nodeLayer, int idx, int layer, Point at,
   }
 }
 
+/// A net with its current route.
 struct RoutedNet {
-  const Net *net = nullptr;
-  std::vector<Point> pts;
-  std::vector<std::pair<int, int>> mst;
-  std::vector<Seg> segs;
-  std::vector<ChargeRecord> charges;
-  bool giant = false;
+  const Net *net = nullptr; ///< the net routed
+  std::vector<Point> pts; ///< pts: the distinct pin tiles
+  std::vector<std::pair<int, int>> mst; ///< mst: the tree's topology, as pairs of indices into pts
+  std::vector<Seg> segs; ///< segs: the route's segments
+  std::vector<ChargeRecord> charges; ///< the charges the route put on the usage
+  bool giant = false; ///< whether it is a giant net, above the pin limit
   /// Escalated: once true, this net is always routed by the Dijkstra tier from here on
   /// -- see the file header for why there's no reason to downgrade back.
   bool escalated = false;
@@ -387,11 +394,13 @@ inline double threadCpuSeconds() {
   clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
   return static_cast<double>(ts.tv_sec) + 1e-9 * static_cast<double>(ts.tv_nsec);
 }
+/// Times the work on one net, from construction to destruction (PD39ROUTE_NET_TIMES).
 struct NetClock {
-  const Net *net = nullptr;
-  int kind = 0;
-  bool counted = false, outer = false;
-  double t0 = 0;
+  const Net *net = nullptr; ///< the net timed
+  int kind = 0; ///< the kind of work
+  bool counted = false, outer = false; ///< whether it is counted, and whether it is the outer clock of this thread
+  double t0 = 0; ///< the start time (t0), in seconds of thread time
+  /// Starts the net clock.
   NetClock(const Net *n, int k) : net(n), kind(k) {
     if (gNetTime.empty() || !n) {
       return;
@@ -402,6 +411,7 @@ struct NetClock {
       t0 = threadCpuSeconds();
     }
   }
+  /// Stops the net clock and adds the time to the net.
   ~NetClock() {
     if (!counted) {
       return;
@@ -430,18 +440,22 @@ struct NetClock {
 /// restore() returns nets to it exactly. Memory scales with the nets a
 /// stage actually changes, not with the design (Part 110).
 struct NetDelta {
-  std::unordered_map<size_t, RoutedNet> orig;
+  std::unordered_map<size_t, RoutedNet> orig; ///< the original routes (orig), by net index
+  /// Saves net i's route, once.
   void save(const std::vector<RoutedNet> &nets, size_t i) {
     if (orig.find(i) == orig.end()) {
       orig.emplace(i, nets[i]);
     }
   }
+  /// Saves every net's route.
   void saveAll(const std::vector<RoutedNet> &nets) {
     for (size_t i = 0; i < nets.size(); ++i) {
       save(nets, i);
     }
   }
+  /// Marks the present state as the best: forgets the saved routes.
   void mark() { orig.clear(); }
+  /// Restores the saved routes.
   void restore(std::vector<RoutedNet> &nets) {
     for (auto &kv : orig) {
       nets[kv.first] = std::move(kv.second);
@@ -450,13 +464,15 @@ struct NetDelta {
   }
 };
 
+/// How the search box's margin grows: not at all, with the round, or per net (box mode).
 enum class BoxMode { Fixed, Round, PerNet };
 
+/// How the box growth goes: margins in tiles.
 struct BoxGrowth {
-  BoxMode mode = BoxMode::Fixed;
-  int init = 24;
-  int grow = 4;
-  int cap = 160;
+  BoxMode mode = BoxMode::Fixed; ///< the growth mode
+  int init = 24; ///< the margin at the start (init)
+  int grow = 4; ///< the tiles it may grow by at a time
+  int cap = 160; ///< the cap: the largest margin
 };
 
 inline int boxMarginForRound(const BoxGrowth &box, int round) {
@@ -555,9 +571,9 @@ enum class AcceptMode { kRevert, kKeep };
 /// only), a reroute that adds dl > 0 units of local overflow is kept with probability exp(-dl / T) instead of
 /// always reverted; the draws come from a seeded splitmix64 stream, so a run is reproducible.
 struct AnnealState {
-  bool on = false;
-  double T = 0;
-  uint64_t rng = 0;
+  bool on = false; ///< whether annealing is on
+  double T = 0; ///< the temperature, in units of overflow
+  uint64_t rng = 0; ///< the state of the random stream (rng)
   long long worse = 0, kept = 0; ///< worse reroutes seen, and kept, since the last reset
 };
 thread_local AnnealState gAnneal;
@@ -603,9 +619,10 @@ inline LayerChoice bestVLayer(const RoutingGrid &g, const Prices &pr, const std:
   return cheapestLayer(g, layers, a, b, width, [&](int y, int l, int amount) { return wireCostV(pr, g.vIndex(x, y, l), amount); });
 }
 
+/// A priced candidate: its cost and the layers behind it.
 struct Priced {
-  double cost;
-  std::vector<int> legLayer;
+  double cost; ///< the candidate's cost
+  std::vector<int> legLayer; ///< the layer of each leg
 };
 
 inline Priced priceCandidate(const RoutingGrid &g, const Prices &pr, const LayerPlan &lp,

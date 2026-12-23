@@ -34,7 +34,9 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
         }
         /// Part 197 (trace): this thread is in a slow-tier task until the task returns
         struct Mark {
+          /// Marks this thread as inside a slow task of round r.
           Mark(int r) { gSlowTaskRoundHere = r; }
+          /// Clears the mark.
           ~Mark() { gSlowTaskRoundHere = -1; }
         } mark(round);
         slowRerouteNet(SlowReroute{g, prices, lp, box, accept, epsilon, round, useMSMV, slowPieces}, u, reg, rn, o, false);
@@ -98,9 +100,10 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   routePart11CasePart1Part1CasePart6(box, g, nets, accepted, rejected, keptWorse, marginSum, marginCount, atCap, tDag, sbr, cand, bouts, tDag0);
 }
 
+/// One reroute's result in the parallel slow tier (slow out).
 struct RoutePart11CasePart1Part1Case2SlowOut {
-  int accepted = 0, rejected = 0, keptWorse = 0, margin = -1;
-  bool ran = false, deferred = false;
+  int accepted = 0, rejected = 0, keptWorse = 0, margin = -1; ///< pieces accepted, rejected, kept though worse; and the search margin, or -1
+  bool ran = false, deferred = false; ///< whether the net was rerouted (ran), or deferred to a later turn
 };
 
 // routePart11CasePart1Part1Case2, part 1: the next statements of the test
@@ -612,7 +615,8 @@ inline RunReport route(const Design &d, int maxFastRounds, int maxSlowRounds, do
 /// handling (route either direction on any layer) when a whole design
 /// declares zero capacity in one direction on every layer.
 struct RealLayerPlan {
-  std::vector<int> hLayers, vLayers;
+  std::vector<int> hLayers, vLayers; ///< the layers with horizontal, and with vertical, capacity
+  /// Reads the real layer plan off the grid's capacities.
   explicit RealLayerPlan(const RoutingGrid &g) {
     for (int l = 0; l < g.nLayers; ++l) {
       if (g.hCapLayer[l] > 0) {
@@ -641,7 +645,8 @@ struct RealLayerPlan {
 /// pd35route (memory): 4-byte counters (were 8): a layer edge's usage is a
 /// few thousand at most; checkIndexWidth guards the index range.
 struct RealUsage {
-  std::vector<int32_t> h, v;
+  std::vector<int32_t> h, v; ///< h and v: use per horizontal and per vertical layer edge
+  /// The real usage of an empty grid.
   explicit RealUsage(const RoutingGrid &g) : h(g.hCount(), 0), v(g.vCount(), 0) {}
 };
 
@@ -683,6 +688,7 @@ inline std::vector<int> viaCapacityPerLayerPair(const RoutingGrid &g) {
 /// count, not net width, unlike wire capacity).
 struct RealViaUsage {
   std::vector<int32_t> usage; ///< pd35route: usage in 4 bytes (was 8)
+  /// The via usage of an empty grid.
   explicit RealViaUsage(const RoutingGrid &g) : usage(viaCount(g), 0) {
     // Part 215 (review F5): charge logs keep via indices in 32 bits (rvuIdx); a grid with more via sites stops here
     if (usage.size() > std::numeric_limits<uint32_t>::max()) {
@@ -708,12 +714,13 @@ struct RealViaUsage {
 /// indices (were 8); every layer-edge and via-site index fits 32 bits on any
 /// grid checkIndexWidth accepts.
 struct ChargeEntry {
-  uint32_t idx;
-  int32_t amount;
+  uint32_t idx; ///< the edge's index (idx)
+  int32_t amount; ///< the amount charged
 };
+/// What a net charges: wires and vias.
 struct NetCharge {
-  std::vector<ChargeEntry> ruH, ruV;
-  std::vector<uint32_t> rvuIdx;
+  std::vector<ChargeEntry> ruH, ruV; ///< wire charges on horizontal and vertical edges (ru)
+  std::vector<uint32_t> rvuIdx; ///< the via sites charged (rvu idx)
 };
 
 // Checks the index width: fails loudly on a grid whose layer-edge or via-site count does not fit
@@ -759,7 +766,7 @@ inline void undoCharge(RealUsage &ru, RealViaUsage &rvu, const NetCharge &c) {
 /// RealUsage with the net's wires, so layer assignment's overflow, its
 /// reroute choice and its best-round rule all see it.
 struct ViaDemandModel {
-  bool on = false;
+  bool on = false; ///< whether via demand is on
   std::vector<int> dir; ///< dir: the direction per layer: 0 horizontal, 1 vertical, -1 none
 };
 ViaDemandModel gViaDemand;

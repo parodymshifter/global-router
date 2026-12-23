@@ -4,14 +4,14 @@
 
 /// What a slow-tier reroute reads besides the net and the usage it works on.
 struct SlowReroute {
-  const RoutingGrid &g;
-  Prices &prices;
-  const LayerPlan &lp;
-  const BoxGrowth &box;
-  AcceptMode accept;
-  double epsilon;
-  int round;
-  bool useMSMV, slowPieces;
+  const RoutingGrid &g; ///< the grid (g)
+  Prices &prices; ///< the prices
+  const LayerPlan &lp; ///< lp: the layer plan
+  const BoxGrowth &box; ///< how the search box grows
+  AcceptMode accept; ///< whether every reroute is accepted (kept) or the worse ones reverted
+  double epsilon; ///< the price step epsilon
+  int round; ///< the round
+  bool useMSMV, slowPieces; ///< whether to grow mazes (use MSMV), and whether to reroute pieces only
 };
 
 /// Reroutes a net whole and counts the outcome in `o`, putting the old route back when the accept rule says so. With

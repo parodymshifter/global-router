@@ -374,13 +374,16 @@ SlowBatchReport runSlowBatched(const RoutingGrid &g, std::vector<RoutedNet> &net
 // depend on which thread runs it or in what order.
 int gThreads = 1;
 
+/// A pool of worker threads, kept from one call to the next.
 class WorkerPool {
 public:
+  /// Starts a worker pool of n threads, the caller's included.
   explicit WorkerPool(int n) : n_(std::max(1, n)) {
     for (int t = 1; t < n_; ++t) {
       workers_.emplace_back([this] { loop(); });
     }
   }
+  /// Stops the worker pool's threads and joins them.
   ~WorkerPool() {
     {
       std::lock_guard<std::mutex> lk(m_);
@@ -392,6 +395,7 @@ public:
       w.join();
     }
   }
+  /// The size of the pool in threads.
   int size() const { return n_; }
   /// pd39route (Part 127): one caller at a time. A second caller (another
   /// thread, or a task already running on the pool) runs its calls inline
@@ -602,8 +606,9 @@ inline void regionA1Replay(const RoutingGrid &g, const std::vector<RoutedNet> &n
   const long long popsSaved = gSearchPops;
   const SearchTraceStats traceSaved = gSearchTrace;
   const long long before = totalOverflow(g, usage);
+  /// One replayed reroute's result (A1 out).
   struct A1Out {
-    int ok = 0;
+    int ok = 0; ///< 1 if the net's reroute was made (ok), else 0
   };
   for (size_t B : {size_t(64), size_t(256)}) {
     for (int sp = 0; sp < 2; ++sp) {
@@ -664,8 +669,9 @@ inline RegionBatchStats regionBatchedRound(const RoutingGrid &g, std::vector<Rou
       readBox.push_back(b);
     }
   }
+  /// One reroute's result, written by its task (out).
   struct Out {
-    int rerouted = 0;
+    int rerouted = 0; ///< pieces rerouted, or 1 for a whole net
   };
   std::vector<Out> outs;
   st.threads = batchThreads();
@@ -678,7 +684,9 @@ inline RegionBatchStats regionBatchedRound(const RoutingGrid &g, std::vector<Rou
         bool done = false;
         /// Part 197 (trace)
         struct Mark {
+          /// Marks this thread as inside a region task.
           Mark() { gRegionTaskHere = true; }
+          /// Clears the mark.
           ~Mark() { gRegionTaskHere = false; }
         } mark;
         if (pieces) {
@@ -760,8 +768,8 @@ size_t runCommutingDagFn(size_t n, size_t nCells, const CellsOfFn &cellsOf, int 
 /// rerouted, so the first pass's graph orders every pair that can overlap
 /// later -- more edges than needed, never fewer).
 struct CommutingDagPlan {
-  size_t n = 0, edges = 0;
-  std::vector<uint32_t> succStart, succ, indeg;
+  size_t n = 0, edges = 0; ///< positions (n) and edges
+  std::vector<uint32_t> succStart, succ, indeg; ///< each position's successors (succ) in CSR form, and its predecessors' number (indeg)
   /// pd39route (Part 132): priorities (prio); when set, each position's bottom level -- its own
   /// estimated work plus the longest estimated chain of work after it -- and
   /// the scheduler runs the ready position with the largest first (critical
@@ -821,7 +829,7 @@ inline void setCriticalPathPriority(CommutingDagPlan &plan, const std::function<
 /// largest bottom level first, ties to the lower position; without, the
 /// lowest position first (pd37route's order).
 struct DagReadyOrder {
-  const float *prio = nullptr;
+  const float *prio = nullptr; ///< the priorities (prio), or null
   /// true: a runs after b
   bool operator()(uint32_t a, uint32_t b) const {
     if (prio && prio[a] != prio[b]) {

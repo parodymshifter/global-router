@@ -555,8 +555,9 @@ inline long long overflowOverUnion(const RoutingGrid &g, const Usage &u,
 // assignment. See the file header.
 // ---------------------------------------------------------------------------
 
+/// The refinement settings: how the finished 2D solution is refined.
 struct RefineSettings {
-  bool enabled = true;
+  bool enabled = true; ///< whether refinement is enabled
   int iters = 20;  ///< NTHU's iteration_p3
   int boxInit = 10; ///< NTHU's init_box_size_p3
   int boxInc = 15;  ///< NTHU's box_size_inc_p3
@@ -569,7 +570,7 @@ struct RefineSettings {
   /// the iteration) instead of NTHU's fixed (overflow, bbox) order, which on
   /// newblue1 re-derived the same routes every iteration once it plateaued.
   bool shuffle = false;
-  unsigned seed = 1;
+  unsigned seed = 1; ///< the seed of the random order
   bool pieces = false; ///< pd6route: PD6ROUTE_PIECES
   int plateau = 0;            ///< pd12route: PD12ROUTE_REFINE_PLATEAU (0 = off)
   double plateauGain = 0.01;  ///< pd12route: PD12ROUTE_PLATEAU_GAIN / 100
@@ -578,7 +579,7 @@ struct RefineSettings {
   /// Part 147: PD39ROUTE_REFINE_ANNEAL=T0,alpha (T0 0 = off): with the revert rule, a worse reroute is kept with
   /// probability exp(-added local overflow / T), T = T0 x alpha^iteration; the best state is still what is kept.
   double annealT0 = 0;
-  double annealAlpha = 0.9;
+  double annealAlpha = 0.9; ///< anneal alpha: the temperature's factor per iteration
   /// Part 152: PD39ROUTE_REFINE_SHIFT=k[,radius] (k 0 = off): before refinement's first iteration, legal nets'
   /// straight pieces on full edges within `radius` parallel rows (columns) of an overflowed edge are shifted
   /// sideways by up to k rows (columns) where every new edge has room -- making room for the overflowed nets.

@@ -158,6 +158,7 @@ inline WlReport wlRecover2D(const Design &d, std::vector<RoutedNet> &nets, const
 // overflow cannot rise.
 // ---------------------------------------------------------------------------
 
+/// The tree rebuild's settings.
 struct RebuildSettings {
   bool enabled = true; ///< enabled by PD8ROUTE_REBUILD
   int margin = 16;     ///< PD8ROUTE_REBUILD_MARGIN: tiles around the pins' bbox (adaptec1: 8 -> 5991122, 16 -> 5958029)
@@ -315,9 +316,10 @@ inline bool rebuildNet(const RoutingGrid &g, Usage &usage, RoutedNet &rn, double
   return false;
 }
 
+/// What the tree rebuild did (its report).
 struct RebuildReport {
-  long long wireBefore = 0, wireAfter = 0;
-  int rebuilt = 0;
+  long long wireBefore = 0, wireAfter = 0; ///< wire before and after
+  int rebuilt = 0; ///< nets rebuilt
 };
 
 inline RebuildReport rebuild2D(const Design &d, std::vector<RoutedNet> &nets, double bend, const RebuildSettings &rs,
@@ -429,7 +431,7 @@ inline size_t laApplyFirst(std::vector<size_t> &order, const std::vector<long lo
 /// vias is lower -- the exact change in the total.
 struct Pattern3DSettings {
   int passes = 0; ///< passes, PD35ROUTE_PATTERN3D
-  bool trace = false;
+  bool trace = false; ///< whether each pass prints a trace
   /// The mode for the ISPD 2008 cost (set on the .gr path): a wire GCell costs 1, plus
   /// kLaOverflowPenalty per unit it pushes over capacity; a via 1 per layer
   /// crossed; no via demand. A reroute is kept only if kLaOverflowPenalty x
@@ -439,9 +441,10 @@ struct Pattern3DSettings {
 };
 Pattern3DSettings gPattern3D;
 
+/// One pass of the 3D pattern reroute (its stats).
 struct Pattern3DStats {
-  long long nets = 0, accepted = 0;
-  double gain = 0;
+  long long nets = 0, accepted = 0; ///< nets examined, and reroutes accepted
+  double gain = 0; ///< what they gained, in score
   long long skipped = 0; ///< pd38route: PD38ROUTE_P3D_SKIP (counted in nets too)
 };
 
@@ -456,8 +459,8 @@ struct Pattern3DStats {
 /// by the dependency graph, so the stamps a net reads do not depend on the
 /// thread count.
 struct Pattern3DMemo {
-  int pass = 0;
-  std::vector<int64_t> cellStamp, lastExam;
+  int pass = 0; ///< the pass, from 0
+  std::vector<int64_t> cellStamp, lastExam; ///< the stamp per coarse cell, and each net's last examination (exam)
   CommutingDagPlan plan; ///< the plan kept by PD38ROUTE_P3D_REUSE: the first pass's graph
 };
 bool gP3dSkip = false;
@@ -467,6 +470,7 @@ bool gP3dSkipTestAll = false;    // self-test control: skip every net after the 
 
 namespace p3d {
 
+/// One alternative (alt) shape of a piece.
 struct Alt {
   std::vector<Point> corners; ///< corners: u, bends..., v
 };
@@ -558,37 +562,40 @@ double viaDemandCost(const RoutingGrid &g, const RealUsage &ru, int x, int y, in
 /// three parts (tree build, dynamic program with its pricing, the rest) -- so a GPU version can be timed offline on
 /// real problems (gr/gpu/p3d_metal_bench.mm). Never read by routing.
 struct P3dDump {
-  std::string prefix;
-  long long every = 0;
-  std::atomic<long long> seen{0}, written{0};
+  std::string prefix; ///< the prefix of the files written
+  long long every = 0; ///< write every so many calls (0: none)
+  std::atomic<long long> seen{0}, written{0}; ///< calls seen, and written
 };
 P3dDump gP3dDump;
 
 // Reroutes one net; returns true (and the new charge) if the score fell.
 using DumpClock = std::chrono::steady_clock; // Part 264 (trace only)
 
+/// Working storage of the 3D pattern reroute of one net, kept between calls (scratch).
 struct Pattern3DNetScratch {
-  std::vector<std::tuple<int, int, int>> unit;
-  std::vector<long long> nodeKey;
+  std::vector<std::tuple<int, int, int>> unit; ///< the route's unit edges
+  std::vector<long long> nodeKey; ///< the tile key of each node
   std::vector<int> la, lb;                 ///< la and lb, the two ends of the links, in link order
   std::vector<int> adjStart, adjFill, adj; ///< adj: the adjacency in CSR form, neighbours in link order
-  std::vector<int> parent, bfs, kidStart, kidFill, kid, nkids, keyIdx, keyNode, pinLo, pinHi;
-  std::vector<char> dead;
-  std::vector<long long> keys;
+  std::vector<int> parent, bfs, kidStart, kidFill, kid, nkids, keyIdx, keyNode, pinLo, pinHi; ///< the tree as arrays: parents, breadth-first order, children in CSR form and their number; the key nodes' numbers; the pin layers' range
+  std::vector<char> dead; ///< dead: nodes cut off the tree, dangling ends without a pin
+  std::vector<long long> keys; ///< the tiles' keys
   std::vector<int> pieceBegin, pieceEnd;     ///< per key: its child pieces
   std::vector<int> pieceParent, pieceChild;  ///< per piece: key indices
   std::vector<int> altBegin;                 ///< per piece: first alt (size pieces + 1)
   std::vector<int> cornerBegin;              ///< per alt: first corner (size alts + 1)
-  std::vector<Point> corners, path, cur;
-  std::vector<int> parentPiece;
-  std::vector<double> G, nodeCost, keyVd, cornerVd, rc, curD, nxtD, altH;
-  std::vector<int> gAlt, gLast, nodeLo, nodeHi, childOff, childLayer, ch, bestCh, from, layOff, altLay;
-  std::vector<char> keyVdReady;
-  std::vector<std::pair<int, int>> todo;
+  std::vector<Point> corners, path, cur; ///< the corners of every alternative, and two working paths
+  std::vector<int> parentPiece; ///< the piece above each key node (parent piece)
+  std::vector<double> G, nodeCost, keyVd, cornerVd, rc, curD, nxtD, altH; ///< costs: pieces (G), nodes, via demand at key nodes and corners, runs, the DP's current and next row, and each alternative (altH)
+  std::vector<int> gAlt, gLast, nodeLo, nodeHi, childOff, childLayer, ch, bestCh, from, layOff, altLay; ///< choices behind those costs: alternatives, layers and ranges, with the offsets into them
+  std::vector<char> keyVdReady; ///< whether a key node's via demand (vd) is ready
+  std::vector<std::pair<int, int>> todo; ///< key nodes still to do when the answer is read back
 };
 
+/// Writes the 3D pattern dump file when the scope ends (dump writer).
 struct Pattern3DNetP3dDumpWriter {
-  std::function<void()> f;
+  std::function<void()> f; ///< f: the writing itself, or empty
+  /// Runs the dump writer.
   ~Pattern3DNetP3dDumpWriter() {
     if (f) {
       guardedFlush(f, "a 3D pattern dump file");

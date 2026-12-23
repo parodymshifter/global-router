@@ -448,6 +448,7 @@ inline bool parseCostRel(const char *v, double &out, std::string &err) {
   return true;
 }
 
+/// The region stage's settings.
 struct RegionSettings {
   bool enabled = false; ///< enabled by PD5ROUTE_REGION
   int expand = 5;       ///< PD5ROUTE_REGION_EXPAND: tiles added around the overflow's bbox
@@ -489,7 +490,7 @@ struct RegionSettings {
   /// cooldown (PD39ROUTE_REGION_COOLDOWN, rounds; 0 = off): a net rerouted in round r is not rerouted in rounds
   /// r+1 .. r+cooldown.
   double damp = 0;
-  int cooldown = 0;
+  int cooldown = 0; ///< cooldown: rounds a rerouted net then sits out (see damp above)
   /// Part 150: PD39ROUTE_REGION_WALL_H=B[,from] (B 0 = off): the wall-aware heuristic with minima kept per block
   /// of B rows / columns, from region round `from` on.
   int wallB = 0, wallFrom = 0;
@@ -497,7 +498,7 @@ struct RegionSettings {
   /// enter the stage and its best is still not below its start after `rounds` rounds, stop -- such a stage
   /// returned its start in every run seen (Part 142), so the routes are the same, sooner.
   long long abortAbove = 0;
-  int abortRounds = 20;
+  int abortRounds = 20; ///< abort after this many rounds
   /// Part 159 (track A, step A2): PD39ROUTE_REGION_BATCH=B[,spread] (B 0 = off) -- path A's rounds through the
   /// slow tier's batched executor: each batch of B nets searched against a snapshot on PD37ROUTE_THREADS threads,
   /// committed in net order, "fresh" conflicts carried to the next batch; the round's nets dealt round-robin over
@@ -509,7 +510,7 @@ struct RegionSettings {
   /// an edge an earlier commit filled. PD39ROUTE_REGION_BATCH_UNTIL=K (0 = every round): batched rounds before
   /// round K, sequential from K on.
   bool batchBox = false;
-  int batchUntil = 0;
+  int batchUntil = 0; ///< batch until this round (see batchBox above; 0: every round)
   /// Part 161: PD39ROUTE_REGION_BATCH_ADAPT=F (0 = off): the stage's round budget is counted in sequential rounds,
   /// a batched round counting 1/F (a batched round costs a third to a quarter of a sequential one; Part 160: twice
   /// the rounds recovered newblue1). While batched, a stall -- its best not improved by the plateau gain within the
@@ -559,6 +560,7 @@ inline bool parseRegionSettings(const char *enabled, const char *expand, const c
   return true;
 }
 
+/// A box of tiles.
 struct TileBox {
   int x0, y0, x1, y1; ///< inclusive tile bounds, (x0, y0) to (x1, y1)
 };
@@ -625,10 +627,11 @@ inline bool netTouchesBox(const RoutedNet &rn, const TileBox &box) {
   return false;
 }
 
+/// What the region stage did (its report).
 struct RegionReport {
-  long long before = 0, after = 0;
-  int regionNets = 0, roundsRun = 0;
-  TileBox box{0, 0, -1, -1};
+  long long before = 0, after = 0; ///< 2D overflow before and after
+  int regionNets = 0, roundsRun = 0; ///< nets in the region, and rounds run
+  TileBox box{0, 0, -1, -1}; ///< the region's box of tiles
   bool costStopped = false; ///< pd14route: stopped by the work-gated rule
   long long pops = 0;       ///< pd14route: pops: search-node expansions in the stage
   bool plateaued = false; ///< pd12route: stopped by the plateau rule
@@ -753,8 +756,9 @@ inline int netHalo(const RoutingGrid &g, const Usage &u, const RoutedNet &rn, co
   return worst;
 }
 
+/// A net's box of tiles; empty when x1 < x0.
 struct NetBox {
-  int x0 = 0, y0 = 0, x1 = -1, y1 = -1;
+  int x0 = 0, y0 = 0, x1 = -1, y1 = -1; ///< its corners (x0, y0) and (x1, y1), both included
 };
 
 // Every tile a net's per-net stage reads or writes: its segments and pins,
@@ -784,7 +788,7 @@ inline NetBox netBoxOf(const RoutingGrid &g, const RoutedNet &rn) {
 
 /// Part 159: one region round through runSlowBatched (PD39ROUTE_REGION_BATCH); defined after it.
 struct RegionBatchStats {
-  long long rerouted = 0, batches = 0, committed = 0, unchanged = 0, carried = 0;
+  long long rerouted = 0, batches = 0, committed = 0, unchanged = 0, carried = 0; ///< nets rerouted; batches; reroutes committed; unchanged; carried to a later batch
   double searchS = 0, commitS = 0, syncS = 0, taskS = 0, longestS = 0; ///< Part 164 (trace): the phases' times in seconds: search, commit, sync, tasks, longest
   int threads = 0;                                                      ///< Part 165: the round's thread count
 };

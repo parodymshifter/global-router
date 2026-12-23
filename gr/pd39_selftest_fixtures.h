@@ -48,9 +48,9 @@ inline bool allConnected(const std::vector<RoutedNet> &nets) {
 
 /// The settings the reclaim fallback's tests share.
 struct FallbackSettings {
-  ReclaimSettings rs;
-  RegionSettings region;
-  RefineSettings refine;
+  ReclaimSettings rs; ///< rs: the reclaim's settings
+  RegionSettings region; ///< the region stage's settings
+  RefineSettings refine; ///< the refinement's settings (refine)
   /// Fallback settings with the region box at expand 0: it stays on row 3, so path A's region stage leaves A's and D's detours alone.
   FallbackSettings() {
     rs.ratio = 1.2;
@@ -76,7 +76,7 @@ inline bool sameSegLists(const std::vector<std::vector<Seg>> &a, const std::vect
 
 /// What a union-find pass over a graph's edges says about it.
 struct TreeCheck {
-  bool cycle = false, connected = true;
+  bool cycle = false, connected = true; ///< whether a cycle was found, and whether all is connected
 };
 
 /// Checks nodes 0 .. n - 1 and the edges ends(e) = (a, b) by union-find, independently of the code that built them.

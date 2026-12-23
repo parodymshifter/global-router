@@ -6,8 +6,9 @@
 
 /// A tile edge: h: (x, y)-(x+1, y); v: (x, y)-(x, y+1).
 struct UnitEdge {
-  bool h;
-  int x, y;
+  bool h; ///< h: whether it is horizontal
+  int x, y; ///< its left (lower) tile, x and y
+  /// Orders unit edges by direction, then tile.
   bool operator<(const UnitEdge &o) const { return std::tie(h, x, y) < std::tie(o.h, o.x, o.y); }
 };
 
@@ -67,13 +68,14 @@ inline void storeUnitEdges(RoutedNet &rn, const std::vector<UnitEdge> &ue, int a
 
 /// One piece: its edges (indices into the net's unit edges) and the key tiles it joins; no edges: none was found.
 struct Piece {
-  std::vector<int> edges;
-  long long endA = 0, endB = 0;
+  std::vector<int> edges; ///< its edges
+  long long endA = 0, endB = 0; ///< the key tiles at its ends
 };
 
 /// Walks a net's unit edges piece by piece.
 class PieceFinder {
 public:
+  /// A piece finder over a net's unit edges and pin tiles.
   PieceFinder(const std::vector<UnitEdge> &ue, const std::set<long long> &pins) : ue_(ue), pins_(pins), used_(ue.size(), 0) {
     for (int i = 0; i < static_cast<int>(ue.size()); ++i) {
       const auto [a, b] = endKeys(ue[i]);
@@ -131,6 +133,7 @@ public:
   TileList tiles;            ///< the tiles left and the piece's ends; a tile's number is its place here
   int rootA, rootB;          ///< roots A and B of the parts that hold the piece's two ends; equal: the net was not a tree there
 
+  /// Cuts piece p out of the net's unit edges.
   PieceCut(const std::vector<UnitEdge> &ue, const Piece &p) : inPiece(ue.size(), 0) {
     for (int e : p.edges) {
       inPiece[e] = 1;

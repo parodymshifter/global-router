@@ -62,9 +62,10 @@ inline void testScore2DSeam() {
 /// everywhere (raw 4). Score model: weight 5, unitVia 4, pitch 100,
 /// unitLength 0.05 (5 per GCell).
 struct P3DFixture {
-  Design d;
-  ViaDemandModel savedV;
-  ScoreModel savedS;
+  Design d; ///< the design (d)
+  ViaDemandModel savedV; ///< the saved via-demand model
+  ScoreModel savedS; ///< the saved score model
+  /// Sets the 3D pattern (P3D) fixture up: one net with the given pins, both models on.
   P3DFixture(const char *name, const char *pins) {
     std::string gr = std::string("grid 6 4 4\nvertical capacity 0 0 4 0\nhorizontal capacity 0 4 0 4\n"
                                  "minimum width 1 1 1 1\nminimum spacing 1 1 1 1\nvia spacing 0 0 0 0\n"
@@ -84,6 +85,7 @@ struct P3DFixture {
     gScore.capH.assign(d.grid.hCount(), 2.0);
     gScore.capV.assign(d.grid.vCount(), 2.0);
   }
+  /// Puts the saved models back (P3D fixture).
   ~P3DFixture() {
     gViaDemand = savedV;
     gScore = savedS;
@@ -565,11 +567,13 @@ inline void testEvictChains() {
 /// sequence of expanded (node, priority) pairs differs, or the count of expansions does (the work-gated stops
 /// count them); also checks the priority encoding round-trips, -0.0 and negatives included.
 struct QE {
-  double priority, dist;
-  int index;
+  double priority, dist; ///< the priority, and the distance (dist)
+  int index; ///< the node's index
 };
 
+/// The reference queue's order (cmp).
 struct Cmp {
+  /// Whether a comes out after b: by priority, then index, then distance.
   bool operator()(const QE &a, const QE &b) const {
     if (a.priority != b.priority) {
       return a.priority > b.priority;

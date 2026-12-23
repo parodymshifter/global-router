@@ -695,9 +695,9 @@ inline RegionReport regionNegotiate(const Design &d, std::vector<RoutedNet> &net
 /// of each hotspot's tightest cut are written there too. Routes are not changed.
 struct ForcedHotspot {
   int x0 = 0, y0 = 0, x1 = -1, y1 = -1; ///< the overflowed tiles' box, (x0, y0) to (x1, y1)
-  long long excess = 0, edges = 0;
+  long long excess = 0, edges = 0; ///< excess: summed over its overflowed tiles; and its overflowed edges
   int wx = 0, wy = 0; ///< its worst tile, (wx, wy)
-  long long worst = 0;
+  long long worst = 0; ///< the worst tile's excess
 };
 
 // forcedOverflowReport, part 1: the next statements of the test

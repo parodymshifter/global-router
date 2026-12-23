@@ -22,9 +22,10 @@
 /// integer key -- the priority's bits made order-preserving, then the index -- the smallest of four children is
 /// picked by selects, not branches, and the storage is kept across searches.
 struct SearchHeap {
+  /// A heap item: a node and its priority.
   struct Item {
-    double priority;
-    int index;
+    double priority; ///< the priority: the smallest comes out first
+    int index; ///< the node's index
   };
   /// Part 158: 16 bytes, no distance -- with decrease-key an entry's distance is always its node's current one
   /// (a duplicated source's too: 0), so the search reads it from the node. Four entries -- one node's children --
@@ -32,16 +33,18 @@ struct SearchHeap {
   /// position p (4p+1..4p+4) are slots 4p+4..4p+7.
   struct Entry {
     uint64_t key; ///< the key: orderedBits(priority)
-    int index;
+    int index; ///< the node's index
     int ghost; ///< ghost entry (1): a second entry for a node already in the heap (a source listed twice; not in pos)
   };
   static_assert(sizeof(Entry) == 16, "four heap entries per 64-byte line");
-  static constexpr size_t kOff = 3;
+  static constexpr size_t kOff = 3; ///< k off: the slot of the root
   int *pos = nullptr; ///< pos[node]: its entry's slot, -1 if none; valid for nodes the search has touched
 
+  /// An empty search heap.
   SearchHeap() = default;
   /// a search heap is scratch storage: a copy starts empty
   SearchHeap(const SearchHeap &) {}
+  /// Assigning a search heap copies nothing: it only empties this one.
   SearchHeap &operator=(const SearchHeap &o) {
     if (this != &o) {
       n_ = 0;
@@ -49,30 +52,37 @@ struct SearchHeap {
     }
     return *this;
   }
+  /// Frees the search heap's storage.
   ~SearchHeap() { release(); }
 
+  /// The bits of a double, ordered: as unsigned numbers they compare as the doubles do.
   static uint64_t orderedBits(double p) {
     p += 0.0; // -0.0 -> +0.0: they compare equal as doubles
     uint64_t u;
     std::memcpy(&u, &p, sizeof u);
     return u ^ ((0 - (u >> 63)) | 0x8000000000000000ULL); // negatives: flip all bits; others: flip the sign bit
   }
+  /// The double from its ordered bits.
   static double fromOrdered(uint64_t u) {
     u = (u >> 63) ? (u ^ 0x8000000000000000ULL) : ~u;
     double p;
     std::memcpy(&p, &u, sizeof p);
     return p;
   }
+  /// Whether entry a comes out before (is less than) b: by key, then index.
   static bool less(const Entry &a, const Entry &b) {
     return (a.key < b.key) | ((a.key == b.key) & (a.index < b.index));
   }
+  /// Whether the heap is empty.
   bool empty() const { return n_ == 0; }
+  /// The size of the heap, in entries.
   size_t size() const { return n_; }
   /// starts a new search: pos must read -1 for every node it has not pushed
   void start(int *positions) {
     n_ = 0;
     pos = positions;
   }
+  /// The top item, the one with the least priority.
   Item top() const { return {fromOrdered(at(0).key), at(0).index}; }
   /// A relaxation's push (a strictly shorter distance than the node had): a node already in the heap has its key
   /// lowered in place. A source's push (`source`): a node already in the heap gets a second entry, as the lazy
@@ -100,6 +110,7 @@ struct SearchHeap {
     }
     place(i, e);
   }
+  /// Pops the top item.
   void pop() {
     if (!at(0).ghost) {
       pos[at(0).index] = -1;
@@ -170,19 +181,21 @@ private:
 
 #include "search_region_shared.h"
 
+/// The search region: a box of nodes with the distances, parents and queue of one search.
 struct SearchRegion : RegionBox {
-  std::vector<double> dist;
-  std::vector<int> parent;
-  std::vector<int> stamp;
-  int generation = 0;
+  std::vector<double> dist; ///< dist: distance per node, valid where stamp == generation
+  std::vector<int> parent; ///< the parent each node was reached from
+  std::vector<int> stamp; ///< stamp per node: the generation that last wrote it
+  int generation = 0; ///< the generation: this search's number
   SearchHeap heap;               ///< Part 154: the heap: the search queue's storage, kept across searches
   std::vector<int> heapPos;      ///< Part 154: the heap position (slot) of each node (-1: none), reset with dist
   std::vector<int> sinkOf, sinkStamp; ///< Part 154: which sink a tile is, valid where sinkStamp == generation
   /// Part 197: the backward side of a two-ended search (PD39ROUTE_SEARCH_BIDIR), valid where stampB == generation
   std::vector<double> distB;
-  std::vector<int> parentB, stampB, heapPosB;
-  SearchHeap heapB;
+  std::vector<int> parentB, stampB, heapPosB; ///< the backward side's parent, stamp and heap position per node
+  SearchHeap heapB; ///< the backward side's heap
 
+  /// Resets the region to a box for a new search; bidir: with the backward side.
   void reset(int x0_, int y0_, int w_, int h_, int nLayers_, bool bidir = false) {
     const size_t needed = place(x0_, y0_, w_, h_, nLayers_);
     if (dist.size() < needed) {
@@ -208,13 +221,17 @@ struct SearchRegion : RegionBox {
     y = y0 + q;
     x = x0 + (i - q * w);
   }
+  /// Marks node i as sink s.
   void markSink(int i, int s) {
     sinkOf[i] = s;
     sinkStamp[i] = generation;
   }
+  /// The sink at node i, or -1.
   int sinkAt(int i) const { return sinkStamp[i] == generation ? sinkOf[i] : -1; }
 
+  /// The forward distance (dist) at node i.
   double distAt(int i) { return touch(i, dist, parent, stamp, heapPos); }
+  /// Sets node i's forward distance (dist) d and parent p.
   void setDist(int i, double d, int p) {
     stamp[i] = generation;
     dist[i] = d;
@@ -222,12 +239,15 @@ struct SearchRegion : RegionBox {
   }
   /// Part 197: the backward side (B: distance, parent, stamp), and reads of either side that do not touch a node
   double distAtB(int i) { return touch(i, distB, parentB, stampB, heapPosB); }
+  /// Sets node i's backward distance (dist) d and parent p.
   void setDistB(int i, double d, int p) {
     stampB[i] = generation;
     distB[i] = d;
     parentB[i] = p;
   }
+  /// Peeks at node i's forward distance; infinity if not reached.
   double peek(int i) const { return stamp[i] == generation ? dist[i] : std::numeric_limits<double>::infinity(); }
+  /// Peeks at node i's backward distance; infinity if not reached.
   double peekB(int i) const { return stampB[i] == generation ? distB[i] : std::numeric_limits<double>::infinity(); }
 
 private:
@@ -399,10 +419,11 @@ inline void commitPath(const RoutingGrid &g, Prices &prices, Usage &usage, doubl
 // where this measurably shortens the tree relative to a fixed topology).
 // ---------------------------------------------------------------------------
 
+/// The result of one multi-source search (MSMV).
 struct MSMVResult {
-  bool found = false;
-  std::vector<PathNode> path;
-  int sinkIndex = -1;
+  bool found = false; ///< whether a path was found
+  std::vector<PathNode> path; ///< the path's nodes
+  int sinkIndex = -1; ///< the index of the sink reached
   bool boxLimited = false; ///< Part 138: the box may have kept a cheaper route out (see multiSourceDijkstra)
 };
 
@@ -429,9 +450,9 @@ std::mutex gRegionSpecMutex; // portfolio variants run region stages on other th
 std::vector<int> gRegionSpec; // Part 236: PD39ROUTE_REGION_SPEC window sizes (empty: off)
 /// one window size's tally, per round
 struct SpecWindow {
-  int B = 0;
-  long long win = 0, inWin = 0, nets = 0, conflicts = 0;
-  double pops = 0, conflictPops = 0, units = 0, winSum = 0, winMax = 0;
+  int B = 0; ///< the window's size in nets (B)
+  long long win = 0, inWin = 0, nets = 0, conflicts = 0; ///< windows (win), nets in the open one, nets seen, conflicts
+  double pops = 0, conflictPops = 0, units = 0, winSum = 0, winMax = 0; ///< pops in all and by conflicts, time units, and the open window's sum and maximum of pops
   std::vector<long long> stamp; ///< stamp per tile: 1 + the window that last wrote it
 };
 // Part 138: set when a search's box may have limited it (MSMVResult::boxLimited, or the no-path retry);
@@ -442,11 +463,13 @@ thread_local bool gBoxLimited = false;
 // to its sink); fill = pops / box cells. Buckets weight both by count and by pops (where the work is).
 // Never read by routing.
 bool gSearchTraceOn = false;
+/// The search trace's tallies (stats), by ratio and by fill.
 struct SearchTraceStats {
   static constexpr int kR = 6; ///< kR bins of the ratio: < 2, 2-10, 10-100, 100-1e3, >= 1e3, heuristic 0 (scale or length)
   static constexpr int kF = 4; ///< kF bins of the fill: < 0.1, 0.1-0.5, 0.5-0.9, >= 0.9
-  long long n = 0, pops = 0;
-  long long nR[kR] = {}, popsR[kR] = {}, nF[kF] = {}, popsF[kF] = {};
+  long long n = 0, pops = 0; ///< searches (n) and pops
+  long long nR[kR] = {}, popsR[kR] = {}, nF[kF] = {}, popsF[kF] = {}; ///< searches and pops per bin of the ratio (R) and of the fill (F)
+  /// Adds one search: its ratio, whether its heuristic was zero, its fill and its pops p.
   void add(double ratio, bool zero, double fill, long long p) {
     const int r = zero ? 5 : ratio < 2 ? 0 : ratio < 10 ? 1 : ratio < 100 ? 2 : ratio < 1000 ? 3 : 4;
     const int f = fill < 0.1 ? 0 : fill < 0.5 ? 1 : fill < 0.9 ? 2 : 3;
@@ -475,10 +498,10 @@ thread_local int gSearchLimitX0 = 0, gSearchLimitY0 = 0, gSearchLimitX1 = -1, gS
 /// sequential region stage's, and each instance's tail carries a fourth value: 1 if the search ran inside a region
 /// stage's reroute, 2 inside a slow-tier batch, 0 elsewhere.
 struct SearchDump {
-  std::string prefix;
-  long long every = 0, minPops = 0;
-  bool all = false;
-  std::atomic<long long> seen{0}, written{0};
+  std::string prefix; ///< the prefix of the files written
+  long long every = 0, minPops = 0; ///< write every so many searches, of those with at least the minimum of pops
+  bool all = false; ///< whether all searches of the run are sampled, not only the region stage's
+  std::atomic<long long> seen{0}, written{0}; ///< searches seen, and written
 };
 SearchDump gSearchDump;
 thread_local bool gSearchDumpHere = false; // search dump on in this thread; set by the region stage around its reroutes
@@ -498,7 +521,7 @@ thread_local bool gA1Dry = false; // inside a replay: run-wide counters are left
 /// batched round asks again: cores / (variants still running), at most PD37ROUTE_THREADS -- so the threads of a
 /// variant that has finished go to the ones still running. Batched results do not depend on the thread count.
 struct ThreadShare {
-  std::atomic<int> running{0};
+  std::atomic<int> running{0}; ///< variants running now
   std::atomic<int> primary{0}; ///< Part 168: the primary path: 1 while path A's own variant runs beside speculative ones
 };
 thread_local ThreadShare *tShare = nullptr;
@@ -536,12 +559,12 @@ inline int batchThreads() {
 /// move: costs only fall when usage falls, so regionNegotiate rebuilds it at each round start and, before each
 /// reroute, lowers the blocks on the net's current route to their cost without the net.
 struct WallBound {
-  int B = 0, nbx = 0, nby = 0, amount = 2;
+  int B = 0, nbx = 0, nby = 0, amount = 2; ///< the block size B, the blocks per direction (nbx, nby), and the amount a net takes
   std::vector<double> minH; ///< minH[x * nby + by]: cheapest H edge x -> x+1 in rows of block by
   std::vector<double> minV; ///< minV[y * nbx + bx]: cheapest V edge y -> y+1 in columns of block bx
   std::vector<double> P, Q; ///< per search: prefix sums of the column / row minima across the box
   int x0 = 0, y0 = 0;       ///< per search: x0, y0: the box origin P and Q are indexed from
-  long long builds = 0, lowered = 0;
+  long long builds = 0, lowered = 0; ///< table builds, and blocks lowered
 };
 thread_local WallBound *gWall = nullptr;
 

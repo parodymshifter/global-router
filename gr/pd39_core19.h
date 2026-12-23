@@ -155,9 +155,11 @@ void resolveKeyNode(Pattern3DNetScratch &sc, const LayerRanges &ranges, int L, d
   }
 }
 
+/// Restores the layer bias after a piece was priced (piece bias).
 struct Pattern3DNetPart16CasePieceBias {
-  const double *b = tLayerBias;
-  double m = tLayerBiasMax;
+  const double *b = tLayerBias; ///< b: the bias row to put back
+  double m = tLayerBiasMax; ///< m: its largest value
+  /// Restores the bias.
   ~Pattern3DNetPart16CasePieceBias() {
     tLayerBias = b;
     tLayerBiasMax = m;

@@ -5,12 +5,13 @@
 
 #pragma once
 
+/// What the via negotiation did (its report).
 struct ViaNegotiationReport {
-  long long bestOverflow = std::numeric_limits<long long>::max();
-  int bestRound = -1;
-  int roundsRun = 0;
-  bool convergedToZero = false;
-  bool stalled = false;
+  long long bestOverflow = std::numeric_limits<long long>::max(); ///< the best round's overflow
+  int bestRound = -1; ///< the best round, or -1
+  int roundsRun = 0; ///< rounds run
+  bool convergedToZero = false; ///< whether it converged to zero overflow
+  bool stalled = false; ///< whether it stalled: stopped without gain
 };
 
 /// This file's own new mechanism: bundles one history mechanism's own 8
@@ -19,14 +20,14 @@ struct ViaNegotiationReport {
 /// wire) doesn't grow past 20 raw parameters. Every field's default matches
 /// nv1route's own previous raw-parameter defaults exactly.
 struct HistKnobs {
-  double step = 0.05;
-  HistMode mode = HistMode::kAdditive;
-  double factor = 1.1;
-  int streakThreshold = 1;
-  bool scaleByOverflow = false;
-  bool relaxEnabled = true;
-  double ratioExponent = 1.0;
-  double exponentEscalation = 0.0;
+  double step = 0.05; ///< the additive step
+  HistMode mode = HistMode::kAdditive; ///< the growth mode: add, mult or ratio
+  double factor = 1.1; ///< the factor in mult mode
+  int streakThreshold = 1; ///< the streak of over-capacity rounds before it grows
+  bool scaleByOverflow = false; ///< whether each step is scaled by the overflow
+  bool relaxEnabled = true; ///< whether growth is undone (relaxed) once an edge is no longer overflowed
+  double ratioExponent = 1.0; ///< the exponent in ratio mode
+  double exponentEscalation = 0.0; ///< the exponent's escalation per round
 };
 
 /// The whole new stage, replacing fr7route's own one-shot assignLayers: drop
@@ -231,10 +232,10 @@ template <class T0, class T1, class T2, class T3, class T4> void rerouteNetPiece
 
 /// Which pieces a net's reroute takes: those that touch the box, or with no box those with an overflowed edge.
 struct PieceWanted {
-  const RoutingGrid &g;
-  const Usage &usage;
-  const std::vector<UnitEdge> &ue;
-  const TileBox *box;
+  const RoutingGrid &g; ///< the grid (g)
+  const Usage &usage; ///< the usage read
+  const std::vector<UnitEdge> &ue; ///< ue: the net's unit edges
+  const TileBox *box; ///< the box, or null
 
   /// Whether one edge calls for its piece's reroute.
   bool edge(const UnitEdge &u) const {
@@ -367,6 +368,7 @@ inline PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Pri
 // weight decays to ~1e-4) and never price a turn.
 // ---------------------------------------------------------------------------
 
+/// The wirelength (Wl) recovery's settings.
 struct WlSettings {
   bool enabled = true; ///< enabled by PD7ROUTE_WL
   // Defaults from the adaptec1 sweep (HISTORY_COST_SWEEP.md Part 69): the
@@ -523,9 +525,10 @@ inline std::vector<Point> bendAwareSearch(int x0, int y0, int x1, int y1, const 
   return search.trace(found);
 }
 
+/// What the wirelength (Wl) recovery did (its report).
 struct WlReport {
-  long long wireBefore = 0, wireAfter = 0;
-  int piecesImproved = 0;
+  long long wireBefore = 0, wireAfter = 0; ///< wire before and after
+  int piecesImproved = 0; ///< pieces improved
 };
 
 inline long long total2DWire(const std::vector<RoutedNet> &nets) {

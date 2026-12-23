@@ -94,10 +94,10 @@ inline void chargeViaDemand(const RoutingGrid &g, RealUsage &ru, const std::vect
 /// since the score is a sum over GCells -- so the total never rises and the
 /// best-round restore (by overflow) is skipped.
 struct ScoreModel {
-  bool on = false;
+  bool on = false; ///< whether the score model is on
   double roundGain = 0; ///< score removed by the current round's accepted nets
   std::vector<double> w;          ///< weight (w) per layer
-  double unitVia = 0;
+  double unitVia = 0; ///< the cost of one via (unit via)
   /// Part 222 (2026-11-29): the evaluator's idle loss of the GCells no edge reaches -- the last column of every
   /// horizontal layer and the last row of every vertical one (an edge belongs to its lower-left GCell). Constant: those
   /// cells never carry demand. Zero on the 2024 designs (their boundary cells have no capacity), 7772 on visible ariane.
@@ -108,11 +108,12 @@ struct ScoreModel {
   /// capTable instead of a double -- the same doubles, an eighth of the
   /// memory. capH / capV are then empty (tests fill them directly).
   std::vector<uint8_t> capIdxH, capIdxV;
-  std::vector<double> capTable;
+  std::vector<double> capTable; ///< cap table: the distinct capacities
   /// pd36route: lossTable[k * (kLossMaxDh + 1) + dh] = g24Loss(dh,
   /// capTable[k]), filled by buildLossTable once capTable is final.
   static constexpr int kLossMaxDh = 511;
-  std::vector<double> lossTable;
+  std::vector<double> lossTable; ///< loss table: see above
+  /// The capacity (cap) of a horizontal (h) or vertical edge i.
   double capOf(bool h, size_t i) const {
     if (h) {
       return capIdxH.empty() ? capH[i] : capTable[capIdxH[i]];
@@ -121,7 +122,7 @@ struct ScoreModel {
   }
   /// pd35route: the pattern reroute's wirelength term, per unit of length.
   double unitLength = 0;
-  std::vector<long long> xPitch, yPitch;
+  std::vector<long long> xPitch, yPitch; ///< the pitches of the columns (x) and rows (y)
 };
 ScoreModel gScore;
 
@@ -136,7 +137,7 @@ ScoreModel gScore;
 /// Layer assignment's dynamic program and the 3D pattern passes both add it,
 /// for the net they are placing (tLayerBias).
 struct TimingLayerModel {
-  bool on = false;
+  bool on = false; ///< whether the timing term is on
   std::vector<float> slack;                 ///< slack per Design net (id order); NaN = no value
   std::vector<uint8_t> cls;                 ///< class (cls) per net: 0 (unclassed) .. 3 (most critical)
   double k[4] = {0, 0, 0, 0};               ///< strength k per class
@@ -156,6 +157,7 @@ struct TimingLayerModel {
   /// weak bias made timing worse (it lifts parts of a critical net, adding
   /// vias, without enough low-resistance wire); every timing win had k3 >= ~17.
   double kMin = 0;
+  /// Applies the floor kMin: scales the three classes' strengths up together.
   void applyFloor() {
     if (kMin > 0 && k[3] > 0 && k[3] < kMin) {
       const double f = kMin / k[3];
@@ -165,9 +167,9 @@ struct TimingLayerModel {
     }
   }
   std::vector<std::vector<double>> bias;    ///< bias by class, then layer: the class strength k times relR, plus kp times relC
-  bool rowOn[4] = {false, false, false, false};
-  double rowMax[4] = {0, 0, 0, 0};
-  size_t counts[4] = {0, 0, 0, 0};
+  bool rowOn[4] = {false, false, false, false}; ///< per class: whether its row is on
+  double rowMax[4] = {0, 0, 0, 0}; ///< per class: the row's largest value (max)
+  size_t counts[4] = {0, 0, 0, 0}; ///< nets per class (counts)
   /// PD39ROUTE_TIMING_GATE=1: a layer's lower resistance counts only on a
   /// GCell edge with room for the net; on a full one the wire pays k[class]
   /// (the highest resistance's term), so the bias never buys overflow.
@@ -193,7 +195,7 @@ struct TimingLayerModel {
   // router (first use: Elmore with the driver's resistance) is scored without a rebuild. Empty: off.
   std::vector<int32_t> rowOf;     ///< per net: index of its row in rowVals / rowL, or -1
   std::vector<double> rowVals;    ///< rows, rowL values each
-  size_t rowL = 0;
+  size_t rowL = 0; ///< values per row (row L): the layers
   /// benefitQ (the fourth field): the reference W. In [0, 1]: that quantile of the classed nets' W (0.5: the first
   /// form, which only raised the pull -- the low tail of W is tight, no net fell below 0.78 -- and bought overflow:
   /// ariane -4.054 -> -4.073, mempool_tile_wrap -0.926 -> -0.625, Part 205). -1 (default): the W_ref at which the
@@ -282,6 +284,7 @@ struct TimingLayerModel {
     benefitRef = benefitQ >= 0 ? benefitRefAtQuantile(classed) : benefitRefAtMeanOne(w, classed);
     setMultipliers(w);
   }
+  /// The bias row for a net, or null when it has none.
   const double *biasFor(const Net *n) const {
     if (!on || !n || n->id < 0 || static_cast<size_t>(n->id) >= cls.size()) {
       return nullptr;
@@ -289,6 +292,7 @@ struct TimingLayerModel {
     const uint8_t c = cls[static_cast<size_t>(n->id)];
     return rowOn[c] ? bias[c].data() : nullptr;
   }
+  /// The largest value (max) of a net's bias row, 0 when it has none.
   double biasMaxFor(const Net *n) const {
     if (!biasFor(n)) {
       return 0.0;
@@ -452,10 +456,12 @@ inline bool loadTimingMult(const std::string &path, size_t nNets, std::vector<fl
 // the net being placed: its per-layer multipliers, or nullptr (no bias)
 thread_local const double *tLayerBias = nullptr;
 thread_local double tLayerBiasMax = 0; // that net's k[class] (the gate's full-edge term)
+/// Puts a net's layer bias in force for this scope's lifetime.
 struct LayerBiasScope {
-  const double *prev;
-  double prevMax;
+  const double *prev; ///< the previous bias row
+  double prevMax; ///< the previous row's largest value (prev max)
   double row[16]; ///< Part 205: this net's own row when the benefit weighting scales its timing term
+  /// Puts net n's layer bias in force.
   explicit LayerBiasScope(const Net *n) : prev(tLayerBias), prevMax(tLayerBiasMax) {
     tLayerBias = gTiming.biasFor(n);
     tLayerBiasMax = gTiming.biasMaxFor(n);
@@ -496,6 +502,7 @@ struct LayerBiasScope {
       tLayerBiasMax = *std::max_element(r, r + gTiming.rowL);
     }
   }
+  /// Restores the previous layer bias.
   ~LayerBiasScope() {
     tLayerBias = prev;
     tLayerBiasMax = prevMax;
@@ -530,23 +537,27 @@ inline double layerBiasAt(int l, long long demand, double cap) {
 /// sink's index in the net's pin list (1 .. pins - 1; pin 0 is the driver), so its tile is the router's own (the
 /// access point it chose); knet > 0, every value finite, cap and crit >= 0, crit summing to 1 (+-1e-3).
 struct TimingTree {
+  /// One sink of a timing tree.
   struct Sink {
     int pin;          ///< index in the net's pins (>= 1)
-    double cap, crit;
+    double cap, crit; ///< its pin capacitance (cap) in fF, and its criticality (crit)
   };
+  /// One listed net's entry.
   struct Entry {
-    double knet = 0, rdrv = 0;
+    double knet = 0, rdrv = 0; ///< the net's strength (knet), and its driver's resistance (rdrv) in kOhm
     double pm = 1; ///< Part 245: pm, the net's power multiplier (PD39ROUTE_POWER_MULT; 1 when off)
     uint32_t s0 = 0, s1 = 0; ///< its sinks: [s0, s1) in sinks
   };
-  double um = 0, kp = 0;
+  double um = 0, kp = 0; ///< the GCell width in microns (um), and the power term's weight (kp)
   std::vector<int32_t> of;        ///< of[net], per net: its entry, or -1
-  std::vector<Entry> entries;
-  std::vector<Sink> sinks;
+  std::vector<Entry> entries; ///< the entries of the listed nets
+  std::vector<Sink> sinks; ///< their sinks
   std::vector<double> R, C;       ///< per layer, kOhm/um and fF/um (PD39ROUTE_LAYER_R / _C)
   double rstep = 0, cstepUm = 0;  ///< the mean R of metal2-L per GCell step; the mean C per um
-  double cmax = 0;
+  double cmax = 0; ///< the largest C over the layers (cmax)
+  /// Whether any net is listed: the rows are on.
   bool on() const { return !entries.empty(); }
+  /// The entry for a net, or null.
   const Entry *entryFor(const Net *n) const {
     if (!n || n->id < 0 || static_cast<size_t>(n->id) >= of.size() || of[static_cast<size_t>(n->id)] < 0) {
       return nullptr;
@@ -555,6 +566,7 @@ struct TimingTree {
   }
   /// counters (trace): trees used (given path-aware rows), and those fallen back to the net's row (driver or a sink off its tree)
   std::atomic<size_t> used{0}, fellBack{0};
+  /// Sets the layers' resistance r and capacitance c, and the means taken from them.
   void setLayers(const std::vector<double> &r, const std::vector<double> &c) {
     R = r;
     C = c;
@@ -851,10 +863,11 @@ inline void applyCharge(RealUsage &ru, RealViaUsage &rvu, const NetCharge &c) {
 // direction-split pair. Reuses HistOp and kHistoryCap, already defined
 // above for the 2D stage's own Prices/updateHistory, unchanged.
 // ---------------------------------------------------------------------------
+/// The via sites' history prices.
 struct ViaPrices {
-  std::vector<double> hist;
-  std::vector<int> streak;
-  OpStacks histOps;
+  std::vector<double> hist; ///< hist: the history term per via site
+  std::vector<int> streak; ///< streak: over-capacity rounds in a row, per via site
+  OpStacks histOps; ///< hist ops: the growth steps, to undo them
   /// pd35route: `alloc` false (layer assignment's NTHU mode, whose cost never
   /// reads via-site history) keeps it empty.
   explicit ViaPrices(const RoutingGrid &g, bool alloc = true)

@@ -22,16 +22,17 @@ inline bool parseBoxCaps(const char *region, const char *refine, int &regionCap,
          parseAtLeast(refine, "PD13ROUTE_REFINE_BOX_CAP", 0, refineCap, err);
 }
 
+/// What refinement did (its report).
 struct RefineReport {
-  long long before = 0, after = 0;
-  int itersRun = 0;
+  long long before = 0, after = 0; ///< 2D overflow before and after
+  int itersRun = 0; ///< iterations run (iters)
   bool plateaued = false; ///< pd12route: stopped by the plateau rule
   double seconds = 0;     ///< pd12route: wall time of the stage in seconds
   int lastMargin = 0;     ///< pd13route: the margin of the last round run
   long long annealWorse = 0, annealKept = 0; ///< Part 147: worse reroutes seen / kept by annealing
   long long shiftCandidates = 0, shiftShifted = 0, shiftWire = 0; ///< Part 152: the lateral-shift probe
   long long evictTried = 0, evictKept = 0, evictMoved = 0, evictWire = 0; ///< Part 191: eviction chains
-  long long evictBefore = -1, evictAfter = -1;
+  long long evictBefore = -1, evictAfter = -1; ///< overflow before and after the eviction chains (evict), or -1
   bool cancelled = false; ///< Part 168: stopped by a cancel flag
   bool lowStopped = false; ///< Part 168: stopped by PD39ROUTE_REFINE_STOP
   int lastGain = -1;       ///< Part 168 (trace): the last iteration that lowered the best (-1: none)
@@ -106,9 +107,10 @@ inline bool parsePlateauSettings(const char *region, const char *refine, const c
 // pd6route's own mechanism: 2-pin-piece reroutes (defined after the tree
 // helpers it needs, buildNetTree/splitToUnitEdges; see its definition).
 struct TileBox;
+/// The piece reroutes' tallies (stats) for one net.
 struct PieceStats {
   bool ok = true; ///< ok; false: the net's wiring is not a tree -- caller falls back to a whole-net reroute
-  int pieces = 0, reverted = 0;
+  int pieces = 0, reverted = 0; ///< pieces rerouted, and of them reverted
   int patterned = 0; ///< pd10route: pieces rerouted by an L/Z shape, no maze search
 };
 
@@ -119,9 +121,10 @@ struct PieceStats {
 // edge has room for the net; no tile but the two ends already on the net's tree; the path visits no tile twice), and
 // compares the cheapest with the maze's route. Z legs are not tried. Nothing it computes reaches the route.
 int gDetourProbe = 0;
+/// The detour probe's tallies (stats).
 struct DetourProbeStats {
-  std::atomic<long long> sampled{0}, fit{0}, tie{0}, cheaper{0}, within1{0}, within5{0}, mazeFits{0}, cells{0};
-  std::atomic<long long> mazeNs{0}, probeNs{0};
+  std::atomic<long long> sampled{0}, fit{0}, tie{0}, cheaper{0}, within1{0}, within5{0}, mazeFits{0}, cells{0}; ///< pieces sampled; with a detour that fits; no dearer than the maze's (tie); cheaper; within 1% and 5%; maze routes that fit; cells priced
+  std::atomic<long long> mazeNs{0}, probeNs{0}; ///< time in the maze searches and in the probe, in ns
 };
 DetourProbeStats gDetourStats;
 inline bool detourProbeSample(long long endA, long long endB) {
@@ -137,9 +140,10 @@ inline bool detourProbeSample(long long endA, long long endB) {
 }
 /// mazeEdges: the maze route's unit tile edges as (horizontal, x, y), (x,y)-(x+1,y) or (x,y)-(x,y+1).
 struct DetourProbeCand {
-  double cost;
-  int dx, dy;
-  bool h1, h2;
+  double cost; ///< its cost
+  int dx, dy; ///< the detour tile, (dx, dy)
+  bool h1, h2; ///< whether the first and the second L start horizontally (h1, h2)
+  /// Orders candidates by cost.
   bool operator<(const DetourProbeCand &o) const { return cost < o.cost; }
 };
 
@@ -277,7 +281,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
 
 /// A net's tiles as sorted keys.
 struct TileList {
-  std::vector<long long> keys;
+  std::vector<long long> keys; ///< the tiles' keys, sorted
   /// The count of tile t: 1 when it is in the list, else 0.
   size_t count(long long t) const { return std::binary_search(keys.begin(), keys.end(), t) ? 1 : 0; }
 };
@@ -361,12 +365,13 @@ PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Prices &pr
 /// lose usage), and the net's wire grows by 2|s|. At most one shift per net. Overflow is unchanged by the pass
 /// itself; it frees tracks next to the overflow for refinement to use.
 struct ShiftOutcome {
-  long long candidates = 0, shifted = 0, wireAdded = 0;
+  long long candidates = 0, shifted = 0, wireAdded = 0; ///< candidates looked at, nets shifted, wire added
 };
 
+/// A unit edge (UE) among a shift's legal pieces.
 struct ShiftLegalPiecesUE {
-  bool h;
-  int x, y;
+  bool h; ///< h: whether it is horizontal
+  int x, y; ///< its left (lower) tile, x and y
 };
 
 /// Marks horizontal edge (x, y) and those up to R rows above and below it.
@@ -680,17 +685,18 @@ inline ShiftOutcome shiftLegalPieces(const RoutingGrid &g, Usage &usage, std::ve
 ///      exactly (supervised, CLAUDE.md: a new move class is accepted per move, never as a batch).
 /// At most `nets` candidates per pass; each search uses box margin `margin`. Deterministic (one thread, fixed order).
 struct EvictOutcome {
-  long long tried = 0, kept = 0, blockersTried = 0, blockersMoved = 0, wireAdded = 0;
-  long long before = 0, after = 0;
+  long long tried = 0, kept = 0, blockersTried = 0, blockersMoved = 0, wireAdded = 0; ///< chains tried and kept, blockers tried and moved, wire added
+  long long before = 0, after = 0; ///< overflow before and after
   /// diagnostics (trace): chains whose wanted route needed no one to move; blocker reroutes kept inside chains that
   /// were then undone; failed chains whose blockers all left the wanted route's edges (the total still did not fall)
   long long noBlockers = 0, movedInFailed = 0, clearedButFailed = 0;
 };
 
+/// A net's saved route, to undo an eviction chain.
 struct EvictChainsSaved {
-  int id;
-  std::vector<ChargeRecord> charges;
-  std::vector<Seg> segs;
+  int id; ///< the net's id
+  std::vector<ChargeRecord> charges; ///< its charges
+  std::vector<Seg> segs; ///< its segments (segs)
 };
 
 // evictChains, part 1: the next statements of the test

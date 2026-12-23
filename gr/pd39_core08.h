@@ -134,12 +134,14 @@ inline bool forcedOverflowReport(const Design &d, const std::vector<RoutedNet> &
 /// trajectory across thread counts and batch settings, whichever state the
 /// run finally keeps. Null in every real run: no cost, no effect on routes.
 struct SlowRoundRecord {
-  long long overflow = 0;
-  int accepted = 0, rejected = 0;
-  uint64_t routeHash = 0;
+  long long overflow = 0; ///< overflow at the round's end
+  int accepted = 0, rejected = 0; ///< reroutes accepted and rejected
+  uint64_t routeHash = 0; ///< a hash of every net's route
+  /// Whether two records are equal.
   bool operator==(const SlowRoundRecord &o) const {
     return overflow == o.overflow && accepted == o.accepted && rejected == o.rejected && routeHash == o.routeHash;
   }
+  /// Whether two records differ.
   bool operator!=(const SlowRoundRecord &o) const { return !(*this == o); }
 };
 std::vector<SlowRoundRecord> *gSlowHistory = nullptr;
@@ -167,15 +169,16 @@ template <class Nets> uint64_t routeHashOf(const Nets &nets) {
   return h;
 }
 
+/// What a routing run gives: the routed nets and how the rounds went.
 struct RunReport {
   int slowReclaims = 0; ///< pd18route: reclaim passes run inside the slow tier
-  std::vector<RoutedNet> nets;
-  long long bestOverflow = std::numeric_limits<long long>::max();
-  int bestRound = -1;
-  int roundsRun = 0;
-  int escalatedCount = 0;
-  bool convergedToZero = false;
-  bool stalled = false;
+  std::vector<RoutedNet> nets; ///< the nets with their routes
+  long long bestOverflow = std::numeric_limits<long long>::max(); ///< the best round's overflow
+  int bestRound = -1; ///< the best round, or -1
+  int roundsRun = 0; ///< rounds run
+  int escalatedCount = 0; ///< count of nets escalated to the slow tier
+  bool convergedToZero = false; ///< whether the run converged to zero overflow
+  bool stalled = false; ///< whether it stalled: stopped without gain
   bool slowPlateaued = false; ///< Part 148: stopped by PD39ROUTE_SLOW_PLATEAU
   int slowCutRound = -1;      ///< Part 173: the round PD39ROUTE_SLOW_CUT started after (-1: it did not)
   int slowOverRound = -1;     ///< Part 186: the first slow round PD39ROUTE_SLOW_OVER priced (-1: none)
@@ -259,9 +262,9 @@ constexpr int kSlowPatience = 5;
 /// pd15route: wire vs pin-tile MST over the non-giant nets (the detour
 /// trace). Wire counts the tile edges of a net's charge records.
 struct DetourStats {
-  long long wire = 0, mst = 0;
+  long long wire = 0, mst = 0; ///< wire, and the minimum spanning trees' length (mst)
   long long excessHigh = 0; ///< excess carried by nets with wire > 1.5 * MST
-  long long netsHigh = 0, nets = 0;
+  long long netsHigh = 0, nets = 0; ///< nets above that ratio (high), and nets in all
 };
 
 inline long long pinTileMst(const std::vector<Point> &pts) {
@@ -360,19 +363,21 @@ inline void memTrace(const char *stage, const std::vector<RoutedNet> *nets = nul
 /// the table at the end. Measuring is excluded from the stage times.
 /// Diagnostics only: nothing routes differently.
 struct StageRow {
-  std::string name;
-  double secs = 0;
-  long long footprintMB = -1;
-  long long overflow2D = -1;
-  long long wire = -1, vias = -1;
-  double objective = std::numeric_limits<double>::quiet_NaN();
-  std::string work;
+  std::string name; ///< the stage's name
+  double secs = 0; ///< its wall time in seconds (secs)
+  long long footprintMB = -1; ///< the memory footprint after it, in MB
+  long long overflow2D = -1; ///< the 2D overflow after it, or -1
+  long long wire = -1, vias = -1; ///< wire and vias after it, or -1
+  double objective = std::numeric_limits<double>::quiet_NaN(); ///< the objective after it (NaN: not measured)
+  std::string work; ///< a note on the work it did
 };
+/// The stage log: one row per stage, printed as a table at the end.
 struct StageLog {
-  bool on = false;
-  std::string objectiveName = "score";
-  std::chrono::steady_clock::time_point last;
-  std::vector<StageRow> rows;
+  bool on = false; ///< whether the log is on
+  std::string objectiveName = "score"; ///< the objective's name, for the heading
+  std::chrono::steady_clock::time_point last; ///< when the last stage ended
+  std::vector<StageRow> rows; ///< the rows, one per stage
+  /// Begins the log.
   void begin(const std::string &objName) {
     on = true;
     objectiveName = objName;
@@ -380,6 +385,7 @@ struct StageLog {
     last = std::chrono::steady_clock::now();
     grprof::stageBegin(); // Part 126: Instruments marker (GR_SIGNPOSTS=1)
   }
+  /// Marks the end of a stage: adds its row.
   void mark(const std::string &name, const std::vector<RoutedNet> *nets, long long overflow2D = -1,
             double objective = std::numeric_limits<double>::quiet_NaN(), const std::string &work = "") {
     if (!on) {
@@ -411,6 +417,7 @@ struct StageLog {
     last = std::chrono::steady_clock::now();
     grprof::stageBegin(); // Part 126: the next stage's interval
   }
+  /// Prints the table.
   void print(std::ostream &out) const {
     if (!on || rows.empty()) {
       return;
@@ -464,6 +471,7 @@ inline void detourTrace(const char *stage, const std::vector<RoutedNet> &nets) {
 // pd16route's own mechanism: the detour reclaim pass (see the header).
 // ---------------------------------------------------------------------------
 
+/// The detour reclaim's settings.
 struct ReclaimSettings {
   bool enabled = false;   ///< enabled by PD16ROUTE_RECLAIM
   double ratio = 1.5;     ///< PD16ROUTE_RECLAIM_RATIO: wire > ratio * pin MST
@@ -478,7 +486,7 @@ struct ReclaimSettings {
 struct SlowReclaim {
   bool atStop = false; ///< PD18ROUTE_RECLAIM_AT_STOP
   int every = 0;       ///< PD18ROUTE_RECLAIM_EVERY
-  ReclaimSettings settings;
+  ReclaimSettings settings; ///< the reclaim's settings
 };
 SlowReclaim gSlowReclaim;
 
@@ -488,9 +496,9 @@ SlowReclaim gSlowReclaim;
 /// its best round either way, so where the best would not have moved again the routes are the same; where it
 /// would have (Part 148: newblue3, bigblue3 0.95), the stop trades some of that for time -- a speed setting.
 struct SlowPlateau {
-  int window = 0;
-  double gain = 0;
-  long long floor = 0;
+  int window = 0; ///< the window, in rounds (0: off)
+  double gain = 0; ///< the least gain over it, in percent
+  long long floor = 0; ///< the floor: below this overflow the stop never acts
 };
 SlowPlateau gSlowPlateau;
 
@@ -504,11 +512,11 @@ SlowPlateau gSlowPlateau;
 ///     tier asks: its nets are ripped up (netOverflowed), its pieces rerouted, and its history grows.
 /// Overflow is always judged against real capacity: the best round, the stop checks and the routes returned.
 struct SlowCutSettings {
-  int tracks = 0;
-  int radius = 5;
-  long long below = 0;
-  int every = 0;
-  bool full = false;
+  int tracks = 0; ///< tracks taken off (0: off)
+  int radius = 5; ///< the radius of the zone, in tiles
+  long long below = 0; ///< start once a round's overflow is at most this (not below: never)
+  int every = 0; ///< rebuild the zone every so many rounds (0: never)
+  bool full = false; ///< full: cut the usage's own capacities, not only the cost
 };
 SlowCutSettings gSlowCut;
 
@@ -521,14 +529,18 @@ SlowCutSettings gSlowCut;
 /// real demand, and the later stages build their own prices (the region stage's own over= is separate).
 struct SlowOverSettings {
   double slack = -1; ///< slack; < 0: off
-  long long below = LLONG_MAX;
+  long long below = LLONG_MAX; ///< act from the first round that starts at or below this overflow
 };
 SlowOverSettings gSlowOver;
 
+/// The slow tier's capacity cut as it runs (see SlowCutSettings).
 class SlowCut {
 public:
+  /// Whether the cut is on.
   bool on() const { return on_; }
+  /// The round the cut started after.
   int startRound() const { return start_; }
+  /// The edges in the zone.
   long long edges() const { return edges_; }
   /// A step at the round boundary: start the cut, or rebuild its zone, as the settings say. `overflow` is the real 2D overflow.
   void step(const RoutingGrid &g, Usage &u, Prices &pr, int round, long long overflow, bool trace) {
@@ -572,6 +584,7 @@ public:
       u.capV[i] = virtualCap(realV_[i], redV_[i]);
     }
   }
+  /// The overflow against real capacity.
   long long realOverflow(const RoutingGrid &g, const Usage &u) const {
     if (!on_ || !gSlowCut.full) {
       return totalOverflow(g, u);
@@ -593,11 +606,12 @@ private:
   std::vector<int> realH_, realV_, redH_, redV_;
 };
 
+/// What the detour reclaim did (its report).
 struct ReclaimReport {
-  long long candidates = 0, kept = 0;
+  long long candidates = 0, kept = 0; ///< candidate nets, and reroutes kept
   long long avoided = 0; ///< pd17route: nets avoided: over the ratio skipped for being near overflow
-  long long wireBefore = 0, wireAfter = 0, overflowBefore = 0, overflowAfter = 0;
-  double seconds = 0;
+  long long wireBefore = 0, wireAfter = 0, overflowBefore = 0, overflowAfter = 0; ///< wire and overflow, before and after
+  double seconds = 0; ///< wall time in seconds
 };
 
 inline long long netWire(const RoutedNet &rn) {

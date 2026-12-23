@@ -6,8 +6,8 @@
 
 /// PD39ROUTE_REGION_EXPMULT=rho[,start]: the step's rate (0 = off) and every edge's starting price.
 struct ExpMult {
-  double rho = 0;
-  double start = 0.1;
+  double rho = 0; ///< rho: the rate (0: off)
+  double start = 0.1; ///< the starting price
 };
 
 constexpr double kExpMultFloor = 1e-4;  // the floor: a price never decays to 0, from which no factor could raise it

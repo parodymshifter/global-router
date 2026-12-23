@@ -69,12 +69,14 @@ inline void updateViaHistory(const RoutingGrid &g, ViaPrices &vp, const RealViaU
 // why this specifically targets the 57.6% "distribution-only" share of
 // the real overflow gap that historyVia alone cannot reach.
 // ---------------------------------------------------------------------------
+/// The layer edges' history prices for wire.
 struct WirePrices {
-  std::vector<double> histH, histV;
+  std::vector<double> histH, histV; ///< hist: the history term per layer edge, horizontal and vertical
   /// pd35route (memory): 1-byte saturating streaks (were int); identical for
   /// any streak threshold <= 255 (updateWireHistory refuses more).
   std::vector<uint8_t> streakH, streakV;
   OpStacks histOpsH, histOpsV; ///< pd35route: the history's growth steps (ops), sparse (see OpStacks)
+  /// The starting wire prices: 1 on every edge; not allocated when the history is off.
   explicit WirePrices(const RoutingGrid &g, bool allocate = true)
       : histH(allocate ? g.hCount() : 0, 1.0), histV(allocate ? g.vCount() : 0, 1.0),
         streakH(allocate ? g.hCount() : 0, 0), streakV(allocate ? g.vCount() : 0, 0) {}
@@ -127,13 +129,14 @@ inline void updateWireHistory(const RoutingGrid &g, WirePrices &wp, const RealUs
 /// span (a mid-span MSMV attachment point), so no edge's endpoint is ever
 /// buried inside another edge's span -- the result is a genuine tree.
 struct NetTree {
-  std::vector<Point> nodes;
+  std::vector<Point> nodes; ///< the tree's nodes: tiles
+  /// One straight tree edge.
   struct Edge {
     int a, b; ///< its two ends a and b, as node indices
-    bool horizontal;
-    int cross, lo, hi;
+    bool horizontal; ///< whether it is horizontal
+    int cross, lo, hi; ///< the row (column) it crosses at, and its ends lo and hi along it
   };
-  std::vector<Edge> edges;
+  std::vector<Edge> edges; ///< the tree's edges
   std::vector<std::vector<int>> adj; ///< adj, the adjacency: node index -> incident edge indices
 };
 
@@ -167,7 +170,8 @@ static inline bool treeRowsOrder(const NetTree &t, int root, std::vector<int> &o
 /// Roots a layer-assignment NetTree at the driver and sets tEdgeRows for its edges, when PD39ROUTE_TIMING_TREE lists
 /// the net and it is biased (tLayerBias set). Fallback (driver or a sink not a node): leaves tEdgeRows null.
 struct TreeRowsScope {
-  const double *prevRows = tEdgeRows, *prevMax = tEdgeRowMax;
+  const double *prevRows = tEdgeRows, *prevMax = tEdgeRowMax; ///< the previous rows and their largest values, to put back
+  /// Puts net n's tree rows in force, when it is listed and every sink is on its tree t.
   TreeRowsScope(const Net *n, const NetTree &t, int L) {
     const TimingTree::Entry *e = gTimingTree.on() && tLayerBias ? gTimingTree.entryFor(n) : nullptr;
     if (!e || t.edges.empty() || static_cast<size_t>(L) != gTimingTree.R.size()) {
@@ -228,6 +232,7 @@ struct TreeRowsScope {
     tEdgeRowMax = rmax.data();
     gTimingTree.used.fetch_add(1, std::memory_order_relaxed);
   }
+  /// Restores the previous tree rows.
   ~TreeRowsScope() {
     tEdgeRows = prevRows;
     tEdgeRowMax = prevMax;
@@ -262,20 +267,21 @@ struct TreeRowsScope {
 /// sorted by line with a running maximum of their far ends; a leg's interior
 /// nodes are one range of nodes sorted by (line, position).
 struct BuildNetTreeCand {
-  long long key;
-  int seq, x, y;
+  long long key; ///< the tile's key
+  int seq, x, y; ///< the sighting's sequence number (seq) and the tile, x and y
 };
 
+/// Working storage of buildNetTree, kept between calls (scratch).
 struct BuildNetTreeScratch {
-  std::vector<BuildNetTreeCand> cand;
+  std::vector<BuildNetTreeCand> cand; ///< cand: the candidate nodes, one per sighting
   std::vector<std::pair<long long, int>> index; ///< the index: (key, node), sorted by key
   std::vector<std::pair<long long, int>> fresh; ///< fresh nodes, made after the index (defensive)
   std::vector<std::pair<int, int>> first;       ///< (sequence, cand position) of each key's first sighting
-  std::vector<const Seg *> legs;
+  std::vector<const Seg *> legs; ///< the segments that are wires (legs)
   std::vector<std::array<int, 3>> hLegs, vLegs; ///< horizontal and vertical legs: (line, lo, running max of hi within the line)
   std::vector<std::array<int, 3>> byRow, byCol; ///< nodes by row, (y, x, node), and by column, (x, y, node)
-  std::vector<int> uf;
-  std::vector<std::pair<int, int>> onLine;
+  std::vector<int> uf; ///< uf: the union-find over the nodes
+  std::vector<std::pair<int, int>> onLine; ///< the nodes on the line of one leg
 };
 
 // buildNetTree, part 1: the next statements of the test
@@ -539,10 +545,10 @@ inline bool buildNetTree(const std::vector<Seg> &segs, NetTree &t, bool dropCycl
 struct BuildNetTreeReferenceScratch {
   std::vector<std::pair<long long, int>> index; ///< the index: (key, node), sorted by key
   std::vector<std::pair<long long, int>> fresh; ///< fresh entries, added since the last sort
-  std::vector<const Seg *> legs;
+  std::vector<const Seg *> legs; ///< the segments that are wires (legs)
   std::vector<std::pair<int, int>> byY, byX; ///< nodes by y and by x: (coord, node), sorted
-  std::vector<int> uf;
-  std::vector<std::pair<int, int>> onLine;
+  std::vector<int> uf; ///< uf: the union-find over the nodes
+  std::vector<std::pair<int, int>> onLine; ///< the nodes on the line of one leg
 };
 
 // buildNetTreeReference, part 1: the next statements of the test
@@ -767,30 +773,36 @@ constexpr double kLaBalance = 1e-4;
 /// node's via-demand terms as this call priced them, the answer, and the call's own time -- so a GPU version of the
 /// dynamic program can be timed offline on real problems (gr/gpu/la_metal_bench.mm). Never read by routing.
 struct LaDump {
-  std::string prefix;
-  long long every = 0;
-  std::atomic<long long> seen{0}, written{0};
+  std::string prefix; ///< the prefix of the files written
+  long long every = 0; ///< write every so many calls (0: none)
+  std::atomic<long long> seen{0}, written{0}; ///< calls seen, and written
 };
 LaDump gLaDump;
 
 #include "pd39_layer_ranges.h" // Part 292: a node's layer ranges
 
+/// Working storage of the layer assignment DP, kept between calls (scratch).
 struct LayerAssignDPLaScratch {
-  std::vector<int> parentEdge, q, childStart, childList, choiceOff, choiceFlat, choiceTmp, bestRootChoice, stack;
-  std::vector<char> visited, vdReady, vdNonneg;
-  LayerRanges ranges;
-  std::vector<double> dp;
-  std::vector<std::pair<int, int>> rangeTable;
-  std::vector<std::array<std::pair<double, double>, 2>> vdTerm;
-  std::vector<uint8_t> vdCount;
+  std::vector<int> parentEdge, q, childStart, childList, choiceOff, choiceFlat, choiceTmp, bestRootChoice, stack; ///< the tree as arrays (each node's parent edge, the visiting order q, children in CSR form), the choices per node, and a stack
+  std::vector<char> visited, vdReady, vdNonneg; ///< per node: whether visited, whether its via-demand (vd) terms are ready, and whether none is negative
+  LayerRanges ranges; ///< the layer ranges of the node in hand
+  std::vector<double> dp; ///< dp: the least cost per node and parent layer
+  std::vector<std::pair<int, int>> rangeTable; ///< the table of ranges (lo, hi)
+  std::vector<std::array<std::pair<double, double>, 2>> vdTerm; ///< via-demand terms (vd term) per node and layer
+  std::vector<uint8_t> vdCount; ///< via-demand counts (vd count) per node and layer
 };
 
+/// A span of integers (int) owned by someone else.
 struct LayerAssignDPIntSpan {
-  const int *p = nullptr;
-  size_t n = 0;
+  const int *p = nullptr; ///< p: its first element
+  size_t n = 0; ///< n: its length
+  /// The size of the span.
   size_t size() const { return n; }
+  /// Element i of the span (the index operator).
   int operator[](size_t i) const { return p[i]; }
+  /// The beginning of the span.
   const int *begin() const { return p; }
+  /// The end of the span.
   const int *end() const { return p + n; }
 };
 
