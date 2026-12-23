@@ -21818,3 +21818,53 @@ were deleted (2.24 GB; each is listed with its kept copy in `GlobalRouterTemp/cl
 remaining large `.route` files were gzipped, each checked to unpack to the same content before the original was removed
 (9.38 GB saved; folder 37 -> 25 GB). A path quoted in an earlier Part as `.route` may now be `.route.gz`. Also deleted earlier
 that evening: Part 288's four mempool_cluster solutions, Part 286's proof outputs and the session's large test route files.
+
+## Part 289: exponential multipliers for the region stage (E1 of Part 285): no gain (2026-12-22 / 23)
+
+**Idea.** HeLEM-GR's price rule (Zhao et al., ICCAD 2024) in place of Part 135's additive step: after each region round every edge's
+price is multiplied by `exp(rate x (usage - capacity))`, so it grows over capacity and decays under it. New setting
+`PD39ROUTE_REGION_EXPMULT=rate[,start]` (`gr/pd39_expmult.h`; off by default, refused together with `PD39ROUTE_REGION_LAGRANGE`),
+start price 0.1 here. **Bar, set in Part 285 before any run:** newblue4 at 133 or below.
+
+**Setup.** `GlobalRouterRuns/p289_expmult/` (`run.py`, `run.log`, one `.err` and `.verify` per run), one run at a time on the M4 Pro.
+`record:` pd39route_p289b sha256 1ede9c12f3f8c243, built 2026-12-22 21:11:27, source bb8d57be8a45 (digest 2ced6a0371c459e2);
+`@standard.env @fast08.env @speed08.env` plus the settings each table names (51 settings, 52 with the multiplier). This is the
+one-route command, not the reorder flow. With the setting off, the new binary's newblue4 route is identical to the Part 287 binary's
+(sha256 5548a15e7101e46b; route `e7300b83f7f38600`, slow tier off).
+
+**Screen, slow tier off (`VROUTE_SLOW_ROUNDS=0`).** newblue1 ends at 0 overflow in every run.
+
+| rate | newblue4: region stage ends at | region stage s | final overflow | scored wirelength | newblue1 scored wirelength | newblue1 total s |
+|---:|---:|---:|---:|---:|---:|---:|
+| off | 138 | 177 | 132 | 13002520 | 4671162 | 82 |
+| 0.02 | 172 | 231 | 144 | 12973681 | 4664715 | 72 |
+| 0.05 | 200 | 281 | 150 | 12964300 | 4664485 | 71 |
+| 0.2 | 454 | 583 | 188 | 13209820 | 4747850 | 449 |
+
+**Rate 0.02 against off, slow tier on, three values of `PD38ROUTE_SLOW_SPREAD`.**
+
+| design | spread | region stage ends at, off / on | region stage s, off / on | final overflow, off / on | scored wirelength, off / on | change |
+|---|---:|---:|---:|---:|---:|---:|
+| newblue4 | 56 | 150 / 186 | 190 / 438 | 138 / 144 | 13663109 / 13679510 | +0.12% |
+| newblue4 | 64 | 148 / 200 | 217 / 469 | 142 / 136 | 13208160 / 13192073 | -0.12% |
+| newblue4 | 80 | 146 / 182 | 225 / 556 | 134 / 138 | 13194210 / 13032065 | -1.23% |
+| newblue1 | 56 | 0 / 0 | 16.3 / 18.5 | 0 / 0 | 4677717 / 4672805 | -0.11% |
+| newblue1 | 64 | 0 / 0 | 15.3 / 15.3 | 0 / 0 | 4673330 / 4674046 | +0.02% |
+| newblue1 | 80 | 0 / 0 | 7.3 / 8.2 | 0 / 0 | 4683269 / 4677158 | -0.13% |
+
+**Reading.**
+- The bar is not met: the best newblue4 run with the multiplier is 136. Final overflow averages 138.0 off and 139.3 on, a difference
+  inside the ~2 units of run-to-run noise (Part 78).
+- The region stage itself is worse on newblue4 in all six comparisons: it ends 34 to 316 units higher and takes 1.3 to 3.3 times as
+  long, and with the slow tier off a higher rate is worse each time. The refinement stage then recovers most of the difference.
+- The wirelength changes are at most 1.23% at rate 0.02, inside Part 78's 1.6-3.6% noise.
+- **Decision:** the setting stays in, off by default; the standard flow does not change.
+
+**Checks.** `gr_verify` on all 21 runs. newblue1 passes; newblue4 is reported FAIL (exit 1) for its overflow alone: all 11 reports show
+0 malformed segments, out of bounds, disconnected, incomplete and unrouted nets. `eval2008.pl` agrees with `gr_verify` on the two routes kept, newblue4 at spread 80: 134 / 2 /
+13194210 off and 138 / 2 / 13032065 on (total overflow / max overflow / wirelength). The script deleted the other 19 routes after
+`gr_verify`, so those have no independent check. Before the runs: warning-free build, self-test pass, 2024 `b054d5b1e7c63332` and
+2025 `d59ca236977cfd80` unchanged, `e2e_settings.py` 74 of 74.
+
+**Not tested:** rates below 0.02, other start prices, the reorder flow, newblue3, newblue7 and bigblue4, and the 2024 / 2025 designs,
+which are what HeLEM-GR reports on.
