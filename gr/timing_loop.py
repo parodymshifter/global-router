@@ -115,7 +115,7 @@ from timing_loop_stages import (  # noqa: F401 -- a few are only replaced by the
 )
 
 # Names the self-test and the stand-in checks replace at run time; listed so they count as used.
-_REPLACEABLE = (MUST, router_settings, compare_manifest, elmore_cmd, grad_file, reuse)
+_REPLACEABLE = MUST, router_settings, compare_manifest, elmore_cmd, grad_file, reuse
 
 for _part in (timing_loop_checks, timing_loop_manifest, timing_loop_selftest, timing_loop_stages):
     _part.tl = sys.modules[__name__]
@@ -193,7 +193,7 @@ GRAD_ONLY = False  # Part 254: --grad-only, the gradient's ladder alone (an expe
 # Part 254 (the user, 2026-12-12): designs whose gradient ladder is not run -- on mempool_group it lost at every K at
 # either scale (visible -15.0015 vs the slack ladder's -15.9740, blind -2.9514 vs -3.0407) for ~1 h per design;
 # mempool_cluster (never run with it) is skipped with it. --grad runs the gradient ladder on them anyway.
-GRAD_SKIP = ('mempool_group', 'mempool_cluster')
+GRAD_SKIP = 'mempool_group', 'mempool_cluster'
 
 
 def grad_wanted(d, opts):
@@ -207,7 +207,7 @@ def grad_wanted(d, opts):
 ACTIVITY = True  # Part 245 (the user, 2026-12-10: standard): the multipliers made from the unbiased route; --no-activity off
 SAVED = ('tag', 'k3', 'kp', 'src', 'of', 'opens', 'wns', 'tns', 'power', 'slack_nets', 'slack_unmatched', 'classed',
          'slack_skipped', 'slack_badpoints', 'by_session')
-SCORED = ('wns', 'tns', 'power')
+SCORED = 'wns', 'tns', 'power'
 RESERVED = set()  # Part 251: --reuse's rows' tags -- a new candidate never takes one (fresh_tag, refine_start)
 
 

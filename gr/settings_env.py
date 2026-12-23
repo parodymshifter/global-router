@@ -46,14 +46,14 @@ SEAL = 'GR_SETTINGS_SEAL'
 # What a clean environment keeps from the launching shell: the system's own variables (search path, home, user,
 # locale, terminal, time zone, temporary folder) and the dynamic loader's library paths, which an OpenROAD or
 # compiler install may need. Never a setting.
-SYSTEM = ('PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'TERM', 'TZ', 'LANG')
-SYSTEM_PREFIXES = ('LC_', 'DYLD_', 'LD_')
+SYSTEM = 'PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'TERM', 'TZ', 'LANG'
+SYSTEM_PREFIXES = 'LC_', 'DYLD_', 'LD_'
 # A shell variable with one of these shapes is a router setting (or meant as one) and never passes; it is reported.
 SETTING_SHAPE = re.compile(r'^([A-Z][A-Z0-9]*ROUTE_|GR_)[A-Z0-9_]*$')
 NAME = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 # The launchers' own variables (run_batch.sh's GR_NICE, remote_log.sh's GR_OUT ...): read by the wrapper itself, never
 # given to a router, so not reported as ignored settings.
-WRAPPER = ('GR_NICE', 'GR_OUT', 'GR_DESC', 'GR_CGROUP', 'GR_SAMPLE', 'GR_TIME')
+WRAPPER = 'GR_NICE', 'GR_OUT', 'GR_DESC', 'GR_CGROUP', 'GR_SAMPLE', 'GR_TIME'
 
 
 # The router's source (pd39route, R3 of Part 216: one translation unit), digested for the record line.

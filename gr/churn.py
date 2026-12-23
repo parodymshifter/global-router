@@ -70,7 +70,7 @@ def main():
             dsl = (sum(1 for i in set(s) | set(ps) if s.get(i) != ps.get(i)) if s is not None and ps is not None else -1)
             print(f'{k-1:>3}->{k:<3} {len(common):>6} {d3:>8} ({100*d3/len(common):4.1f}%) {d2:>8} ({100*d2/len(common):4.1f}%)'
                   f' {dsl:>8}')
-        prev = (r, s)
+        prev = r, s
 
 
 if __name__ == '__main__':

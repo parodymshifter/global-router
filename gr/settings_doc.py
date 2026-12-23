@@ -186,10 +186,10 @@ def interactions(names):
 
 
 def family(name):
-    best = ('', 'Other')
+    best = '', 'Other'
     for p, t in FAMILIES:
         if name.startswith(p) and len(p) > len(best[0]):
-            best = (p, t)
+            best = p, t
     return best[1]
 
 

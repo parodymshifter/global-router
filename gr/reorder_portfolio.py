@@ -61,7 +61,7 @@ DEFAULT_SPREADS = '64,56,80,68,60,72'
 DEFAULT_SETTINGS = ['@standard.env', '@fast08.env', '@speed08.env']
 SEARCH = ['PD39ROUTE_SEARCH_BIDIR=2', 'PD39ROUTE_REGION_COST_REROUTES=1600000']
 NOSLOW = 'VROUTE_SLOW_ROUNDS=0'  # Part 248: the pattern stage straight into the late stages
-FIELDS = ('status', 'of', 'max', 'wl', 'eval_of', 'eval_max', 'eval_wl', '2d', 'real_s', 'cpu_s', 'rss_mb')
+FIELDS = 'status', 'of', 'max', 'wl', 'eval_of', 'eval_max', 'eval_wl', '2d', 'real_s', 'cpu_s', 'rss_mb'
 
 
 def parse_summary(line):
@@ -76,7 +76,7 @@ def parse_summary(line):
 
 def key(rec):
     """The contest's order: total overflow, max overflow, scored wirelength."""
-    return (int(rec['of']), int(rec['max']), int(rec['wl']))
+    return int(rec['of']), int(rec['max']), int(rec['wl'])
 
 
 def best_of(recs):
@@ -84,7 +84,7 @@ def best_of(recs):
     return min(ok, key=key) if ok else None
 
 
-OWN = ('PD38ROUTE_SLOW_SPREAD', 'VROUTE_SLOW_ROUNDS')  # Part 257: set per run by the portfolio itself
+OWN = 'PD38ROUTE_SLOW_SPREAD', 'VROUTE_SLOW_ROUNDS'  # Part 257: set per run by the portfolio itself
 
 
 def setting_layers(settings, sets, extra):
@@ -247,7 +247,7 @@ def schedule(designs, jobs, log=print, runner=None, stagger=6.0):
                 if running and stagger:
                     time.sleep(stagger)
                 order.append((d.tag, it[1]))
-                running[ex.submit(runner, d, it, jobs)] = (d, it)
+                running[ex.submit(runner, d, it, jobs)] = d, it
             if not running:
                 break
             finished, _ = wait(running, return_when=FIRST_COMPLETED)

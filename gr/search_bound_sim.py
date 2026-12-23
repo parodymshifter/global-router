@@ -45,9 +45,9 @@ import struct
 from search_dump import read_dump
 
 INF = float('inf')
-EPS = (1e-9, 1e-6, 1e-4, 1e-3, 1e-2, 1e-1)
-TH = (0.5, 0.9, 0.99, 0.999, 1 - 1e-6)
-BUD = (256, 1024, 4096)
+EPS = 1e-9, 1e-6, 1e-4, 1e-3, 1e-2, 1e-1
+TH = 0.5, 0.9, 0.99, 0.999, 1 - 1e-6
+BUD = 256, 1024, 4096
 
 
 def load(path):
@@ -227,7 +227,7 @@ def analyse(path):
                 hi += 1
             if hh[v] > hstar[v] + tol:  # admissibility check
                 bad += 1
-        out[name] = (lo, hi)
+        out[name] = lo, hi
         out[name + '_bad'] = bad
     out['prof'] = [sum(1 for v in range(w * h) if g[v] < INF and g[v] + hstar[v] <= Cs * (1 + e)) for e in EPS]
     out['gprof'] = [sum(1 for v in range(w * h) if g[v] < t * Cs) for t in TH]

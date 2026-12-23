@@ -15,7 +15,7 @@ import sys
 import tempfile
 from typing import Any
 
-FILES = ('selftest.txt', 'short.route', 'full.route')
+FILES = 'selftest.txt', 'short.route', 'full.route'
 MAC_JOB = 'macOS routes'  # mac-routes.yml's job
 Verdict = tuple[int, str]  # the exit status, and what to say
 

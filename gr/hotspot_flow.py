@@ -41,12 +41,12 @@ import time
 GR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_SETTINGS = ['@standard.env', '@fast08.env', '@speed08.env']
 CG_ARGS = '--margin 10 --rounds 14 --spare 2 --starts 6 --union'
-FIELDS = ('status', 'of', 'max', 'wl', 'eval_of', 'eval_max', 'eval_wl', 'real_s')
+FIELDS = 'status', 'of', 'max', 'wl', 'eval_of', 'eval_max', 'eval_wl', 'real_s'
 
 
 def key(rec):
     """The contest's order: total overflow, max overflow, scored wirelength."""
-    return (int(rec['of']), int(rec['max']), int(rec['wl']))
+    return int(rec['of']), int(rec['max']), int(rec['wl'])
 
 
 def best_of(recs):

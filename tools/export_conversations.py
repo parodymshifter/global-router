@@ -93,7 +93,7 @@ def render(path):
         for i, b in enumerate(blocks):
             if not isinstance(b, dict):
                 continue
-            key = (m.get('id') or o.get('uuid'), i, json.dumps(b, sort_keys=True)[:200])
+            key = m.get('id') or o.get('uuid'), i, json.dumps(b, sort_keys=True)[:200]
             if key in seen:
                 continue
             seen.add(key)

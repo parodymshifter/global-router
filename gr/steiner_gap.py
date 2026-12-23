@@ -42,7 +42,7 @@ def wire_cap(segs3, g, um, C):
         dy = (b[1] > a[1]) - (b[1] < a[1])
         p = a
         while p != b:
-            q = (p[0] + dx, p[1] + dy)
+            q = p[0] + dx, p[1] + dy
             seen.add((min(p, q), max(p, q), l1))
             p = q
     return sum(C[l] * um for _, _, l in seen)
@@ -54,7 +54,7 @@ def run_steiner(binary, nets):
     res = {}
     for line in out.splitlines():
         a = line.split()
-        res[int(a[0])] = (int(a[1]), int(a[2]), int(a[3]), int(a[4]), a[5])
+        res[int(a[0])] = int(a[1]), int(a[2]), int(a[3]), int(a[4]), a[5]
     return res
 
 

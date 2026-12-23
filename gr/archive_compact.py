@@ -26,7 +26,7 @@ ROOT = os.path.expanduser('~/Code/GlobalRouterRuns')
 HASHES = os.path.join(ROOT, 'ARCHIVE_HASHES.tsv')
 MANIFEST = os.path.join(ROOT, 'ARCHIVE_MANIFEST.tsv')
 LOG = os.path.join(ROOT, 'ARCHIVE_COMPACT.log')
-KINDS = ('.route', '.g24sol', '.sol')
+KINDS = '.route', '.g24sol', '.sol'
 SUFFIXES = KINDS + tuple(k + '.gz' for k in KINDS)
 SKIP_DIRS = ('ispd25eval',)  # top-level folders left alone
 DRY = '--dry-run' in sys.argv
@@ -112,7 +112,7 @@ def main():
     if os.path.exists(HASHES):
         for line in open(HASHES):
             p, size, mtime, h = line.rstrip('\n').split('\t')
-            known[p] = (int(size), float(mtime), h)
+            known[p] = int(size), float(mtime), h
     files = candidates()
     log(f'start{" (dry run)" if DRY else ""}: {len(files)} files, {len(known)} already hashed')
     # 1. hashes
@@ -122,7 +122,7 @@ def main():
         if k and k[0] == st.st_size and k[1] == st.st_mtime:
             continue
         h = content_hash(p)
-        known[p] = (st.st_size, st.st_mtime, h)
+        known[p] = st.st_size, st.st_mtime, h
         with open(HASHES, 'a') as f:
             f.write(f'{p}\t{st.st_size}\t{st.st_mtime}\t{h}\n')
         if i % 25 == 0:

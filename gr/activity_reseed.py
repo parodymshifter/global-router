@@ -30,7 +30,7 @@ import sys
 import tempfile
 
 POWER_TAG = re.compile(r'^k\d+[ri]p\d+')  # the power ladder's tag and everything derived from it
-ACTIVITY_FILES = ('activity.mult', 'activity.mult.tmp', 'activity.log', 'activity_dump.tcl', 'act.tsv', 'act.tsv.xz')
+ACTIVITY_FILES = 'activity.mult', 'activity.mult.tmp', 'activity.log', 'activity_dump.tcl', 'act.tsv', 'act.tsv.xz'
 
 
 def is_power(tag, kp_by_tag):

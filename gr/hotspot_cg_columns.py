@@ -127,7 +127,7 @@ def cheaper_path(price, src, dst, old, box, win):
             nd = d + price(e)
             if nd < dist.get(q, 1e30):
                 dist[q] = nd
-                prev[q] = (n, e)
+                prev[q] = n, e
                 heapq.heappush(heap, (nd, q))
     if hit is None or dist[hit] >= old - 1e-9:
         return None
@@ -219,7 +219,7 @@ class Columns:
         for x in range(self.W):
             for y in range(self.H):
                 for d, arr in ((0, ph), (1, pv)):
-                    e = (d, x + self.x0, y + self.y0)
+                    e = d, x + self.x0, y + self.y0
                     if not self.inside(e):
                         continue
                     v = pi.get(e)
@@ -266,31 +266,31 @@ class Columns:
                 x, y = n
                 if x < bx1 and (self.win is None or (x + 1, y) in self.win):
                     nd = d + EPS + a * ph[x - self.x0][y - self.y0]
-                    q = (x + 1, y)
+                    q = x + 1, y
                     if nd < dist.get(q, 1e30):
                         dist[q] = nd
-                        prev[q] = (n, (0, x, y))
+                        prev[q] = n, (0, x, y)
                         heapq.heappush(heap, (nd, q))
                 if x > bx0 and (self.win is None or (x - 1, y) in self.win):
                     nd = d + EPS + a * ph[x - 1 - self.x0][y - self.y0]
-                    q = (x - 1, y)
+                    q = x - 1, y
                     if nd < dist.get(q, 1e30):
                         dist[q] = nd
-                        prev[q] = (n, (0, x - 1, y))
+                        prev[q] = n, (0, x - 1, y)
                         heapq.heappush(heap, (nd, q))
                 if y < by1 and (self.win is None or (x, y + 1) in self.win):
                     nd = d + EPS + a * pv[x - self.x0][y - self.y0]
-                    q = (x, y + 1)
+                    q = x, y + 1
                     if nd < dist.get(q, 1e30):
                         dist[q] = nd
-                        prev[q] = (n, (1, x, y))
+                        prev[q] = n, (1, x, y)
                         heapq.heappush(heap, (nd, q))
                 if y > by0 and (self.win is None or (x, y - 1) in self.win):
                     nd = d + EPS + a * pv[x - self.x0][y - 1 - self.y0]
-                    q = (x, y - 1)
+                    q = x, y - 1
                     if nd < dist.get(q, 1e30):
                         dist[q] = nd
-                        prev[q] = (n, (1, x, y - 1))
+                        prev[q] = n, (1, x, y - 1)
                         heapq.heappush(heap, (nd, q))
             if hit is None:
                 return None

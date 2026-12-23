@@ -185,7 +185,7 @@ def read_stages(trace, t0, t1):
             t = text_int(cols['event-time'])
             ident = cols['os-signpost-identifier'].get('fmt', '') if 'os-signpost-identifier' in cols else ''
             msg = cols['os-log-metadata'].get('fmt', '') if 'os-log-metadata' in cols else ''
-            mark = (t, ident, kind, name.get('fmt'), msg)
+            mark = t, ident, kind, name.get('fmt'), msg
             if mark in seen_marks:  # the export lists each marker more than once
                 continue
             seen_marks.add(mark)

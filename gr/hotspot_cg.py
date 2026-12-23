@@ -253,7 +253,7 @@ class Hotspot(Columns, Master, Output):
             print('  share of the inside wire: ' + ', '.join(f'{k}: {100 * wire[k] / tot:.1f}%' for k in sorted(wire)), flush=True)
             # the nets on the over-capacity edges: their pin tiles over the whole design, and how many of their parts
             # inside the window hold a pin (the others are only points where the net's outside wire meets the window)
-            bins = (2, 3, 5, 10, 20, 50, 100, 1000000)
+            bins = 2, 3, 5, 10, 20, 50, 100, 1000000
             def lab(v):
                 """The label of the bin a value falls in."""
                 return next(f'<={b}' if b < 1000000 else '>100' for b in bins if v <= b)

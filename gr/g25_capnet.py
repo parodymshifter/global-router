@@ -111,7 +111,7 @@ def read_dump(path):
         elif t[0] == 'T':
             lvl, d = int(t[1]), t[2]
             gx, gy = line.split(None, 3)[3].split('|')
-            tracks[lvl] = (d, list(map(int, gx.split())), list(map(int, gy.split())))
+            tracks[lvl] = d, list(map(int, gx.split())), list(map(int, gy.split()))
         elif t[0] == 'N':
             nets.append([t[1], int(t[2]), 'clk' in t[1], []])
         elif t[0] == 'M':
@@ -185,7 +185,7 @@ def gcell_center(die, tile, size, x, y):
     gx = math.floor(f32((x - die[0]) // tile)); gy = math.floor(f32((y - die[1]) // tile))
     if gx >= XG: gx -= 1
     if gy >= YG: gy -= 1
-    return (gx * tile + tile // 2 + die[0], gy * tile + tile // 2 + die[1])
+    return gx * tile + tile // 2 + die[0], gy * tile + tile // 2 + die[1]
 
 
 def single_track(tracks, boxes, lvl, tp):
@@ -210,7 +210,7 @@ def pin_rects(pin, shapes):
         return data
     lx, ly, o, mname, mt, w, h = data[:7]; lx, ly, w, h = int(lx), int(ly), int(w), int(h)
     rects = []
-    for (ln, x0, y0, x1, y1) in shapes[mname + '/' + mt]:
+    for ln, x0, y0, x1, y1 in shapes[mname + '/' + mt]:
         p0 = XF[o](w, h, x0, y0); p1 = XF[o](w, h, x1, y1)
         rects.append((ln, min(p0[0], p1[0]) + lx, min(p0[1], p1[1]) + ly, max(p0[0], p1[0]) + lx, max(p0[1], p1[1]) + ly))
     return rects

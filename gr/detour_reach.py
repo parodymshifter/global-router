@@ -141,7 +141,7 @@ def classify_path(path):
     seen = 0
     for d in st:
         seen |= 1 << d
-    return OTHER if (seen & 3 == 3 or seen & 12 == 12) else MONO
+    return OTHER if seen & 3 == 3 or seen & 12 == 12 else MONO
 
 
 def classify_net(edges, pins):

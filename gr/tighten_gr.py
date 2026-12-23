@@ -172,7 +172,7 @@ def main():
         return (int(c * f) // t) * t
 
     def cap_of(x, y, ln, dr):
-        key = (x, y, ln + 1, dr)
+        key = x, y, ln + 1, dr
         if key in d.adj:
             return d.adj[key]
         return d.hcap[ln] if dr == 'h' else d.vcap[ln]

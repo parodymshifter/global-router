@@ -90,7 +90,7 @@ class E2E:
 
     def run(self, design, extra, tag):
         """Runs the router on a design with the base settings plus extra (None drops one); cached; returns its trace."""
-        key = (design, tuple(sorted(extra.items())))
+        key = design, tuple(sorted(extra.items()))
         if key in self.cache:
             return self.cache[key]
         env = dict(self.base)

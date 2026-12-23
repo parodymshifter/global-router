@@ -24,7 +24,7 @@ def selftest_patience(t):
     stubbed). Each case runs in both session modes; the decisions must agree, and the session counts must be the
     ones each mode promises."""
     ok = True
-    saved = (tl.sta_slack, tl.route, tl.sta, tl.delta, tl.net_index, tl.PATIENCE, tl.ONE_SESSION)
+    saved = tl.sta_slack, tl.route, tl.sta, tl.delta, tl.net_index, tl.PATIENCE, tl.ONE_SESSION
     pw = os.path.join(t, 'pat')
     os.makedirs(pw)
     calls = {}
@@ -121,7 +121,7 @@ def selftest_grad_beside(t):
     again with the arc gradient's -- the second ladder's tags end in d and only its elmore_rows.py calls get --grad --
     in both scoring modes; without a gradient (--no-grad, or grad_arcs.py failing) only the first runs, and a failing
     gradient warns instead of stopping the loop."""
-    was = (tl.route, tl.sta, tl.elmore_cmd, tl.grad_file, tl.ELMORE_GIVEN, tl.TREE, tl.GRAD, tl.LEAN)
+    was = tl.route, tl.sta, tl.elmore_cmd, tl.grad_file, tl.ELMORE_GIVEN, tl.TREE, tl.GRAD, tl.LEAN
     was_ref = tl.GRAD_REF_MIN
     real_grad_file = tl.grad_file
     routed, cmds = [], []
@@ -221,7 +221,7 @@ def selftest_reuse_tags(t):
             c.update(wns=-1.0, tns=score[open(c['route']).read()], power=2.0, by_session=bool(tl.SESSION_BIN))
             tl.save(c)
         return 100
-    was = (tl.route, tl.sta, tl.elmore_cmd, tl.CKPT, tl.SESSION_BIN, tl.ELMORE_GIVEN, tl.TREE, tl.GRAD)
+    was = tl.route, tl.sta, tl.elmore_cmd, tl.CKPT, tl.SESSION_BIN, tl.ELMORE_GIVEN, tl.TREE, tl.GRAD
     tl.route, tl.sta, tl.CKPT, tl.SESSION_BIN, tl.ELMORE_GIVEN, tl.TREE, tl.GRAD = fake_route, fake_sta, os.path.join(wk, 'scores.jsonl'), \
         '/x/openroad_inc', True, False, None
     tl.elmore_cmd = lambda d_, sf, sm, rows, K, kp, tree=None, grad=None: [sys.executable, '-c', 'open(%r, "w")' % rows]

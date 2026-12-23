@@ -64,7 +64,7 @@ def graph(segs, g):
         dy = (b[1] > a[1]) - (b[1] < a[1])
         p = a
         while p != b:
-            q = (p[0] + dx, p[1] + dy)
+            q = p[0] + dx, p[1] + dy
             link(p, q)
             p = q
     return adj
@@ -192,12 +192,12 @@ def elmore_net(segs, g, um, R, C, rdrv, drv, sinks):
         dy = (b[1] > a[1]) - (b[1] < a[1])
         p = a
         while p != b:
-            q = (p[0] + dx, p[1] + dy)
+            q = p[0] + dx, p[1] + dy
             link((p[0], p[1], l1), (q[0], q[1], l1), R[l1] * um, C[l1] * um)
             p = q
     def node(pt, layer):
         if (pt[0], pt[1], layer) in adj:
-            return (pt[0], pt[1], layer)
+            return pt[0], pt[1], layer
         here = sorted(n for n in adj if n[0] == pt[0] and n[1] == pt[1])
         return here[0] if here else None
     root = node(*drv[:2])

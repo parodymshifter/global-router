@@ -24,9 +24,9 @@ from search_bound_sim import INF, dijkstra, load, stage_of
 def bidir(w, h, hc, vc, S, T):
     n = w * h
     w1 = w - 1
-    dist = ([INF] * n, [INF] * n)
-    done = ([False] * n, [False] * n)
-    pq = ([], [])
+    dist = [INF] * n, [INF] * n
+    done = [False] * n, [False] * n
+    pq = [], []
     for side, starts in ((0, S), (1, T)):
         for s in starts:
             dist[side][s] = 0.0
@@ -88,9 +88,9 @@ def bidir_astar(w, h, hc, vc, S, T, hs):
 
     pS = min(pot(v) for v in S)
     pT = max(pot(v) for v in T)
-    dist_ = ([INF] * n, [INF] * n)
-    done = ([False] * n, [False] * n)
-    pq = ([], [])
+    dist_ = [INF] * n, [INF] * n
+    done = [False] * n, [False] * n
+    pq = [], []
     for v in S:
         dist_[0][v] = 0.0
         pq[0].append((pot(v) - pS, v))

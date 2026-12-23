@@ -90,7 +90,7 @@ def read_finals(path):
         m = re.match(r'late-stage portfolio: variant (\d+) \((.*?)\): region (\d+) -> (\d+) in (\d+) rounds, '
                      r'then 2D overflow (\d+)', line)
         if m:
-            finals['A' + m.group(1)] = (m.group(2), int(m.group(4)), int(m.group(6)))
+            finals['A' + m.group(1)] = m.group(2), int(m.group(4)), int(m.group(6))
     return finals
 
 
@@ -173,7 +173,7 @@ def analyse_variant(prefix, tag, finals, perVariant, windowRows):
     shares = window_shares(over, rounds, best_so_far(totals, rounds), tag, windowRows)
     print_shares(shares)
     print_halo(reroutes)  # halo vs margin
-    perVariant[tag] = (final, shares[0][1] if shares else None)
+    perVariant[tag] = final, shares[0][1] if shares else None
 
 
 def print_across_variants(perVariant):
