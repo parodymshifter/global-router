@@ -22202,3 +22202,34 @@ Python script has the same syntax tree as before, docstrings aside; mypy is clea
 comments 26 -> 52, long methods 372 -> 373. Most of the new unrelated ones are on names like `x0` or `nH`, which no wording clears (Part 295). The second pass (`second.py`) describes
 the four items hidden in one-line types, rewords five comments, and splits the self-test of `gr/route_diff.py`, which the line splitting had pushed past 30 lines; the seven
 programs it touches compile to byte-identical objects, and that self-test still fails when broken routes are let through.
+
+**After the second push (8bd9840):** 1,428 findings, none red.
+
+## Part 297: whole-namespace imports, C++ lines with several statements, and the long or deeply nested Python functions (2026-12-23)
+
+The user, 2026-12-23: the next group of Teamscale's findings. The router's algorithm and settings are untouched.
+
+- **Namespace imports (52) and C++ lines with several statements (15), af0a106:** each `using namespace` became one using-declaration per name the file uses. The 14
+  programs touched compile to byte-identical objects.
+- **Python functions (about 100, in 07c8162 and 7cdb318):** every one Teamscale flagged is split to at most 30 source lines and 3 levels of nesting.
+- **A red finding of our own, and its repair:** the statement splitting took `steiner_min.cpp`'s self-test to 85 lines. It and `pd39route`'s per-net time test are now
+  split; both print the same text as before.
+
+**Two defects found by reading the code, both repaired:**
+- `timing_loop.py --resume` and `--reuse` refused every loop that had scored a gradient candidate, even with the same gradient settings (`grad differs ... {x} -> {x}`),
+  since Part 257 (b32a7d0): `compare_manifest` never compared the two values. `--allow-changed grad` was the way round it. The self-test has a case for it, which fails on the
+  old code; and a loop stopped after its gradient candidates and resumed now ends with the same table as one never stopped.
+- `instruments_report.py` stopped with a NameError on every report since Part 286 (f739986 renamed loop variables that were still used). Its output on a recorded trace equals the
+  old script's with only that name mended.
+
+**Consequence for loops started before this:** `elmore_rows.py`, `grad_arcs.py` and `route_diff.py` changed, and a loop's manifest records their hashes, so resuming or reusing
+an earlier loop needs `--allow-changed scripts`. Their output is unchanged (below).
+
+**Checks:** old and new scripts on the same inputs give the same output and files, except for the two repairs, source-commit fields and traceback line numbers.
+- Real inputs: a recorded Instruments trace, region dumps, 24 search dumps, blind mempool_group (gradient), 14 library files, a stored blind ariane route (`tree_depth.py`, `steiner_gap.py`),
+  the Part 142 runs, earlier transcripts, and a small ISPD 2008 design with overflow for the hotspot tools.
+- `timing_loop.py`: whole loops on blind ariane with instant stand-ins for the router, the evaluator and OpenROAD, and the real row and gradient builders: fresh, `--lean`, one and two
+  sessions, the long-lived session, `--rows`, resumed at two points, reused three ways, and a refused command line. **Not run with the real OpenROAD.**
+- `archive_compact.py`: only on a made-up folder. All 18 self-tests pass; mypy clean on 52 files; `e2e_settings.py` 74 of 74.
+
+**Teamscale:** 1,428 -> 1,361 after af0a106 (with the one red finding) -> 1,238 after 07c8162, none red.
