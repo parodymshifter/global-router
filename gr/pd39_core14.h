@@ -458,7 +458,7 @@ thread_local const double *tLayerBias = nullptr;
 thread_local double tLayerBiasMax = 0; // that net's k[class] (the gate's full-edge term)
 /// Puts a net's layer bias in force for this scope's lifetime.
 struct LayerBiasScope {
-  const double *prev; ///< the previous bias row
+  const double *prev; ///< prev, the bias row in force before
   double prevMax; ///< the previous row's largest value (prev max)
   double row[16]; ///< Part 205: this net's own row when the benefit weighting scales its timing term
   /// Puts net n's layer bias in force.

@@ -465,7 +465,7 @@ struct Pattern3DMemo {
 };
 bool gP3dSkip = false;
 bool gP3dReuse = false; // PD38ROUTE_P3D_REUSE
-long long gP3dSkippedTotal = 0; // self-test
+long long gP3dSkippedTotal = 0; ///< nets skipped in total, for the self-test
 bool gP3dSkipTestAll = false;    // self-test control: skip every net after the first pass (wrong on purpose)
 
 namespace p3d {
@@ -587,7 +587,7 @@ struct Pattern3DNetScratch {
   std::vector<Point> corners, path, cur; ///< the corners of every alternative, and two working paths
   std::vector<int> parentPiece; ///< the piece above each key node (parent piece)
   std::vector<double> G, nodeCost, keyVd, cornerVd, rc, curD, nxtD, altH; ///< costs: pieces (G), nodes, via demand at key nodes and corners, runs, the DP's current and next row, and each alternative (altH)
-  std::vector<int> gAlt, gLast, nodeLo, nodeHi, childOff, childLayer, ch, bestCh, from, layOff, altLay; ///< choices behind those costs: alternatives, layers and ranges, with the offsets into them
+  std::vector<int> gAlt, gLast, nodeLo, nodeHi, childOff, childLayer, ch, bestCh, from, layOff, altLay; ///< choices behind those costs: alternatives (alt), layers (lay) and ranges, per node and child, with the offsets into them (off)
   std::vector<char> keyVdReady; ///< whether a key node's via demand (vd) is ready
   std::vector<std::pair<int, int>> todo; ///< key nodes still to do when the answer is read back
 };

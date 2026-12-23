@@ -52,11 +52,25 @@ def diff(old_path, new_path, out_path):
     return n, len(new)
 
 
+def _refuses_broken_routes(w):
+    """Whether nets() refuses each broken route file; w(name, text) writes one and returns its path."""
+    ok = True
+    for bad in ('n1\n(\n0 0 1 0 1 1\n', '(\n)\n', 'n1\n(\n)\nn1\n(\n)\n', 'n1\n)\n'):
+        try:
+            nets(w('bad', bad))
+            print('FAIL: broken route accepted:', repr(bad))
+            ok = False
+        except ValueError:
+            pass
+    return ok
+
+
 def selftest():
     """The self test: small routes whose difference is known."""
     ok = True
     with tempfile.TemporaryDirectory() as t:
         def w(name, text):
+            """Writes a route file; returns its path."""
             p = os.path.join(t, name)
             open(p, 'w').write(text)
             return p
@@ -76,13 +90,7 @@ def selftest():
             ok = False
         except ValueError:
             pass
-        for bad in ('n1\n(\n0 0 1 0 1 1\n', '(\n)\n', 'n1\n(\n)\nn1\n(\n)\n', 'n1\n)\n'):
-            try:
-                nets(w('bad', bad))
-                print('FAIL: broken route accepted:', repr(bad))
-                ok = False
-            except ValueError:
-                pass
+        ok = _refuses_broken_routes(w) and ok
     print('route_diff selftest: ' + ('pass' if ok else 'FAIL'))
     return ok
 

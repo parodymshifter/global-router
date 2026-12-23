@@ -22181,3 +22181,24 @@ brackets 60 -> 0, commented-out code 6 -> 1. Three things were off. Teamscale do
 above. `boxCap`'s comment in `pd39_core06.h` had not been reworded (only its twin in `pd39_core04.h`). And a comment must name an abbreviation as written (`adj`, `cls`,
 `dir`), not only spelled out. The second pass (`second.py`) fixes these; the 13 programs it touches compile to byte-identical objects. Names of one letter and a digit
 (`x0`, `pS`, `kR`) stay flagged whatever the comment says, and are left.
+
+**After the second push (c7fb22d):** 2,653 findings, none red: missing comments 1,214, unrelated comments 26, commented-out code 0.
+
+## Part 296: the missing comments written, and one statement per line in the Python scripts (2026-12-23)
+
+The user, 2026-12-23: the largest group of Teamscale's findings, and the cheapest one. Comments, docstrings and line breaks; no program changed.
+
+- **Comments (1,211):** 478 in the router and its self-tests, 509 in the other C++ tools, 224 docstrings in the Python scripts. Each was written from the code that
+  sets or reads the item, not from its name (`GlobalRouterRuns/p296_missing_comments/{router,other,py}.map`); that reading corrected about a dozen drafts (the
+  present-demand factor weighs the wirelength term, not congestion; a forced hotspot's worst excess is a tile's, not an edge's).
+- **Several statements on a line (32, Python):** split, one statement each.
+- **Found while reading:** `Cluster::edges` in `gr/grdiag.cpp` is never filled in or read. Its comment says so; the field is left.
+
+**Checks:** all 23 programs' object files, the router's included, are byte-identical before and after, so routes and speed are those of Part 294 and were not measured
+again. `gpu/pattern_metal.mm` is not among them (this Mac has no Metal shader compiler): only its syntax was checked, with a stand-in for its generated shader text. Every
+Python script has the same syntax tree as before, docstrings aside; mypy is clean on 52 files, and all 18 scripts that have a self-test pass it.
+
+**Teamscale after the first push (a8bd235):** 2,653 -> 1,438, none red: missing comments 1,214 -> 4, lines with several statements 48 -> 16 (the rest are C++), unrelated
+comments 26 -> 52, long methods 372 -> 373. Most of the new unrelated ones are on names like `x0` or `nH`, which no wording clears (Part 295). The second pass (`second.py`) describes
+the four items hidden in one-line types, rewords five comments, and splits the self-test of `gr/route_diff.py`, which the line splitting had pushed past 30 lines; the seven
+programs it touches compile to byte-identical objects, and that self-test still fails when broken routes are let through.

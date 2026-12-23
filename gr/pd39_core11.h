@@ -229,7 +229,10 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   size_t nQueued = 0, nDirect = 0, nSleeps = 0;
   auto statNow = [&]() { return dagTrace ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point(); };
   /// Adds a worker's counters to the totals when the worker ends (flush).
-  struct Flush { std::function<void()> f; ~Flush() { guardedFlush(f, "a slow-tier worker's counters"); }
+  struct Flush {
+    std::function<void()> f; ///< f, the function that adds them
+    /// Runs it (flush).
+    ~Flush() { guardedFlush(f, "a slow-tier worker's counters"); }
   } flush{[&]() {
     if (!dagTrace) {
       return;

@@ -188,9 +188,12 @@ static long one_steiner(const vector<P> &t) {
 }
 
 
+/// An edge (E) between two points.
+typedef struct {
+  long w;   ///< w, its length
+  int a, b; ///< its end points, a and b
+} E;
 /// MST edges (length, a, b) of p, sorted by length (Prim, O(n^2)).
-/// An edge (E): its length w and end points a and b.
-typedef struct { long w; int a, b; } E;
 static vector<E> mst_edges(const vector<P> &p) {
   size_t n = p.size();
   vector<E> e;

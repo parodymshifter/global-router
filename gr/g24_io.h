@@ -558,7 +558,7 @@ public:
     }
     return !t.empty();
   }
-  /// Reads one line without its end; false at the end of the file.
+  /// Gets one line (getline) without its end; false at the end of the file.
   bool getline(std::string &line) {
     line.clear();
     bool any = false;
