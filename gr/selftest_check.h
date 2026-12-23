@@ -6,7 +6,7 @@
 int failures = 0;
 
 /// Prints one check's result and counts it when it failed.
-void check(bool cond, const std::string &what) {
+inline void check(bool cond, const std::string &what) {
   std::cout << (cond ? "  ok   " : "  FAIL ") << what << "\n";
   if (!cond) {
     ++failures;

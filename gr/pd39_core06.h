@@ -109,7 +109,7 @@ inline long long chargedWire(const std::vector<ChargeRecord> &cs) {
   return std::accumulate(cs.begin(), cs.end(), 0LL, [](long long w, const ChargeRecord &c) { return w + (c.b - c.a); });
 }
 
-EvictOutcome evictChains(const RoutingGrid &g, Usage &usage, Prices &prices, LayerPlan &lp, SearchRegion &region,
+inline EvictOutcome evictChains(const RoutingGrid &g, Usage &usage, Prices &prices, LayerPlan &lp, SearchRegion &region,
                          std::vector<RoutedNet> &nets, int maxNets, int margin, int maxBlockers) {
   EvictOutcome out;
   evictChainsPart1(g, usage, out);
@@ -131,7 +131,7 @@ EvictOutcome evictChains(const RoutingGrid &g, Usage &usage, Prices &prices, Lay
 }
 
 // Part 213: refinement's acceptance for a stage entered at `total` units of 2D overflow.
-AcceptMode refineAcceptFor(const RefineSettings &rs, long long total) {
+inline AcceptMode refineAcceptFor(const RefineSettings &rs, long long total) {
   return (rs.keepAbove > 0 && total >= rs.keepAbove) ? AcceptMode::kKeep : rs.accept;
 }
 
@@ -344,7 +344,7 @@ template <class T0, class T1, class T2, class T3, class T4> void refine2DPart7(T
   rep.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - stageStart).count();
 }
 
-RefineReport refine2D(const Design &d, std::vector<RoutedNet> &nets, const RefineSettings &rs,
+inline RefineReport refine2D(const Design &d, std::vector<RoutedNet> &nets, const RefineSettings &rs,
                       bool trace, const std::atomic<bool> *cancel = nullptr) {
   const RoutingGrid &g = d.grid;
   RefineReport rep;
@@ -382,7 +382,7 @@ RefineReport refine2D(const Design &d, std::vector<RoutedNet> &nets, const Refin
 // ([0] = at the stage's start). With window N > 0: stop after round k >= N
 // when those N rounds expanded at least `pops` nodes and the best fell by
 // less than max(1, gain * bestAfter[k - N]).
-bool workGatedPlateau(const std::vector<long long> &bestAfter, const std::vector<long long> &popsAfter, int window,
+inline bool workGatedPlateau(const std::vector<long long> &bestAfter, const std::vector<long long> &popsAfter, int window,
                       long long pops, double gain) {
   if (window <= 0 || bestAfter.size() != popsAfter.size() || bestAfter.size() < static_cast<size_t>(window) + 1) {
     return false;
@@ -396,7 +396,7 @@ bool workGatedPlateau(const std::vector<long long> &bestAfter, const std::vector
 
 // pd14route: PD14ROUTE_REGION_COST_WINDOW (rounds) and _COST_POPS
 // (expansions), integers >= 0. Unset leaves a value as it is.
-bool parseCostPlateau(const char *window, const char *pops, int &windowOut, long long &popsOut, std::string &err) {
+inline bool parseCostPlateau(const char *window, const char *pops, int &windowOut, long long &popsOut, std::string &err) {
   if (window) {
     char *end = nullptr;
     long x = std::strtol(window, &end, 10);
@@ -423,7 +423,7 @@ bool parseCostPlateau(const char *window, const char *pops, int &windowOut, long
 // search expansions made before the region stage. rel <= 0 leaves absPops;
 // absPops 0 (no absolute threshold) gives rel x before alone; the product
 // saturates instead of overflowing.
-long long relativeCostPops(long long absPops, double rel, long long before) {
+inline long long relativeCostPops(long long absPops, double rel, long long before) {
   if (!(rel > 0.0)) {
     return absPops;
   }
@@ -434,7 +434,7 @@ long long relativeCostPops(long long absPops, double rel, long long before) {
 
 // pd38route: PD38ROUTE_REGION_COST_REL, a number >= 0 (0 = off). Unset
 // leaves the value as it is.
-bool parseCostRel(const char *v, double &out, std::string &err) {
+inline bool parseCostRel(const char *v, double &out, std::string &err) {
   if (!v) {
     return true;
   }
@@ -534,7 +534,7 @@ struct RegionSettings {
 
 // pd22route: PD22ROUTE_VCAP (tracks, 0-1000) and PD22ROUTE_VCAP_RADIUS
 // (tiles, 0-1000); unset keeps the defaults. Fails loudly on anything else.
-bool parseVirtualCap(const char *tracks, const char *radius, RegionSettings &out, std::string &err) {
+inline bool parseVirtualCap(const char *tracks, const char *radius, RegionSettings &out, std::string &err) {
   int t = out.vcapTracks, r = out.vcapRadius;
   if (!parseBounded(tracks, "PD22ROUTE_VCAP", 0, 1000, "0-1000", t, err) ||
       !parseBounded(radius, "PD22ROUTE_VCAP_RADIUS", 0, 1000, "0-1000", r, err)) {
@@ -545,7 +545,7 @@ bool parseVirtualCap(const char *tracks, const char *radius, RegionSettings &out
   return true;
 }
 
-bool parseRegionSettings(const char *enabled, const char *expand, const char *rounds, const char *boxInit,
+inline bool parseRegionSettings(const char *enabled, const char *expand, const char *rounds, const char *boxInit,
                          const char *boxGrow, RegionSettings &out, std::string &err) {
   RegionSettings r;
   if (!parseFlag01(enabled, "PD5ROUTE_REGION", r.enabled, err) ||
@@ -563,7 +563,7 @@ struct TileBox {
   int x0, y0, x1, y1; ///< inclusive tile bounds
 };
 
-bool tileInBox(const TileBox *box, int x, int y) {
+inline bool tileInBox(const TileBox *box, int x, int y) {
   return x >= box->x0 && x <= box->x1 && y >= box->y0 && y <= box->y1;
 }
 
@@ -588,7 +588,7 @@ template <class OnEdge> void forEachOverflowedEdge2D(const RoutingGrid &g, const
 // The bounding box of every overflowed 2D edge's tiles (both ends),
 // expanded by `expand` and clipped to the grid. False when nothing
 // overflows.
-bool overflowRegion(const RoutingGrid &g, const Usage &u, int expand, TileBox &box) {
+inline bool overflowRegion(const RoutingGrid &g, const Usage &u, int expand, TileBox &box) {
   bool any = false;
   box = {g.nx, g.ny, -1, -1};
   auto add = [&](int x, int y) {
@@ -613,7 +613,7 @@ bool overflowRegion(const RoutingGrid &g, const Usage &u, int expand, TileBox &b
 }
 
 // Does any of this net's charged 2D tile edges have an end inside `box`?
-bool netTouchesBox(const RoutedNet &rn, const TileBox &box) {
+inline bool netTouchesBox(const RoutedNet &rn, const TileBox &box) {
   auto in = [&](int x, int y) { return x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1; };
   for (const ChargeRecord &c : rn.charges) {
     for (int k = c.a; k <= c.b; ++k) {
@@ -653,7 +653,7 @@ struct RegionReport {
 // within `radius` tiles (x and y) of a tile of an edge overflowed in `u`
 // gets reduction `reduction`; every other edge 0. Returns the number of
 // edges reduced (0 when reduction <= 0 or nothing overflows).
-long long virtualCapZone(const RoutingGrid &g, const Usage &u, int reduction, int radius, std::vector<int> &redH,
+inline long long virtualCapZone(const RoutingGrid &g, const Usage &u, int reduction, int radius, std::vector<int> &redH,
                          std::vector<int> &redV) {
   redH.assign(u.h.size(), 0);
   redV.assign(u.v.size(), 0);
@@ -732,13 +732,13 @@ inline void haloOfDirection(const std::vector<int> &use, const std::vector<int> 
 // Part 140: the halo -- for every 2D edge, the Manhattan distance (in edge steps over the same direction's
 // edges, 4-neighbour) to the nearest edge of that direction with room for one more net of `unit`; 0 on an
 // edge with room. A multi-source breadth-first search per direction, O(edges). -1 if no edge has room.
-void edgeHalo(const RoutingGrid &g, const Usage &u, int unit, std::vector<int> &haloH, std::vector<int> &haloV) {
+inline void edgeHalo(const RoutingGrid &g, const Usage &u, int unit, std::vector<int> &haloH, std::vector<int> &haloV) {
   haloOfDirection(u.h, u.capH, unit, std::max(g.nx - 1, 0), g.ny, haloH);
   haloOfDirection(u.v, u.capV, unit, g.nx, std::max(g.ny - 1, 0), haloV);
 }
 
 // Part 140: a net's halo now -- the largest halo over its 2D edges that are over capacity (0 if none).
-int netHalo(const RoutingGrid &g, const Usage &u, const RoutedNet &rn, const std::vector<int> &haloH,
+inline int netHalo(const RoutingGrid &g, const Usage &u, const RoutedNet &rn, const std::vector<int> &haloH,
             const std::vector<int> &haloV) {
   int worst = 0;
   for (const ChargeRecord &c : rn.charges) {
@@ -759,7 +759,7 @@ struct NetBox {
 
 // Every tile a net's per-net stage reads or writes: its segments and pins,
 // one GCell around them (via demand charges a via's neighbours), clamped.
-NetBox netBoxOf(const RoutingGrid &g, const RoutedNet &rn) {
+inline NetBox netBoxOf(const RoutingGrid &g, const RoutedNet &rn) {
   NetBox b{std::numeric_limits<int>::max(), std::numeric_limits<int>::max(), std::numeric_limits<int>::min(),
            std::numeric_limits<int>::min()};
   auto add = [&](int x, int y) {

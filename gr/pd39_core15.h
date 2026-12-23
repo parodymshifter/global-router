@@ -11,7 +11,7 @@
 // indexed by layer (viaCapacityPerLayerPair's own convention); a via site's
 // layer is recovered from its flat index via `idx / (g.nx*g.ny)`, the exact
 // inverse of viaIndex's own `(lowerLayer*ny+y)*nx+x` formula.
-void updateViaHistory(const RoutingGrid &g, ViaPrices &vp, const RealViaUsage &rvu,
+inline void updateViaHistory(const RoutingGrid &g, ViaPrices &vp, const RealViaUsage &rvu,
                        const std::vector<int> &viaCap, double histStep, HistMode mode,
                        double histFactor, int streakThreshold = 1, bool scaleByOverflow = false,
                        bool relaxEnabled = true, double ratioExponent = 1.0,
@@ -108,7 +108,7 @@ inline void updateWireHistoryDir(std::vector<double> &hist, std::vector<uint8_t>
 // established for the overflow-computation functions. The clamp still
 // applies, correctly, inside the scaleByOverflow ratio term below, where
 // capacity is used as a divisor, not compared for overflow.
-void updateWireHistory(const RoutingGrid &g, WirePrices &wp, const RealUsage &ru, double histStep,
+inline void updateWireHistory(const RoutingGrid &g, WirePrices &wp, const RealUsage &ru, double histStep,
                         HistMode mode, double histFactor, int streakThreshold = 1,
                         bool scaleByOverflow = false, bool relaxEnabled = true,
                         double ratioExponent = 1.0, double exponentEscalation = 0.0) {
@@ -139,7 +139,7 @@ struct NetTree {
 
 /// Orders a layer-assignment tree's nodes breadth first from `root`: parent (-1 at the root), the edge's length and its index per
 /// node. False when the nodes are not one tree (the caller then keeps the net's own row).
-static bool treeRowsOrder(const NetTree &t, int root, std::vector<int> &order, std::vector<int> &parent, std::vector<int> &len,
+static inline bool treeRowsOrder(const NetTree &t, int root, std::vector<int> &order, std::vector<int> &parent, std::vector<int> &len,
                           std::vector<int> &viaEdge) {
   const size_t N = t.nodes.size();
   parent.assign(N, -2);
@@ -494,7 +494,7 @@ template <class T0> void buildNetTreePart8(T0 &t) {
   }
 }
 
-bool buildNetTree(const std::vector<Seg> &segs, NetTree &t, bool dropCycles = false,
+inline bool buildNetTree(const std::vector<Seg> &segs, NetTree &t, bool dropCycles = false,
                   const std::vector<Point> *pinTiles = nullptr) {
   buildNetTreePart1(t);
   static thread_local BuildNetTreeScratch sc;
@@ -676,7 +676,7 @@ template <class T0> void buildNetTreeReferencePart6(T0 &t) {
   }
 }
 
-bool buildNetTreeReference(const std::vector<Seg> &segs, NetTree &t, bool dropCycles = false,
+inline bool buildNetTreeReference(const std::vector<Seg> &segs, NetTree &t, bool dropCycles = false,
                            const std::vector<Point> *pinTiles = nullptr) {
   buildNetTreeReferencePart1(t);
   static thread_local BuildNetTreeReferenceScratch sc;

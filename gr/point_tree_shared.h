@@ -7,7 +7,7 @@ struct Point {
   int x, y;
 };
 
-std::vector<std::pair<int, int>> mstEdges(const std::vector<Point> &pts) {
+inline std::vector<std::pair<int, int>> mstEdges(const std::vector<Point> &pts) {
   size_t n = pts.size();
   std::vector<std::pair<int, int>> edges;
   if (n < 2) {
@@ -45,7 +45,7 @@ std::vector<std::pair<int, int>> mstEdges(const std::vector<Point> &pts) {
 }
 
 /// The net's pin tiles, each once, in the order the net lists them.
-std::vector<Point> distinctPins(const Net &n) {
+inline std::vector<Point> distinctPins(const Net &n) {
   std::vector<Point> pts;
   for (const Pin &p : n.pins) {
     if (std::none_of(pts.begin(), pts.end(), [&](const Point &q) { return q.x == p.x && q.y == p.y; })) {

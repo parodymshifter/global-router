@@ -486,7 +486,7 @@ private:
   bool stop_ = false;
 };
 
-WorkerPool &workerPool() {
+inline WorkerPool &workerPool() {
   static std::unique_ptr<WorkerPool> pool;
   if (!pool || pool->size() != std::max(1, gThreads)) {
     pool = std::make_unique<WorkerPool>(gThreads);
@@ -500,7 +500,7 @@ WorkerPool &workerPool() {
 // choose their own count; a pool already busy on another thread). Instruments
 // (Part 126) counted 1147 thread creations in 20 s of a fast08 run when every
 // batch started its own.
-void runOnThreads(int T, const std::function<void(size_t)> &f) {
+inline void runOnThreads(int T, const std::function<void(size_t)> &f) {
   if (T <= 1) {
     if (T == 1) {
       f(0);
@@ -548,7 +548,7 @@ int gLaCrit = 0;
 // reroutes, and most collide. Spread out, a batch's members rarely
 // overlap, and a hotspot's nets fall in successive batches, each seeing
 // the clearing the earlier ones did.
-std::vector<size_t> spreadByTile(const RoutingGrid &g, const std::vector<RoutedNet> &nets,
+inline std::vector<size_t> spreadByTile(const RoutingGrid &g, const std::vector<RoutedNet> &nets,
                                  const std::vector<size_t> &cand, int tile) {
   if (tile <= 0 || cand.size() < 2) {
     return cand;
@@ -583,7 +583,7 @@ std::vector<size_t> spreadByTile(const RoutingGrid &g, const std::vector<RoutedN
 // replay's wall time on gThreads threads, and the overflow the batched round would end at -- against which the
 // sequential round's own line (printed after it) compares. The calling thread's search counters and trace are
 // restored, so the stage's work-gated stops see exactly the sequential work.
-void regionA1Replay(const RoutingGrid &g, const std::vector<RoutedNet> &nets, const std::vector<size_t> &list,
+inline void regionA1Replay(const RoutingGrid &g, const std::vector<RoutedNet> &nets, const std::vector<size_t> &list,
                     const Usage &usage, Prices &prices, const LayerPlan &lp, int margin, const TileBox *box,
                     bool pieces, int round) {
   if (list.empty()) {
@@ -643,7 +643,7 @@ void regionA1Replay(const RoutingGrid &g, const std::vector<RoutedNet> &nets, co
   gSearchTrace = traceSaved;
 }
 
-RegionBatchStats regionBatchedRound(const RoutingGrid &g, std::vector<RoutedNet> &nets, const std::vector<size_t> &list,
+inline RegionBatchStats regionBatchedRound(const RoutingGrid &g, std::vector<RoutedNet> &nets, const std::vector<size_t> &list,
                                     Usage &usage, Prices &prices, const LayerPlan &lp, int margin, const TileBox *box,
                                     bool pieces, int round, int B, int spread, bool boxRule) {
   RegionBatchStats st;
@@ -714,7 +714,7 @@ RegionBatchStats regionBatchedRound(const RoutingGrid &g, std::vector<RoutedNet>
 // in the first batch after the last batch holding an earlier position whose
 // box shares a coarse cell (cell x cell tiles) with its own. Positions in
 // one batch have disjoint boxes; overlapping positions keep their order.
-std::vector<std::vector<size_t>> commutingBatches(const std::vector<NetBox> &boxes, int nx, int ny, int cell) {
+inline std::vector<std::vector<size_t>> commutingBatches(const std::vector<NetBox> &boxes, int nx, int ny, int cell) {
   const int cw = (nx + cell - 1) / cell, ch = (ny + cell - 1) / cell;
   std::vector<int> last(static_cast<size_t>(cw) * ch, -1);
   std::vector<std::vector<size_t>> batches;
@@ -772,7 +772,7 @@ CommutingDagPlan buildCommutingDag(size_t n, size_t nCells, const CellsOfFn &cel
 void setCriticalPathPriority(CommutingDagPlan &plan, const std::function<double(size_t)> &weight);
 void runCommutingDagPlan(const CommutingDagPlan &plan, int threads, const std::function<void(size_t)> &f);
 
-size_t runCommutingDag(const std::vector<NetBox> &boxes, int nx, int ny, int cell, int threads,
+inline size_t runCommutingDag(const std::vector<NetBox> &boxes, int nx, int ny, int cell, int threads,
                        const std::function<void(size_t)> &f) {
   const int cw = (nx + cell - 1) / cell, ch = (ny + cell - 1) / cell;
   return runCommutingDagFn(
@@ -792,7 +792,7 @@ size_t runCommutingDag(const std::vector<NetBox> &boxes, int nx, int ny, int cel
 
 // The graph: position k depends on the last earlier position listing each
 // of its cells (duplicates in a list are harmless).
-size_t runCommutingDagFn(size_t n, size_t nCells, const CellsOfFn &cellsOf, int threads,
+inline size_t runCommutingDagFn(size_t n, size_t nCells, const CellsOfFn &cellsOf, int threads,
                          const std::function<void(size_t)> &f, const std::function<double(size_t)> *weight) {
   CommutingDagPlan plan = buildCommutingDag(n, nCells, cellsOf);
   if (weight) {
@@ -804,7 +804,7 @@ size_t runCommutingDagFn(size_t n, size_t nCells, const CellsOfFn &cellsOf, int 
 
 // pd39route (Part 132): bottom levels, latest position first (every edge
 // runs from a lower position to a higher one).
-void setCriticalPathPriority(CommutingDagPlan &plan, const std::function<double(size_t)> &weight) {
+inline void setCriticalPathPriority(CommutingDagPlan &plan, const std::function<double(size_t)> &weight) {
   const size_t n = plan.n;
   std::vector<double> bl(n, 0.0);
   for (size_t k = n; k-- > 0;) {

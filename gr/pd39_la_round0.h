@@ -3,7 +3,7 @@
 #pragma once
 
 /// The 2D segments of net i: as stored, or unpacked from the 16-bit form into a per-thread buffer (valid until the thread's next call).
-static const std::vector<Seg> &negotiateViaAssignmentSegs2DOf(bool pack16, const std::vector<std::vector<Seg>> &segs2D,
+static inline const std::vector<Seg> &negotiateViaAssignmentSegs2DOf(bool pack16, const std::vector<std::vector<Seg>> &segs2D,
                                                               const std::vector<std::vector<NegotiateViaAssignmentSeg16>> &segs2D16,
                                                               size_t i) {
   if (!pack16) {

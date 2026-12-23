@@ -217,7 +217,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5> void regio
 }
 
 // regionNegotiateOncePart12CasePart6Case2Part1Case, part 4: the next statements of the test
-void regionNegotiateOncePart12CasePart6Case2Part1CasePart4() {
+inline void regionNegotiateOncePart12CasePart6Case2Part1CasePart4() {
   gBoxLimited = false;
 }
 
@@ -600,7 +600,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   rep.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - stageStart).count();
 }
 
-RegionReport regionNegotiateOnce(const Design &d, std::vector<RoutedNet> &nets, const RegionSettings &rs,
+inline RegionReport regionNegotiateOnce(const Design &d, std::vector<RoutedNet> &nets, const RegionSettings &rs,
                                  bool trace, const std::atomic<bool> *cancel) {
   const RoutingGrid &g = d.grid;
   RegionReport rep;
@@ -659,7 +659,7 @@ RegionReport regionNegotiateOnce(const Design &d, std::vector<RoutedNet> &nets, 
   return rep;
 }
 
-RegionReport regionNegotiate(const Design &d, std::vector<RoutedNet> &nets, const RegionSettings &rs,
+inline RegionReport regionNegotiate(const Design &d, std::vector<RoutedNet> &nets, const RegionSettings &rs,
                              bool trace, const std::atomic<bool> *cancel = nullptr) {
   RegionReport first = regionNegotiateOnce(d, nets, rs, trace, cancel);
   if (!first.fallbackDue) {

@@ -31,7 +31,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   }
 }
 
-bool bidirMSMV(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp, SearchRegion &region,
+inline bool bidirMSMV(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp, SearchRegion &region,
                const std::vector<PathNode> &sources, const std::vector<Point> &sinks, int width, int x0, int y0,
                int x1, int y1, MSMVResult &result, double &foundCost) {
   const double inf = std::numeric_limits<double>::infinity();
@@ -291,7 +291,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   }
 }
 
-MSMVResult multiSourceDijkstra(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp,
+inline MSMVResult multiSourceDijkstra(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp,
                                 SearchRegion &region, const std::vector<PathNode> &sources,
                                 const std::vector<Point> &sinks, int width, int margin,
                                 bool boxHeuristic = false) {
@@ -334,7 +334,7 @@ MSMVResult multiSourceDijkstra(const RoutingGrid &g, const Prices &prices, const
 // marginOverride >= 1 (this file's own mechanism: the net's own boxMargin)
 // replaces VROUTE_MAX_MARGIN as the starting margin; -1 reproduces
 // nv4route exactly. The no-path doubling retry is unchanged either way.
-MSMVResult routeStepMSMV(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp,
+inline MSMVResult routeStepMSMV(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp,
                           SearchRegion &region, const std::vector<PathNode> &sources,
                           const std::vector<Point> &sinks, int width, int marginOverride = -1,
                           bool boxHeuristic = false) {
@@ -363,7 +363,7 @@ MSMVResult routeStepMSMV(const RoutingGrid &g, const Prices &prices, const Layer
 // tree" source set MSMV needs, not just the original pin locations. Via
 // segments (c.l1 != c.l2 at a single x,y) contribute one tile at each of
 // the two layers they connect.
-std::vector<PathNode> netFootprint(const std::vector<Seg> &segs) {
+inline std::vector<PathNode> netFootprint(const std::vector<Seg> &segs) {
   std::vector<PathNode> out;
   for (const Seg &s : segs) {
     if (s.l1 != s.l2) {
@@ -389,7 +389,7 @@ std::vector<PathNode> netFootprint(const std::vector<Seg> &segs) {
 // process, not read from a precomputed MST. Pin order (which pin starts
 // "connected") doesn't matter for correctness, only for which of several
 // equal-cost trees comes out; pts[0] is as good a start as any.
-void routeNetSlowMSMV(const RoutingGrid &g, Prices &prices, Usage &usage, const LayerPlan &lp,
+inline void routeNetSlowMSMV(const RoutingGrid &g, Prices &prices, Usage &usage, const LayerPlan &lp,
                        SearchRegion &region, double epsilon, RoutedNet &rn) {
   NetClock netClock(rn.net, kNtMaze); // Part 131
   for (const ChargeRecord &c : rn.charges) {
@@ -455,7 +455,7 @@ void routeNetSlowMSMV(const RoutingGrid &g, Prices &prices, Usage &usage, const 
 std::atomic<long long> gFixedTopologySlowRoutes{0};
 
 // Routes one net with the slow tier: same shape as mroute's routeNet.
-void routeNetSlow(const RoutingGrid &g, Prices &prices, Usage &usage, const LayerPlan &lp,
+inline void routeNetSlow(const RoutingGrid &g, Prices &prices, Usage &usage, const LayerPlan &lp,
                    SearchRegion &region, double epsilon, RoutedNet &rn) {
   gFixedTopologySlowRoutes.fetch_add(1, std::memory_order_relaxed);
   for (const ChargeRecord &c : rn.charges) {
@@ -498,7 +498,7 @@ void routeNetSlow(const RoutingGrid &g, Prices &prices, Usage &usage, const Laye
 // slow tier and keep negotiating).
 // ---------------------------------------------------------------------------
 
-long long totalOverflow(const RoutingGrid &g, const Usage &u) {
+inline long long totalOverflow(const RoutingGrid &g, const Usage &u) {
   (void)g; // capacity now lives in Usage (u.capH/capV); g kept for call-site consistency
   long long total = 0;
   for (size_t i = 0; i < u.h.size(); ++i) {
@@ -514,7 +514,7 @@ long long totalOverflow(const RoutingGrid &g, const Usage &u) {
   return total;
 }
 
-bool netOverflowed(const RoutingGrid &g, const Usage &u, const RoutedNet &rn) {
+inline bool netOverflowed(const RoutingGrid &g, const Usage &u, const RoutedNet &rn) {
   for (const ChargeRecord &c : rn.charges) {
     if (c.horizontal) {
       for (int x = c.a; x < c.b; ++x) {
@@ -535,7 +535,7 @@ bool netOverflowed(const RoutingGrid &g, const Usage &u, const RoutedNet &rn) {
 
 #include "charged_edges_shared.h"
 
-long long overflowOverUnion(const RoutingGrid &g, const Usage &u,
+inline long long overflowOverUnion(const RoutingGrid &g, const Usage &u,
                              const std::vector<ChargeRecord> &a,
                              const std::vector<ChargeRecord> &b) {
   long long total = 0;
@@ -595,7 +595,7 @@ struct RefineSettings {
 
 // pd5route: parses PD5ROUTE_REFINE_ORDER (nthu | shuffle; unset = nthu) and
 // PD5ROUTE_SEED (integer >= 0; unset = 1). Fails loudly on anything else.
-bool parseRefineOrder(const char *order, const char *seed, RefineSettings &r, std::string &err) {
+inline bool parseRefineOrder(const char *order, const char *seed, RefineSettings &r, std::string &err) {
   if (order) {
     std::string o(order);
     if (o == "nthu") {
@@ -621,7 +621,7 @@ bool parseRefineOrder(const char *order, const char *seed, RefineSettings &r, st
 
 // PD4ROUTE_REFINE (0|1), _ITERS (>= 0), _BOX_INIT (>= 1), _BOX_INC (>= 0),
 // _ACCEPT (keep|revert). Unset = NTHU's values above. Fails loudly.
-bool parseRefineSettings(const char *enabled, const char *iters, const char *boxInit,
+inline bool parseRefineSettings(const char *enabled, const char *iters, const char *boxInit,
                          const char *boxInc, const char *accept, RefineSettings &out,
                          std::string &err) {
   RefineSettings r;
@@ -640,7 +640,7 @@ bool parseRefineSettings(const char *enabled, const char *iters, const char *box
 // Sum over a net's charged 2D tile edges of that edge's overflow -- NTHU's
 // per-path total_overflow (an edge shared by several of this net's pieces
 // is counted each time, as NTHU counts per 2-pin path).
-long long netOverflowAmount(const RoutingGrid &g, const Usage &u, const RoutedNet &rn) {
+inline long long netOverflowAmount(const RoutingGrid &g, const Usage &u, const RoutedNet &rn) {
   long long total = 0;
   for (const ChargeRecord &c : rn.charges) {
     if (c.horizontal) {
@@ -661,7 +661,7 @@ long long netOverflowAmount(const RoutingGrid &g, const Usage &u, const RoutedNe
 // NTHU's refinement order (Post_processing.cpp: COUNTER sorted descending by
 // (total_overflow, bsize)): most overflow first, then the larger pin
 // bounding box. Only nets with overflow > 0 are returned. Stable.
-std::vector<size_t> refineOrder(const std::vector<long long> &overflow, const std::vector<int> &bbox) {
+inline std::vector<size_t> refineOrder(const std::vector<long long> &overflow, const std::vector<int> &bbox) {
   std::vector<size_t> order;
   for (size_t i = 0; i < overflow.size(); ++i) {
     if (overflow[i] > 0) {
@@ -680,7 +680,7 @@ std::vector<size_t> refineOrder(const std::vector<long long> &overflow, const st
 // The order refine2D reroutes in, iteration `it`: NTHU's, or (shuffle) the
 // same set in a seeded permutation that differs per iteration and is
 // reproducible run to run.
-std::vector<size_t> refineOrderFor(const std::vector<long long> &overflow, const std::vector<int> &bbox,
+inline std::vector<size_t> refineOrderFor(const std::vector<long long> &overflow, const std::vector<int> &bbox,
                                    const RefineSettings &rs, int it) {
   std::vector<size_t> order = refineOrder(overflow, bbox);
   if (rs.shuffle) {
@@ -699,7 +699,7 @@ std::vector<size_t> refineOrderFor(const std::vector<long long> &overflow, const
 // only) what the 2D stage's own nets carry: unique pin tiles as pts, the
 // giant flag, and 2D charges for every wire seg (amount = width + layer-0
 // spacing, commitPath's own rule on the synthetic layer).
-void prepareFor2DRefine(const Design &d, std::vector<RoutedNet> &nets) {
+inline void prepareFor2DRefine(const Design &d, std::vector<RoutedNet> &nets) {
   const RoutingGrid &g = d.grid;
   for (RoutedNet &rn : nets) {
     rn.pts.clear();
@@ -727,7 +727,7 @@ void prepareFor2DRefine(const Design &d, std::vector<RoutedNet> &nets) {
   }
 }
 
-Usage usageFromCharges(const RoutingGrid &g, const std::vector<RoutedNet> &nets) {
+inline Usage usageFromCharges(const RoutingGrid &g, const std::vector<RoutedNet> &nets) {
   Usage u(g);
   for (const RoutedNet &rn : nets) {
     for (const ChargeRecord &c : rn.charges) {

@@ -103,7 +103,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
             << (path.empty() ? "" : "; crossing nets written to " + path) << "\n";
 }
 
-bool forcedOverflowReport(const Design &d, const std::vector<RoutedNet> &nets, int maxSide, int maxHotspots,
+inline bool forcedOverflowReport(const Design &d, const std::vector<RoutedNet> &nets, int maxSide, int maxHotspots,
                           const std::string &path) {
   const RoutingGrid &g = d.grid;
   Usage u = usageFromCharges(g, nets);
@@ -188,7 +188,7 @@ struct RunReport {
 // before phase B's escalation decision -- a net only gets marked overflowed
 // for escalation once the fast tier's best effort, cleanup included, still
 // couldn't legalize it.
-void relaxedCleanup(const RoutingGrid &g, Prices &prices, Usage &usage, const LayerPlan &lp,
+inline void relaxedCleanup(const RoutingGrid &g, Prices &prices, Usage &usage, const LayerPlan &lp,
                      double epsilon, RunReport &rep) {
   double relaxedThreshold = [] {
     const char *t = settings::get("VROUTE_CLEANUP_THRESHOLD");
@@ -264,7 +264,7 @@ struct DetourStats {
   long long netsHigh = 0, nets = 0;
 };
 
-long long pinTileMst(const std::vector<Point> &pts) {
+inline long long pinTileMst(const std::vector<Point> &pts) {
   std::vector<Point> p;
   for (const Point &q : pts) {
     if (std::none_of(p.begin(), p.end(), [&](const Point &r) { return r.x == q.x && r.y == q.y; })) {
@@ -274,7 +274,7 @@ long long pinTileMst(const std::vector<Point> &pts) {
   return primLength(p.size(), [&](size_t i, size_t j) { return std::abs(p[i].x - p[j].x) + std::abs(p[i].y - p[j].y); });
 }
 
-DetourStats detourStats(const std::vector<RoutedNet> &nets) {
+inline DetourStats detourStats(const std::vector<RoutedNet> &nets) {
   DetourStats st;
   for (const RoutedNet &rn : nets) {
     if (rn.giant || rn.pts.size() < 2) {
@@ -296,7 +296,7 @@ DetourStats detourStats(const std::vector<RoutedNet> &nets) {
   return st;
 }
 
-bool detourTraceOn() {
+inline bool detourTraceOn() {
   const char *v = settings::get("PD15ROUTE_DETOUR_TRACE");
   return v && std::string(v) == "1";
 }
@@ -305,14 +305,14 @@ bool detourTraceOn() {
 // footprint (the figure /usr/bin/time reports as "peak memory footprint",
 // read live) and the heap bytes held by the routed nets at each stage
 // boundary. Diagnostic only; no routing decision reads it.
-bool memTraceOn() {
+inline bool memTraceOn() {
   static const bool on = [] {
     const char *v = settings::get("PD35ROUTE_MEMTRACE");
     return v && std::string(v) == "1";
   }();
   return on;
 }
-long long footprintBytes() {
+inline long long footprintBytes() {
 #ifdef __APPLE__
   task_vm_info_data_t info;
   mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
@@ -327,13 +327,13 @@ long long footprintBytes() {
 // footprint -- after the fallback freed one 15 GB state and read another,
 // mempool_cluster_ranking's footprint went 23.5 -> 30.7 GB. No routing
 // decision depends on it.
-void releaseFreedMemory() {
+inline void releaseFreedMemory() {
 #ifdef __APPLE__
   malloc_zone_pressure_relief(nullptr, 0);
 #endif
 }
 
-long long netsBytes(const std::vector<RoutedNet> &nets) {
+inline long long netsBytes(const std::vector<RoutedNet> &nets) {
   long long b = static_cast<long long>(nets.capacity() * sizeof(RoutedNet));
   for (const RoutedNet &rn : nets) {
     b += static_cast<long long>(rn.pts.capacity() * sizeof(Point) + rn.mst.capacity() * sizeof(std::pair<int, int>) +
@@ -341,7 +341,7 @@ long long netsBytes(const std::vector<RoutedNet> &nets) {
   }
   return b;
 }
-void memTrace(const char *stage, const std::vector<RoutedNet> *nets = nullptr) {
+inline void memTrace(const char *stage, const std::vector<RoutedNet> *nets = nullptr) {
   if (!memTraceOn()) {
     return;
   }
@@ -449,7 +449,7 @@ struct StageLog {
 };
 StageLog gStages;
 
-void detourTrace(const char *stage, const std::vector<RoutedNet> &nets) {
+inline void detourTrace(const char *stage, const std::vector<RoutedNet> &nets) {
   memTrace(stage, &nets);
   if (!detourTraceOn()) {
     return;
@@ -600,7 +600,7 @@ struct ReclaimReport {
   double seconds = 0;
 };
 
-long long netWire(const RoutedNet &rn) {
+inline long long netWire(const RoutedNet &rn) {
   long long w = 0;
   for (const ChargeRecord &c : rn.charges) {
     w += c.b - c.a;
@@ -746,7 +746,7 @@ template <class T0, class T1, class T2, class T3, class T4> void reclaimDetoursP
   rep.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - stageStart).count();
 }
 
-ReclaimReport reclaimDetours(const Design &d, std::vector<RoutedNet> &nets, const ReclaimSettings &rs) {
+inline ReclaimReport reclaimDetours(const Design &d, std::vector<RoutedNet> &nets, const ReclaimSettings &rs) {
   const RoutingGrid &g = d.grid;
   ReclaimReport rep;
   auto stageStart = std::chrono::steady_clock::now();
@@ -775,7 +775,7 @@ ReclaimReport reclaimDetours(const Design &d, std::vector<RoutedNet> &nets, cons
 
 // PD16ROUTE_RECLAIM (0/1), _RATIO (> 1), _MIN_EXCESS (>= 0), _MU (>= 0),
 // _MARGIN (>= 1), _PASSES (>= 1). Unset leaves a value as it is.
-bool parseReclaimSettings(const char *on, const char *ratio, const char *minExcess, const char *mu, const char *margin,
+inline bool parseReclaimSettings(const char *on, const char *ratio, const char *minExcess, const char *mu, const char *margin,
                           const char *passes, ReclaimSettings &out, std::string &err) {
   ReclaimSettings r = out;
   if (on) {
@@ -817,7 +817,7 @@ bool parseReclaimSettings(const char *on, const char *ratio, const char *minExce
 }
 
 // pd17route: PD17ROUTE_RECLAIM_AVOID, an integer >= -1 (-1 = off).
-bool parseReclaimAvoid(const char *v, ReclaimSettings &out, std::string &err) {
+inline bool parseReclaimAvoid(const char *v, ReclaimSettings &out, std::string &err) {
   if (!v) {
     return true;
   }

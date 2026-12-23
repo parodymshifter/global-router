@@ -22118,3 +22118,42 @@ failed, a missing file or a different route fails. Tested with a stand-in for `g
 record: router pd39 (/Users/bobboyd/Code/GlobalRouterTemp/p293/new/pd39) sha256 076526a76f9fc84f built 2026-12-23 15:05:16; source cc30c367abdd uncommitted: gr/pd39_core07.h, gr/pd39_core08.h, gr/pd39_core11.h, gr/pd39_core15.h, gr/pd39_core16.h, gr/pd39_core17.h, gr/pd39_core19.h, gr/pd39_core20.h, gr/pd39_core21.h, gr/pd39_la_round0.h, gr/pd39_layer_dp.h, gr/pd39_run_work.h; sha256 0b64bb878a6d586c; config @gr/standard.env @gr/fast08.env @gr/speed08.env -> 51 settings sha256 6d461ac9e2658c18
 ```
 The old build: sha256 ec5a3000c3039612, Part 292's timed build (its `record:` line is there), on the same settings.
+
+**Teamscale after the push of Part 293:** 4,298 -> 4,330 findings, none red. Long methods 382 -> 372, deep nesting 256 -> 252, too many parameters 234 -> 224,
+clones still 4; comments called unrelated 369 -> 428, on the new structs' members. **On GitHub** (22b42e8): no macOS machine came again, and the compare
+job passed with the warning "No Mac available ... NOT compared"; the stopped macOS run does not count against the commit. That run's one failure was real: mypy
+found a type error in `perf/platform_compare.py` (fixed in Part 294's first commit).
+
+## Part 294: 583 header functions marked inline, 490 comments made documentation comments; routes and speed unchanged (2026-12-23)
+
+The user, 2026-12-23: where is the most gain for the least effort in Teamscale's findings -- two mechanical passes, a quarter of all 4,330
+(`GlobalRouterRuns/p294_inline_and_doc_comments/passes.py`, driven by Teamscale's own list).
+
+- **Documentation comments:** a `//` comment beside or directly above a declaration that Teamscale calls undocumented becomes `///<` or `///`. 490 places.
+  All 22 programs that compile on the Mac without generated files, the router included, give byte-identical object files.
+- **`inline`:** 583 functions defined in headers without it (52 headers; "should not be defined in the header"). Nothing changed but that word. The compiler does
+  choose differently: the router's binary grew from 2,523,032 to 2,627,992 bytes, so this pass got the full route and speed checks.
+
+A mistake on the way: the first inline pass went by line number, and the comment pass had shifted some lines by moving six comments to a line of their own. The build
+failed on it; the pass now finds each function by its text.
+
+**Checks** (old: Part 293's build): no warnings; self-test text identical; sanitizer self-test 0 reports; `e2e_settings.py` 74 of 74 on both builds and its 85
+routes identical; 56 small cases' routes identical (`diff.py`, `diff2.py`; 5 more use a setting both builds refuse); the self-tests of the five other programs
+whose code changed (cutbound, g24_bridge, g24_gap, grdiag, sroute) give the same text; the Metal pattern test builds and passes (the full GPU build needs Apple's
+Metal toolchain, which is not installed here, with or without this change). Routes as recorded: 2024 `b054d5b1e7c63332`, 2025 `d59ca236977cfd80`, adaptec1
+with 0 and 3 slow rounds `c65d6989a8055a7d`, newblue1 `48b1b7fbdcb6a986`; byte-identical to scored ones, so `eval2008.pl` was not run again.
+
+**Speed: no loss.** Old and new alternating, one router at a time:
+
+| design | old, s | new, s |
+|---|---:|---:|
+| adaptec1 (slow tier off) | 139.4, 134.7 | 134.7, 134.5 |
+| newblue1 | 109.5, 107.4 | 108.0, 108.5 |
+| 2024 mempool_tile_rank, mean of 4 | 2.03 | 2.10 |
+| 2025 ariane, mean of 4 | 2.30 | 2.32 |
+
+`record:` line of the timed new build, made from the working tree committed with this Part (adaptec1 also with `VROUTE_SLOW_ROUNDS=0`):
+```
+record: router pd39 (/Users/bobboyd/Code/GlobalRouterTemp/p294/new/pd39) sha256 e97736fb2648a03d built 2026-12-23 15:43:01; source cc49c8690410 uncommitted: gr/pd39_core01.h, gr/pd39_core02.h, gr/pd39_core03.h, gr/pd39_core04.h, gr/pd39_core05.h, gr/pd39_core06.h, gr/pd39_core07.h, gr/pd39_core08.h, gr/pd39_core09.h, gr/pd39_core10.h, gr/pd39_core11.h, gr/pd39_core12.h, gr/pd39_core13.h, gr/pd39_core14.h, gr/pd39_core15.h, gr/pd39_core16.h, gr/pd39_core17.h, gr/pd39_core18.h, gr/pd39_core20.h, gr/pd39_core21.h, gr/pd39_core22.h, gr/pd39_la_round0.h, gr/pd39_parse.h, gr/pd39_run.h, gr/pd39_run_inputs.h, gr/pd39_run_settings1.h, gr/pd39_run_settings2.h, gr/pd39_run_settings3.h, gr/pd39_run_work.h, gr/pd39_selftest1.h, gr/pd39_selftest10.h, gr/pd39_selftest11.h, gr/pd39_selftest12.h, gr/pd39_selftest13.h, gr/pd39_selftest2.h, gr/pd39_selftest3.h, gr/pd39_selftest4.h, gr/pd39_selftest5.h, gr/pd39_selftest6.h, gr/pd39_selftest7.h, gr/pd39_selftest8.h, gr/pd39_selftest9.h, gr/pd39_selftest_fixtures.h; sha256 83852d04db5031d5; config @gr/standard.env @gr/fast08.env @gr/speed08.env -> 51 settings sha256 6d461ac9e2658c18
+```
+The old build: sha256 076526a76f9fc84f, Part 293's timed build (its `record:` line is there), on the same settings.

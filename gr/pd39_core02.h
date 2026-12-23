@@ -11,7 +11,7 @@
 // Manhattan distance, so each axis's total span is minimized by its own
 // median regardless of the other axis). A plain 3-element sort, not
 // hand-branched comparisons, to keep this obviously correct.
-int median3(int a, int b, int c) {
+inline int median3(int a, int b, int c) {
   int arr[3] = {a, b, c};
   std::sort(arr, arr + 3);
   return arr[1];
@@ -33,7 +33,7 @@ struct SteinerResult {
 // processing happens in a fixed order (point index), so two *adjacent*
 // degree-2 nodes are Steinerized greedily front-to-back, not jointly
 // optimized (a disclosed, deliberate simplification, not a bug).
-SteinerResult steinerizeTree(const std::vector<Point> &pts,
+inline SteinerResult steinerizeTree(const std::vector<Point> &pts,
                               const std::vector<std::pair<int, int>> &mst) {
   SteinerResult result;
   result.pts = pts;
@@ -213,7 +213,7 @@ template <class T0, class T1, class T2, class T3, class T4> void exactSteinerTre
   result.edges = std::move(edges);
 }
 
-SteinerResult exactSteinerTree(const std::vector<Point> &pts) {
+inline SteinerResult exactSteinerTree(const std::vector<Point> &pts) {
   int k = static_cast<int>(pts.size());
   std::vector<Point> verts;
   exactSteinerTreePart1(pts, k, verts);
@@ -302,7 +302,7 @@ static_assert(sizeof(ChargeRecord) == 12, "ChargeRecord: a bool, a zero byte and
 
 // Fails loudly on a design whose tile coordinates, layers or per-net charge
 // amounts (width + spacing) would not fit Seg's and ChargeRecord's 16 bits.
-void checkSegRange(const Design &d) {
+inline void checkSegRange(const Design &d) {
   const int lim = 32767;
   bool ok = d.grid.nx <= lim && d.grid.ny <= lim && d.grid.nLayers <= lim;
   int maxSpacing = 0;
@@ -319,7 +319,7 @@ void checkSegRange(const Design &d) {
 
 /// Adds a charge record back onto the 2D usage (the inverse of undoCharge); defined below.
 void addCharge2D(const RoutingGrid &g, Usage &u, const ChargeRecord &c); // defined below
-void undoCharge(const RoutingGrid &g, Usage &u, const ChargeRecord &c) {
+inline void undoCharge(const RoutingGrid &g, Usage &u, const ChargeRecord &c) {
   if (c.horizontal) {
     for (int x = c.a; x < c.b; ++x) {
       u.h[g.hIndex(x, c.cross, c.layer)] -= c.amount;
@@ -331,7 +331,7 @@ void undoCharge(const RoutingGrid &g, Usage &u, const ChargeRecord &c) {
   }
 }
 
-void reconcile(std::vector<int> &nodeLayer, int idx, int layer, Point at,
+inline void reconcile(std::vector<int> &nodeLayer, int idx, int layer, Point at,
                std::vector<Seg> &out) {
   if (nodeLayer[idx] == -1) {
     nodeLayer[idx] = layer;
@@ -459,12 +459,12 @@ struct BoxGrowth {
   int cap = 160;
 };
 
-int boxMarginForRound(const BoxGrowth &box, int round) {
+inline int boxMarginForRound(const BoxGrowth &box, int round) {
   long long m = static_cast<long long>(box.init) + static_cast<long long>(round) * box.grow;
   return static_cast<int>(std::min<long long>(box.cap, m));
 }
 
-int grownBoxMargin(const BoxGrowth &box, int current) {
+inline int grownBoxMargin(const BoxGrowth &box, int current) {
   long long m = static_cast<long long>(current) + box.grow;
   return static_cast<int>(std::min<long long>(box.cap, m));
 }
@@ -473,7 +473,7 @@ int grownBoxMargin(const BoxGrowth &box, int current) {
 // (nv4route's VROUTE_MAX_MARGIN); Round sets it from the round index for
 // every net alike; PerNet sets init the first time and otherwise keeps
 // whatever growBoxMarginIfStillOverflowed left it at.
-void assignBoxMarginForSearch(const BoxGrowth &box, int round, RoutedNet &rn) {
+inline void assignBoxMarginForSearch(const BoxGrowth &box, int round, RoutedNet &rn) {
   if (box.mode == BoxMode::Round) {
     rn.boxMargin = boxMarginForRound(box, round);
   } else if (box.mode == BoxMode::PerNet && rn.boxMargin < 1) {
@@ -483,7 +483,7 @@ void assignBoxMarginForSearch(const BoxGrowth &box, int round, RoutedNet &rn) {
 
 // Phase B, after a net's supervised reroute (PerNet only): widen the box
 // for next round if the net is still overflowed; leave it alone otherwise.
-void growBoxMarginIfStillOverflowed(const BoxGrowth &box, bool stillOverflowed, RoutedNet &rn) {
+inline void growBoxMarginIfStillOverflowed(const BoxGrowth &box, bool stillOverflowed, RoutedNet &rn) {
   if (box.mode == BoxMode::PerNet && stillOverflowed) {
     rn.boxMargin = grownBoxMargin(box, rn.boxMargin);
   }
@@ -495,7 +495,7 @@ void growBoxMarginIfStillOverflowed(const BoxGrowth &box, bool stillOverflowed, 
 // and runtime, the "wrong code still runs" failure this project guards
 // against. Rules: mode is fixed|round|pernet; init >= 1; grow >= 0;
 // cap >= init. Non-numeric or trailing-garbage numbers are rejected.
-bool parseBoxGrowth(const char *mode, const char *init, const char *grow, const char *cap,
+inline bool parseBoxGrowth(const char *mode, const char *init, const char *grow, const char *cap,
                     BoxGrowth &out, std::string &err) {
   BoxGrowth b;
   if (mode) {
@@ -562,7 +562,7 @@ struct AnnealState {
 };
 thread_local AnnealState gAnneal;
 
-double annealUniform(uint64_t &state) { // splitmix64 -> [0, 1)
+inline double annealUniform(uint64_t &state) { // splitmix64 -> [0, 1)
   uint64_t z = (state += 0x9E3779B97F4A7C15ULL);
   z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
   z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
@@ -570,7 +570,7 @@ double annealUniform(uint64_t &state) { // splitmix64 -> [0, 1)
   return static_cast<double>(z >> 11) * (1.0 / 9007199254740992.0);
 }
 
-bool revertReroute(AcceptMode mode, long long localBefore, long long localAfter) {
+inline bool revertReroute(AcceptMode mode, long long localBefore, long long localAfter) {
   if (mode != AcceptMode::kRevert || localAfter <= localBefore) {
     return false;
   }
@@ -587,18 +587,18 @@ bool revertReroute(AcceptMode mode, long long localBefore, long long localAfter)
 
 // Parses PD2ROUTE_ACCEPT (revert | keep; unset = revert). Fails loudly on
 // anything else.
-bool parseAcceptMode(const char *v, AcceptMode &out, std::string &err) {
+inline bool parseAcceptMode(const char *v, AcceptMode &out, std::string &err) {
   out = v ? out : AcceptMode::kRevert;
   return parseWord<AcceptMode>(v, "PD2ROUTE_ACCEPT", {"revert", AcceptMode::kRevert}, {"keep", AcceptMode::kKeep}, out, err);
 }
 
 #include "fast_tier_shared.h"
 
-LayerChoice bestHLayer(const RoutingGrid &g, const Prices &pr, const std::vector<int> &layers,
+inline LayerChoice bestHLayer(const RoutingGrid &g, const Prices &pr, const std::vector<int> &layers,
                         int y, int a, int b, int width) {
   return cheapestLayer(g, layers, a, b, width, [&](int x, int l, int amount) { return wireCostH(pr, g.hIndex(x, y, l), amount); });
 }
-LayerChoice bestVLayer(const RoutingGrid &g, const Prices &pr, const std::vector<int> &layers,
+inline LayerChoice bestVLayer(const RoutingGrid &g, const Prices &pr, const std::vector<int> &layers,
                         int x, int a, int b, int width) {
   return cheapestLayer(g, layers, a, b, width, [&](int y, int l, int amount) { return wireCostV(pr, g.vIndex(x, y, l), amount); });
 }
@@ -608,7 +608,7 @@ struct Priced {
   std::vector<int> legLayer;
 };
 
-Priced priceCandidate(const RoutingGrid &g, const Prices &pr, const LayerPlan &lp,
+inline Priced priceCandidate(const RoutingGrid &g, const Prices &pr, const LayerPlan &lp,
                        const Candidate &cand, int width) {
   Priced p;
   p.cost = 0;
@@ -627,7 +627,7 @@ Priced priceCandidate(const RoutingGrid &g, const Prices &pr, const LayerPlan &l
   return p;
 }
 
-EdgeResult commitCandidate(const Candidate &cand, const std::vector<int> &legLayer,
+inline EdgeResult commitCandidate(const Candidate &cand, const std::vector<int> &legLayer,
                             const RoutingGrid &g, Usage &u, int width, std::vector<Seg> &segs,
                             std::vector<ChargeRecord> &charges) {
   return layCandidate(cand, legLayer, g, width, segs, [&](const Leg &leg, int l, int amount) {
@@ -638,7 +638,7 @@ EdgeResult commitCandidate(const Candidate &cand, const std::vector<int> &legLay
   });
 }
 
-void negotiateWire(const RoutingGrid &g, Prices &pr, const Usage &u, const ChargeRecord &c,
+inline void negotiateWire(const RoutingGrid &g, Prices &pr, const Usage &u, const ChargeRecord &c,
                     double epsilon, double threshold) {
   if (c.horizontal) {
     for (int x = c.a; x < c.b; ++x) {
@@ -674,7 +674,7 @@ void negotiateWire(const RoutingGrid &g, Prices &pr, const Usage &u, const Charg
 }
 
 // Routes one net with the fast tier: same shape as nproute's routeNet.
-void routeNetFast(const RoutingGrid &g, Prices &prices, Usage &usage, const LayerPlan &lp,
+inline void routeNetFast(const RoutingGrid &g, Prices &prices, Usage &usage, const LayerPlan &lp,
                    double epsilon, double threshold, RoutedNet &rn) {
   for (const ChargeRecord &c : rn.charges) {
     undoCharge(g, usage, c);

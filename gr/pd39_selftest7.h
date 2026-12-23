@@ -9,7 +9,7 @@
 // on, the first stop runs the pass and the tier continues: more rounds run,
 // one reclaim is reported, and every net is still connected. The settings
 // parse and reject bad input.
-void testSlowTierReclaim() {
+inline void testSlowTierReclaim() {
   // pd9route's non-convergent fixture: three nets on a single row with
   // room for one, so overflow can never reach zero and the stop threshold
   // is what ends the tier.
@@ -54,7 +54,7 @@ void testSlowTierReclaim() {
 // stage and refinement make of each path, the kept state is the better of
 // the two by (overflow, then wire), and the report's numbers are the kept
 // state's own.
-void testReclaimFallback() {
+inline void testReclaimFallback() {
   check(fallbackPrefersB(5, 100, 4, 200) && !fallbackPrefersB(4, 200, 5, 100), "lower overflow wins, whatever the wire");
   check(fallbackPrefersB(4, 200, 4, 199) && !fallbackPrefersB(4, 200, 4, 200) && !fallbackPrefersB(4, 199, 4, 200),
         "tied overflow: strictly less wire wins; a full tie keeps A");
@@ -81,7 +81,7 @@ void testReclaimFallback() {
 // pd20route: on pd19route's fallback fixture, where B reaches zero, the
 // B-first order keeps B without running A, and its kept state is byte for
 // byte the both-paths order's.
-void testFallbackBFirst() {
+inline void testFallbackBFirst() {
   const char *gr = kDetourGr;
   auto run = [&](bool bFirst, FallbackReport &fr) {
     Design d = parse("pd20route_selftest_fallback.gr", gr);
@@ -116,7 +116,7 @@ void testFallbackBFirst() {
 // threshold of -1 the call is pd20route's (both paths). A case where A
 // ends above the threshold: three nets on a one-track row (residue never
 // clears) -- B is never run and A is kept.
-void testFallbackAFirstThreshold() {
+inline void testFallbackAFirstThreshold() {
   const char *gr = kDetourGr;
   FallbackSettings fs;
   auto run = [&](long long aMax, FallbackReport &fr) {
@@ -143,7 +143,7 @@ void testFallbackAFirstThreshold() {
 // pd22route: the virtual capacity arithmetic, hand-checked: k units less,
 // floored at ceil(cap / 2); zero / negative capacity and zero reduction
 // unchanged.
-void testVirtualCapArithmetic() {
+inline void testVirtualCapArithmetic() {
   check(virtualCap(10, 4) == 6 && virtualCap(10, 0) == 10, "cap 10: reduction 4 -> 6, reduction 0 -> 10");
   check(virtualCap(10, 8) == 5 && virtualCap(11, 100) == 6 && virtualCap(1, 5) == 1,
         "never below ceil(cap / 2): 10-8 -> 5, 11-100 -> 6, 1-5 -> 1");
@@ -153,7 +153,7 @@ void testVirtualCapArithmetic() {
 // pd22route: the cost seam. With no reduction vector the cost is the
 // inherited one exactly; with one, it is presentDemandCost against the
 // virtual capacity, and dearer.
-void testVirtualCapCostSeam() {
+inline void testVirtualCapCostSeam() {
   Design d = parse("pd1route_selftest_basic.gr", kBasicGr);
   const RoutingGrid &g = d.grid;
   Prices pr(g);
@@ -188,7 +188,7 @@ void testVirtualCapCostSeam() {
 // Part 179: the over-capacity cost. overClampDemand caps demand at cap + floor(s x cap) and leaves it alone when
 // off or at zero capacity; through the cost seam, every full or over-full edge then costs what a just-full one
 // does at s = 0, an edge below the cap is priced exactly as before, and the portfolio key and dump reach it.
-void testOverCapacityCost() {
+inline void testOverCapacityCost() {
   check(overClampDemand(50, 10, -1) == 50 && overClampDemand(50, 0, 0) == 50 && overClampDemand(50, -3, 0) == 50,
         "over-capacity cost off (slack < 0) or capacity <= 0: demand unchanged");
   check(overClampDemand(50, 10, 0) == 10 && overClampDemand(7, 10, 0) == 7 && overClampDemand(10, 10, 0) == 10,
@@ -231,7 +231,7 @@ void testOverCapacityCost() {
 // 20 x 20 grid, radius 2: hot tiles x 8..13, y 8..12. Horizontal edges with
 // an end hot: rows 8..12 x left ends 7..13 = 5 x 7 = 35. Vertical edges:
 // columns 8..13 x lower ends 7..12 = 6 x 6 = 36. Total 71.
-void testVirtualCapZone() {
+inline void testVirtualCapZone() {
   std::string gr = "grid 20 20 2\nvertical capacity 0 10\nhorizontal capacity 10 0\n"
                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                    "num net 0\n0\n";
@@ -259,7 +259,7 @@ void testVirtualCapZone() {
 // cost 7 * (0.989 + 0.078) = 7.47. The detour through row 0: 9 edges at
 // cong 0.2, ~8.9 -- so the search goes straight. With row 1 priced 4 units
 // lower (capacity 6, cong 1): 7 * 1.989 = 13.9 > 8.9, so it detours.
-void testVirtualCapSteersSearch() {
+inline void testVirtualCapSteersSearch() {
   std::string gr = "grid 8 3 2\nvertical capacity 0 10\nhorizontal capacity 10 0\n"
                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                    "num net 0\n0\n";
@@ -301,7 +301,7 @@ void testVirtualCapSteersSearch() {
 // (three nets on a capacity-2 row, a residue that never clears): with 1
 // track (2 units) and radius 0, the zone is the row's 7 edges; nets stay
 // connected; with it off the report says 0.
-void testRegionVirtualCapReported() {
+inline void testRegionVirtualCapReported() {
   const char *row = "grid 8 1 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
                     "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                     "num net 3\nnA 0 2 1\n5 5 1\n75 5 1\nnB 1 2 1\n5 5 1\n75 5 1\n"
@@ -328,7 +328,7 @@ void testRegionVirtualCapReported() {
 // pd22route: the parallel fallback keeps exactly what the sequential order
 // keeps -- B taken on pd19route's fixture (routes compared seg by seg),
 // and A kept with B cancelled on the one-track row.
-void testFallbackParallelMatchesSequential() {
+inline void testFallbackParallelMatchesSequential() {
   const char *gr = kDetourGr;
   const char *row = "grid 8 1 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
                     "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
@@ -372,7 +372,7 @@ void testFallbackParallelMatchesSequential() {
         "A above the threshold: B cancelled and discarded, A kept as in the sequential order");
 }
 
-void testParseVirtualCap() {
+inline void testParseVirtualCap() {
   RegionSettings r;
   std::string err;
   check(parseVirtualCap(nullptr, nullptr, r, err) && r.vcapTracks == 0 && r.vcapRadius == 5, "unset: off, radius 5");
@@ -387,7 +387,7 @@ void testParseVirtualCap() {
 // capacity -- its region report shows no zone and its result (wire) is
 // exactly the no-virtual-capacity run's B -- while path A still gets the
 // zone. pd19route's fixture, both paths (row 3 overflows at A's start).
-void testVirtualCapPathAOnly() {
+inline void testVirtualCapPathAOnly() {
   const char *gr = kDetourGr;
   FallbackSettings fs;
   auto run = [&](int tracks, bool vcapB) {
@@ -410,7 +410,7 @@ void testVirtualCapPathAOnly() {
 // pd33route: the native ISPD 2024 path. A 4 x 3 GCell, 3-layer fixture
 // (M1 not routable, M2 horizontal, M3 vertical; M2 1.5 tracks at (1,1), M3
 // 0 at (2,0)) -- the g24_bridge self test's.
-void testG24DesignMatchesBridge() {
+inline void testG24DesignMatchesBridge() {
   const char *cap = "3 4 3\n0.5 2 1 1 1\n100 100 100\n100 100\n"
                     "M1 0 0\n9 9 9 9\n9 9 9 9\n9 9 9 9\n"
                     "M2 0 0\n2 2 2 2\n2 1.5 2 2\n2 2 2 2\n"
@@ -479,7 +479,7 @@ const char *kViaDemandGr = "grid 3 3 5\nvertical capacity 0 0 40 0 40\nhorizonta
 // each of the two layer-1 edges at (1,1). A second via over the same layers
 // there adds nothing (once per net). A via M2-M3 at (0,0), on the grid
 // edge, charges layer 1's one edge there 2.
-void testViaDemandFollowsTheEvaluatorRule() {
+inline void testViaDemandFollowsTheEvaluatorRule() {
   Design d = parse("pd33route_selftest_vd.gr", kViaDemandGr);
   const RoutingGrid &g = d.grid;
   ViaDemandModel saved = gViaDemand;
@@ -522,7 +522,7 @@ void testViaDemandFollowsTheEvaluatorRule() {
 // stacks pass layer 1 at both ends and overflow it exactly as much as a
 // layer-1 wire would (2 + 2 half tracks), so layer 1 wins on vias -- what
 // the evaluator would score.
-void testLayerAssignmentPricesViaDemand() {
+inline void testLayerAssignmentPricesViaDemand() {
   Design d = parse("pd33route_selftest_vd2.gr", kViaDemandGr);
   const RoutingGrid &g = d.grid;
   RealLayerPlan lp(g);
@@ -561,7 +561,7 @@ void testLayerAssignmentPricesViaDemand() {
 // pd33route: the 2024 score's loss, by hand: 2 tracks of capacity, demand 4
 // half tracks (2 tracks) -> e^0; 6 -> e^0.5; capacity 0 with demand 2 ->
 // e^1.5; capacity 0, demand 0 -> 0.
-void testG24LossMatchesTheEvaluator() {
+inline void testG24LossMatchesTheEvaluator() {
   check(std::fabs(g24Loss(4, 2.0) - 1.0) < 1e-12 && std::fabs(g24Loss(6, 2.0) - std::exp(0.5)) < 1e-12 &&
             std::fabs(g24Loss(2, 0.0) - std::exp(1.5)) < 1e-12 && g24Loss(0, 0.0) == 0.0,
         "score loss: e^0, e^0.5, e^1.5, 0 (g24_verify's rule)");
@@ -573,7 +573,7 @@ void testG24LossMatchesTheEvaluator() {
 // leaves layer 1 somewhere on the way; the score cost sees one track over
 // a full GCell at 5 (e^0.5 - 1) = 3.2, cheaper than any detour up a layer
 // (at least 2 more vias, 8), and stays on layer 1 end to end.
-void testScoreCostAcceptsCheapOverflow() {
+inline void testScoreCostAcceptsCheapOverflow() {
   const char *gr = "grid 7 3 5\nvertical capacity 0 0 40 0 40\nhorizontal capacity 0 4 0 40 0\n"
                    "minimum width 1 1 1 1 1\nminimum spacing 1 1 1 1 1\nvia spacing 0 0 0 0 0\n"
                    "0 0 10 10\nnum net 1\nnS 0 2 1\n15 15 1\n55 15 1\n0\n";
@@ -640,7 +640,7 @@ void testScoreCostAcceptsCheapOverflow() {
 // edges' GCells and 2 tracks in one: its nominal capacity must be that open
 // value (4 half tracks), not the most common 0 -- RealLayerPlan reads a
 // layer's direction from it -- and the blocked edges keep 0.
-void testG24MostlyBlockedLayerStaysRoutable() {
+inline void testG24MostlyBlockedLayerStaysRoutable() {
   const char *cap = "3 4 3\n0.5 2 1 1 1\n100 100 100\n100 100\n"
                     "M1 0 0\n9 9 9 9\n9 9 9 9\n9 9 9 9\n"
                     "M2 0 0\n0 0 0 0\n0 2 0 0\n0 0 0 0\n"
@@ -665,7 +665,7 @@ void testG24MostlyBlockedLayerStaysRoutable() {
 // moved first. netB (5 pins, > 4): each pin nearest the centre of the box
 // over all access points; pin 0's (0,0) / (3,3) / (2,2) with box (0..4,
 // 0..4), centre (2,2): (2,2). netC: ties keep the first combination.
-void testG24AccessPointChoice() {
+inline void testG24AccessPointChoice() {
   std::vector<g24::Net> nets(3);
   nets[0].name = "netA";
   nets[0].pins = {{{0, 0, 0}, {2, 1, 0}}, {{2, 2, 0}}};
@@ -685,7 +685,7 @@ void testG24AccessPointChoice() {
 // tracks), one net (a = 2): M = 2 x 5 (e^(0.5 (9 - 10)/2) - e^(0.5 (8 - 10)/2))
 // = 10 (e^-0.25 - e^-0.5) = 1.72270...; cost = wl 5 + hist x M. No routable
 // layer: w (e^(0.75 a) - 0) at D = 0.
-void testScore2DCostByHand() {
+inline void testScore2DCostByHand() {
   Score2D saved = gScore2D;
   gScore2D.hist = true;
   double m = score2dMarginal(10.0, 2, 5.0, 16, 2);

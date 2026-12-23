@@ -6,7 +6,7 @@
 #pragma once
 
 /// The bend cost's count of a piece: tiles strictly inside it where a horizontal and a vertical edge meet.
-int pieceCorners(const std::vector<UnitEdge> &ue, const Piece &piece) {
+inline int pieceCorners(const std::vector<UnitEdge> &ue, const Piece &piece) {
   std::map<long long, int> orient; // tile -> bit 1 = has H piece edge, bit 2 = has V
   for (int e : piece.edges) {
     const auto [a, b] = endKeys(ue[e]);
@@ -21,7 +21,7 @@ int pieceCorners(const std::vector<UnitEdge> &ue, const Piece &piece) {
 }
 
 /// The unit edges of a path of neighbouring tiles.
-std::vector<UnitEdge> pathEdges(const std::vector<Point> &p) {
+inline std::vector<UnitEdge> pathEdges(const std::vector<Point> &p) {
   std::vector<UnitEdge> out;
   for (size_t k = 1; k < p.size(); ++k) {
     out.push_back(p[k].y == p[k - 1].y ? UnitEdge{true, std::min(p[k].x, p[k - 1].x), p[k].y}
@@ -31,7 +31,7 @@ std::vector<UnitEdge> pathEdges(const std::vector<Point> &p) {
 }
 
 /// The cheapest reconnection of the two parts a piece's removal leaves, over edges that `amount` more still fits on.
-std::vector<Point> reconnectPiece(const RoutingGrid &g, const Usage &usage, const WlSettings &ws, int amount,
+inline std::vector<Point> reconnectPiece(const RoutingGrid &g, const Usage &usage, const WlSettings &ws, int amount,
                                   PieceCut &cut, double &cost) {
   std::vector<Point> src, snk;
   int bx0 = g.nx, by0 = g.ny, bx1 = -1, by1 = -1;
@@ -86,7 +86,7 @@ bool wlRecoverNextPiece(const RoutingGrid &g, const Usage &usage, const WlSettin
 }
 
 /// One net: every piece once, in the net's current state. Returns how many pieces were replaced.
-int wlRecoverNet(const RoutingGrid &g, Usage &usage, RoutedNet &rn, const WlSettings &ws) {
+inline int wlRecoverNet(const RoutingGrid &g, Usage &usage, RoutedNet &rn, const WlSettings &ws) {
   std::vector<UnitEdge> ue;
   std::set<long long> pins;
   if (!netUnitEdges(rn, ue, pins)) {
@@ -113,7 +113,7 @@ int wlRecoverNet(const RoutingGrid &g, Usage &usage, RoutedNet &rn, const WlSett
   return improved;
 }
 
-WlReport wlRecover2D(const Design &d, std::vector<RoutedNet> &nets, const WlSettings &ws, bool trace) {
+inline WlReport wlRecover2D(const Design &d, std::vector<RoutedNet> &nets, const WlSettings &ws, bool trace) {
   const RoutingGrid &g = d.grid;
   WlReport rep;
   Usage usage = usageFromCharges(g, nets);
@@ -164,7 +164,7 @@ struct RebuildSettings {
   int maxPins = 32;    ///< PD8ROUTE_REBUILD_MAX_PINS: larger nets are left alone (cost)
 };
 
-std::set<UnitEdge> unitEdgesOf(const std::vector<Seg> &segs) {
+inline std::set<UnitEdge> unitEdgesOf(const std::vector<Seg> &segs) {
   std::set<UnitEdge> out;
   for (const Seg &s : segs) {
     if (s.l1 != s.l2) {
@@ -183,7 +183,7 @@ std::set<UnitEdge> unitEdgesOf(const std::vector<Seg> &segs) {
   return out;
 }
 
-double shapeCost(const std::set<UnitEdge> &ue, double bend) {
+inline double shapeCost(const std::set<UnitEdge> &ue, double bend) {
   std::map<std::pair<int, int>, int> o;
   for (const UnitEdge &u : ue) {
     int b = u.h ? 1 : 2;
@@ -271,7 +271,7 @@ template <class T0, class T1, class T2, class T3, class T4> void rebuildNetPart5
   }
 }
 
-bool rebuildNet(const RoutingGrid &g, Usage &usage, RoutedNet &rn, double bend, const RebuildSettings &rs) {
+inline bool rebuildNet(const RoutingGrid &g, Usage &usage, RoutedNet &rn, double bend, const RebuildSettings &rs) {
   std::vector<Point> pins;
   std::set<std::pair<int, int>> seenPin;
   rebuildNetPart1(rn, pins, seenPin);
@@ -320,7 +320,7 @@ struct RebuildReport {
   int rebuilt = 0;
 };
 
-RebuildReport rebuild2D(const Design &d, std::vector<RoutedNet> &nets, double bend, const RebuildSettings &rs,
+inline RebuildReport rebuild2D(const Design &d, std::vector<RoutedNet> &nets, double bend, const RebuildSettings &rs,
                         bool trace) {
   const RoutingGrid &g = d.grid;
   RebuildReport rep;
@@ -348,7 +348,7 @@ RebuildReport rebuild2D(const Design &d, std::vector<RoutedNet> &nets, double be
 // first; ties go to the net with fewer pins. `tileEdges[i]` is net i's 2D
 // wirelength in tile edges; a net with none is placed first (nothing to
 // assign, no contention). Stable, so equal keys keep input order.
-std::vector<size_t> laNetOrder(const std::vector<size_t> &pins, const std::vector<long long> &tileEdges) {
+inline std::vector<size_t> laNetOrder(const std::vector<size_t> &pins, const std::vector<long long> &tileEdges) {
   std::vector<size_t> order(pins.size());
   for (size_t i = 0; i < order.size(); ++i) {
     order[i] = i;
@@ -371,7 +371,7 @@ std::vector<size_t> laNetOrder(const std::vector<size_t> &pins, const std::vecto
 // and the 3D passes share it), in the file's own order; every other net follows in NTHU's order. One net index (the
 // .net's order) per line; '#' lines are comments. Empty: off, byte-identical.
 std::vector<int32_t> gLaFirstRank; // per net id: its line's rank, or -1; empty: off
-bool loadLaFirst(const std::string &path, size_t nNets, std::vector<int32_t> &rank, size_t &listed, std::string &err) {
+inline bool loadLaFirst(const std::string &path, size_t nNets, std::vector<int32_t> &rank, size_t &listed, std::string &err) {
   std::ifstream in(path);
   if (!in) {
     err = "cannot open " + path;
@@ -401,7 +401,7 @@ bool loadLaFirst(const std::string &path, size_t nNets, std::vector<int32_t> &ra
 }
 // `order` holds positions, ids[position] the net's id. Listed nets move to the front by rank, the rest keep their
 // order. Returns how many moved to the front.
-size_t laApplyFirst(std::vector<size_t> &order, const std::vector<long long> &ids, const std::vector<int32_t> &rank) {
+inline size_t laApplyFirst(std::vector<size_t> &order, const std::vector<long long> &ids, const std::vector<int32_t> &rank) {
   auto rankOf = [&](size_t i) {
     const long long id = ids[i];
     const int32_t r = id >= 0 && static_cast<size_t>(id) < rank.size() ? rank[static_cast<size_t>(id)] : -1;

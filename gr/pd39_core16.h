@@ -9,7 +9,7 @@
 
 /// Chooses a layer for every edge of `t` and a via stack for every node, at the least cost; false when there is none (or the tree is
 /// in pieces, which buildNetTree should already guarantee never happens).
-bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
+inline bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
                     const std::vector<int> &viaCap, const RealLayerPlan &lp, int width,
                     const NetTree &t, std::vector<int> &edgeLayer, int &rootLayer,
                     std::vector<std::pair<int, int>> &nodeStackRange, double viaWeight = 1.0,
@@ -51,7 +51,7 @@ bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
 // pre-existing self-test call site's own behavior), logs every increment
 // made here so the negotiation loop can undo/redo this exact commit later
 // without a geometry re-walk -- see NetCharge's own comment above.
-void commitNetTree(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, int width,
+inline void commitNetTree(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, int width,
                     const NetTree &t, const std::vector<int> &edgeLayer,
                     const std::vector<std::pair<int, int>> &nodeStackRange, RoutedNet &rn,
                     NetCharge *charge = nullptr) {
@@ -114,7 +114,7 @@ void commitNetTree(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, int w
 // negotiated pricing, is the right amount of mechanism for a single-pass
 // greedy fill -- see the file header for why a full parallel real-layer
 // negotiation loop is out of scope for this generation.
-void assignSegmentLayer(const RoutingGrid &g, RealUsage &ru, const RealLayerPlan &lp,
+inline void assignSegmentLayer(const RoutingGrid &g, RealUsage &ru, const RealLayerPlan &lp,
                          int width, Seg &s) {
   bool horizontal = s.y1 == s.y2;
   const std::vector<int> &candidates = horizontal ? lp.hLayers : lp.vLayers;
@@ -168,7 +168,7 @@ void assignSegmentLayer(const RoutingGrid &g, RealUsage &ru, const RealLayerPlan
 // gr_verify's own connectivity check (and the real physical wire) treats
 // two same-layer segments sharing any tile as already connected there,
 // and two different-layer segments sharing a tile as needing a real via.
-std::map<std::pair<int, int>, std::set<int>> coverageAt(const std::vector<Seg> &segs) {
+inline std::map<std::pair<int, int>, std::set<int>> coverageAt(const std::vector<Seg> &segs) {
   std::map<std::pair<int, int>, std::set<int>> cov;
   for (const Seg &s : segs) {
     if (s.l1 != s.l2) {
@@ -200,7 +200,7 @@ std::map<std::pair<int, int>, std::set<int>> coverageAt(const std::vector<Seg> &
 // reference to every other distinct layer present, one real layer at a
 // time -- transitively connecting everything at that tile through the
 // reference layer.
-void stitchViasForNet(RoutedNet &rn) {
+inline void stitchViasForNet(RoutedNet &rn) {
   auto cov = coverageAt(rn.segs);
   std::vector<Seg> vias;
   for (auto &entry : cov) {
@@ -245,7 +245,7 @@ void stitchViasForNet(RoutedNet &rn) {
 // is checked against the single, fully-connected layer set
 // stitchViasForNet already established there -- not a stale or partial
 // view of it.
-void stitchPinAccessForNet(RoutedNet &rn) {
+inline void stitchPinAccessForNet(RoutedNet &rn) {
   auto cov = coverageAt(rn.segs);
   std::vector<Seg> vias;
   for (const Pin &p : rn.net->pins) {
@@ -291,7 +291,7 @@ void stitchPinAccessForNet(RoutedNet &rn) {
 // inherited emission sites (commitCandidate, commitPath, routeGiantNet),
 // this generation -- already doing substantial segment post-processing
 // -- filters every one out before layer assignment even runs.
-void dropDegenerateSegs(RoutedNet &rn) {
+inline void dropDegenerateSegs(RoutedNet &rn) {
   rn.segs.erase(std::remove_if(rn.segs.begin(), rn.segs.end(),
                                 [](const Seg &s) {
                                   return s.x1 == s.x2 && s.y1 == s.y2 && s.l1 == s.l2;
@@ -310,7 +310,7 @@ void dropDegenerateSegs(RoutedNet &rn) {
 // default) logs every rvu increment here too -- easy to forget, since it's
 // charged outside commitNetTree proper; testChargeLogRoundTripIsExact
 // exists specifically to catch a miss here.
-void stitchPinAccessForNetChargingVias(const RoutingGrid &g, RealViaUsage &rvu, RoutedNet &rn,
+inline void stitchPinAccessForNetChargingVias(const RoutingGrid &g, RealViaUsage &rvu, RoutedNet &rn,
                                         NetCharge *charge = nullptr) {
   auto cov = coverageAt(rn.segs);
   std::vector<Seg> vias;
@@ -371,7 +371,7 @@ void stitchPinAccessForNetChargingVias(const RoutingGrid &g, RealViaUsage &rvu, 
 // general-purpose default stays true so it remains reusable wherever via
 // congestion genuinely is the thing being measured (as in this file's own
 // testSupervisedRevertPrimitivesDetectAndUndoAWorseningMove).
-long long localOverflow(const RoutingGrid &g, const RealUsage &ru, const RealViaUsage &rvu,
+inline long long localOverflow(const RoutingGrid &g, const RealUsage &ru, const RealViaUsage &rvu,
                          const std::vector<int> &viaCap, const NetCharge &a, const NetCharge &b,
                          bool includeVia = true) {
   std::set<size_t> hSeen, vSeen, rvuSeen;
@@ -431,7 +431,7 @@ long long localOverflow(const RoutingGrid &g, const RealUsage &ru, const RealVia
 // has grown -- casting that wider net costs nothing but a cheap reprocessing
 // attempt, which the real-overflow-only accept/revert step below will
 // reject if it doesn't actually help.
-bool netOverflowedVia(const RoutingGrid &g, const RealUsage &ru, const RealViaUsage &rvu,
+inline bool netOverflowedVia(const RoutingGrid &g, const RealUsage &ru, const RealViaUsage &rvu,
                        const std::vector<int> &viaCap, const NetCharge &c) {
   // No std::max(1, ...) clamp on wire capacity here either -- same reason
   // as localOverflow's own comment: gr_verify's real definition never
@@ -459,7 +459,7 @@ bool netOverflowedVia(const RoutingGrid &g, const RealUsage &ru, const RealViaUs
 }
 
 // pd3route: netOverflowedVia without the via-site check (kNthu mode).
-bool netOverflowedWire(const RoutingGrid &g, const RealUsage &ru, const NetCharge &c) {
+inline bool netOverflowedWire(const RoutingGrid &g, const RealUsage &ru, const NetCharge &c) {
   for (const ChargeEntry &e : c.ruH) {
     if (ru.h[e.idx] > g.hcap[e.idx]) {
       return true;
@@ -479,7 +479,7 @@ bool netOverflowedWire(const RoutingGrid &g, const RealUsage &ru, const NetCharg
 // bookkeeping passes false so bestRound/convergence/patience all track the
 // real, wire-only scored metric gr_verify reports, not a combined metric
 // inflated by via sites that were never a real capacity to begin with).
-long long totalRealOverflow(const RoutingGrid &g, const RealUsage &ru, const RealViaUsage &rvu,
+inline long long totalRealOverflow(const RoutingGrid &g, const RealUsage &ru, const RealViaUsage &rvu,
                              const std::vector<int> &viaCap, bool includeVia = true) {
   long long total = 0;
   // No clamp -- see localOverflow's own comment.

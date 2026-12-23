@@ -38,7 +38,7 @@ struct Usage {
 // (which grew this parameter to support round-scheduling experiments that
 // didn't pan out, but the parameter itself is exactly what a relaxed
 // cleanup pass needs).
-double priceExponentTerm(double usage, double cap, double threshold) {
+inline double priceExponentTerm(double usage, double cap, double threshold) {
   static const double power = [] {
     const char *p = std::getenv("SROUTE_POWER");
     return p ? std::atof(p) : 2.5;
@@ -51,7 +51,7 @@ double priceExponentTerm(double usage, double cap, double threshold) {
   return std::pow(r, power);
 }
 
-double defaultThreshold() {
+inline double defaultThreshold() {
   static const double threshold = [] {
     const char *t = std::getenv("SROUTE_THRESHOLD");
     return t ? std::atof(t) : 0.2;
@@ -70,7 +70,7 @@ double defaultThreshold() {
 // pay both, short nets pay one." Both terms divide by the same priority
 // weight -- a critical long-range net still ignores congestion on both
 // budgets at once, not just one.
-double edgeCost(double lambda, double mu, bool longRange, int amount, double weight) {
+inline double edgeCost(double lambda, double mu, bool longRange, int amount, double weight) {
   double cost = 1.0 + lambda * amount / weight;
   if (longRange) {
     cost += mu * amount / weight;
@@ -113,7 +113,7 @@ struct LayerPlan {
 // controlled-fixture proofs; not repeated here.
 // ---------------------------------------------------------------------------
 
-int hpwlOf(const std::vector<Point> &pts) {
+inline int hpwlOf(const std::vector<Point> &pts) {
   int minX = pts[0].x, maxX = pts[0].x, minY = pts[0].y, maxY = pts[0].y;
   for (const Point &p : pts) {
     minX = std::min(minX, p.x);
@@ -124,7 +124,7 @@ int hpwlOf(const std::vector<Point> &pts) {
   return (maxX - minX) + (maxY - minY);
 }
 
-std::vector<double> computeRudyDensity(const RoutingGrid &g,
+inline std::vector<double> computeRudyDensity(const RoutingGrid &g,
                                         const std::vector<std::pair<std::vector<Point>, int>> &netPtsAndWidth) {
   std::vector<double> diff(static_cast<size_t>(g.nx + 1) * (g.ny + 1), 0.0);
   auto at = [&](int x, int y) -> double & { return diff[static_cast<size_t>(y) * (g.nx + 1) + x]; };
@@ -164,7 +164,7 @@ std::vector<double> computeRudyDensity(const RoutingGrid &g,
   return density;
 }
 
-std::vector<double> computeLocalCapacity(const RoutingGrid &g) {
+inline std::vector<double> computeLocalCapacity(const RoutingGrid &g) {
   std::vector<double> cap(static_cast<size_t>(g.nx) * g.ny, 0.0);
   for (int l = 0; l < g.nLayers; ++l) {
     for (int y = 0; y < g.ny; ++y) {
@@ -189,7 +189,7 @@ std::vector<double> computeLocalCapacity(const RoutingGrid &g) {
   return cap;
 }
 
-double averageOverBbox(const RoutingGrid &g, const std::vector<double> &grid,
+inline double averageOverBbox(const RoutingGrid &g, const std::vector<double> &grid,
                         const std::vector<Point> &pts) {
   int minX = pts[0].x, maxX = pts[0].x, minY = pts[0].y, maxY = pts[0].y;
   for (const Point &p : pts) {
@@ -209,7 +209,7 @@ double averageOverBbox(const RoutingGrid &g, const std::vector<double> &grid,
   return count > 0 ? sum / static_cast<double>(count) : 0.0;
 }
 
-double netRichRisk(const RoutingGrid &g, const std::vector<double> &density,
+inline double netRichRisk(const RoutingGrid &g, const std::vector<double> &density,
                     const std::vector<double> &capacity, const std::vector<Point> &pts) {
   double avgDensity = averageOverBbox(g, density, pts);
   double avgCapacity = averageOverBbox(g, capacity, pts);
@@ -225,7 +225,7 @@ double netRichRisk(const RoutingGrid &g, const std::vector<double> &density,
 // minWidth already is.
 // ---------------------------------------------------------------------------
 
-uint64_t splitmix64(uint64_t x) {
+inline uint64_t splitmix64(uint64_t x) {
   x += 0x9E3779B97F4A7C15ULL;
   x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ULL;
   x = (x ^ (x >> 27)) * 0x94D049BB133111EBULL;
@@ -236,7 +236,7 @@ uint64_t splitmix64(uint64_t x) {
 // picosecond slack range that includes both already-violating (negative)
 // and comfortable (positive) values, deterministic and reproducible run to
 // run (never std::rand -- see CLAUDE.md's own reproducibility target).
-double syntheticSlackPs(long long netId) {
+inline double syntheticSlackPs(long long netId) {
   uint64_t h = splitmix64(static_cast<uint64_t>(netId));
   return -500.0 + static_cast<double>(h % 250100) / 100.0; // [-500, 2001) ps
 }
@@ -249,7 +249,7 @@ double syntheticSlackPs(long long netId) {
 // this project doesn't have. Units are not SI-audited (this is a proxy,
 // not a timing signoff tool); only the relative ordering across nets that
 // this produces is ever used, via percentile bucketing below.
-double netDetourFreedomScore(const RoutingGrid &g, long long netId, size_t numPins,
+inline double netDetourFreedomScore(const RoutingGrid &g, long long netId, size_t numPins,
                               const std::vector<Point> &pts) {
   int minX = pts[0].x, maxX = minX, minY = pts[0].y, maxY = minY;
   for (const Point &p : pts) {
@@ -296,7 +296,7 @@ struct ChargeRecord {
   bool longRange = false;
 };
 
-void undoCharge(const RoutingGrid &g, Usage &u, const ChargeRecord &c) {
+inline void undoCharge(const RoutingGrid &g, Usage &u, const ChargeRecord &c) {
   if (c.horizontal) {
     for (int x = c.a; x < c.b; ++x) {
       u.h[g.hIndex(x, c.cross, c.layer)] -= c.amount;
@@ -314,7 +314,7 @@ void undoCharge(const RoutingGrid &g, Usage &u, const ChargeRecord &c) {
   }
 }
 
-void reconcile(std::vector<int> &nodeLayer, int idx, int layer, Point at,
+inline void reconcile(std::vector<int> &nodeLayer, int idx, int layer, Point at,
                std::vector<Seg> &out) {
   if (nodeLayer[idx] == -1) {
     nodeLayer[idx] = layer;
@@ -345,14 +345,14 @@ struct RoutedNet {
 
 #include "fast_tier_shared.h"
 
-LayerChoice bestHLayer(const RoutingGrid &g, const Prices &pr, const std::vector<int> &layers,
+inline LayerChoice bestHLayer(const RoutingGrid &g, const Prices &pr, const std::vector<int> &layers,
                         int y, int a, int b, int width, bool longRange, double weight) {
   return cheapestLayer(g, layers, a, b, width, [&](int x, int l, int amount) {
     const size_t e = g.hIndex(x, y, l);
     return edgeCost(pr.h[e], pr.muH[e], longRange, amount, weight);
   });
 }
-LayerChoice bestVLayer(const RoutingGrid &g, const Prices &pr, const std::vector<int> &layers,
+inline LayerChoice bestVLayer(const RoutingGrid &g, const Prices &pr, const std::vector<int> &layers,
                         int x, int a, int b, int width, bool longRange, double weight) {
   return cheapestLayer(g, layers, a, b, width, [&](int y, int l, int amount) {
     const size_t e = g.vIndex(x, y, l);
@@ -365,7 +365,7 @@ struct Priced {
   std::vector<int> legLayer;
 };
 
-Priced priceCandidate(const RoutingGrid &g, const Prices &pr, const LayerPlan &lp,
+inline Priced priceCandidate(const RoutingGrid &g, const Prices &pr, const LayerPlan &lp,
                        const Candidate &cand, int width, bool longRange, double weight) {
   Priced p;
   p.cost = 0;
@@ -386,7 +386,7 @@ Priced priceCandidate(const RoutingGrid &g, const Prices &pr, const LayerPlan &l
 }
 
 /// Books a wire's use of its edges, and of the long-range share when its net is long-range.
-void chargeWire(const RoutingGrid &g, Usage &u, const ChargeRecord &c) {
+inline void chargeWire(const RoutingGrid &g, Usage &u, const ChargeRecord &c) {
   for (int i = c.a; i < c.b; ++i) {
     const size_t e = c.horizontal ? g.hIndex(i, c.cross, c.layer) : g.vIndex(c.cross, i, c.layer);
     (c.horizontal ? u.h : u.v)[e] += c.amount;
@@ -396,7 +396,7 @@ void chargeWire(const RoutingGrid &g, Usage &u, const ChargeRecord &c) {
   }
 }
 
-EdgeResult commitCandidate(const Candidate &cand, const std::vector<int> &legLayer,
+inline EdgeResult commitCandidate(const Candidate &cand, const std::vector<int> &legLayer,
                             const RoutingGrid &g, Usage &u, int width, bool longRange,
                             std::vector<Seg> &segs, std::vector<ChargeRecord> &charges) {
   return layCandidate(cand, legLayer, g, width, segs, [&](const Leg &leg, int l, int amount) {
@@ -405,7 +405,7 @@ EdgeResult commitCandidate(const Candidate &cand, const std::vector<int> &legLay
   });
 }
 
-void negotiateWire(const RoutingGrid &g, Prices &pr, const Usage &u, const ChargeRecord &c,
+inline void negotiateWire(const RoutingGrid &g, Prices &pr, const Usage &u, const ChargeRecord &c,
                     double epsilon, double threshold, const std::vector<double> &alphaH,
                     const std::vector<double> &alphaV) {
   if (c.horizontal) {
@@ -458,7 +458,7 @@ void negotiateWire(const RoutingGrid &g, Prices &pr, const Usage &u, const Charg
 }
 
 // Routes one net with the fast tier: same shape as nproute's routeNet.
-void routeNetFast(const RoutingGrid &g, Prices &prices, Usage &usage, const LayerPlan &lp,
+inline void routeNetFast(const RoutingGrid &g, Prices &prices, Usage &usage, const LayerPlan &lp,
                    double epsilon, double threshold, const std::vector<double> &alphaH,
                    const std::vector<double> &alphaV, RoutedNet &rn) {
   for (const ChargeRecord &c : rn.charges) {

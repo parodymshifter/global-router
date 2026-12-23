@@ -5,7 +5,7 @@
 
 // A staircase (0,1) -> (6,4) with 5 corners and minimum length 9 is
 // replaced by a one-corner route of the same length: bends alone pay.
-void testWlRecoveryRemovesCornersAtEqualLength() {
+inline void testWlRecoveryRemovesCornersAtEqualLength() {
   const char *gr = "grid 12 8 2\nvertical capacity 0 4\nhorizontal capacity 4 0\n"
                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                    "num net 1\nnS 0 2 1\n5 15 1\n65 45 1\n0\n";
@@ -32,7 +32,7 @@ void testWlRecoveryRemovesCornersAtEqualLength() {
   check(segsConnected(nets[0].segs), "still connected");
 }
 
-void testParseWlSettings() {
+inline void testParseWlSettings() {
   WlSettings w;
   std::string err;
   check(parseWlSettings(nullptr, nullptr, nullptr, nullptr, w, err) && w.enabled && w.passes == 4 && w.bend == 3.0 &&
@@ -50,7 +50,7 @@ void testParseWlSettings() {
 // empty. Blind to pins, the nthu DP takes the emptier layer 2 (its fill
 // tie-break) and the pins then need 2 vias each. With pin ranges the DP
 // counts that and stays on layer 0: no via at either end.
-void testPinAwareLayerAssignmentAvoidsPinStacks() {
+inline void testPinAwareLayerAssignmentAvoidsPinStacks() {
   const char *gr = "grid 6 2 3\nvertical capacity 0 4 0\nhorizontal capacity 4 0 4\n"
                    "minimum width 1 1 1\nminimum spacing 1 1 1\nvia spacing 1 1 1\n0 0 10 10\n"
                    "num net 1\nnP 0 2 1\n5 5 1\n45 5 1\n0\n";
@@ -97,7 +97,7 @@ void testPinAwareLayerAssignmentAvoidsPinStacks() {
 // pd8route: whole-net tree rebuild.
 // shapeCost: tile edges + bend * corner tiles. An L of 3 + 2 tile edges has
 // one corner: 5 + 3 * 1 = 8 at bend 3.
-void testShapeCostCountsCornerTiles() {
+inline void testShapeCostCountsCornerTiles() {
   std::set<UnitEdge> l = unitEdgesOf({{0, 0, 0, 3, 0, 0}, {3, 0, 0, 3, 2, 0}});
   check(l.size() == 5 && std::abs(shapeCost(l, 3.0) - 8.0) < 1e-9, "L of 5 tile edges, 1 corner: cost 8 at bend 3");
   std::set<UnitEdge> straight = unitEdgesOf({{0, 0, 0, 5, 0, 0}});
@@ -108,7 +108,7 @@ void testShapeCostCountsCornerTiles() {
 // row 0 from 0 to 6, plus a separate staircase from (0,0) up to (3,4).
 // Rebuild must replace it with a cheaper tree (a stub up from row 0),
 // connected, covering all pins, charges consistent with usage.
-void testRebuildReplacesAWastefulTree() {
+inline void testRebuildReplacesAWastefulTree() {
   const char *gr = "grid 10 8 2\nvertical capacity 0 4\nhorizontal capacity 4 0\n"
                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                    "num net 1\nnR 0 3 1\n5 5 1\n65 5 1\n35 45 1\n0\n";
@@ -131,7 +131,7 @@ void testRebuildReplacesAWastefulTree() {
 
 // Already optimal: an L-shaped 2-pin net. Rebuild must keep it untouched
 // (no strict gain), segs byte for byte.
-void testRebuildKeepsAnOptimalTree() {
+inline void testRebuildKeepsAnOptimalTree() {
   const char *gr = "grid 10 8 2\nvertical capacity 0 4\nhorizontal capacity 4 0\n"
                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                    "num net 1\nnK 0 2 1\n5 5 1\n35 25 1\n0\n";
@@ -155,7 +155,7 @@ void testRebuildKeepsAnOptimalTree() {
 // keep, with every net connected; and PD9ROUTE_STOP_AT ends the slow tier
 // once overflow is at or below it (a huge threshold: stop after slow
 // round 0, so fewer rounds than without it).
-void testSlowPiecesAndStopAt() {
+inline void testSlowPiecesAndStopAt() {
   const char *gr = "grid 8 3 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                    "num net 3\nnA 0 2 1\n5 15 1\n75 15 1\nnB 1 2 1\n5 15 1\n75 15 1\n"
@@ -196,7 +196,7 @@ void testSlowPiecesAndStopAt() {
 // L or Z shape can cross x = 4..5, and the maze search takes over.
 // (Endpoints on one row admit only the straight shape, NTHU's monotonic
 // routing likewise -- a piece along a blocked row always goes to the maze.)
-void testPatternFirstPieceReroute() {
+inline void testPatternFirstPieceReroute() {
   std::string gr = "grid 12 5 2\nvertical capacity 0 4\nhorizontal capacity 4 0\n"
                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                    "num net 1\nnL 0 2 1\n5 15 1\n85 35 1\n0\n";
@@ -245,7 +245,7 @@ void testPatternFirstPieceReroute() {
 // run through route() with no slow rounds) must find it -- the two pieces'
 // boxes overlap, so they land in different color batches and the second
 // sees the first's usage -- and leave both nets connected.
-void testPatternStageSeparatesTwoNetsOntoTheTwoLs() {
+inline void testPatternStageSeparatesTwoNetsOntoTheTwoLs() {
   const char *gr = "grid 8 5 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                    "num net 2\nnA 0 2 1\n5 5 1\n55 35 1\nnB 1 2 1\n5 5 1\n55 35 1\n0\n";
@@ -408,7 +408,7 @@ template <class T0, class T1, class T2, class T3, class T4> void testPlateauStop
         "negative or non-numeric windows or floor, gain outside [0, 100] rejected");
 }
 
-void testPlateauStop() {
+inline void testPlateauStop() {
   std::vector<long long> h{100, 90, 89, 89};
   testPlateauStopPart1(h);
   const char *row = "grid 8 1 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
@@ -439,7 +439,7 @@ void testPlateauStop() {
 // refinement margin 10 + 15i to 595 uncapped; with a cap of 20 neither
 // goes past 20, and the best overflow is unchanged (the fixture has no
 // detour at any margin).
-void testStageMarginCap() {
+inline void testStageMarginCap() {
   check(stageMargin(10, 2, 0, 0) == 10 && stageMargin(10, 2, 499, 0) == 1008,
         "uncapped: 10 + 2r, 1008 by round 499");
   check(stageMargin(10, 2, 499, 200) == 200 && stageMargin(10, 2, 94, 200) == 198 && stageMargin(10, 2, 95, 200) == 200,
@@ -495,7 +495,7 @@ void testStageMarginCap() {
 // does not act; on the clearing fixture it changes nothing. The gain trace: no gain -> -1, else the last one.
 // Part 213: PD39ROUTE_REFINE_KEEP_ABOVE -- off (0) leaves the configured acceptance; at or above N a revert stage
 // keeps; below N it stays revert; a keep stage stays keep.
-void testRefineKeepAbove() {
+inline void testRefineKeepAbove() {
   RefineSettings rs;
   rs.accept = AcceptMode::kRevert;
   bool ok = refineAcceptFor(rs, 1000000) == AcceptMode::kRevert;
@@ -507,7 +507,7 @@ void testRefineKeepAbove() {
   check(ok, "refine keep-above: off leaves revert; >= N keeps, < N reverts; keep stays keep");
 }
 
-void testRefineLowStop() {
+inline void testRefineLowStop() {
   const char *row = "grid 8 1 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
                     "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                     "num net 3\nnA 0 2 1\n5 5 1\n75 5 1\nnB 1 2 1\n5 5 1\n75 5 1\n"
@@ -649,7 +649,7 @@ template <class T0, class T1, class T2, class T3> void testWorkGatedPlateauPart6
         "negative or non-numeric settings rejected");
 }
 
-void testWorkGatedPlateau() {
+inline void testWorkGatedPlateau() {
   std::vector<long long> flat{100, 100, 100, 100}, pops{0, 10, 20, 30};
   testWorkGatedPlateauPart1(flat, pops);
   const char *row = "grid 8 1 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
@@ -678,7 +678,7 @@ void testWorkGatedPlateau() {
 // (2,2), wired up to row 4 and back (0,2)-(0,4)-(2,4)-(2,2) -> wire 6, MST
 // 2, > 1.5x. Net C: three pins at (5,0), (7,0), (5,0) again -> MST counts
 // distinct tiles: 2. A giant net is skipped.
-void testDetourStats() {
+inline void testDetourStats() {
   std::vector<RoutedNet> nets(4);
   nets[0].pts = {{0, 0}, {3, 0}};
   nets[0].charges = {{true, 0, 0, 3, 0, 1}};
@@ -706,7 +706,7 @@ void testDetourStats() {
 // straight route would overflow every edge, so A is left as it was (the
 // search prefers its detour, and a shorter route that overflows is not worth
 // it at mu 8). A net within the ratio is never a candidate.
-void testDetourReclaim() {
+inline void testDetourReclaim() {
   auto build = [&](bool withB, Design &d, std::vector<RoutedNet> &nets) {
     d = parse("pd16route_selftest_row.gr", kThreeOnOneRowGr);
     nets.assign(withB ? 2 : 1, RoutedNet{});
@@ -762,7 +762,7 @@ void testDetourReclaim() {
 // off both A and D are rerouted straight; with avoid 2, D (its tiles 2 rows
 // from the overflow) is skipped and only A is rerouted; with avoid 1 both
 // are rerouted again (row 1 is 2 rows from row 3).
-void testReclaimAvoidsOverflow() {
+inline void testReclaimAvoidsOverflow() {
   const char *gr = kDetourGr;
   auto run = [&](int avoid, long long &avoided, long long &wireA, long long &wireD, long long &ovBefore) {
     Design d = parse("pd17route_selftest_avoid.gr", gr);

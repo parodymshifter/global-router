@@ -39,7 +39,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   gPattern3D = savedP;
 }
 
-void testThreadedLayerAssignmentIsExact() {
+inline void testThreadedLayerAssignmentIsExact() {
   std::string gr = "grid 48 48 4\nvertical capacity 0 2 0 2\nhorizontal capacity 2 0 2 0\n"
                    "minimum width 1 1 1 1\nminimum spacing 1 1 1 1\nvia spacing 0 0 0 0\n0 0 10 10\nnum net 400\n";
   unsigned st = 4242;
@@ -74,7 +74,7 @@ void testThreadedLayerAssignmentIsExact() {
 // pd36route: the stage report counts wire and vias from segments (a 3-unit
 // run, a 2-unit run, a 2-layer via), keeps rows in order, and prints each
 // objective's change from the previous one (100 -> 90: -10, -10%).
-void testStageReport() {
+inline void testStageReport() {
   StageLog saved = gStages;
   gStages = StageLog{};
   gStages.begin("score");
@@ -96,7 +96,7 @@ void testStageReport() {
 // pd36route: the loss table returns bit for bit what g24Loss computes,
 // through scoreMarginal, on every edge of a 7 x 3 x 5 grid with mixed
 // capacity indices, for demands inside the table and past it.
-void testScoreLossTableIsExact() {
+inline void testScoreLossTableIsExact() {
   const char *gr = "grid 7 3 5\nvertical capacity 0 0 40 0 40\nhorizontal capacity 0 4 0 40 0\n"
                    "minimum width 1 1 1 1 1\nminimum spacing 1 1 1 1 1\nvia spacing 0 0 0 0 0\n"
                    "0 0 10 10\nnum net 0\n0\n";
@@ -139,7 +139,7 @@ void testScoreLossTableIsExact() {
 
 // pd35route (memory): the 1-byte capacity table returns exactly the doubles
 // a dense copy holds, edge for edge, horizontal and vertical.
-void testScoreCapTableIsExact() {
+inline void testScoreCapTableIsExact() {
   ScoreModel saved = gScore;
   std::vector<double> dense = {0.0, 9.78571, 6.15, 10.0, 6.15, 0.0};
   gScore.capH = dense;
@@ -166,7 +166,7 @@ void testScoreCapTableIsExact() {
 // pd35route (Part 111): the streamed 2024 path equals the in-memory one --
 // the same Design pins (with access-point choice on) and the same solution
 // text, with the netlist read back from its file while writing.
-void testG24StreamingMatchesInMemory() {
+inline void testG24StreamingMatchesInMemory() {
   const char *cap = "3 4 3\n0.5 2 1 1 1\n100 100 100\n100 100\n"
                     "M1 0 0\n9 9 9 9\n9 9 9 9\n9 9 9 9\n"
                     "M2 0 0\n2 2 2 2\n2 1.5 2 2\n2 2 2 2\n"
@@ -376,7 +376,7 @@ template <class T0> void testSettingsRegistryPart14(T0 &clean) {
         "settings: prefixes are grouped and recognised");
 }
 
-void testSettingsRegistry() {
+inline void testSettingsRegistry() {
   bool sorted = true;
   testSettingsRegistryPart1(sorted);
   bool sameNames = true, filled = true; // 2026-11-26: every setting's default, in kTable's order
@@ -446,7 +446,7 @@ void testSettingsRegistry() {
 }
 
 // Part 216 (2026-11-24): the command-line checks -- every problem found and worded, and a good command line passes.
-void testRunCommandLine() {
+inline void testRunCommandLine() {
   const std::string dir = "pd39route_selftest_cmdline";
   mkdir(dir.c_str(), 0755);
   const std::string gr = dir + "/d.gr", cap = dir + "/d.cap", net = dir + "/d.net";
@@ -495,7 +495,7 @@ void testRunCommandLine() {
 }
 
 // The self-test calls 1 to 55 of 196, in order.
-void runTests1() {
+inline void runTests1() {
   testSettingsRegistry();
   testRunCommandLine();
   testBasicShapesStayOnFastTier();
@@ -554,7 +554,7 @@ void runTests1() {
 }
 
 // The self-test calls 56 to 110 of 196, in order.
-void runTests2() {
+inline void runTests2() {
   testWireHistoryRelaxDisabledReproducesPermanentBehavior();
   testWireHistoryRelaxationUndoesExactlyOneStepPerCleanRound();
   testWireAwareOffReproducesNv1routesLimitAndIsNotADeadFlag();
@@ -613,7 +613,7 @@ void runTests2() {
 }
 
 // The self-test calls 111 to 165 of 196, in order.
-void runTests3() {
+inline void runTests3() {
   testRefineLowStop();
   testWorkGatedPlateau();
   testDetMathAccuracy();
@@ -672,7 +672,7 @@ void runTests3() {
 }
 
 // The self-test calls 166 to 196 of 196, in order.
-void runTests4() {
+inline void runTests4() {
   testScoreLossTableIsExact();
   testStageReport();
   testLocalPatternBackendMatchesReference();
@@ -707,7 +707,7 @@ void runTests4() {
   testG24StreamingMatchesInMemory();
 }
 
-int run() {
+inline int run() {
   std::cout << "self test\n";
   runTests1();
   runTests2();

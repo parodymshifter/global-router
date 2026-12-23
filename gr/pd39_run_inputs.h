@@ -4,7 +4,7 @@
 #pragma once
 
 // Reads the files the ISPD 2025 timing settings name, in the order the settings are documented.
-void RouterRun::readTimingFiles() {
+inline void RouterRun::readTimingFiles() {
   readTimingSlackFile();
   classifyTiming();
   readTimingBenefit();
@@ -16,7 +16,7 @@ void RouterRun::readTimingFiles() {
 }
 
 // PD39ROUTE_TIMING_SLACK (Part 134): the routed slack replaces or lowers the input slack.
-void RouterRun::readTimingSlackFile() {
+inline void RouterRun::readTimingSlackFile() {
   if (const char *sf = settings::get("PD39ROUTE_TIMING_SLACK"); sf) { // Part 134: routed slack
     // PD39ROUTE_TIMING_SLACK_MODE: replace (default) -- the file's slack only, unlisted nets
     // unclassed; min -- each net keeps its input slack, lowered to the file's where that is worse
@@ -48,7 +48,7 @@ void RouterRun::readTimingSlackFile() {
 }
 
 // Classes the nets by slack and sets the layer weights, strength and floor of the timing term.
-void RouterRun::classifyTiming() {
+inline void RouterRun::classifyTiming() {
   auto relative = [&](const std::vector<double> &vals, const char *name, std::vector<double> &out) {
     if (vals.empty()) {
       return;
@@ -90,7 +90,7 @@ void RouterRun::classifyTiming() {
 }
 
 // PD39ROUTE_TIMING_SCALE: the strength of the timing term, as given or scaled by the design's weights; worst is the worst slack.
-void RouterRun::scaleTimingStrength(double &worst) {
+inline void RouterRun::scaleTimingStrength(double &worst) {
   const char *sc = settings::get("PD39ROUTE_TIMING_SCALE");
   std::string scale = sc ? sc : "1";
   if (scale != "1" && scale != "weights") {
@@ -123,7 +123,7 @@ void RouterRun::scaleTimingStrength(double &worst) {
 }
 
 // PD39ROUTE_TIMING_BENEFIT (Part 205): the benefit weighting of the timing term.
-void RouterRun::readTimingBenefit() {
+inline void RouterRun::readTimingBenefit() {
   if (const char *bv = settings::get("PD39ROUTE_TIMING_BENEFIT"); bv && *bv) { // Part 205: g[,M[,P]]
     std::vector<double> v;
     if (!parseDoubleList(bv, v) || v.empty() || v.size() > 4 || v[0] < 0 || v[0] > 4 ||
@@ -159,7 +159,7 @@ void RouterRun::readTimingBenefit() {
 }
 
 // PD39ROUTE_TIMING_MULT (Part 207): a timing multiplier per net.
-void RouterRun::readTimingMult() {
+inline void RouterRun::readTimingMult() {
   if (const char *mf = settings::get("PD39ROUTE_TIMING_MULT"); mf && *mf) { // Part 207: a multiplier per net
     if (!gTiming.mult.empty()) {
       fail("PD39ROUTE_TIMING_MULT cannot be combined with PD39ROUTE_TIMING_BENEFIT (both set the timing term's "
@@ -187,7 +187,7 @@ void RouterRun::readTimingMult() {
 }
 
 // PD39ROUTE_TIMING_ROWS (Part 215): a whole layer row per net.
-void RouterRun::readTimingRows() {
+inline void RouterRun::readTimingRows() {
   if (const char *rf = settings::get("PD39ROUTE_TIMING_ROWS"); rf && *rf) { // Part 215: a whole row per net
     std::string err;
     const size_t L = static_cast<size_t>(g24In.res.nLayers);
@@ -207,7 +207,7 @@ void RouterRun::readTimingRows() {
 }
 
 // PD39ROUTE_TIMING_TREE (Part 227): path-aware rows from the nets' trees.
-void RouterRun::readTimingTree() {
+inline void RouterRun::readTimingTree() {
   if (const char *tf = settings::get("PD39ROUTE_TIMING_TREE"); tf && *tf) { // Part 227: path-aware rows
     const size_t L = static_cast<size_t>(g24In.res.nLayers);
     if (layerR.size() != L || layerC.size() != L) {
@@ -238,7 +238,7 @@ void RouterRun::readTimingTree() {
 }
 
 // PD39ROUTE_LA_FIRST (Part 279): the nets layer assignment takes first.
-void RouterRun::readLaFirst() {
+inline void RouterRun::readLaFirst() {
   if (const char *ff = settings::get("PD39ROUTE_LA_FIRST"); ff && *ff) { // Part 279: nets first in layer assignment
     std::string err;
     size_t listed = 0;
@@ -250,7 +250,7 @@ void RouterRun::readLaFirst() {
 }
 
 // PD39ROUTE_POWER_MULT (Part 245): the power term per net.
-void RouterRun::readPowerMult() {
+inline void RouterRun::readPowerMult() {
   if (const char *pf = settings::get("PD39ROUTE_POWER_MULT"); pf && *pf) { // Part 245: the power term per net
     if (!(gTiming.kp > 0) && !(gTimingTree.on() && gTimingTree.kp > 0)) {
       fail("PD39ROUTE_POWER_MULT needs a power term to scale: PD39ROUTE_POWER_LAYERS > 0 (or a "
@@ -292,7 +292,7 @@ void RouterRun::readPowerMult() {
 }
 
 // The ISPD 2024 score model: the capacity tables and the boundary floor the router's own score reads.
-void RouterRun::buildG24ScoreModel() {
+inline void RouterRun::buildG24ScoreModel() {
     const g24::Resources &res = g24In.res;
     const RoutingGrid &gg = d.grid;
     gScore.unitLength = res.unitLength;
@@ -358,7 +358,7 @@ void RouterRun::buildG24ScoreModel() {
 }
 
 // The ISPD 2024 / 2025 design, streamed, with the layer-assignment and score models built from it; false if it could not be read.
-bool RouterRun::readG24Input(bool settingsOk) {
+inline bool RouterRun::readG24Input(bool settingsOk) {
   bool read = false;
   step([&] {
     readG24Streaming(inCap, inNet, align, g24In, d);
@@ -405,7 +405,7 @@ bool RouterRun::readG24Input(bool settingsOk) {
 }
 
 // The ISPD 2008 design, with the exempt giant nets dropped (Part 212); false if it could not be read.
-bool RouterRun::readGrInput() {
+inline bool RouterRun::readGrInput() {
   bool read = false;
   step([&] {
     d = readGr(inGr);
@@ -425,7 +425,7 @@ bool RouterRun::readGrInput() {
 }
 
 // The checks on the design and the inputs that need it: the price seed, the pin reserve, the 2D routes and the portfolio notice.
-void RouterRun::readExtraInputs() {
+inline void RouterRun::readExtraInputs() {
   gLowMem = lowMem == "1" || (lowMem == "auto" && d.nets.size() > kLowMemNets);
   if (gLowMem) {
     std::cerr << "low-memory mode: on (" << d.nets.size() << " nets)\n";
@@ -482,7 +482,7 @@ void RouterRun::readExtraInputs() {
   }
 }
 
-void RouterRun::readInputs() {
+inline void RouterRun::readInputs() {
   gStages.begin(g24Mode ? "score (router's own)" : "real overflow"); // pd36route
   t0 = std::chrono::steady_clock::now();
   const bool settingsOk = problems.empty(); // the set-up below reads settings only when they are all valid

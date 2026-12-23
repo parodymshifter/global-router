@@ -3,7 +3,7 @@
 #pragma once
 
 
-void testWallAwareHeuristic() {
+inline void testWallAwareHeuristic() {
   std::string gr = "grid 40 40 2\nvertical capacity 0 20\nhorizontal capacity 20 0\n"
                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                    "num net 1\nn0 0 2 1\n5 5 1\n15 5 1\n0\n";
@@ -20,7 +20,7 @@ void testWallAwareHeuristic() {
 // Part 197: the two-ended search (PD39ROUTE_SEARCH_BIDIR) against the one-ended one, search by search.
 // R4 (2026-12-17): the trace writers that flush from a destructor must not end the program when the flush throws. A normal flush runs once, an
 // exception of either kind (std::exception, anything else) and an empty function are each caught, and each failure names what it was writing.
-void testGuardedFlushSurvivesAThrowingFlush() {
+inline void testGuardedFlushSurvivesAThrowingFlush() {
   int ran = 0;
   check(guardedFlush([&] { ++ran; }, "a counter", false) && ran == 1, "guardedFlush runs the flush once and reports success");
   const bool a = guardedFlush([] { throw std::runtime_error("disk full"); }, "a trace", false);
@@ -115,18 +115,18 @@ template <class T0, class T1, class T2> auto testBidirSearchPart1CaseLambdaWellF
 }
 
 // testBidirSearchPart1Case, part 5: the next statements of the test
-void testBidirSearchPart1CasePart5() {
+inline void testBidirSearchPart1CasePart5() {
   gSearchBidir = false;
 }
 
 // testBidirSearchPart1Case, part 6: the next statements of the test
-void testBidirSearchPart1CasePart6() {
+inline void testBidirSearchPart1CasePart6() {
   gSearchBidir = true;
   gSearchBidirPotentials = false;
 }
 
 // testBidirSearchPart1Case, part 7: the next statements of the test
-void testBidirSearchPart1CasePart7() {
+inline void testBidirSearchPart1CasePart7() {
   gSearchBidirPotentials = true; // Part 199
 }
 
@@ -324,7 +324,7 @@ template <class T0, class T1, class T2, class T3> void testBidirSearchPart4(T0 &
   }
 }
 
-void testBidirSearch() {
+inline void testBidirSearch() {
   std::string gr = "grid 40 40 2\nvertical capacity 0 20\nhorizontal capacity 20 0\n"
                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                    "num net 1\nn0 0 2 1\n5 5 1\n15 5 1\n0\n";
@@ -346,7 +346,7 @@ void testBidirSearch() {
 // Part 148: the slow tier's plateau stop. Three nets on a one-row, one-track grid: the overflow is forced, so
 // the slow tier's best never falls. With the stop (window 3, any gain, floor 1) it ends early with the same
 // best and the same routes as the full slow budget; with the floor above the best it runs the full budget.
-void testSlowPlateauStop() {
+inline void testSlowPlateauStop() {
   const char *row = "grid 8 1 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
                     "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                     "num net 3\nnA 0 2 1\n5 5 1\n75 5 1\nnB 1 2 1\n5 5 1\n75 5 1\n"
@@ -380,7 +380,7 @@ void testSlowPlateauStop() {
 // Part 173: the slow tier's capacity cut. A one-row grid, 3 nets on 1 track per edge: full cut (1 track, floored at
 // half of 2 units -> 1): an edge at capacity beside an overflowed one counts as overflowed, price only it does not.
 // Through route(): the reported best and the returned routes are real overflow, cut or not, in both modes.
-void testSlowCut() {
+inline void testSlowCut() {
   const char *row = "grid 8 1 2\nvertical capacity 0 2\nhorizontal capacity 4 0\n"
                     "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                     "num net 5\nnA 0 2 1\n5 5 1\n75 5 1\nnB 1 2 1\n5 5 1\n75 5 1\n"
@@ -439,7 +439,7 @@ void testSlowCut() {
 // Part 186: the slow tier's over-capacity cost. The row fixture of testSlowCut (5 nets on 2 tracks: overflow is
 // forced): with no gate it prices from round 0; gated below the forced overflow it never starts and the routes are
 // the run without it, net for net; on, the best reported is the returned routes' real overflow.
-void testSlowOver() {
+inline void testSlowOver() {
   const char *row = "grid 8 1 2\nvertical capacity 0 2\nhorizontal capacity 4 0\n"
                     "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                     "num net 5\nnA 0 2 1\n5 5 1\n75 5 1\nnB 1 2 1\n5 5 1\n75 5 1\n"
@@ -480,12 +480,12 @@ void testSlowOver() {
 // reverted; the same seed draws the same decisions. The stage with annealing on the row fixture still ends
 // at its best state (no worse than its start), every net connected, and repeats exactly.
 // testAnnealedRefinement, part 1: the next statements of the test
-void testAnnealedRefinementPart1() {
+inline void testAnnealedRefinementPart1() {
   gAnneal = AnnealState{};
 }
 
 // testAnnealedRefinement, part 2: the next statements of the test
-void testAnnealedRefinementPart2() {
+inline void testAnnealedRefinementPart2() {
   gAnneal.on = true;
   gAnneal.rng = 42;
   gAnneal.T = 1e9;
@@ -538,7 +538,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
 }
 
 // testAnnealedRefinementLambdaRunRow: the body of the helper runRow of testAnnealedRefinement.
-auto testAnnealedRefinementLambdaRunRow(std::vector<std::vector<Seg>> &out, RefineReport &rr) {
+inline auto testAnnealedRefinementLambdaRunRow(std::vector<std::vector<Seg>> &out, RefineReport &rr) {
   Design d = parse("pd39route_selftest_anneal.gr", kThreeOnOneRowGr);
   std::vector<RoutedNet> nets(3);
   for (int i = 0; i < 3; ++i) {
@@ -583,7 +583,7 @@ template <class T0, class T1, class T2, class T3, class T4> void testAnnealedRef
             "), every net connected, the same routes twice, annealing off afterwards");
 }
 
-void testAnnealedRefinement() {
+inline void testAnnealedRefinement() {
   const AnnealState saved = gAnneal;
   testAnnealedRefinementPart1();
   bool offReverts = revertReroute(AcceptMode::kRevert, 3, 5) && !revertReroute(AcceptMode::kRevert, 5, 5) &&
@@ -610,7 +610,7 @@ void testAnnealedRefinement() {
 // Part 146: the region stage's early stop. A start above the threshold that is not beaten by the round limit
 // stops there with its start back (the round count and the aborted flag say so); below the threshold, or
 // with the stop off, the stage runs as before, with the same routes.
-void testRegionAbort() {
+inline void testRegionAbort() {
   // Three nets on a one-row grid with one track: the overflow is forced, so no round can beat the start.
   const char *row = "grid 8 1 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
                     "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
@@ -672,7 +672,7 @@ void testRegionAbort() {
 // Part 144: damping. The route-change discount scales only the congestion part of a stamped edge's cost (the
 // WL term, the heuristic's floor, stays whole); unstamped edges are unchanged. With either damping setting the
 // region stage still clears the three-nets-on-one-row fixture; the portfolio keys parse.
-void testRegionDamping() {
+inline void testRegionDamping() {
   Design d = parse("pd39route_selftest_damp.gr", kThreeOnOneRowGr);
   const RoutingGrid &g = d.grid;
   Usage u = usageFromCharges(g, std::vector<RoutedNet>{});
@@ -725,7 +725,7 @@ void testRegionDamping() {
 // Part 141: the reclaim path's own region box cap (RegionSettings::boxCapB): on testLowMemFallbackMatches'
 // fixture (A at 0 <= the threshold, so B runs), path A's last margin stays within boxCap and B's within
 // boxCapB; boxCapB unset (-1) gives B the same cap as A.
-void testReclaimPathBoxCap() {
+inline void testReclaimPathBoxCap() {
   const char *gr = kDetourGr;
   RefineSettings refine;
   refine.iters = 5;

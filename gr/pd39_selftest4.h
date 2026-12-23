@@ -19,7 +19,7 @@
 // defaults are wired through to the real formula and that the curve they
 // produce is materially different from nv3route's own, not merely a
 // cosmetic renumbering.
-void testRetunedCoefficientsProduceAMateriallyDifferentPricingCurve() {
+inline void testRetunedCoefficientsProduceAMateriallyDifferentPricingCurve() {
   const double usage = 0.6, cap = 1.0; // ratio 0.6, comfortably over both thresholds
   double threshold = defaultThreshold();
   check(threshold == 0.05, "this file's own default VROUTE_THRESHOLD is 0.05, not "
@@ -58,7 +58,7 @@ void testRetunedCoefficientsProduceAMateriallyDifferentPricingCurve() {
 // wall), so the no-path doubling never fires and the search crosses the
 // wall. Margin 16 searches rows 4..36, which contains the gap: the detour
 // (~30 extra tiles at price ~1) is far cheaper than one 1e6 edge.
-void testWiderBoxFindsDetourFixedMarginCannot() {
+inline void testWiderBoxFindsDetourFixedMarginCannot() {
   Design d = wallDesign("nv11route_selftest_wall.gr");
   const RoutingGrid &g = d.grid;
   Prices pr(g);
@@ -100,7 +100,7 @@ void testWiderBoxFindsDetourFixedMarginCannot() {
 // This file's own mechanism: the growth arithmetic, hand-verified,
 // including the cap clamp and the long-long guard against int overflow on
 // absurd round counts.
-void testBoxGrowthArithmetic() {
+inline void testBoxGrowthArithmetic() {
   BoxGrowth b;
   b.mode = BoxMode::Round;
   b.init = 24;
@@ -127,7 +127,7 @@ void testBoxGrowthArithmetic() {
 
 // This file's own mechanism: Phase B's per-search margin decisions, via the
 // same two helpers route()'s own loop calls.
-void testBoxMarginModesInPhaseBHelpers() {
+inline void testBoxMarginModesInPhaseBHelpers() {
   BoxGrowth fixed;
   RoutedNet a;
   assignBoxMarginForSearch(fixed, 7, a);
@@ -164,7 +164,7 @@ void testBoxMarginModesInPhaseBHelpers() {
 
 // This file's own mechanism: bad input is rejected, never silently
 // clamped (an unintended margin quietly changes quality and runtime).
-void testParseBoxGrowthRejectsBadInput() {
+inline void testParseBoxGrowthRejectsBadInput() {
   BoxGrowth b;
   std::string err;
   check(parseBoxGrowth(nullptr, nullptr, nullptr, nullptr, b, err) && b.mode == BoxMode::Fixed,
@@ -190,7 +190,7 @@ void testParseBoxGrowthRejectsBadInput() {
 
 // The factor schedule, against values computed independently (Python,
 // 1 - exp(-5 exp(-0.1 i))), not through pdFactorForIter.
-void testPdFactorScheduleMatchesNthu() {
+inline void testPdFactorScheduleMatchesNthu() {
   check(std::abs(pdFactorForIter(1) - 0.9891564743369182) < 1e-12, "factor(1) = 0.98916 (NTHU iteration 1)");
   check(std::abs(pdFactorForIter(20) - 0.49169642239602784) < 1e-12, "factor(20) = 0.49170");
   check(std::abs(pdFactorForIter(50) - 0.03312855552217531) < 1e-12, "factor(50) = 0.03313");
@@ -206,7 +206,7 @@ void testPdFactorScheduleMatchesNthu() {
 // amount 2 over cap 10 -> cong 0.6, cost = wl + 1 * 0.6^5 = wl + 0.07776.
 // (b) hist 3 at iter 4, factor 0.5: shrink = 1 - 2 / (4 * 3) = 5/6, so
 // cong = 6 / (10 * 5/6) = 0.72 and cost = 0.5 + 3 * 0.72^5 = 1.0804752896.
-void testPresentDemandCostHandComputed() {
+inline void testPresentDemandCostHandComputed() {
   double f1 = pdFactorForIter(1);
   check(std::abs(presentDemandCost(4, 10, 2, 1, 1, f1, f1) - (f1 + 0.07776)) < 1e-12,
         "fresh edge: cost = WL + (demand + amount) / cap ^ 5 = factor + 0.07776");
@@ -220,7 +220,7 @@ void testPresentDemandCostHandComputed() {
 // CLAUDE.md's arithmetic edge cases for this formula: zero and negative
 // capacity (a .gr adjustment can zero an edge) must give a finite
 // deterrent, never inf/NaN from the division.
-void testPdCostZeroCapacityIsForbiddenAndFinite() {
+inline void testPdCostZeroCapacityIsForbiddenAndFinite() {
   double f = pdFactorForIter(1);
   check(presentDemandCost(0, 0, 2, 1, 1, f, f) == kForbiddenPrice, "capacity 0 -> kForbiddenPrice");
   check(presentDemandCost(5, -3, 2, 1, 1, f, f) == kForbiddenPrice, "negative capacity -> kForbiddenPrice");
@@ -235,7 +235,7 @@ void testPdCostZeroCapacityIsForbiddenAndFinite() {
 // real run. And the floor itself: if the invariant were ever broken (history
 // far above the iteration), the shrink clamps at 1/3 instead of reaching 0
 // or going negative.
-void testPdHistoryInvariantKeepsShrinkAboveFloor() {
+inline void testPdHistoryInvariantKeepsShrinkAboveFloor() {
   Design d = parse("pd1route_selftest_basic.gr", kBasicGr);
   const RoutingGrid &g = d.grid;
   Prices pr(g);
@@ -263,7 +263,7 @@ void testPdHistoryInvariantKeepsShrinkAboveFloor() {
 // edge makes the edge exactly as cheap as it was before the net arrived.
 // Under the inherited lambda model the same charge/undo leaves the edge
 // permanently dearer (negotiateWire only ever raises lambda).
-void testPdCostFallsTheMomentDemandLeaves() {
+inline void testPdCostFallsTheMomentDemandLeaves() {
   Design d = parse("pd1route_selftest_basic.gr", kBasicGr);
   const RoutingGrid &g = d.grid;
   std::vector<PathNode> path = {{0, 0, 0}, {1, 0, 0}, {2, 0, 0}, {3, 0, 0}};
@@ -298,7 +298,7 @@ void testPdCostFallsTheMomentDemandLeaves() {
 // Under kLambda (route()'s default, PD1ROUTE_COST=lambda) the cost seam and
 // heuristic scale are the inherited ones exactly -- the in-code half of the
 // byte-parity check against nv11route.
-void testLambdaModeIsTheInheritedCostExactly() {
+inline void testLambdaModeIsTheInheritedCostExactly() {
   Design d = parse("pd1route_selftest_basic.gr", kBasicGr);
   const RoutingGrid &g = d.grid;
   Prices pr(g);
@@ -423,7 +423,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
                                 std::to_string(unscaledWorse) + " fixture(s) -- the scaling is load-bearing");
 }
 
-void testAStarStaysExactUnderPdPricing() {
+inline void testAStarStaysExactUnderPdPricing() {
   std::string gr = "grid 30 30 2\nvertical capacity 0 20\nhorizontal capacity 20 0\n"
                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                    "num net 1\nn0 0 2 1\n5 5 1\n15 5 1\n0\n";
@@ -460,7 +460,7 @@ void testAStarStaysExactUnderPdPricing() {
 // holds one net per edge. Only detours through the rows above and below
 // fit all three; the fast tier's patterns for a same-row pair can't make
 // them. route() under present-demand pricing must reach zero 2D overflow.
-void testPdRouteReachesZeroOnADetourOnlyFixture() {
+inline void testPdRouteReachesZeroOnADetourOnlyFixture() {
   const char *gr = "grid 8 3 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                    "num net 3\nnA 0 2 1\n5 15 1\n75 15 1\nnB 1 2 1\n5 15 1\n75 15 1\n"
@@ -479,7 +479,7 @@ void testPdRouteReachesZeroOnADetourOnlyFixture() {
   check(connected, "and every net's route is connected");
 }
 
-void testParseCostSettings() {
+inline void testParseCostSettings() {
   CostSettings c;
   std::string err;
   check(parseCostSettings(nullptr, nullptr, c, err) && c.model == CostModel::kPresentDemand && c.wlFloor == 0.0,
@@ -507,7 +507,7 @@ void testParseCostSettings() {
 // pd39route: detmath within a few units in the last place of the platform's
 // libm, and exact on exact cases. (The label carries no measured numbers, so
 // the self-test's output is the same text on every platform.)
-void testDetMathAccuracy() {
+inline void testDetMathAccuracy() {
   double worstE = 0, worstL = 0, worstP = 0;
   for (int i = -7000; i <= 7000; ++i) {
     double x = i * 0.1013;
@@ -538,8 +538,8 @@ void testDetMathAccuracy() {
 // twice (no contraction), a*b = 1 - 2^-60 rounds to 1 and the sum is 0;
 // fused into one instruction it is -2^-60. Read through volatiles so the
 // compiler cannot fold it at build time.
-double contractionProbe(double a, double b, double c) { return a * b + c; }
-void testBuiltWithoutContraction() {
+inline double contractionProbe(double a, double b, double c) { return a * b + c; }
+inline void testBuiltWithoutContraction() {
   volatile double va = 1.0 + std::ldexp(1.0, -30), vb = 1.0 - std::ldexp(1.0, -30), vc = -1.0;
   check(contractionProbe(va, vb, vc) == 0.0,
         "built without floating-point contraction (a*b + c rounds twice, as on every platform)");
@@ -550,7 +550,7 @@ void testBuiltWithoutContraction() {
 // changes, its nets escalated -- on a fixture where the slow tier beats the
 // pattern stage by a clear margin. With pd39route's arithmetic the numbers
 // are the same on every platform.
-void testSlowTierBestStateIsKept() {
+inline void testSlowTierBestStateIsKept() {
   std::string gr = "grid 40 40 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\nnum net 250\n";
   unsigned st = 777;
@@ -605,7 +605,7 @@ void testSlowTierBestStateIsKept() {
             "), the pattern stage's alone carry none");
 }
 
-void testPdCongPowerByMultiplicationMatchesPow() {
+inline void testPdCongPowerByMultiplicationMatchesPow() {
   double worst = 0.0;
   int cases = 0;
   for (int cap : {2, 7, 20, 90, 450}) {
@@ -627,7 +627,7 @@ void testPdCongPowerByMultiplicationMatchesPow() {
 }
 
 // The whole acceptance rule, both modes, every ordering of before/after.
-void testRevertRerouteDecision() {
+inline void testRevertRerouteDecision() {
   check(revertReroute(AcceptMode::kRevert, 5, 6), "revert: a locally worse reroute is undone");
   check(!revertReroute(AcceptMode::kRevert, 5, 5), "revert: an equal one is kept (inherited rule: undo only if worse)");
   check(!revertReroute(AcceptMode::kRevert, 5, 4), "revert: a better one is kept");
@@ -638,7 +638,7 @@ void testRevertRerouteDecision() {
 
 // End to end under keep: the detour-only fixture (three nets, one row that
 // holds one) must still reach zero with no reroute ever undone.
-void testKeepModeReachesZeroOnTheDetourOnlyFixture() {
+inline void testKeepModeReachesZeroOnTheDetourOnlyFixture() {
   const char *gr = "grid 8 3 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                    "num net 3\nnA 0 2 1\n5 15 1\n75 15 1\nnB 1 2 1\n5 15 1\n75 15 1\n"
@@ -657,7 +657,7 @@ void testKeepModeReachesZeroOnTheDetourOnlyFixture() {
   check(connected, "and every net's route is connected");
 }
 
-void testParseAcceptMode() {
+inline void testParseAcceptMode() {
   AcceptMode m = AcceptMode::kKeep;
   std::string err;
   check(parseAcceptMode(nullptr, m, err) && m == AcceptMode::kRevert, "unset -> revert (inherited rule)");
@@ -673,7 +673,7 @@ void testParseAcceptMode() {
 
 // An L-shaped two-leg tree (3 tiles east, then 2 tiles north) splits into 5
 // unit edges over 6 nodes, still a tree, covering exactly the same tiles.
-void testSplitToUnitEdgesKeepsTheTreeAndItsTiles() {
+inline void testSplitToUnitEdgesKeepsTheTreeAndItsTiles() {
   std::vector<Seg> segs = {{0, 0, 0, 3, 0, 0}, {3, 0, 0, 3, 2, 0}};
   NetTree legs, unit;
   check(buildNetTree(segs, legs) && legs.edges.size() == 2, "two-leg tree builds (sanity)");
@@ -711,7 +711,7 @@ void testSplitToUnitEdgesKeepsTheTreeAndItsTiles() {
 //  - nthu DP on unit edges puts edges 0-1 on layer 1 and 2-3 on layer 0
 //    with one via stack -- zero overflow, the via-site "capacity" ignored
 //    because ISPD scoring gives vias none.
-void testNthuLayerAssignmentSwitchesMidLegToAvoidOverflow() {
+inline void testNthuLayerAssignmentSwitchesMidLegToAvoidOverflow() {
   const char *gr = "grid 6 2 3\nvertical capacity 0 0 2\nhorizontal capacity 2 2 0\n"
                    "minimum width 1 1 1\nminimum spacing 1 1 1\nvia spacing 1 1 1\n0 0 10 10\n"
                    "num net 1\nnX 0 2 1\n5 5 1\n45 5 1\n0\n";
@@ -766,7 +766,7 @@ void testNthuLayerAssignmentSwitchesMidLegToAvoidOverflow() {
 // NTHU's order, hand-checked: C (2 pins / 2 edges = 1.0) and B (3 / 3 =
 // 1.0) tie, fewer pins first -> C before B; then A (2 / 10 = 0.2); a net
 // with no edges (D) goes first.
-void testLaNetOrderMatchesNthu() {
+inline void testLaNetOrderMatchesNthu() {
   std::vector<size_t> pins = {2, 3, 2, 2};
   std::vector<long long> edges = {10, 3, 2, 0};
   std::vector<size_t> order = laNetOrder(pins, edges);
@@ -776,7 +776,7 @@ void testLaNetOrderMatchesNthu() {
 
 // The route-file projection: real coordinates -> tiles, vias dropped, a
 // stretch present on two layers kept once, everything on layer 0.
-void testReadRouteAs2DProjectsWiresAndDropsVias() {
+inline void testReadRouteAs2DProjectsWiresAndDropsVias() {
   Design d = parse("pd3route_selftest_basic.gr", kBasicGr);
   std::string path = "pd3route_selftest_proj.route";
   {
@@ -800,7 +800,7 @@ void testReadRouteAs2DProjectsWiresAndDropsVias() {
 
 // Part 213: an X crossing (the vertical segment crosses the horizontal one inside both) is split into four legs and
 // the net then builds as a tree; a T junction and a net with no crossing are left exactly as they were.
-void testSplitInteriorCrossings() {
+inline void testSplitInteriorCrossings() {
   std::vector<Seg> x = {{0, 2, 0, 4, 2, 0}, {2, 0, 0, 2, 4, 0}};
   std::vector<Point> pins = {{0, 2}, {4, 2}, {2, 0}, {2, 4}};
   NetTree t0;

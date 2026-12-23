@@ -53,7 +53,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5> void testL
 }
 
 // testLowMemFallbackMatches, part 6: the next statements of the test
-void testLowMemFallbackMatchesPart6() {
+inline void testLowMemFallbackMatchesPart6() {
   gPortfolio = {"lagr=0.2", "rounds=3"};
 }
 
@@ -173,7 +173,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   }
 }
 
-void testLowMemFallbackMatches() {
+inline void testLowMemFallbackMatches() {
   const char *gr = kDetourGr;
   RegionSettings region;
   testLowMemFallbackMatchesPart1(region);
@@ -219,7 +219,7 @@ void testLowMemFallbackMatches() {
 // round see earlier ones' usage -- a stale refresh (no update after the
 // round's first batch) must route differently, or the fixture proves
 // nothing.
-void testPatternIncrementalRefreshIsExact() {
+inline void testPatternIncrementalRefreshIsExact() {
   std::string gr = "grid 40 40 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\nnum net 300\n";
   unsigned st = 12345;
@@ -278,7 +278,7 @@ void testPatternIncrementalRefreshIsExact() {
 // pd36route: the local-sum CPU pattern backend returns exactly the
 // reference backend's choices and costs, on random grids (costs up to 2^20
 // and some at kCostMax) and random batches of straight, L and Z pieces.
-void testLocalPatternBackendMatchesReference() {
+inline void testLocalPatternBackendMatchesReference() {
   unsigned st = 777;
   auto rnd = [&](int n) {
     st = st * 1103515245u + 12345u;
@@ -319,7 +319,7 @@ void testLocalPatternBackendMatchesReference() {
 // pd37route: the bitset batch coloring equals pd36route's first-fit scan,
 // on 40000 random coarse boxes over 20 x 20 cells (enough to need more than
 // 256 batches, so the bitsets grow), and on a few hand cases.
-void testPatternColorBatchesMatchesFirstFit() {
+inline void testPatternColorBatchesMatchesFirstFit() {
   unsigned st = 31337;
   auto rnd = [&](int n) {
     st = st * 1103515245u + 12345u;
@@ -343,7 +343,7 @@ void testPatternColorBatchesMatchesFirstFit() {
 // and counts, on 3000 random nets: random pins (1-6, 1-3 access points),
 // random straight wires and vias, some zero-length or bent pieces (dropped),
 // some unrouted nets, pins left uncovered (fixed by a via).
-void testEmitNetSolutionFastMatches() {
+inline void testEmitNetSolutionFastMatches() {
   g24::Resources r;
   r.nLayers = 6;
   unsigned st = 2024;
@@ -397,7 +397,7 @@ void testEmitNetSolutionFastMatches() {
 // on a .cap and .net with mixed whitespace (tabs, CRLF, runs of blanks),
 // decimals in several spellings, signed and padded integers, and a last
 // line with no newline.
-void testFastReadersMatchIostream() {
+inline void testFastReadersMatchIostream() {
   const std::string cap = "pd37route_selftest_fast.cap", net = "pd37route_selftest_fast.net";
   {
     std::ofstream c(cap);
@@ -465,7 +465,7 @@ void testFastReadersMatchIostream() {
 // nothing; the outer one counts the whole span in its own kind; a net
 // outside the table and a null net are ignored; with the table off, clocks
 // do nothing at all.
-void testNetClock() {
+inline void testNetClock() {
   std::vector<Net> fake(3);
   const Net *savedBase = gNetBase;
   std::vector<std::array<float, 4>> saved;
@@ -505,7 +505,7 @@ void testNetClock() {
 // Part 127: concurrent work runs on the persistent pool. runOnThreads calls
 // every index exactly once; a call made while the pool is busy (from one of
 // its own tasks) runs inline rather than deadlocking; tryRun reports busy.
-void testWorkerPoolReuse() {
+inline void testWorkerPoolReuse() {
   int saved = gThreads;
   gThreads = 4;
   std::vector<std::atomic<int>> hits(4);
@@ -616,7 +616,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   }
 }
 
-void testIspd25Format() {
+inline void testIspd25Format() {
   const std::string body = "4200 4200 4200\n4200 4200\n"
                            "Metal1 0 0\n1 2 3 4\n0 0 0 0\n9.5 .5 5. 2e-1\n"
                            "Metal2 1 100\n2 2 2 2\n1.25 1.5 1.75 2\n3 3 3 3\n"

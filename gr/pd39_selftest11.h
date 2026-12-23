@@ -18,7 +18,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
 }
 
 // testSlowDagSameAtAnyThreadCount, part 4: the next statements of the test
-void testSlowDagSameAtAnyThreadCountPart4() {
+inline void testSlowDagSameAtAnyThreadCountPart4() {
   gSlowBatchCarried = 0;
 }
 
@@ -37,18 +37,18 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> 
 }
 
 // testSlowDagSameAtAnyThreadCount, part 7: the next statements of the test
-void testSlowDagSameAtAnyThreadCountPart7() {
+inline void testSlowDagSameAtAnyThreadCountPart7() {
   gSlowBatchCarried = 0;
 }
 
 // testSlowDagSameAtAnyThreadCount, part 8: the next statements of the test
-void testSlowDagSameAtAnyThreadCountPart8() {
+inline void testSlowDagSameAtAnyThreadCountPart8() {
   gSlowSpread = 0;
   gSlowConflict = false;
 }
 
 // testSlowDagSameAtAnyThreadCount, part 9: the next statements of the test
-void testSlowDagSameAtAnyThreadCountPart9() {
+inline void testSlowDagSameAtAnyThreadCountPart9() {
   gSlowBatchCarried = 0;
 }
 
@@ -147,7 +147,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
                                                     std::to_string(ob1) + " vs " + std::to_string(os1) + ")");
 }
 
-void testSlowDagSameAtAnyThreadCount() {
+inline void testSlowDagSameAtAnyThreadCount() {
   std::string gr = "grid 40 40 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\nnum net 250\n";
   unsigned st = 777;
@@ -210,7 +210,7 @@ void testSlowDagSameAtAnyThreadCount() {
 // overlapping A, C disjoint from both, D overlapping B only, E overlapping
 // A, B and D. Expected batches: A and C in 0, B in 1, D in 2, E in 3 -- each
 // after every earlier overlapping box, no two overlapping in a batch.
-void testCommutingBatches() {
+inline void testCommutingBatches() {
   std::vector<NetBox> b = {{0, 0, 3, 3}, {2, 2, 6, 6}, {20, 20, 23, 23}, {6, 6, 9, 9}, {0, 0, 9, 7}};
   std::vector<std::vector<size_t>> got = commutingBatches(b, 32, 32, 1);
   std::vector<std::vector<size_t>> want = {{0, 2}, {1}, {3}, {4}};
@@ -223,7 +223,7 @@ void testCommutingBatches() {
 // pd37route: the dependency graph runs every position after each earlier
 // position whose box overlaps it (4 threads; each start and finish takes a
 // ticket from one counter), on 300 random boxes; and runs every position.
-void testCommutingDagOrder() {
+inline void testCommutingDagOrder() {
   unsigned st = 99;
   auto rnd = [&](int n) {
     st = st * 1103515245u + 12345u;
@@ -266,7 +266,7 @@ void testCommutingDagOrder() {
 // layer 0's and k = 10, the 7 tiles' delay-weighted length (35 on layer 0)
 // outweighs two 2-via stacks (16), so it climbs to layer 2.
 // testTimingLayerBiasPicksUpperMetal, part 1: the next statements of the test
-void testTimingLayerBiasPicksUpperMetalPart1() {
+inline void testTimingLayerBiasPicksUpperMetalPart1() {
   gTiming = TimingLayerModel{};
   gTiming.on = true;
   gTiming.slack = {-1.0f, -0.8f, -0.5f, -0.2f, -0.05f, 0.3f, std::numeric_limits<float>::quiet_NaN()};
@@ -339,7 +339,7 @@ template <class T0, class T1, class T2, class T3, class T4> void testTimingLayer
 }
 
 // testTimingLayerBiasPicksUpperMetal, part 7: class 3: timing 10 x R, power 2 x C. Net 0 (x 0.375): 3.75 + 2, 0.0375 + 1; net 3 (x 8): 80 + 2, 0.8 + 1
-void testTimingLayerBiasPicksUpperMetalPart7() {
+inline void testTimingLayerBiasPicksUpperMetalPart7() {
   { // Part 205: the benefit weight -- per classed net, the timing term only, bounded, median net unchanged
     TimingLayerModel tb;
     tb.on = true;
@@ -398,7 +398,7 @@ void testTimingLayerBiasPicksUpperMetalPart7() {
 }
 
 // testTimingLayerBiasPicksUpperMetal, part 8: timing term unchanged; a net with its own row (PD39ROUTE_TIMING_ROWS) keeps that row; off: the class's own row
-void testTimingLayerBiasPicksUpperMetalPart8() {
+inline void testTimingLayerBiasPicksUpperMetalPart8() {
   { // Part 245: PD39ROUTE_POWER_MULT -- the power term of a net's class row times its multiplier (0 allowed), the
     // timing term unchanged; a net with its own row (PD39ROUTE_TIMING_ROWS) keeps that row; off: the class's own row
     TimingLayerModel tp;
@@ -465,7 +465,7 @@ void testTimingLayerBiasPicksUpperMetalPart8() {
 }
 
 // testTimingLayerBiasPicksUpperMetal, part 9: the next statements of the test
-void testTimingLayerBiasPicksUpperMetalPart9() {
+inline void testTimingLayerBiasPicksUpperMetalPart9() {
   gTiming.slack = {-100.0f, -1.0f, -0.95f, -0.85f, -0.75f, -0.65f, -0.5f, -0.45f, -0.35f, -0.25f, -0.15f, 0.5f};
   gTiming.refQ = -1;
   gTiming.classify();
@@ -514,7 +514,7 @@ template <class T0, class T1, class T2> void testTimingLayerBiasPicksUpperMetalP
   gScore = savedS;
 }
 
-void testTimingLayerBiasPicksUpperMetal() {
+inline void testTimingLayerBiasPicksUpperMetal() {
   TimingLayerModel saved = gTiming;
   ScoreModel savedS = gScore;
   testTimingLayerBiasPicksUpperMetalPart1();
@@ -635,7 +635,7 @@ template <class T0> void testLagrangeAndPortfolioPart7(T0 &noRefine) {
 }
 
 // testLagrangeAndPortfolio, part 8: the next statements of the test
-void testLagrangeAndPortfolioPart8() {
+inline void testLagrangeAndPortfolioPart8() {
   gPortfolio = {"rounds=60"};
 }
 
@@ -649,7 +649,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> 
         "portfolio: variant 0 matches the stage run alone, and the kept routes are the best variant's");
 }
 
-void testLagrangeAndPortfolio() {
+inline void testLagrangeAndPortfolio() {
   std::vector<double> lam = {0.0, 0.5, 0.1};
   std::vector<int> use = {12, 5, 5}, cap = {10, 10, 10};
   testLagrangeAndPortfolioPart1(lam, use, cap);
@@ -689,7 +689,7 @@ void testLagrangeAndPortfolio() {
 
 // pd39route (Part 134): the routed-slack file: listed nets get their value, the rest none; a bad
 // index, a non-number or a trailing field is refused.
-void testSlackOverrideFile() {
+inline void testSlackOverrideFile() {
   const std::string path = "pd39route_selftest_slack.txt";
   auto write = [&](const char *text) {
     std::ofstream f(path);
@@ -714,7 +714,7 @@ void testSlackOverrideFile() {
 // Part 210: the price-seed file: listed edges get their price, the rest 0; a bad direction, an edge off the grid,
 // a negative or non-finite price, or a trailing field is refused; a seeded edge's present-demand cost rises by
 // scale x price x amount, an unseeded one is unchanged.
-void testPriceSeed() {
+inline void testPriceSeed() {
   RoutingGrid g;
   g.nx = 4;
   g.ny = 3;
@@ -771,7 +771,7 @@ void testPriceSeed() {
 // failure) while every other net is read as before.
 // Part 264: the dynamic programs' covered-layer masks are 64 bits, so a design with more layers stops at input
 // (a broken input that must fail), and one at the limit passes.
-void testLayerCountLimit() {
+inline void testLayerCountLimit() {
   RoutingGrid g;
   g.nLayers = kMaxLayers;
   bool okAtLimit = true;

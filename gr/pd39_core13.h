@@ -534,7 +534,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5> void route
   }
 }
 
-RunReport route(const Design &d, int maxFastRounds, int maxSlowRounds, double epsilon,
+inline RunReport route(const Design &d, int maxFastRounds, int maxSlowRounds, double epsilon,
                  double histStep, HistMode histMode, double histFactor,
                  int streakThreshold = 1, bool scaleByOverflow = false,
                  bool relaxEnabled = true, double ratioExponent = 1.0,
@@ -655,10 +655,10 @@ struct RealUsage {
 
 // Via sites, per adjacent real layer pair (l, l+1), indexed by the lower
 // layer: nLayers-1 planes of nx*ny tiles each.
-size_t viaIndex(const RoutingGrid &g, int x, int y, int lowerLayer) {
+inline size_t viaIndex(const RoutingGrid &g, int x, int y, int lowerLayer) {
   return (static_cast<size_t>(lowerLayer) * g.ny + y) * g.nx + x;
 }
-size_t viaCount(const RoutingGrid &g) {
+inline size_t viaCount(const RoutingGrid &g) {
   return static_cast<size_t>(std::max(g.nLayers - 1, 0)) * g.ny * g.nx;
 }
 
@@ -667,7 +667,7 @@ size_t viaCount(const RoutingGrid &g) {
 // uses for wire capacity. Uniform across every (x,y) for a given layer
 // pair (spacing and tile size are grid-wide constants), so one value per
 // layer pair, not a dense per-tile array; only usage varies by tile.
-std::vector<int> viaCapacityPerLayerPair(const RoutingGrid &g) {
+inline std::vector<int> viaCapacityPerLayerPair(const RoutingGrid &g) {
   std::vector<int> cap;
   for (int l = 0; l + 1 < g.nLayers; ++l) {
     long long spacing = std::max(g.viaSpacing[l], g.viaSpacing[l + 1]);
@@ -718,7 +718,7 @@ struct NetCharge {
 
 // Fails loudly on a grid whose layer-edge or via-site count does not fit
 // the 32-bit indices above.
-void checkIndexWidth(const RoutingGrid &g) {
+inline void checkIndexWidth(const RoutingGrid &g) {
   const size_t lim = std::numeric_limits<uint32_t>::max();
   if (g.hCount() >= lim || g.vCount() >= lim || viaCount(g) >= lim) {
     fail("grid too large for 32-bit layer-edge indices");
@@ -728,14 +728,14 @@ void checkIndexWidth(const RoutingGrid &g) {
 // Part 264: layer assignment's and the 3D pattern pass's dynamic programs keep a via stack's covered layers as a
 // 64-bit mask, so a design may have at most 64 layers (ISPD 2008 and 2024 designs have 6 to 10).
 constexpr int kMaxLayers = 64;
-void checkLayerCount(const RoutingGrid &g) {
+inline void checkLayerCount(const RoutingGrid &g) {
   if (g.nLayers > kMaxLayers) {
     fail("the design has " + std::to_string(g.nLayers) + " layers; this router handles at most " +
          std::to_string(kMaxLayers));
   }
 }
 
-void undoCharge(RealUsage &ru, RealViaUsage &rvu, const NetCharge &c) {
+inline void undoCharge(RealUsage &ru, RealViaUsage &rvu, const NetCharge &c) {
   for (const ChargeEntry &e : c.ruH) {
     ru.h[e.idx] -= e.amount;
   }

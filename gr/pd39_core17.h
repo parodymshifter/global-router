@@ -48,7 +48,7 @@ struct HistKnobs {
 /// net order -- see the file header.
 enum class LaMode { kInherited, kNthu };
 
-bool parseLaMode(const char *v, LaMode &out, std::string &err) {
+inline bool parseLaMode(const char *v, LaMode &out, std::string &err) {
   out = v ? out : LaMode::kNthu;
   return parseWord<LaMode>(v, "PD3ROUTE_LA", {"nthu", LaMode::kNthu}, {"inherited", LaMode::kInherited}, out, err);
 }
@@ -58,7 +58,7 @@ bool parseLaMode(const char *v, LaMode &out, std::string &err) {
 // one layer. Interior tiles get new nodes; they are never existing nodes
 // (buildNetTree already splits a leg at every node lying on it), so the
 // result is still a tree with the same tile coverage.
-void splitToUnitEdges(const NetTree &in, NetTree &out) {
+inline void splitToUnitEdges(const NetTree &in, NetTree &out) {
   // pd37route: cleared, not reassigned, so a reused `out` keeps its
   // capacity (the same contents).
   out.nodes.assign(in.nodes.begin(), in.nodes.end());
@@ -214,7 +214,7 @@ if (!patterned) {
 }
 
 // rerouteNetPiecesPart6Case, part 10: the next statements of the test
-void rerouteNetPiecesPart6CasePart10() {
+inline void rerouteNetPiecesPart6CasePart10() {
   if (!gA1Dry) {
     ++piecesTotal;
   }
@@ -313,7 +313,7 @@ bool rerouteNextPiece(const RoutingGrid &g, Usage &usage, const Prices &prices, 
   return false;
 }
 
-PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Prices &prices, const LayerPlan &lp,
+inline PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Prices &prices, const LayerPlan &lp,
                             SearchRegion &region, RoutedNet &rn, int margin, AcceptMode accept,
                             const TileBox *box) {
   NetClock netClock(rn.net, kNtMaze); // Part 131
@@ -377,7 +377,7 @@ struct WlSettings {
   int margin = 8;      ///< PD7ROUTE_WL_MARGIN: box around the two parts
 };
 
-bool parseWlSettings(const char *enabled, const char *passes, const char *bend, const char *margin,
+inline bool parseWlSettings(const char *enabled, const char *passes, const char *bend, const char *margin,
                      WlSettings &out, std::string &err) {
   WlSettings w;
   if (!parseFlag01(enabled, "PD7ROUTE_WL", w.enabled, err) ||
@@ -510,7 +510,7 @@ struct BendSearch {
 /// (x,y)-(x,y+1)) may be used. A* with Manhattan distance to the sinks'
 /// bounding box (every step costs >= 1): admissible and consistent.
 /// Returns the path's tiles, source first, and its cost; empty if none.
-std::vector<Point> bendAwareSearch(int x0, int y0, int x1, int y1, const std::vector<Point> &sources,
+inline std::vector<Point> bendAwareSearch(int x0, int y0, int x1, int y1, const std::vector<Point> &sources,
                                    const std::vector<Point> &sinks, double bend,
                                    const std::function<bool(bool, int, int)> &usable, double &cost) {
   BendSearch search(x0, y0, x1, y1, sinks);
@@ -528,7 +528,7 @@ struct WlReport {
   int piecesImproved = 0;
 };
 
-long long total2DWire(const std::vector<RoutedNet> &nets) {
+inline long long total2DWire(const std::vector<RoutedNet> &nets) {
   long long t = 0;
   for (const RoutedNet &rn : nets) {
     for (const ChargeRecord &c : rn.charges) {

@@ -9,7 +9,7 @@
 // schedule (iteration 40) prices the full edge far above two tiles and
 // detours; the score prices one track of overflow at 5 (e^0.5 - 1) = 3.24
 // against two more tiles at wl 5 each, and stays straight.
-void testScore2DPrefersCheapOverflowToDetour() {
+inline void testScore2DPrefersCheapOverflowToDetour() {
   Score2D saved = gScore2D;
   gScore2D.hist = true;
   const double wl = 5.0;
@@ -26,7 +26,7 @@ void testScore2DPrefersCheapOverflowToDetour() {
 
 // The seam: with the score cost on, wireCostH/V and the A* scale read it;
 // off, present demand exactly as before.
-void testScore2DSeam() {
+inline void testScore2DSeam() {
   const char *gr = "grid 4 3 2\nvertical capacity 0 4\nhorizontal capacity 4 0\nminimum width 1 1\n"
                    "minimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\nnum net 0\n0\n";
   Design d = parse("pd34route_selftest_seam.gr", gr);
@@ -92,7 +92,7 @@ struct P3DFixture {
 
 // Charges a route the way layer assignment's commit does: wires, vias,
 // via demand, all logged.
-NetCharge p3dCharge(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const std::vector<Seg> &segs) {
+inline NetCharge p3dCharge(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const std::vector<Seg> &segs) {
   NetCharge c;
   for (const Seg &sg : segs) {
     if (sg.l1 == sg.l2) {
@@ -124,7 +124,7 @@ NetCharge p3dCharge(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, cons
 // alone cannot leave row 0; the pattern pass flips the L to vertical-first
 // (row 3), strictly lowering the score, and leaves usage exactly equal to
 // the background plus the kept route's charge.
-void testPattern3DFlipsOutOfACongestedRow() {
+inline void testPattern3DFlipsOutOfACongestedRow() {
   P3DFixture f("pd35route_selftest_p1.gr", "5 5 1\n45 35 1\n");
   const RoutingGrid &g = f.d.grid;
   RealUsage ru(g);
@@ -163,7 +163,7 @@ void testPattern3DFlipsOutOfACongestedRow() {
 
 // 2. The same net on an empty grid: either L costs the same, so the
 // current route stays (a strict gain is required).
-void testPattern3DKeepsAnEquallyGoodRoute() {
+inline void testPattern3DKeepsAnEquallyGoodRoute() {
   P3DFixture f("pd35route_selftest_p2.gr", "5 5 1\n45 35 1\n");
   const RoutingGrid &g = f.d.grid;
   RealUsage ru(g);
@@ -181,7 +181,7 @@ void testPattern3DKeepsAnEquallyGoodRoute() {
 
 /// Gives net 0 the detour of the two tests below (from row 1 up to row 3, across, back down) and runs the 3D pattern
 /// stage on it: true when a new route replaced it, with the gain it reported.
-bool replaceDetour(P3DFixture &f, RoutedNet &rn, double &gain) {
+inline bool replaceDetour(P3DFixture &f, RoutedNet &rn, double &gain) {
   const RoutingGrid &g = f.d.grid;
   RealUsage ru(g);
   RealViaUsage rvu(g);
@@ -195,7 +195,7 @@ bool replaceDetour(P3DFixture &f, RoutedNet &rn, double &gain) {
 
 // 3. Pins at (0,1) and (4,1), aligned, routed around a detour (up to row 3,
 // across, back down): the straight run on row 1 replaces it.
-void testPattern3DRemovesADetour() {
+inline void testPattern3DRemovesADetour() {
   P3DFixture f("pd35route_selftest_p3.gr", "5 15 1\n45 15 1\n");
   RoutedNet rn;
   double gain = 0;
@@ -213,7 +213,7 @@ void testPattern3DRemovesADetour() {
 
 // pd35route, the 2008 cost: the same fixtures, priced by overflow against
 // the .gr capacities (4 raw per layer) and 1 per tile and per via.
-void testPattern3D2008FlipsToRemoveOverflow() {
+inline void testPattern3D2008FlipsToRemoveOverflow() {
   P3DFixture f("pd35route_selftest_p4.gr", "5 5 1\n45 35 1\n");
   Pattern3DSettings saved = gPattern3D;
   gPattern3D.mode2008 = true;
@@ -243,7 +243,7 @@ void testPattern3D2008FlipsToRemoveOverflow() {
   gPattern3D = saved;
 }
 
-void testPattern3D2008RemovesADetour() {
+inline void testPattern3D2008RemovesADetour() {
   P3DFixture f("pd35route_selftest_p5.gr", "5 15 1\n45 15 1\n");
   Pattern3DSettings saved = gPattern3D;
   gPattern3D.mode2008 = true;
@@ -269,7 +269,7 @@ void testPattern3D2008RemovesADetour() {
 // pd35route: OpStacks, the sparse LIFO history stacks: pushes and pops per
 // index in last-in first-out order, sizes per index, nothing stored for an
 // index never pushed, and an emptied index forgotten.
-void testOpStacksIsASparseLifo() {
+inline void testOpStacksIsASparseLifo() {
   OpStacks st;
   check(st.empty(7) && st.size(7) == 0 && st.m.empty(), "OpStacks: an untouched index is empty, nothing stored");
   st.push(7, {1.5, false});
@@ -285,7 +285,7 @@ void testOpStacksIsASparseLifo() {
 // pd35route (memory): NetDelta reproduces a full copy. Nets 0..2; mark;
 // change net 1 twice and net 2 once; restore -> exactly the marked state.
 // mark() after the change makes the changed state the snapshot.
-void testNetDeltaMatchesAFullCopy() {
+inline void testNetDeltaMatchesAFullCopy() {
   std::vector<RoutedNet> nets(3);
   for (int i = 0; i < 3; ++i) {
     nets[i].segs = {{i, 0, 0, i + 1, 0, 0}};
@@ -318,7 +318,7 @@ void testNetDeltaMatchesAFullCopy() {
 // pd38route: a ChargeRecord built over dirty memory, by either constructor,
 // has every byte set -- the one after the bool is zero -- so writing whole
 // records (NetSpill) writes no uninitialised bytes.
-void testChargeRecordHasNoUninitialisedBytes() {
+inline void testChargeRecordHasNoUninitialisedBytes() {
   alignas(ChargeRecord) unsigned char buf[sizeof(ChargeRecord)];
   std::memset(buf, 0xAB, sizeof buf);
   ChargeRecord *c = new (buf) ChargeRecord(true, 1, 2, 3, 4, 5);
@@ -329,7 +329,7 @@ void testChargeRecordHasNoUninitialisedBytes() {
   check(ok, "ChargeRecord: the byte after the bool is zero whichever constructor runs, even over dirty memory");
 }
 
-void testNetSpillRoundTrip() {
+inline void testNetSpillRoundTrip() {
   const char *gr = "grid 4 3 2\nvertical capacity 0 4\nhorizontal capacity 4 0\nminimum width 1 1\n"
                    "minimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\nnum net 2\n"
                    "n0 0 2 1\n5 5 1\n35 5 1\nn1 1 2 1\n5 15 1\n35 25 1\n0\n";
@@ -365,7 +365,7 @@ void testNetSpillRoundTrip() {
 // was, while M moves to row 5 (free): a U through columns 1 and 6, two edges longer, still connected; overflow is
 // unchanged and the usage equals what the nets' charges add up to. With k 2, L also moves (two rows down). With
 // no overflow anywhere, nothing is a candidate.
-void testLateralShifts() {
+inline void testLateralShifts() {
   const char *gr = "grid 8 6 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                    "num net 4\n"
@@ -499,7 +499,7 @@ template <class T0, class T1, class T2> void testEvictChainsPart2(T0 &gr, T1 &se
   }
 }
 
-void testEvictChains() {
+inline void testEvictChains() {
   auto gr = [](int rows) {
     return std::string("grid 6 ") + std::to_string(rows) +
            " 2\nvertical capacity 0 2\nhorizontal capacity 2 0\nminimum width 1 1\nminimum spacing 1 1\n"
@@ -664,7 +664,7 @@ template <class T0, class T1, class T2, class T3> void testSearchHeapMatchesPrio
   check(decodeBad == 0, "SearchHeap's priority key keeps the order and decodes exactly");
 }
 
-void testSearchHeapMatchesPriorityQueue() {
+inline void testSearchHeapMatchesPriorityQueue() {
   uint64_t seed = 12345;
   auto next = [&]() {
     uint64_t z = (seed += 0x9e3779b97f4a7c15ULL);

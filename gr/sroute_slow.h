@@ -79,7 +79,7 @@ class BoundedSearch {
 };
 
 // Puts the start node (at p1Layer, or on every layer when it is negative) in the queue at distance 0.
-void BoundedSearch::seed(Point p1, int p1Layer) {
+inline void BoundedSearch::seed(Point p1, int p1Layer) {
   if (p1Layer >= 0) {
     int i = region.idx(p1.x, p1.y, p1Layer);
     region.setDist(i, 0.0, -1);
@@ -94,7 +94,7 @@ void BoundedSearch::seed(Point p1, int p1Layer) {
 }
 
 // Offers node (nx, ny, nl) distance d + w through node `from`.
-void BoundedSearch::relax(int from, double d, int nx, int ny, int nl, double w) {
+inline void BoundedSearch::relax(int from, double d, int nx, int ny, int nl, double w) {
   int ni = region.idx(nx, ny, nl);
   if (d + w < region.distAt(ni)) {
     region.setDist(ni, d + w, from);
@@ -103,7 +103,7 @@ void BoundedSearch::relax(int from, double d, int nx, int ny, int nl, double w) 
 }
 
 // The neighbours of node i = (x, y, l) at distance d: along the layer's direction, and the layers above and below.
-void BoundedSearch::expand(int i, double d, int x, int y, int l) {
+inline void BoundedSearch::expand(int i, double d, int x, int y, int l) {
   int amount = width + g.minSpacing[l];
   if (lp.isH(l)) {
     for (int nx : {x - 1, x + 1}) {
@@ -132,7 +132,7 @@ void BoundedSearch::expand(int i, double d, int x, int y, int l) {
 }
 
 // The path ending at node foundIdx, walked back through the parents.
-DijkstraResult BoundedSearch::pathTo(int foundIdx) const {
+inline DijkstraResult BoundedSearch::pathTo(int foundIdx) const {
   DijkstraResult result;
   result.found = true;
   for (int i = foundIdx; i != -1; i = region.parent[i]) {
@@ -145,7 +145,7 @@ DijkstraResult BoundedSearch::pathTo(int foundIdx) const {
 }
 
 // Runs the search; found is false when p2 is not reached inside the region.
-DijkstraResult BoundedSearch::run(Point p1, int p1Layer) {
+inline DijkstraResult BoundedSearch::run(Point p1, int p1Layer) {
   seed(p1, p1Layer);
   while (!pq.empty()) {
     QueueEntry top = pq.top();
@@ -165,7 +165,7 @@ DijkstraResult BoundedSearch::run(Point p1, int p1Layer) {
   return DijkstraResult{};
 }
 
-DijkstraResult boundedDijkstra(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp,
+inline DijkstraResult boundedDijkstra(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp,
                                 SearchRegion &region, Point p1, int p1Layer, Point p2, int width,
                                 bool longRange, double weight, int margin) {
   int xa = std::min(p1.x, p2.x), xb = std::max(p1.x, p2.x);
@@ -177,7 +177,7 @@ DijkstraResult boundedDijkstra(const RoutingGrid &g, const Prices &prices, const
   return search.run(p1, p1Layer);
 }
 
-DijkstraResult routeSegment(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp,
+inline DijkstraResult routeSegment(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp,
                              SearchRegion &region, Point p1, int p1Layer, Point p2, int width,
                              bool longRange, double weight) {
   static const int maxMargin = [] {
@@ -197,7 +197,7 @@ DijkstraResult routeSegment(const RoutingGrid &g, const Prices &prices, const La
   return DijkstraResult{};
 }
 
-void commitPath(const RoutingGrid &g, Prices &prices, Usage &usage, double epsilon, int width,
+inline void commitPath(const RoutingGrid &g, Prices &prices, Usage &usage, double epsilon, int width,
                 bool longRange, const std::vector<double> &alphaH,
                 const std::vector<double> &alphaV, const std::vector<PathNode> &path,
                 std::vector<Seg> &segs, std::vector<ChargeRecord> &charges) {
@@ -210,7 +210,7 @@ void commitPath(const RoutingGrid &g, Prices &prices, Usage &usage, double epsil
 }
 
 // Routes one net with the slow tier: same shape as mroute's routeNet.
-void routeNetSlow(const RoutingGrid &g, Prices &prices, Usage &usage, const LayerPlan &lp,
+inline void routeNetSlow(const RoutingGrid &g, Prices &prices, Usage &usage, const LayerPlan &lp,
                    SearchRegion &region, double epsilon, const std::vector<double> &alphaH,
                    const std::vector<double> &alphaV, RoutedNet &rn) {
   for (const ChargeRecord &c : rn.charges) {

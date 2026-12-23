@@ -13,7 +13,7 @@ const char *const kDetourGr = "grid 16 5 2\nvertical capacity 0 2\nhorizontal ca
                               "nC 3 2 1\n105 35 1\n155 35 1\n0\n";
 
 /// kDetourGr's nets as routed: A and D detoured through row 0, B and C both straight on row 3, ready for the 2D stages.
-std::vector<RoutedNet> detourNets(Design &d) {
+inline std::vector<RoutedNet> detourNets(Design &d) {
   std::vector<RoutedNet> nets(4);
   for (int i = 0; i < 4; ++i) {
     nets[i].net = &d.nets[i];
@@ -27,7 +27,7 @@ std::vector<RoutedNet> detourNets(Design &d) {
 }
 
 /// Three nets, all routed straight along the 8 tiles of one row, ready for the 2D stages.
-std::vector<RoutedNet> rowNets(Design &d, int row) {
+inline std::vector<RoutedNet> rowNets(Design &d, int row) {
   std::vector<RoutedNet> nets(3);
   for (int i = 0; i < 3; ++i) {
     nets[i].net = &d.nets[i];
@@ -38,7 +38,7 @@ std::vector<RoutedNet> rowNets(Design &d, int row) {
 }
 
 /// Whether every net's wiring is one connected piece.
-bool allConnected(const std::vector<RoutedNet> &nets) {
+inline bool allConnected(const std::vector<RoutedNet> &nets) {
   bool connected = true;
   for (const RoutedNet &rn : nets) {
     connected = connected && segsConnected(rn.segs);
@@ -63,12 +63,12 @@ struct FallbackSettings {
 };
 
 /// Whether two segments have the same ends on the same layers.
-bool sameSeg(const Seg &a, const Seg &b) {
+inline bool sameSeg(const Seg &a, const Seg &b) {
   return a.x1 == b.x1 && a.y1 == b.y1 && a.l1 == b.l1 && a.x2 == b.x2 && a.y2 == b.y2 && a.l2 == b.l2;
 }
 
 /// Whether two sets of routes are identical, net by net and segment by segment, in order.
-bool sameSegLists(const std::vector<std::vector<Seg>> &a, const std::vector<std::vector<Seg>> &b) {
+inline bool sameSegLists(const std::vector<std::vector<Seg>> &a, const std::vector<std::vector<Seg>> &b) {
   return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const std::vector<Seg> &p, const std::vector<Seg> &q) {
     return std::equal(p.begin(), p.end(), q.begin(), q.end(), sameSeg);
   });
@@ -106,7 +106,7 @@ template <class Edges, class Ends> TreeCheck checkTree(size_t n, const Edges &ed
 }
 
 /// The tile edges every net's segments cover, added up over the nets.
-long long totalSpan(const RunReport &rep) {
+inline long long totalSpan(const RunReport &rep) {
   long long total = 0;
   for (const RoutedNet &rn : rep.nets) {
     for (const Seg &s : rn.segs) {
@@ -117,7 +117,7 @@ long long totalSpan(const RunReport &rep) {
 }
 
 /// The Steiner end-to-end tests' route with both Steinerization switches off: the plain spanning tree.
-RunReport routePlainTree(const Design &d) {
+inline RunReport routePlainTree(const Design &d) {
   return route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0,
                /*streakThreshold=*/1, /*scaleByOverflow=*/false,
                /*relaxEnabled=*/true, /*ratioExponent=*/1.0,
@@ -126,14 +126,14 @@ RunReport routePlainTree(const Design &d) {
 }
 
 /// The wall fixture: a 40 x 40 chip, one net from tile (5,20) to tile (15,20); path is its temporary file.
-Design wallDesign(const std::string &path) {
+inline Design wallDesign(const std::string &path) {
   return parse(path, "grid 40 40 2\nvertical capacity 0 20\nhorizontal capacity 20 0\n"
                      "minimum width 1 1\nminimum spacing 0 0\nvia spacing 0 0\n0 0 10 10\n"
                      "num net 1\nnetW 0 2 1\n55 205 1\n155 205 1\n0\n");
 }
 
 /// Prices every horizontal edge from x = 10 to 11 at 1e6, a wall across the net's row, except the gap at y = 5.
-void raiseWall(const RoutingGrid &g, Prices &pr) {
+inline void raiseWall(const RoutingGrid &g, Prices &pr) {
   for (int y = 0; y < g.ny; ++y) {
     pr.h[g.hIndex(10, y, 0)] = (y == 5) ? 1.0 : 1e6;
   }

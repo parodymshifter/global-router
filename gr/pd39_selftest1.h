@@ -27,7 +27,7 @@ netE 2 2 1
 0
 )";
 
-void testBasicShapesStayOnFastTier() {
+inline void testBasicShapesStayOnFastTier() {
   Design d = parse("vroute_selftest_basic.gr", kBasicGr);
   RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
   check(rep.nets.size() == 3, "all three basic nets produced a route");
@@ -74,7 +74,7 @@ void testBasicShapesStayOnFastTier() {
 // exactly what netFootprint() feeds this function with during real net
 // growth. A sink at tile (3,0) is 3 tiles from the far source but only 1
 // from the near one.
-void testMultiSourceDijkstraUsesCheapestSourceNotFirstInList() {
+inline void testMultiSourceDijkstraUsesCheapestSourceNotFirstInList() {
   Design d = parse("vroute_selftest_basic.gr", kBasicGr);
   const RoutingGrid &g = d.grid;
   Prices pr(g);
@@ -100,7 +100,7 @@ void testMultiSourceDijkstraUsesCheapestSourceNotFirstInList() {
 // MSMV net growth asks every step. A single source at tile (0,0); a "far"
 // sink at tile (3,0) listed first and a "near" sink at tile (1,0) listed
 // second.
-void testMultiSourceDijkstraStopsAtCheapestSink() {
+inline void testMultiSourceDijkstraStopsAtCheapestSink() {
   Design d = parse("vroute_selftest_basic.gr", kBasicGr);
   const RoutingGrid &g = d.grid;
   Prices pr(g);
@@ -145,7 +145,7 @@ netWide 0 2 1000
 0
 )";
 
-void testPriceClampPreventsInfinity() {
+inline void testPriceClampPreventsInfinity() {
   Design d = parse("vroute_selftest_priceoverflow.gr", kPriceOverflowGr);
   RunReport rep = route(d, 5, 5, 0.5, 1.0, HistMode::kAdditive, 1.0);
   check(rep.nets.size() == 1,
@@ -215,7 +215,7 @@ netProbe 0 2 1
 0
 )";
 
-void testHistoryIgnoresZeroCapacityEdges() {
+inline void testHistoryIgnoresZeroCapacityEdges() {
   Design d = parse("fr1route_selftest_zerocap2d.gr", kZeroCap2dGr);
   const RoutingGrid &g = d.grid;
   Prices pr(g);
@@ -237,7 +237,7 @@ void testHistoryIgnoresZeroCapacityEdges() {
 // this is the regression guard for that claim, not the relaxation
 // mechanism itself (see testRelaxationUndoesExactlyOneStepPerCleanRound and
 // testRelaxationFullyRestoresBaselineAfterEqualCleanRounds below for that).
-void testDisablingRelaxReproducesPermanentBehavior() {
+inline void testDisablingRelaxReproducesPermanentBehavior() {
   Design d = parse("vroute_selftest_basic.gr", kBasicGr);
   const RoutingGrid &g = d.grid;
   Prices pr(g);
@@ -261,7 +261,7 @@ void testDisablingRelaxReproducesPermanentBehavior() {
 // The actual new mechanism: an edge dirty for exactly one round, then one
 // clean round, should have its single growth operation popped and undone
 // exactly -- back to the 1.0 no-op baseline, not merely "decreased."
-void testRelaxationUndoesExactlyOneStepPerCleanRound() {
+inline void testRelaxationUndoesExactlyOneStepPerCleanRound() {
   Design d = parse("vroute_selftest_basic.gr", kBasicGr);
   const RoutingGrid &g = d.grid;
   Prices pr(g);
@@ -287,7 +287,7 @@ void testRelaxationUndoesExactlyOneStepPerCleanRound() {
 // more, not less, and a partial run of clean rounds should leave a
 // partial, LIFO-consistent penalty behind (proving the stack, not just a
 // running total, is actually doing the work).
-void testRelaxationFullyRestoresBaselineAfterEqualCleanRounds() {
+inline void testRelaxationFullyRestoresBaselineAfterEqualCleanRounds() {
   Design d = parse("vroute_selftest_basic.gr", kBasicGr);
   const RoutingGrid &g = d.grid;
   Prices pr(g);
@@ -329,7 +329,7 @@ void testRelaxationFullyRestoresBaselineAfterEqualCleanRounds() {
 // flickers over/under/over capacity every other round would still
 // eventually accumulate growth from unrelated non-consecutive rounds,
 // which defeats the entire point of requiring a *streak*.
-void testHistoryStreakRequiresConsecutiveOvercapacityRounds() {
+inline void testHistoryStreakRequiresConsecutiveOvercapacityRounds() {
   Design d = parse("vroute_selftest_basic.gr", kBasicGr);
   const RoutingGrid &g = d.grid;
   Prices pr(g);
@@ -367,7 +367,7 @@ void testHistoryStreakRequiresConsecutiveOvercapacityRounds() {
 // VROUTE_HIST_SCALE=overflow: an edge sitting further over capacity should
 // accumulate history faster than one just barely over, unlike the default
 // flat step which treats "1 unit over" and "10x over" identically.
-void testHistoryScalesWithOverflowMagnitude() {
+inline void testHistoryScalesWithOverflowMagnitude() {
   Design d = parse("vroute_selftest_basic.gr", kBasicGr);
   const RoutingGrid &g = d.grid;
   Prices prFlat(g), prScaled(g);
@@ -406,7 +406,7 @@ void testHistoryScalesWithOverflowMagnitude() {
 // which is algebraically exactly usage/capacity when "overflow_percent" is
 // the excess over capacity as a percentage (e.g. usage=150,cap=100 -> 50%
 // -> 1 + 0.5 = 1.5 = 150/100).
-void testHistoryRatioModeMultipliesByUsageOverCapacityExactly() {
+inline void testHistoryRatioModeMultipliesByUsageOverCapacityExactly() {
   Design d = parse("vroute_selftest_basic.gr", kBasicGr);
   const RoutingGrid &g = d.grid;
   size_t idx = g.hIndex(0, 0, 0); // layer 0, horizontal capacity 2
@@ -432,7 +432,7 @@ void testHistoryRatioModeMultipliesByUsageOverCapacityExactly() {
 // VROUTE_HIST_RATIO_EXPONENT: squaring the ratio should punish a badly-over
 // edge much harder while barely changing a barely-over one -- the decisive
 // property the user proposed this for.
-void testHistoryRatioExponentSquaresTheRatio() {
+inline void testHistoryRatioExponentSquaresTheRatio() {
   Design d = parse("vroute_selftest_basic.gr", kBasicGr);
   const RoutingGrid &g = d.grid;
   size_t idx = g.hIndex(0, 0, 0); // layer 0, horizontal capacity 2
@@ -465,7 +465,7 @@ void testHistoryRatioExponentSquaresTheRatio() {
 // merely end up at a lower history value, the escalation level itself must
 // have dropped. Uses a fixed usage/capacity=2.0 throughout (capacity 2,
 // usage 4) so every factor is an exact power of 2, checkable exactly.
-void testExponentEscalationTracksStackSizeAndRelaxesWithIt() {
+inline void testExponentEscalationTracksStackSizeAndRelaxesWithIt() {
   Design d = parse("vroute_selftest_basic.gr", kBasicGr);
   const RoutingGrid &g = d.grid;
   size_t idx = g.hIndex(0, 0, 0); // layer 0, horizontal capacity 2
@@ -545,7 +545,7 @@ netProbe 0 2 1
 1 0 1 2 0 1 3
 )";
 
-void testGrid2dCapacityIsExactPostAdjustmentSumAcrossLayers() {
+inline void testGrid2dCapacityIsExactPostAdjustmentSumAcrossLayers() {
   Design d = parse("fr1route_selftest_capadjust.gr", kCapAdjust2dGr);
   const RoutingGrid &g = d.grid;
   Usage u(g);
@@ -588,7 +588,7 @@ netWide 0 2 10
 0
 )";
 
-void testTwoDRoutingClearsAnOverflowNoSingleLayerChoiceCanClear() {
+inline void testTwoDRoutingClearsAnOverflowNoSingleLayerChoiceCanClear() {
   Design d = parse("fr1route_selftest_pools.gr", kPoolsAcrossLayersGr);
   RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
   check(rep.nets.size() == 1, "netWide produced a route");
@@ -607,7 +607,7 @@ void testTwoDRoutingClearsAnOverflowNoSingleLayerChoiceCanClear() {
 // work correctly after the 2D collapse -- exercises the *other* search
 // path this file also collapsed, not just the MSMV one every other test
 // here happens to exercise via route()'s own default.
-void testFixedTopologySlowTierStillWorksAfterTheCollapse() {
+inline void testFixedTopologySlowTierStillWorksAfterTheCollapse() {
   Design d = parse("fr1route_selftest_basic.gr", kBasicGr);
   RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0,
                          /*streakThreshold=*/1, /*scaleByOverflow=*/false,
@@ -672,7 +672,7 @@ void testFixedTopologySlowTierStillWorksAfterTheCollapse() {
 // same fixture, routed with and without the env var set, produces
 // identical results, so the variable is a genuinely safe no-op placeholder
 // right now, not a silently-wrong one.
-void testTwodOnlyFlagIsInertInThisGeneration() {
+inline void testTwodOnlyFlagIsInertInThisGeneration() {
   Design d1 = parse("fr1route_selftest_twod_a.gr", kBasicGr);
   RunReport without = route(d1, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
 
@@ -698,7 +698,7 @@ void testTwodOnlyFlagIsInertInThisGeneration() {
 // 20 -- strictly less, and hand-checkable exactly.
 // ---------------------------------------------------------------------------
 
-void testMedianSteinerPointIsExact() {
+inline void testMedianSteinerPointIsExact() {
   check(median3(1, 5, 3) == 3, "median of {1,5,3} is 3");
   check(median3(7, 2, 2) == 2, "median of {7,2,2} (a repeated value) is 2");
   check(median3(9, 9, 9) == 9, "median of three equal values is that value");
@@ -716,7 +716,7 @@ void testMedianSteinerPointIsExact() {
 // The decisive test: steinerizeTree's real output has strictly less total
 // Manhattan span (20) than the plain MST it replaced (25) on the hand-
 // derived hub shape above.
-void testSteinerizationStrictlyReducesTotalSpan() {
+inline void testSteinerizationStrictlyReducesTotalSpan() {
   std::vector<Point> pts = {{0, 0}, {10, 0}, {5, 10}};
   std::vector<std::pair<int, int>> mst = {{0, 1}, {0, 2}};
 
@@ -741,7 +741,7 @@ void testSteinerizationStrictlyReducesTotalSpan() {
 // point is already its own coordinate median -- steinerizeTree must
 // return the tree completely unchanged (no new point, identical edges),
 // proving the "strictly better only" gate is real, not always-on.
-void testSteinerizationIsANoOpWhenTheHubIsAlreadyOptimal() {
+inline void testSteinerizationIsANoOpWhenTheHubIsAlreadyOptimal() {
   std::vector<Point> pts = {{0, 0}, {10, 0}, {5, 0}}; // a, b, i -- i is the midpoint
   std::vector<std::pair<int, int>> mst = mstEdges(pts);
   check(mst.size() == 2, "three points form a 2-edge tree (sanity)");
@@ -776,7 +776,7 @@ void testSteinerizationIsANoOpWhenTheHubIsAlreadyOptimal() {
 // pts.size()-1 edges, one connected component, no cycles) on a larger,
 // multi-branch point set -- checked by direct union-find over the output
 // edge list, independent of steinerizeTree's own internal bookkeeping.
-void testSteinerizedOutputIsAlwaysAValidTree() {
+inline void testSteinerizedOutputIsAlwaysAValidTree() {
   std::vector<Point> pts = {{0, 0}, {10, 0}, {5, 10}, {5, -10}, {20, 0}, {5, 20}};
   std::vector<std::pair<int, int>> mst = mstEdges(pts);
   SteinerResult sr = steinerizeTree(pts, mst);
@@ -809,7 +809,7 @@ netHub 0 3 1
 0
 )";
 
-void testDisablingSteinerizeReproducesPlainMstTopology() {
+inline void testDisablingSteinerizeReproducesPlainMstTopology() {
   Design d = parse("fr3route_selftest_notier.gr", kHubGr);
   // This fixture has only 3 pins, squarely inside this file's own exact-
   // Steiner degree range -- both switches must be off to actually reach
@@ -839,7 +839,7 @@ void testDisablingSteinerizeReproducesPlainMstTopology() {
 // Manhattan-distance property this project's own history already relies
 // on elsewhere), so the real fast tier's specific candidate choice cannot
 // change the total either way.
-void testEndToEndSteinerizationReducesRealChargedWirelength() {
+inline void testEndToEndSteinerizationReducesRealChargedWirelength() {
   Design dWith = parse("fr3route_selftest_e2e_with.gr", kHubGr);
   RunReport withSteiner = route(dWith, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
   check(withSteiner.bestOverflow == 0, "the hub net is uncongested (sanity)");

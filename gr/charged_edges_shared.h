@@ -7,7 +7,7 @@
 using EdgeRef = std::pair<bool, size_t>;
 
 /// Appends every edge the charge records cover.
-void appendChargedEdges(const RoutingGrid &g, const std::vector<ChargeRecord> &charges, std::vector<EdgeRef> &edges) {
+inline void appendChargedEdges(const RoutingGrid &g, const std::vector<ChargeRecord> &charges, std::vector<EdgeRef> &edges) {
   for (const ChargeRecord &c : charges) {
     for (int i = c.a; i < c.b; ++i) {
       edges.push_back({c.horizontal, c.horizontal ? g.hIndex(i, c.cross, c.layer) : g.vIndex(c.cross, i, c.layer)});
@@ -16,7 +16,7 @@ void appendChargedEdges(const RoutingGrid &g, const std::vector<ChargeRecord> &c
 }
 
 /// Every edge either list of charge records covers, sorted, each once.
-std::vector<EdgeRef> chargedEdges(const RoutingGrid &g, const std::vector<ChargeRecord> &a,
+inline std::vector<EdgeRef> chargedEdges(const RoutingGrid &g, const std::vector<ChargeRecord> &a,
                                   const std::vector<ChargeRecord> &b) {
   std::vector<EdgeRef> edges;
   appendChargedEdges(g, a, edges);

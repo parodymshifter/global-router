@@ -7,7 +7,7 @@
 
 // pd18route: PD18ROUTE_RECLAIM_AT_STOP (0/1) and PD18ROUTE_RECLAIM_EVERY
 // (integer >= 0, 0 = off). Unset leaves a value as it is.
-bool parseSlowReclaim(const char *atStop, const char *every, SlowReclaim &out, std::string &err) {
+inline bool parseSlowReclaim(const char *atStop, const char *every, SlowReclaim &out, std::string &err) {
   if (atStop) {
     std::string v(atStop);
     if (v != "0" && v != "1") {
@@ -30,11 +30,11 @@ bool parseSlowReclaim(const char *atStop, const char *every, SlowReclaim &out, s
 
 // pd19route: B (the reclaim path) is kept only if it is no worse on
 // overflow and, when tied, shorter.
-bool fallbackPrefersB(long long overflowA, long long wireA, long long overflowB, long long wireB) {
+inline bool fallbackPrefersB(long long overflowA, long long wireA, long long overflowB, long long wireB) {
   return overflowB < overflowA || (overflowB == overflowA && wireB < wireA);
 }
 
-long long totalWire2D(const std::vector<RoutedNet> &nets) {
+inline long long totalWire2D(const std::vector<RoutedNet> &nets) {
   long long w = 0;
   for (const RoutedNet &rn : nets) {
     w += netWire(rn);
@@ -49,7 +49,7 @@ long long totalWire2D(const std::vector<RoutedNet> &nets) {
 // threads' timing. A variant is a comma-separated list of key=value overrides of the region settings:
 // vcap (tracks), vcapr (radius), boxinit, boxgrow, boxcap, rounds, expand, lagr (the Lagrangian step), over
 // (Part 179: the over-capacity cost's slack); variants are separated by ';'.
-bool applyRegionVariant(const std::string &spec, RegionSettings &rs, std::string &err) {
+inline bool applyRegionVariant(const std::string &spec, RegionSettings &rs, std::string &err) {
   std::stringstream ss(spec);
   std::string kv;
   while (std::getline(ss, kv, ',')) {
@@ -143,7 +143,7 @@ struct PortfolioResult {
 };
 
 // Index of the best result: least overflow, then least wire, then the earliest.
-size_t pickPortfolio(const std::vector<PortfolioResult> &res) {
+inline size_t pickPortfolio(const std::vector<PortfolioResult> &res) {
   size_t best = 0;
   for (size_t i = 1; i < res.size(); ++i) {
     if (res[i].overflow < res[best].overflow ||
@@ -173,7 +173,7 @@ struct FallbackReport {
 };
 
 // Part 135: the portfolio's region settings (variant 0 = the run's own) and result slots.
-std::vector<RegionSettings> portfolioSettings(const RegionSettings &region, std::vector<PortfolioResult> &res) {
+inline std::vector<RegionSettings> portfolioSettings(const RegionSettings &region, std::vector<PortfolioResult> &res) {
   const size_t k = gPortfolio.size() + 1;
   res.assign(k, PortfolioResult());
   std::vector<RegionSettings> rs(k, region);
@@ -191,7 +191,7 @@ std::vector<RegionSettings> portfolioSettings(const RegionSettings &region, std:
   return rs;
 }
 
-void runPortfolioVariant(const Design &d, std::vector<RoutedNet> &mine, const RegionSettings &rs,
+inline void runPortfolioVariant(const Design &d, std::vector<RoutedNet> &mine, const RegionSettings &rs,
                          const RefineSettings &refine, bool tr, PortfolioResult &r,
                          const std::atomic<bool> *cancel = nullptr) {
   if (rs.enabled) {
@@ -210,7 +210,7 @@ void runPortfolioVariant(const Design &d, std::vector<RoutedNet> &mine, const Re
 // Variants 1.. on `copies` (one start state each), each on its own thread; the caller joins them. `share`
 // counts every variant running (these, and ungated variant 0 on the calling thread, which the caller adds);
 // each variant leaves it when it finishes (Part 165).
-std::vector<std::thread> startPortfolioVariants(const Design &d, std::vector<std::vector<RoutedNet>> &copies,
+inline std::vector<std::thread> startPortfolioVariants(const Design &d, std::vector<std::vector<RoutedNet>> &copies,
                                                 const std::vector<RegionSettings> &rs, const RefineSettings &refine,
                                                 std::vector<PortfolioResult> &res, ThreadShare &share,
                                                 const std::atomic<bool> *cancel = nullptr,
@@ -231,7 +231,7 @@ std::vector<std::thread> startPortfolioVariants(const Design &d, std::vector<std
 }
 
 // Leaves the best of all the variants (variant 0's routes in `nets`, the others' in `copies`) in `nets`.
-void keepBestVariant(std::vector<RoutedNet> &nets, std::vector<std::vector<RoutedNet>> &copies,
+inline void keepBestVariant(std::vector<RoutedNet> &nets, std::vector<std::vector<RoutedNet>> &copies,
                      std::vector<PortfolioResult> &res, FallbackReport &fr) {
   const size_t pick = pickPortfolio(res);
   if (pick > 0) {
@@ -245,7 +245,7 @@ void keepBestVariant(std::vector<RoutedNet> &nets, std::vector<std::vector<Route
 
 // Part 135: path A as a portfolio -- variant 0 (the run's own region settings) on `nets` in this thread,
 // the rest on copies, each on its own thread; the best is left in `nets`. Without variants, path A as before.
-void runPathA(const Design &d, std::vector<RoutedNet> &nets, const RegionSettings &region,
+inline void runPathA(const Design &d, std::vector<RoutedNet> &nets, const RegionSettings &region,
               const RefineSettings &refine, bool trace, FallbackReport &fr) {
   if (gPortfolio.empty()) {
     if (region.enabled) {
@@ -497,7 +497,7 @@ template <class T0, class T1, class T2, class T3, class T4> void runPathAGatedPa
   keepBestVariant(nets, copies, res, fr);
 }
 
-void runPathAGated(const Design &d, std::vector<RoutedNet> &nets, const RegionSettings &region,
+inline void runPathAGated(const Design &d, std::vector<RoutedNet> &nets, const RegionSettings &region,
                    const RefineSettings &refine, bool trace, FallbackReport &fr, long long aMax, NetSpill &start,
                    const std::function<void()> &onAbove = {}) {
   std::vector<PortfolioResult> res;
@@ -676,7 +676,7 @@ template <class T0, class T1, class T2, class T3> void reclaimWithFallbackPart3(
   }
 }
 
-FallbackReport reclaimWithFallback(const Design &d, std::vector<RoutedNet> &nets, const ReclaimSettings &reclaim,
+inline FallbackReport reclaimWithFallback(const Design &d, std::vector<RoutedNet> &nets, const ReclaimSettings &reclaim,
                                    const RegionSettings &region, const RefineSettings &refine, bool trace,
                                    bool bFirst = false, long long aMax = -1, bool parallel = false,
                                    bool vcapB = true) {
@@ -774,7 +774,7 @@ struct SlowBatchReport {
 };
 bool gRecordCarried = false; // pd38route: set when PD38ROUTE_FRAMES is on
 
-void addCharge2D(const RoutingGrid &g, Usage &u, const ChargeRecord &c) {
+inline void addCharge2D(const RoutingGrid &g, Usage &u, const ChargeRecord &c) {
   if (c.horizontal) {
     for (int x = c.a; x < c.b; ++x) {
       u.h[g.hIndex(x, c.cross, c.layer)] += c.amount;
@@ -786,7 +786,7 @@ void addCharge2D(const RoutingGrid &g, Usage &u, const ChargeRecord &c) {
   }
 }
 
-bool sameCharges2D(const std::vector<ChargeRecord> &a, const std::vector<ChargeRecord> &b) {
+inline bool sameCharges2D(const std::vector<ChargeRecord> &a, const std::vector<ChargeRecord> &b) {
   if (a.size() != b.size()) {
     return false;
   }

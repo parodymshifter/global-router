@@ -7,7 +7,7 @@
 
 // pd13route: a stage's search margin in round k -- init + k * step, never
 // above cap when cap > 0 (computed in 64 bits, so a long run cannot wrap).
-int stageMargin(int init, int step, int k, int cap) {
+inline int stageMargin(int init, int step, int k, int cap) {
   long long m = static_cast<long long>(init) + static_cast<long long>(step) * k;
   if (cap > 0 && m > cap) {
     m = cap;
@@ -17,7 +17,7 @@ int stageMargin(int init, int step, int k, int cap) {
 
 // pd13route: PD13ROUTE_REGION_BOX_CAP and PD13ROUTE_REFINE_BOX_CAP, integers
 // >= 0 (0 = uncapped). Unset leaves a value as it is.
-bool parseBoxCaps(const char *region, const char *refine, int &regionCap, int &refineCap, std::string &err) {
+inline bool parseBoxCaps(const char *region, const char *refine, int &regionCap, int &refineCap, std::string &err) {
   return parseAtLeast(region, "PD13ROUTE_REGION_BOX_CAP", 0, regionCap, err) &&
          parseAtLeast(refine, "PD13ROUTE_REFINE_BOX_CAP", 0, refineCap, err);
 }
@@ -39,7 +39,7 @@ struct RefineReport {
 };
 
 // Part 168 (trace): how a refinement's gains were spread over its iterations.
-std::string refineGains(const RefineReport &r) {
+inline std::string refineGains(const RefineReport &r) {
   return std::to_string(r.itersRun) + " iterations, last gain at " +
          (r.lastGain >= 0 ? "iteration " + std::to_string(r.lastGain) : std::string("none")) +
          ", longest wait before a gain " + std::to_string(r.longestWait) +
@@ -51,7 +51,7 @@ std::string refineGains(const RefineReport &r) {
 // the stage stops after round k >= N when the best has not fallen by at
 // least max(1, gain * bestAfter[k - N]) over those N rounds -- and only
 // while that best is still >= minOverflow. Window 0: never.
-bool plateauReached(const std::vector<long long> &bestAfter, int window, double gain, long long minOverflow = 0) {
+inline bool plateauReached(const std::vector<long long> &bestAfter, int window, double gain, long long minOverflow = 0) {
   if (window <= 0 || bestAfter.size() < static_cast<size_t>(window) + 1) {
     return false;
   }
@@ -67,7 +67,7 @@ bool plateauReached(const std::vector<long long> &bestAfter, int window, double 
 // pd12route: PD12ROUTE_REGION_PLATEAU, PD12ROUTE_REFINE_PLATEAU (rounds,
 // >= 0) and PD12ROUTE_PLATEAU_GAIN (percent, 0-100). Unset leaves a value
 // as it is.
-bool parsePlateauSettings(const char *region, const char *refine, const char *gain, const char *minOverflow,
+inline bool parsePlateauSettings(const char *region, const char *refine, const char *gain, const char *minOverflow,
                           int &regionWindow, int &refineWindow, double &gainFrac, long long &minOut,
                           std::string &err) {
   if (!parseAtLeast(region, "PD12ROUTE_REGION_PLATEAU", 0, regionWindow, err) ||
@@ -282,7 +282,7 @@ struct TileList {
   size_t count(long long t) const { return std::binary_search(keys.begin(), keys.end(), t) ? 1 : 0; }
 };
 
-void detourProbe(const RoutingGrid &g, const Usage &usage, const Prices &prices, int amount, Point a, Point b,
+inline void detourProbe(const RoutingGrid &g, const Usage &usage, const Prices &prices, int amount, Point a, Point b,
                  int margin, const TileList &tree, const std::vector<std::array<int, 3>> &mazeEdges,
                  long long mazeNs) {
   auto t0 = std::chrono::steady_clock::now();
@@ -332,7 +332,7 @@ void detourProbe(const RoutingGrid &g, const Usage &usage, const Prices &prices,
   DetourProbeStats &st = gDetourStats;
   detourProbePart6(mazeNs, t0, mazeCost, mazeFits, W, H, best, st);
 }
-void reportDetourProbe(std::ostream &os) {
+inline void reportDetourProbe(std::ostream &os) {
   const DetourProbeStats &st = gDetourStats;
   auto pct = [&](long long v) { return st.sampled ? 100.0 * static_cast<double>(v) / static_cast<double>(st.sampled) : 0.0; };
   os << std::fixed << std::setprecision(1) << "detour probe: 1 in " << gDetourProbe << ", " << st.sampled.load()
@@ -654,7 +654,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   }
 }
 
-ShiftOutcome shiftLegalPieces(const RoutingGrid &g, Usage &usage, std::vector<RoutedNet> &nets, int k, int radius) {
+inline ShiftOutcome shiftLegalPieces(const RoutingGrid &g, Usage &usage, std::vector<RoutedNet> &nets, int k, int radius) {
   ShiftOutcome out;
   const int R = std::max(0, radius);
   std::vector<char> nearH(usage.h.size(), 0), nearV(usage.v.size(), 0);

@@ -4,7 +4,7 @@
 #pragma once
 
 // PD39ROUTE_SLOW_TASKS (Part 192, trace only): opens the file the slow tier writes its tasks to.
-void RouterRun::openSlowTaskDump() {
+inline void RouterRun::openSlowTaskDump() {
   if (!slowTaskPath.empty()) { // Part 192 (trace only)
     gSlowTaskDump = std::fopen(slowTaskPath.c_str(), "w");
     if (!gSlowTaskDump) {
@@ -14,7 +14,7 @@ void RouterRun::openSlowTaskDump() {
 }
 
 // The 2D routing (or, with PD3ROUTE_LA_FROM, the reading of 2D routes), the memory trim and the region stage's work gate.
-void RouterRun::routeTwoD() {
+inline void RouterRun::routeTwoD() {
   if (!laFrom) {
     if (netTimes) { // Part 131: per-net time, by the input's net order
       gNetBase = d.nets.data();
@@ -49,7 +49,7 @@ void RouterRun::routeTwoD() {
 }
 
 /// What became of the speculative variants when path A made them unnecessary.
-static std::string variantsNotRun(const FallbackReport &fr) {
+static inline std::string variantsNotRun(const FallbackReport &fr) {
   if (fr.portfolioCancelled) { // Part 168: they were started and are cancelled rather than never run
     return "speculative variants cancelled (" + std::to_string(fr.portfolioRunning) + " still running when path A ended)";
   }
@@ -59,7 +59,7 @@ static std::string variantsNotRun(const FallbackReport &fr) {
 }
 
 /// Why the late-stage portfolio was skipped, or how its variants ran beside path A.
-static void printPortfolioRun(const FallbackReport &fr, long long aMax) {
+static inline void printPortfolioRun(const FallbackReport &fr, long long aMax) {
   if (fr.portfolioSkipped && fr.regionA.aborted) {
     std::cerr << "late-stage portfolio: path A's region stage stopped without gain (PD39ROUTE_REGION_ABORT), "
               << variantsNotRun(fr) << "\n";
@@ -76,7 +76,7 @@ static void printPortfolioRun(const FallbackReport &fr, long long aMax) {
 }
 
 /// One portfolio variant's result (Part 135).
-static void printPortfolioVariant(const FallbackReport &fr, size_t i) {
+static inline void printPortfolioVariant(const FallbackReport &fr, size_t i) {
   const auto &v = fr.portfolio[i];
   std::cerr << "late-stage portfolio: variant " << i << " (" << v.spec << "): region " << v.region.before << " -> " << v.region.after
             << " in " << v.region.roundsRun << " rounds";
@@ -91,7 +91,7 @@ static void printPortfolioVariant(const FallbackReport &fr, size_t i) {
 }
 
 /// What paths A and B each reached.
-static void printFallbackPaths(const FallbackReport &fr) {
+static inline void printFallbackPaths(const FallbackReport &fr) {
   std::cerr << "reclaim fallback: path A (standard) region " << fr.regionA.before << " -> " << fr.regionA.after
             << " (" << fr.regionA.roundsRun << " rounds, " << fr.regionA.seconds << "s";
   if (fr.regionA.fallbackFrom >= 0) { // Part 167
@@ -107,7 +107,7 @@ static void printFallbackPaths(const FallbackReport &fr) {
 }
 
 /// Which path's result was kept, and why.
-static void printFallbackChoice(const FallbackReport &fr) {
+static inline void printFallbackChoice(const FallbackReport &fr) {
   if (!fr.ranB) {
     std::cerr << "reclaim fallback: A overflow " << fr.overflowA << " wire " << fr.wireA
               << " above PD21ROUTE_FALLBACK_A_MAX -> kept A (standard); B not run\n";
@@ -121,7 +121,7 @@ static void printFallbackChoice(const FallbackReport &fr) {
 }
 
 /// The reclaim fallback's report: how the paths and the portfolio ran and which result was kept.
-void RouterRun::printFallbackReport(const FallbackReport &fr) {
+inline void RouterRun::printFallbackReport(const FallbackReport &fr) {
   if (fr.parallel) {
     std::cerr << "reclaim fallback: path B ran on a second thread (its per-round trace suppressed)\n";
   }
@@ -139,7 +139,7 @@ void RouterRun::printFallbackReport(const FallbackReport &fr) {
 }
 
 // The reclaim fallback: path A (standard) and path B (reclaim), each with region and refinement, and the pick of the better.
-void RouterRun::runReclaimFallback(RegionReport &regRep, RefineReport &refRep) {
+inline void RouterRun::runReclaimFallback(RegionReport &regRep, RefineReport &refRep) {
   FallbackReport fr = reclaimWithFallback(d, rep.nets, reclaimFb, region, refine, settings::get("VROUTE_TRACE") != nullptr,
                                           bFirst, aMax, fallbackParallel, vcapB);
   printFallbackReport(fr);
@@ -158,7 +158,7 @@ void RouterRun::runReclaimFallback(RegionReport &regRep, RefineReport &refRep) {
 }
 
 // The detour reclaim and the region stage, the 2D stages that run before refinement.
-void RouterRun::reclaimAndRegion(RegionReport &regRep) {
+inline void RouterRun::reclaimAndRegion(RegionReport &regRep) {
   // pd16route's own mechanism: the detour reclaim pass, before the region stage.
   if (!reclaimFallback) {
     if (reclaim.enabled) {
@@ -189,7 +189,7 @@ void RouterRun::reclaimAndRegion(RegionReport &regRep) {
 }
 
 // Refinement, the tree rebuild and the wirelength recovery, the 2D stages that run last.
-void RouterRun::refineRebuildWl(RefineReport &refRep) {
+inline void RouterRun::refineRebuildWl(RefineReport &refRep) {
   if (refine.enabled && !reclaimFallback) {
     refRep = refine2D(d, rep.nets, refine, settings::get("VROUTE_TRACE") != nullptr);
   }
@@ -220,7 +220,7 @@ void RouterRun::refineRebuildWl(RefineReport &refRep) {
 }
 
 // Frees the 2D-only data and runs the via negotiation (layer assignment).
-void RouterRun::assignLayers(ViaNegotiationReport &viaRep) {
+inline void RouterRun::assignLayers(ViaNegotiationReport &viaRep) {
   // pd35route (memory): layer assignment and everything after it read only
   // each net's segments and pins; its 2D charge log, spanning tree and pin
   // points are freed first.
@@ -240,7 +240,7 @@ void RouterRun::assignLayers(ViaNegotiationReport &viaRep) {
 }
 
 // Writes the solution file (the ISPD 2024 / 2025 writer reports what it added) and notes it in the stage table.
-void RouterRun::writeSolutionFile() {
+inline void RouterRun::writeSolutionFile() {
   if (g24Mode) {
     g24::SolutionReport sr = writeG24Solution(outPath, g24In, d.grid, rep.nets);
     std::cerr << (g24In.res.ppa ? "ISPD 2025 solution (DEF units): " : "ISPD 2024 solution: ") << sr.nets
@@ -273,7 +273,7 @@ void RouterRun::writeSolutionFile() {
 }
 
 // PD39ROUTE_NET_TIMES (Part 131): writes the per-net times.
-void RouterRun::writeNetTimes() {
+inline void RouterRun::writeNetTimes() {
   if (const char *path = netTimes; path && !gNetTime.empty()) { // Part 131
     std::FILE *f = std::fopen(path, "wb");
     if (!f) {
@@ -290,7 +290,7 @@ void RouterRun::writeNetTimes() {
 }
 
 // The traces that show a mechanism acted: the pin reserve, the price seed, the two-ended search.
-void RouterRun::reportTraces() {
+inline void RouterRun::reportTraces() {
   if (!gPinResH.empty()) { // Part 266 (trace): evidence the reservation acted
     std::cerr << "pin reserve: " << countTotal(gPinResReads, gPinResAny) << " wire-cost reads priced against a reserved capacity (counted per thread in blocks of 1024)\n";
   }
@@ -304,7 +304,7 @@ void RouterRun::reportTraces() {
 }
 
 // The routing rounds, refinement, piece reroutes and region-spec totals.
-void RouterRun::reportRounds(const RefineReport &refRep) {
+inline void RouterRun::reportRounds(const RefineReport &refRep) {
   std::cerr << "routed " << rep.nets.size() << " nets, " << rep.escalatedCount
             << " escalated to the slow tier\n";
   // "2D overflow" here is still the 2D-collapsed search's own convergence
@@ -354,7 +354,7 @@ void RouterRun::reportRounds(const RefineReport &refRep) {
 }
 
 // The real (wire + via) overflow the via negotiation reached.
-void RouterRun::reportVia(const ViaNegotiationReport &viaRep) {
+inline void RouterRun::reportVia(const ViaNegotiationReport &viaRep) {
   if (!twoDOnly) {
     std::cerr << "real (wire+via) overflow: " << viaRep.bestOverflow << " (best at round "
               << viaRep.bestRound << " of " << viaRep.roundsRun << " run)\n";
@@ -366,7 +366,7 @@ void RouterRun::reportVia(const ViaNegotiationReport &viaRep) {
   }
 }
 
-int RouterRun::work() {
+inline int RouterRun::work() {
   openSlowTaskDump();
   routeTwoD();
   RegionReport regRep;

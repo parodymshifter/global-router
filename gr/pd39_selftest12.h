@@ -6,7 +6,7 @@
 // Part 266: the pin-density reservation. Density counts nets per tile (two pins of one net in a tile count once);
 // an edge is reserved alpha x max(0, mean density of its two tiles - p0) tracks of (1 + spacing) units; no pins,
 // alpha 0 or p0 above every density reserve nothing; virtualCap's floor keeps a reserved edge at half its capacity.
-void testPinReserve() {
+inline void testPinReserve() {
   RoutingGrid g;
   g.nx = 3;
   g.ny = 2;
@@ -38,7 +38,7 @@ void testPinReserve() {
         "pin reserve (2024 cost): units to tracks, never below half, zero capacity and no reservation unchanged");
 }
 
-void testSkipGiant() {
+inline void testSkipGiant() {
   std::string gr = "grid 4 2 1\nvertical capacity 10\nhorizontal capacity 1\nminimum width 1\nminimum spacing 0\n"
                    "via spacing 0\n0 0 1 1\nnum net 2\n";
   gr += "giant 1 1006 1\n";
@@ -78,7 +78,7 @@ void testSkipGiant() {
 // Part 214: the stage report's score sums each layer's own-direction plane only. Both planes carry the layer's
 // capacity (as the ISPD 2024 reader fills them); with no demand anywhere the score is the idle floor w x exp(-c/2) of
 // the own-direction edges -- the old loop added the other plane's floor too (2x on an idle layer).
-void testRouterScoreOnePlane() {
+inline void testRouterScoreOnePlane() {
   Design d = parse("pd39route_selftest_onelane.gr", "grid 4 3 3\nvertical capacity 0 0 10\n"
                                                      "horizontal capacity 0 10 0\nminimum width 1 1 1\n"
                                                      "minimum spacing 0 0 0\nvia spacing 0 0 0\n0 0 10 10\n"
@@ -118,7 +118,7 @@ void testRouterScoreOnePlane() {
 
 // pd39route (Part 207): the per-net multiplier file: listed nets get their value, the rest 1; an index out of
 // range, a non-number, zero, a negative, a value above 1e6 or a trailing field is refused.
-void testTimingMultFile() {
+inline void testTimingMultFile() {
   const std::string path = "pd39route_selftest_mult.txt";
   auto write = [&](const char *text) {
     std::ofstream f(path);
@@ -301,7 +301,7 @@ template <class T0> void testTimingTreePart9(T0 &keepTree) {
 }
 
 // testTimingTree, part 10: the next statements of the test
-void testTimingTreePart10() {
+inline void testTimingTreePart10() {
   gTimingTree.um = 2.0;
   gTimingTree.kp = 0.5;
   gTimingTree.setLayers({0.9, 0.4, 0.1}, {0.2, 0.3, 0.1});
@@ -400,7 +400,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   gTimingTree.setLayers(keepR, keepC);
 }
 
-void testTimingTree() {
+inline void testTimingTree() {
   const std::string path = "pd39route_selftest_tree.txt";
   auto write = [&](const char *text) {
     std::ofstream f(path);
@@ -465,7 +465,7 @@ void testTimingTree() {
 }
 
 // Part 215: PD39ROUTE_TIMING_ROWS -- the file's rows reach the nets listed, the rest keep their class rows.
-void testTimingRowsFile() {
+inline void testTimingRowsFile() {
   const std::string path = "pd39route_selftest_rows.txt";
   auto write = [&](const char *text) {
     std::ofstream f(path);
@@ -515,7 +515,7 @@ void testTimingRowsFile() {
 }
 
 // Part 279: PD39ROUTE_LA_FIRST -- listed nets first in the file's order, the rest as they were.
-void testLaFirst() {
+inline void testLaFirst() {
   const std::string path = "pd39route_selftest_lafirst.txt";
   auto write = [&](const char *text) {
     std::ofstream f(path);
@@ -623,7 +623,7 @@ template <class T0, class T1, class T2, class T3> void testBuildNetTreeMatchesRe
   check(sawCycleFail && sawPinNode, "tree builder fixtures cover a rejected cycle and a pin that adds a node");
 }
 
-void testBuildNetTreeMatchesReference() {
+inline void testBuildNetTreeMatchesReference() {
   unsigned st = 2026;
   auto rnd = [&](int n) {
     st = st * 1103515245u + 12345u;
@@ -640,7 +640,7 @@ void testBuildNetTreeMatchesReference() {
 // 8, 7, 1, 2; the replay on 1 thread runs every task (finish = total work);
 // and the 300-box fixture under priorities still runs each position after
 // every earlier overlapping one.
-void testCriticalPathFirstDag() {
+inline void testCriticalPathFirstDag() {
   CommutingDagPlan p;
   p.n = 4;
   p.succStart = {0, 2, 3, 3, 3};
@@ -740,7 +740,7 @@ template <class T0, class T1> auto testThreadedLayerAssignmentIsExactLambdaRun(T
 }
 
 // testThreadedLayerAssignmentIsExact, part 4: the next statements of the test
-void testThreadedLayerAssignmentIsExactPart4() {
+inline void testThreadedLayerAssignmentIsExactPart4() {
   gPattern3D.passes = 2; // the 3D passes run after round 0, threaded too
   gPattern3D.mode2008 = true;
 }

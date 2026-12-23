@@ -5,14 +5,14 @@
 
 #include "selftest_check.h"
 
-Design parse(const std::string &path, const char *text) {
+inline Design parse(const std::string &path, const char *text) {
   std::ofstream out(path);
   out << text;
   out.close();
   return readGr(path);
 }
 
-bool segsConnected(const std::vector<Seg> &segs) {
+inline bool segsConnected(const std::vector<Seg> &segs) {
   std::vector<long long> nodes;
   std::vector<std::pair<long long, long long>> links;
   auto key = [&](int x, int y, int l) {

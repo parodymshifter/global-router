@@ -35,7 +35,7 @@ void forViaDemandEdges(const RoutingGrid &g, int x, int y, int z, F f) {
 
 // Charges a net's via demand (its final segments: wires, vias, pin access)
 // into ru, logging every entry in `charge` for undo.
-void chargeViaDemand(const RoutingGrid &g, RealUsage &ru, const std::vector<Seg> &segs, NetCharge *charge) {
+inline void chargeViaDemand(const RoutingGrid &g, RealUsage &ru, const std::vector<Seg> &segs, NetCharge *charge) {
   if (!gViaDemand.on) {
     return;
   }
@@ -382,7 +382,7 @@ bool readNetValues(const std::string &path, size_t nNets, const std::string &wha
 // routed solution (gr/timing_loop.py writes it), in place of the input's pin slack. One line per net:
 // "<net index in the .net's order> <slack, seconds>"; '#' lines are comments. Every net not listed
 // gets no slack (unclassed). Fails on a malformed line, an index out of range or a non-finite slack.
-bool loadSlackOverride(const std::string &path, size_t nNets, std::vector<float> &slack, std::string &err) {
+inline bool loadSlackOverride(const std::string &path, size_t nNets, std::vector<float> &slack, std::string &err) {
   slack.assign(nNets, std::numeric_limits<float>::quiet_NaN());
   return readNetValues(path, nNets, "slack", [](double) { return true; },
                        [&](size_t i, double v) { slack[i] = static_cast<float>(v); }, err);
@@ -390,7 +390,7 @@ bool loadSlackOverride(const std::string &path, size_t nNets, std::vector<float>
 // pd39route (Part 215): PD39ROUTE_TIMING_ROWS=<file> -- one line per listed net: "<net index> <v_1> ... <v_L>",
 // one value per layer, each finite and in [0, 1e6]; '#' lines are comments. Fails on a malformed line, a wrong
 // number of values, an index out of range or listed twice.
-bool loadTimingRows(const std::string &path, size_t nNets, size_t L, std::vector<int32_t> &rowOf,
+inline bool loadTimingRows(const std::string &path, size_t nNets, size_t L, std::vector<int32_t> &rowOf,
                     std::vector<double> &vals, std::string &err) {
   std::ifstream in(path);
   if (!in) {
@@ -438,7 +438,7 @@ bool loadTimingRows(const std::string &path, size_t nNets, size_t L, std::vector
 // One line per net: "<net index in the .net's order> <multiplier>"; '#' lines are comments; a net not listed
 // keeps 1. Fails on a malformed line, an index out of range, or a multiplier that is not in (0, 1e6].
 // Part 245: PD39ROUTE_POWER_MULT reads the same format through allowZero (a net that never switches pays no power term).
-bool loadTimingMult(const std::string &path, size_t nNets, std::vector<float> &mult, size_t &listed, std::string &err,
+inline bool loadTimingMult(const std::string &path, size_t nNets, std::vector<float> &mult, size_t &listed, std::string &err,
                     bool allowZero = false) {
   mult.assign(nNets, 1.0f);
   listed = 0;
@@ -630,7 +630,7 @@ template <class T0, class T1> void loadTimingTreePart1(T0 &nNets, T1 &tt) {
 }
 
 /// Reads one finite number from a timing-tree line into x; false if the token is missing or not a number.
-static bool timingTreeNumber(std::istringstream &ls, double &x) {
+static inline bool timingTreeNumber(std::istringstream &ls, double &x) {
   std::string tok;
   if (!(ls >> tok)) {
     return false;
@@ -641,7 +641,7 @@ static bool timingTreeNumber(std::istringstream &ls, double &x) {
 }
 
 /// Reads one plain non-negative decimal (at most 9 digits) from a timing-tree line into v; false if it is not one.
-static bool timingTreeIndex(std::istringstream &ls, int &v) {
+static inline bool timingTreeIndex(std::istringstream &ls, int &v) {
   std::string tok;
   if (!(ls >> tok) || tok.empty() || tok.size() > 9 || tok.find_first_not_of("0123456789") != std::string::npos) {
     return false;
@@ -655,7 +655,7 @@ template <class T0, class T1> void loadTimingTreeXPart1(T0 &nNets, T1 &tt) {
   loadTimingTreePart1(nNets, tt);
 }
 
-bool loadTimingTree(const std::string &path, size_t nNets, TimingTree &tt, std::string &err,
+inline bool loadTimingTree(const std::string &path, size_t nNets, TimingTree &tt, std::string &err,
                     const std::vector<size_t> *pinCount = nullptr) {
   std::ifstream in(path);
   if (!in) {
@@ -762,7 +762,7 @@ inline int edgeLayerOf(const RoutingGrid &g, bool h, size_t idx) {
 
 // pd36route: fills gScore.lossTable from gScore.capTable (empty when there
 // is no capacity table).
-void buildLossTable() {
+inline void buildLossTable() {
   gScore.lossTable.clear();
   if (gScore.capTable.empty()) {
     return;
@@ -799,7 +799,7 @@ inline double edgeLoss(bool h, size_t idx, long long dh) {
 }
 
 // The score over every edge either charge touches, at the current usage.
-double localScore(const RoutingGrid &g, const RealUsage &ru, const NetCharge &a, const NetCharge &b) {
+inline double localScore(const RoutingGrid &g, const RealUsage &ru, const NetCharge &a, const NetCharge &b) {
   // pd39route: the distinct edges in index order (sorted vectors, not hash
   // sets): a hash set's order differs between standard libraries, and
   // floating-point addition is not associative.
@@ -830,7 +830,7 @@ double localScore(const RoutingGrid &g, const RealUsage &ru, const NetCharge &a,
 // forward -- used both to redo a rejected reprocessing attempt's old
 // charge and to restore a net to a best-known-round snapshot at the end
 // of the negotiation loop.
-void applyCharge(RealUsage &ru, RealViaUsage &rvu, const NetCharge &c) {
+inline void applyCharge(RealUsage &ru, RealViaUsage &rvu, const NetCharge &c) {
   for (const ChargeEntry &e : c.ruH) {
     ru.h[e.idx] += e.amount;
   }

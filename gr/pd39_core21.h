@@ -296,7 +296,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
 }
 
 /// The objective the via negotiation judges a state by: the contest score when it is on, else the real wire overflow.
-static double negotiateViaAssignmentObjective(const RoutingGrid &g, const RealUsage &ru, const RealViaUsage &rvu,
+static inline double negotiateViaAssignmentObjective(const RoutingGrid &g, const RealUsage &ru, const RealViaUsage &rvu,
                                               const std::vector<int> &viaCap, const std::vector<RoutedNet> &nets) {
   return gScore.on ? routerScore(g, ru, nets)
                    : static_cast<double>(totalRealOverflow(g, ru, rvu, viaCap, /*includeVia=*/false));
@@ -327,7 +327,7 @@ void negotiateLayerRounds(LayerNegotiation &n, int patience, const HistKnobs &vi
 }
 
 /// Places every net's 2D route on the layers: round 0, then up to maxRounds rounds and the 3D pattern passes.
-ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<RoutedNet> &nets,
+inline ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<RoutedNet> &nets,
                                              int maxRounds = 60, int patience = 20,
                                              double viaWeight = 1.0,
                                              HistKnobs viaKnobs = HistKnobs(),
@@ -362,7 +362,7 @@ ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<Ro
 
 // pd33route: the .gr text written to any stream (the 2024 path converts it
 // from memory); writeSolution(path, ...) is unchanged.
-void writeSolutionTo(std::ostream &out, const RoutingGrid &g, const std::vector<RoutedNet> &nets) {
+inline void writeSolutionTo(std::ostream &out, const RoutingGrid &g, const std::vector<RoutedNet> &nets) {
   auto realX = [&](int x) { return g.llx + static_cast<long long>(x) * g.tileW; };
   auto realY = [&](int y) { return g.lly + static_cast<long long>(y) * g.tileH; };
   for (const RoutedNet &rn : nets) {
@@ -375,7 +375,7 @@ void writeSolutionTo(std::ostream &out, const RoutingGrid &g, const std::vector<
   }
 }
 
-void writeSolution(const std::string &path, const RoutingGrid &g,
+inline void writeSolution(const std::string &path, const RoutingGrid &g,
                     const std::vector<RoutedNet> &nets) {
   std::ofstream out(path);
   if (!out) {
@@ -402,7 +402,7 @@ const G24Input *g24Input = nullptr;
 // netlist into `d` (its grid already built) one net at a time -- no names
 // and no spare access points are kept; each net's chosen access points
 // (the first, or InstantGR's rule when `align`) become its Design pins.
-void readG24Streaming(const std::string &capPath, const std::string &netPath, bool align, G24Input &in,
+inline void readG24Streaming(const std::string &capPath, const std::string &netPath, bool align, G24Input &in,
                       Design &d) {
   // pd37route (Part 117): FastText readers -- the same values as the
   // iostream ones (self-test testFastReadersMatchIostream).
@@ -483,7 +483,7 @@ void readG24Streaming(const std::string &capPath, const std::string &netPath, bo
 }
 
 // pd34route: the score-aware 2D cost's per-edge data from the 2024 input.
-void buildScore2D(const g24::Resources &res, const RoutingGrid &g) {
+inline void buildScore2D(const g24::Resources &res, const RoutingGrid &g) {
   Score2D &s = gScore2D;
   s.wlH.assign(h2dCount(g), 0.0);
   s.wlV.assign(v2dCount(g), 0.0);
@@ -660,7 +660,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   }
 }
 
-g24::SolutionReport writeG24Solution(const std::string &path, const G24Input &in, const RoutingGrid &g,
+inline g24::SolutionReport writeG24Solution(const std::string &path, const G24Input &in, const RoutingGrid &g,
                                      const std::vector<RoutedNet> &nets) {
   writeG24SolutionPart1(g);
   const size_t n = in.nets.empty() ? in.nNets : in.nets.size();
@@ -687,7 +687,7 @@ g24::SolutionReport writeG24Solution(const std::string &path, const G24Input &in
 // fails, and the net takes layer assignment's greedy per-segment path, never revisited. Our router never writes an X;
 // NTHU-Route 2.0 does (newblue3: 1679 nets, and 1324 units of real overflow on edges with room on another layer).
 // A net without one is returned unchanged. Returns the number of crossings split.
-size_t splitInteriorCrossings(std::vector<Seg> &segs) {
+inline size_t splitInteriorCrossings(std::vector<Seg> &segs) {
   std::vector<size_t> hs, vs;
   for (size_t i = 0; i < segs.size(); ++i) {
     const Seg &sg = segs[i];

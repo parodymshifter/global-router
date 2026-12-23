@@ -102,13 +102,13 @@ struct OpStacks {
 // sync with the first.
 // ---------------------------------------------------------------------------
 
-size_t h2dCount(const RoutingGrid &g) {
+inline size_t h2dCount(const RoutingGrid &g) {
   return static_cast<size_t>(g.ny) * static_cast<size_t>(std::max(g.nx - 1, 0));
 }
-size_t v2dCount(const RoutingGrid &g) {
+inline size_t v2dCount(const RoutingGrid &g) {
   return static_cast<size_t>(std::max(g.ny - 1, 0)) * static_cast<size_t>(g.nx);
 }
-std::vector<int> computeCapH2d(const RoutingGrid &g) {
+inline std::vector<int> computeCapH2d(const RoutingGrid &g) {
   std::vector<int> cap(h2dCount(g), 0);
   for (int l = 0; l < g.nLayers; ++l) {
     for (int y = 0; y < g.ny; ++y) {
@@ -119,7 +119,7 @@ std::vector<int> computeCapH2d(const RoutingGrid &g) {
   }
   return cap;
 }
-std::vector<int> computeCapV2d(const RoutingGrid &g) {
+inline std::vector<int> computeCapV2d(const RoutingGrid &g) {
   std::vector<int> cap(v2dCount(g), 0);
   for (int l = 0; l < g.nLayers; ++l) {
     for (int y = 0; y + 1 < g.ny; ++y) {
@@ -163,7 +163,7 @@ struct CostSettings {
 // (never silently): what was being written, and why. Used by the three trace writers that flush as a scope ends (R4, 2026-12-17).
 // Returns whether the flush completed. `warn` false is for the self-test: the warning's text names the exception, which differs between
 // the Linux and macOS standard libraries, and CI compares the self-test's output across the two.
-static bool guardedFlush(const std::function<void()> &f, const char *what, bool warn = true) noexcept {
+static inline bool guardedFlush(const std::function<void()> &f, const char *what, bool warn = true) noexcept {
   try {
     f();
     return true;
@@ -245,7 +245,7 @@ inline double pow(double x, double y) {
 }
 } // namespace detmath
 
-double pdFactorForIter(int iter) { return 1.0 - detmath::exp(-5.0 * detmath::exp(-0.1 * iter)); }
+inline double pdFactorForIter(int iter) { return 1.0 - detmath::exp(-5.0 * detmath::exp(-0.1 * iter)); }
 
 struct Prices {
   std::vector<double> h, v;
@@ -312,7 +312,7 @@ struct Prices {
 // real round budget). Both values are still overridable via VROUTE_POWER/
 // VROUTE_THRESHOLD for further tuning; VROUTE_POWER=2.5 VROUTE_THRESHOLD=0.2
 // reproduces nv3route's own exact curve.
-double priceExponentTerm(double usage, double cap, double threshold) {
+inline double priceExponentTerm(double usage, double cap, double threshold) {
   static const double power = [] {
     const char *p = settings::get("VROUTE_POWER");
     return p ? settings::realValue("VROUTE_POWER", p) : 1.5;
@@ -325,7 +325,7 @@ double priceExponentTerm(double usage, double cap, double threshold) {
   return detmath::pow(r, power);
 }
 
-double defaultThreshold() {
+inline double defaultThreshold() {
   static const double threshold = [] {
     const char *t = settings::get("VROUTE_THRESHOLD");
     return t ? settings::realValue("VROUTE_THRESHOLD", t) : 0.05;
@@ -341,7 +341,7 @@ double defaultThreshold() {
 // zero-marginal-cost pass through a historically bad edge. `hist` is 1.0
 // (a no-op) for every edge that has never sat over capacity at a round
 // boundary, so this is exactly hroute's edgeCost when history is unused.
-double edgeCost(double lambda, double hist, int amount) { return hist * (1.0 + lambda * amount); }
+inline double edgeCost(double lambda, double hist, int amount) { return hist * (1.0 + lambda * amount); }
 
 // This file's own mechanism: NTHU-Route 2.0's edge cost
 // (Congestion.cpp, pre_evaluate_congestion_cost_all, HISTORY_COST branch):
@@ -358,13 +358,13 @@ double edgeCost(double lambda, double hist, int amount) { return hist * (1.0 + l
 // the same deterrent negotiateWire gives such an edge.
 constexpr double kPdMinShrink = 1.0 / 3.0;
 
-double pdShrink(int hist, int iter, double factor) {
+inline double pdShrink(int hist, int iter, double factor) {
   double s = 1.0 - static_cast<double>(hist - 1) /
                        (static_cast<double>(std::max(1, iter)) * (1.5 + 3.0 * factor));
   return std::max(kPdMinShrink, s);
 }
 
-double presentDemandCost(long long demand, int cap, int amount, int hist, int iter, double factor,
+inline double presentDemandCost(long long demand, int cap, int amount, int hist, int iter, double factor,
                          double wl) {
   if (cap <= 0) {
     return kForbiddenPrice;
@@ -382,7 +382,7 @@ double presentDemandCost(long long demand, int cap, int amount, int hist, int it
 
 // The WL term: NTHU sets WL_Cost = factor each iteration. PD1ROUTE_WL_FLOOR
 // (default 0 = NTHU exactly) keeps it from decaying below a floor.
-double pdWl(const Prices &pr) { return std::max(pr.pdFactor, pr.pdWlFloor); }
+inline double pdWl(const Prices &pr) { return std::max(pr.pdFactor, pr.pdWlFloor); }
 
 // The single seam every 2D wire-edge cost goes through (fast-tier layer
 // choice, both slow-tier searches).
@@ -394,7 +394,7 @@ double pdWl(const Prices &pr) { return std::max(pr.pdFactor, pr.pdWlFloor); }
 // search box can trade a full edge for length: 1e-5 * (324 * 324 tiles) ~ 1.
 // Zero or negative capacity counts as full.
 constexpr double kRefineEps = 1e-5;
-double refineCost(long long demand, int cap, int amount) {
+inline double refineCost(long long demand, int cap, int amount) {
   return (cap <= 0 || demand + amount > cap) ? 1.0 : kRefineEps;
 }
 
@@ -403,7 +403,7 @@ double refineCost(long long demand, int cap, int amount) {
 // the real capacity (rounded up), so a reduced edge is dearer, never
 // forbidden. Zero or negative capacity is returned unchanged (it stays
 // kForbiddenPrice in presentDemandCost).
-int virtualCap(int cap, int red) {
+inline int virtualCap(int cap, int red) {
   if (cap <= 0 || red <= 0) {
     return cap;
   }
@@ -418,7 +418,7 @@ int virtualCap(int cap, int red) {
 // costs on a just-full one -- one more unit of overflow, as the score sees it; larger s keeps cong^5's gradient up
 // to that much excess. The history term still multiplies it, so an edge over capacity round after round stays
 // dear. `cap` is the real capacity (overflow is scored against it); s < 0 or cap <= 0 leaves demand unchanged.
-long long overClampDemand(long long demand, int cap, double slack) {
+inline long long overClampDemand(long long demand, int cap, double slack) {
   if (slack < 0 || cap <= 0) {
     return demand;
   }
@@ -438,7 +438,7 @@ struct Score2D {
 };
 Score2D gScore2D;
 
-double score2dMarginal(double C, int n, double w, long long D, int amount) {
+inline double score2dMarginal(double C, int n, double w, long long D, int amount) {
   if (n <= 0) {
     // every layer blocked: the evaluator's zero-capacity loss, exp(0.75 x 2d)
     double a = detmath::exp(std::min(700.0, 0.75 * static_cast<double>(D + amount)));
@@ -450,7 +450,7 @@ double score2dMarginal(double C, int n, double w, long long D, int amount) {
   return std::min(kForbiddenPrice, n * w * (detmath::exp(std::min(700.0, after)) - detmath::exp(std::min(700.0, before))));
 }
 
-double score2dCost(double wl, double C, int n, double w, long long D, int amount, int hist) {
+inline double score2dCost(double wl, double C, int n, double w, long long D, int amount, int hist) {
   return std::min(kForbiddenPrice, wl + (gScore2D.hist ? hist : 1) * score2dMarginal(C, n, w, D, amount));
 }
 
@@ -469,7 +469,7 @@ std::vector<float> gSeedH, gSeedV; // empty: off
 // ripping it up: round 0's blanket reroute took newblue1's 22 to 5388 (2026-11-15).
 bool gRegionRound0Over = false;
 double gSeedScale = 1.0;
-bool loadPriceSeed(const std::string &path, const RoutingGrid &g, std::vector<float> &h, std::vector<float> &v,
+inline bool loadPriceSeed(const std::string &path, const RoutingGrid &g, std::vector<float> &h, std::vector<float> &v,
                    size_t &listed, std::string &err) {
   std::ifstream in(path);
   if (!in) {
@@ -548,14 +548,14 @@ thread_local unsigned gPinResLocal = 0;
 double gPinResUnit = 2; // capacity units per track the reservation was counted in (1 + spacing of layer 1)
 // The 2024 / 2025 score-aware cost counts capacity C in tracks; `red` is in units of gPinResUnit per track. Never below
 // half of C (virtualCap's rule); zero capacity stays zero.
-double pinResCapTracks(double C, int red, double unit) {
+inline double pinResCapTracks(double C, int red, double unit) {
   if (red <= 0 || !(C > 0)) {
     return C;
   }
   return std::max(C - static_cast<double>(red) / unit, 0.5 * C);
 }
 // Fills h / v (2D edges) from the nets' pins; returns the number of edges with a reservation. maxRed: the largest.
-size_t buildPinReserve(const RoutingGrid &g, const std::vector<Net> &nets, double alpha, double p0,
+inline size_t buildPinReserve(const RoutingGrid &g, const std::vector<Net> &nets, double alpha, double p0,
                        std::vector<int> &h, std::vector<int> &v, int &maxRed) {
   const size_t nx = static_cast<size_t>(std::max(0, g.nx)), ny = static_cast<size_t>(std::max(0, g.ny));
   std::vector<int> dens(nx * ny, 0);
@@ -608,7 +608,7 @@ size_t buildPinReserve(const RoutingGrid &g, const std::vector<Net> &nets, doubl
 // bigblue4 to 136 against our 196 (2026-11-16). The ids of the dropped nets: a PD3ROUTE_LA_FROM route that still holds
 // them has those blocks skipped.
 std::set<long long> gSkippedIds;
-size_t dropGiantNets(Design &d, std::set<long long> &ids) {
+inline size_t dropGiantNets(Design &d, std::set<long long> &ids) {
   ids.clear();
   for (const Net &n : d.nets) {
     if (n.pins.size() > kGiantNetPins) {
@@ -703,9 +703,9 @@ template <bool kH> GR_INLINE inline double wireCost(const Prices &pr, size_t e, 
 }
 
 /// wireCost of horizontal edge e.
-double wireCostH(const Prices &pr, size_t e, int amount) { return wireCost<true>(pr, e, amount); }
+inline double wireCostH(const Prices &pr, size_t e, int amount) { return wireCost<true>(pr, e, amount); }
 /// wireCost of vertical edge e.
-double wireCostV(const Prices &pr, size_t e, int amount) { return wireCost<false>(pr, e, amount); }
+inline double wireCostV(const Prices &pr, size_t e, int amount) { return wireCost<false>(pr, e, amount); }
 
 // A* multiplies its Manhattan heuristic by a lower bound on any one edge's
 // cost, which keeps it admissible and consistent. kLambda: every edge costs
@@ -715,7 +715,7 @@ double wireCostV(const Prices &pr, size_t e, int amount) { return wireCost<false
 // kForbiddenPrice >= wl, so the WL term. It decays toward 0 as the factor
 // does, and A* degrades toward plain Dijkstra with it -- the runtime price
 // of NTHU's schedule, measured rather than assumed away.
-double heuristicScale(const Prices &pr) {
+inline double heuristicScale(const Prices &pr) {
   if (pr.heuristicScaleOverride >= 0.0) {
     return pr.heuristicScaleOverride;
   }
@@ -728,7 +728,7 @@ double heuristicScale(const Prices &pr) {
   return pr.model == CostModel::kLambda ? 1.0 : pdWl(pr);
 }
 
-void configureCostModel(Prices &pr, const Usage &u, const CostSettings &cs) {
+inline void configureCostModel(Prices &pr, const Usage &u, const CostSettings &cs) {
   pr.model = cs.model;
   pr.pdWlFloor = cs.wlFloor;
   if (cs.model == CostModel::kPresentDemand) {
@@ -749,7 +749,7 @@ void configureCostModel(Prices &pr, const Usage &u, const CostSettings &cs) {
 // lambda moves by alpha x its relative excess, (usage - capacity) / capacity, and never below 0: it grows
 // while the edge stays over capacity and gives the price back once nets leave it (unlike the history
 // term, which only grows). LMgr reached zero on newblue1 with multipliers (BEST_RESULTS_PLAN.md B3).
-void advanceLagrange(std::vector<double> &lam, const std::vector<int> &use, const std::vector<int> &cap,
+inline void advanceLagrange(std::vector<double> &lam, const std::vector<int> &use, const std::vector<int> &cap,
                      double alpha) {
   for (size_t i = 0; i < lam.size(); ++i) {
     const double excess = static_cast<double>(use[i] - cap[i]) / static_cast<double>(std::max(1, cap[i]));
@@ -757,7 +757,7 @@ void advanceLagrange(std::vector<double> &lam, const std::vector<int> &use, cons
   }
 }
 
-void advancePresentDemand(Prices &pr, const Usage &u) {
+inline void advancePresentDemand(Prices &pr, const Usage &u) {
   if (pr.model != CostModel::kPresentDemand) {
     return;
   }
@@ -778,7 +778,7 @@ void advancePresentDemand(Prices &pr, const Usage &u) {
 // Parses PD1ROUTE_COST (pd | lambda; unset = pd) and PD1ROUTE_WL_FLOOR (a
 // finite number >= 0; unset = 0). Fails loudly on anything else.
 // pd39route (Part 133): "a,b,c" -> {a, b, c}; every entry a finite number.
-bool parseDoubleList(const char *v, std::vector<double> &out) {
+inline bool parseDoubleList(const char *v, std::vector<double> &out) {
   out.clear();
   if (!v || !*v) {
     return false;
@@ -801,7 +801,7 @@ bool parseDoubleList(const char *v, std::vector<double> &out) {
   }
 }
 
-bool parseCostSettings(const char *model, const char *floor, CostSettings &out, std::string &err) {
+inline bool parseCostSettings(const char *model, const char *floor, CostSettings &out, std::string &err) {
   CostSettings c;
   c.model = CostModel::kPresentDemand;
   if (model) {
@@ -946,7 +946,7 @@ template <bool kH> void updateHistoryDir(Prices &pr, const Usage &u, const HistG
   }
 }
 
-void updateHistory(const RoutingGrid &, Prices &pr, const Usage &u, double histStep,
+inline void updateHistory(const RoutingGrid &, Prices &pr, const Usage &u, double histStep,
                     HistMode mode, double histFactor, int streakThreshold = 1,
                     bool scaleByOverflow = false, bool relaxEnabled = true,
                     double ratioExponent = 1.0, double exponentEscalation = 0.0) {
@@ -984,6 +984,6 @@ struct LayerPlan {
 // actually solves, deliberately deferred).
 // ---------------------------------------------------------------------------
 
-int manhattan(const Point &a, const Point &b) {
+inline int manhattan(const Point &a, const Point &b) {
   return std::abs(a.x - b.x) + std::abs(a.y - b.y);
 }

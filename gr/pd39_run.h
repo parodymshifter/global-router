@@ -25,7 +25,7 @@
 // ---------------------------------------------------------------------------
 
 // Why an input path cannot be read ("" if it can).
-std::string inputProblem(const std::string &path) {
+inline std::string inputProblem(const std::string &path) {
   struct stat st;
   if (path.empty()) {
     return "the name is empty";
@@ -45,7 +45,7 @@ std::string inputProblem(const std::string &path) {
 
 // Why an output path cannot be written ("" if it can): its folder must exist and be writable, and the path must not be
 // a folder or a file that cannot be written. Nothing is created.
-std::string outputProblem(const std::string &path) {
+inline std::string outputProblem(const std::string &path) {
   struct stat st;
   if (path.empty()) {
     return "the name is empty";
@@ -74,7 +74,7 @@ std::string outputProblem(const std::string &path) {
 }
 
 // Why a folder cannot be written into ("" if it can).
-std::string folderProblem(const std::string &path) {
+inline std::string folderProblem(const std::string &path) {
   struct stat st;
   if (path.empty()) {
     return "the name is empty";
@@ -92,7 +92,7 @@ std::string folderProblem(const std::string &path) {
 }
 
 // The same file, by its resolved path (false when either cannot be resolved).
-bool sameFile(const std::string &a, const std::string &b) {
+inline bool sameFile(const std::string &a, const std::string &b) {
   char *ra = realpath(a.c_str(), nullptr), *rb = realpath(b.c_str(), nullptr);
   const bool same = ra && rb && std::strcmp(ra, rb) == 0;
   std::free(ra);
@@ -269,7 +269,7 @@ struct RouterRun {
   int work();
 };
 
-void RouterRun::commandLine(int argc, char **argv) {
+inline void RouterRun::commandLine(int argc, char **argv) {
   if (argc > 0 && argv[0]) {
     prog = argv[0];
   }
@@ -325,7 +325,7 @@ void RouterRun::commandLine(int argc, char **argv) {
 #include "pd39_run_settings2.h"
 #include "pd39_run_settings3.h"
 
-void RouterRun::readSettings() {
+inline void RouterRun::readSettings() {
   readSettingsGroup1();
   readSettingsGroup2();
   readSettingsGroup3();
@@ -344,7 +344,7 @@ void RouterRun::readSettings() {
 
 // Every problem found before the work, numbered, each in full (a reader's report keeps its own lines); exit status 2
 // for a command line that names no run, 1 otherwise. Nothing was routed and no solution written.
-int RouterRun::report() const {
+inline int RouterRun::report() const {
   std::vector<std::string> seen; // a setting checked twice (before and with the design) is reported once
   for (const std::string &p : problems) {
     if (std::find(seen.begin(), seen.end(), p) == seen.end()) {
@@ -375,7 +375,7 @@ int RouterRun::report() const {
   return commandLineOk ? 1 : 2;
 }
 
-int RouterRun::run(int argc, char **argv) {
+inline int RouterRun::run(int argc, char **argv) {
   gr_io::failThrows() = true; // until the work starts, a problem is recorded, not the end of the program
   // what the settings and the readers print about themselves is held back: shown as before if the run goes on, left
   // out of the problem report if it stops

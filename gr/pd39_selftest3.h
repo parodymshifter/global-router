@@ -44,7 +44,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> 
         "shared stack -- not 8, and no layer-pair double-charged");
 }
 
-void testSharedViaStackReplacesOvercountedPairwiseChains() {
+inline void testSharedViaStackReplacesOvercountedPairwiseChains() {
   Design d = parse("fr7route_selftest_branch.gr", kThreeWayBranchGr);
   RealLayerPlan lp(d.grid);
   RealUsage ru(d.grid);
@@ -131,7 +131,7 @@ void testSharedViaStackReplacesOvercountedPairwiseChains() {
 // Tree reconstruction correctly splits a mid-span MSMV-style attachment
 // -- the same fixture shape as fr5route's own decisive via-stitching
 // regression test, now at the tree-reconstruction level.
-void testTreeReconstructionSplitsAMidSpanAttachment() {
+inline void testTreeReconstructionSplitsAMidSpanAttachment() {
   std::vector<Seg> segs = {
       {0, 5, 0, 10, 5, 0}, // an already-committed leg, x=0..10 at y=5
       {5, 5, 0, 5, 8, 0},  // a new leg attaching mid-span at (5,5)
@@ -150,7 +150,7 @@ void testTreeReconstructionSplitsAMidSpanAttachment() {
 // mid-span splitting needed since every leg's own endpoint already
 // coincides with the hub) -- edges == nodes-1, connected, no cycle, the
 // same convention every prior generation's own tests already use.
-void testTreeReconstructionIsAlwaysAValidTree() {
+inline void testTreeReconstructionIsAlwaysAValidTree() {
   std::vector<Seg> segs = {
       {0, 3, 0, 2, 3, 0}, // A - hub
       {2, 3, 0, 4, 3, 0}, // hub - B
@@ -172,7 +172,7 @@ void testTreeReconstructionIsAlwaysAValidTree() {
 // pipeline, and its own via is now charged into RealViaUsage --
 // previously (fr5route) entirely free. Reuses fr5route's own decisive
 // pin-layer-mismatch fixture.
-void testPinAccessViaIsChargedIntoRealViaUsage() {
+inline void testPinAccessViaIsChargedIntoRealViaUsage() {
   Design d = parse("fr6route_selftest_pinlayer.gr", kPinLayerMismatchGr);
   RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
   check(rep.nets.size() == 1, "netPin produced a route");
@@ -222,7 +222,7 @@ void testPinAccessViaIsChargedIntoRealViaUsage() {
 // greedy-plus-stitching behavior, segment for segment -- the same
 // "toggle reproduces the parent" pattern every mechanism in this
 // project uses.
-void testViaAwareOffReproducesFr5routesExactBehavior() {
+inline void testViaAwareOffReproducesFr5routesExactBehavior() {
   Design dOff = parse("fr6route_selftest_viaoff.gr", kTwoLayerBidirGr);
   setenv("NV2ROUTE_VIA_AWARE", "0", 1);
   RunReport repOff = route(dOff, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
@@ -273,7 +273,7 @@ void testViaAwareOffReproducesFr5routesExactBehavior() {
 // charge, recommit with unchanged inputs -- ru/rvu must return to their
 // pre-commit all-zero state after the undo, and to byte-identical usage
 // after the redo, or some increment somewhere was never logged.
-void testChargeLogRoundTripIsExact() {
+inline void testChargeLogRoundTripIsExact() {
   Design d = parse("nv1route_selftest_chargelog.gr", kPinLayerMismatchGr);
   RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
   check(rep.nets.size() == 1, "netPin produced a route (sanity)");
@@ -469,7 +469,7 @@ template <class T0, class T1, class T2, class T3, class T4> void testNegotiation
   testNegotiationReducesViaOverflowASinglePassCannotFixTailPart3(viaIdx, rvu, runOne, flips2);
 }
 
-void testNegotiationReducesViaOverflowASinglePassCannotFix() {
+inline void testNegotiationReducesViaOverflowASinglePassCannotFix() {
   Design d = parse("nv1route_selftest_contention.gr", kFiveWayViaContentionGr);
   RealLayerPlan lp(d.grid);
   std::vector<int> viaCap = viaCapacityPerLayerPair(d.grid);
@@ -496,7 +496,7 @@ void testNegotiationReducesViaOverflowASinglePassCannotFix() {
 // testRelaxationUndoesExactlyOneStepPerCleanRound), applied to
 // updateViaHistory/ViaPrices instead of updateHistory/Prices -- same
 // mechanism, new domain, so the same decisive tests apply verbatim.
-void testViaHistoryRelaxDisabledReproducesPermanentBehavior() {
+inline void testViaHistoryRelaxDisabledReproducesPermanentBehavior() {
   Design d = parse("nv1route_selftest_viahist_permanent.gr", kModerateViaGr);
   ViaPrices vp(d.grid);
   std::vector<int> viaCap = viaCapacityPerLayerPair(d.grid);
@@ -520,7 +520,7 @@ void testViaHistoryRelaxDisabledReproducesPermanentBehavior() {
         "switched off back to, same as the 2D stage's own history term");
 }
 
-void testViaHistoryRelaxationUndoesExactlyOneStepPerCleanRound() {
+inline void testViaHistoryRelaxationUndoesExactlyOneStepPerCleanRound() {
   Design d = parse("nv1route_selftest_viahist_relax.gr", kModerateViaGr);
   ViaPrices vp(d.grid);
   std::vector<int> viaCap = viaCapacityPerLayerPair(d.grid);
@@ -552,7 +552,7 @@ void testViaHistoryRelaxationUndoesExactlyOneStepPerCleanRound() {
 // union of both resources, and after undo(new)+apply(old) -- exactly what
 // negotiateViaAssignment's own revert branch does -- both resources must
 // be back to their exact pre-attempt usage.
-void testSupervisedRevertPrimitivesDetectAndUndoAWorseningMove() {
+inline void testSupervisedRevertPrimitivesDetectAndUndoAWorseningMove() {
   Design d = parse("nv1route_selftest_revert.gr", kModerateViaGr);
   std::vector<int> viaCap = viaCapacityPerLayerPair(d.grid); // [3]
   RealUsage ru(d.grid);
@@ -626,7 +626,7 @@ netDummy 0 2 1
 // way to fix, regardless of net processing order. Direct counterpart to
 // nv1route's own testNegotiationReducesViaOverflowASinglePassCannotFix,
 // same structure, wire domain instead of via.
-void testWireHistoryFixesRealOverflowASinglePassCannotFix() {
+inline void testWireHistoryFixesRealOverflowASinglePassCannotFix() {
   Design d = parse("nv2route_selftest_contention.gr", kWireContentionGr);
   RealLayerPlan lp(d.grid);
   RealViaUsage rvu(d.grid);                             // unused: no via in this fixture
@@ -702,7 +702,7 @@ void testWireHistoryFixesRealOverflowASinglePassCannotFix() {
 // Direct ports of nv1route's own two decisive via-history relaxation
 // tests, applied to updateWireHistory/WirePrices instead of
 // updateViaHistory/ViaPrices -- same mechanism, new domain.
-void testWireHistoryRelaxDisabledReproducesPermanentBehavior() {
+inline void testWireHistoryRelaxDisabledReproducesPermanentBehavior() {
   Design d = parse("nv2route_selftest_wirehist_permanent.gr", kModerateViaGr);
   WirePrices wp(d.grid);
   size_t idx = d.grid.hIndex(0, 0, 0);
@@ -725,7 +725,7 @@ void testWireHistoryRelaxDisabledReproducesPermanentBehavior() {
         "switched off back to, same as historyVia's own relax test");
 }
 
-void testWireHistoryRelaxationUndoesExactlyOneStepPerCleanRound() {
+inline void testWireHistoryRelaxationUndoesExactlyOneStepPerCleanRound() {
   Design d = parse("nv2route_selftest_wirehist_relax.gr", kModerateViaGr);
   WirePrices wp(d.grid);
   size_t idx = d.grid.hIndex(0, 0, 0);
@@ -800,7 +800,7 @@ net4 4 2 1
 // this test's own job is only to prove the mechanism is *not inert*, so it
 // looks at the first round's own decisive effect rather than long-run
 // convergence, which the real-benchmark run is what actually settles.)
-void testWireAwareOffReproducesNv1routesLimitAndIsNotADeadFlag() {
+inline void testWireAwareOffReproducesNv1routesLimitAndIsNotADeadFlag() {
   Design dOff = parse("nv2route_selftest_wireoff.gr", kFiveNetWireContentionGr);
   setenv("NV2ROUTE_WIRE_AWARE", "0", 1);
   RunReport repOff = route(dOff, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
@@ -859,7 +859,7 @@ void testWireAwareOffReproducesNv1routesLimitAndIsNotADeadFlag() {
 // a real overflow of 1, permanently, unless something reroutes. The
 // untested alternate corner (vertical along x=0 from y=0 to 1, then
 // horizontal along y=1 from x=0 to 3) shares no edge with blocker at all.
-void testGiantNetJoinsFastTierAndEscapesAPermanentlyCongestedCorner() {
+inline void testGiantNetJoinsFastTierAndEscapesAPermanentlyCongestedCorner() {
   std::string gr = "grid 4 2 1\n"
                     "vertical capacity 10\n"
                     "horizontal capacity 1\n"

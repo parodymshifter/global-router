@@ -86,7 +86,7 @@ template <class T0, class T1, class T2> void readRouteAs2DPart4(T0 &nets, T1 &cr
   }
 }
 
-std::vector<RoutedNet> readRouteAs2D(const Design &d, const std::string &path) {
+inline std::vector<RoutedNet> readRouteAs2D(const Design &d, const std::string &path) {
   std::ifstream in(path);
   readRouteAs2DPart1(path, in);
   const RoutingGrid &g = d.grid;

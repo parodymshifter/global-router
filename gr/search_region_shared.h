@@ -41,7 +41,7 @@ struct DijkstraResult {
 };
 
 /// The last index of the straight one-layer run of `path` that starts at index i and goes on through i + 1.
-size_t straightRunEnd(const std::vector<PathNode> &path, size_t i) {
+inline size_t straightRunEnd(const std::vector<PathNode> &path, size_t i) {
   const PathNode &a = path[i];
   const bool horizontal = a.y == path[i + 1].y;
   size_t j = i + 1;

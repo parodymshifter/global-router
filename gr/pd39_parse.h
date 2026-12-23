@@ -4,7 +4,7 @@
 #pragma once
 
 /// Reads "0" or "1".
-bool parseFlag01(const char *v, const char *name, bool &out, std::string &err) {
+inline bool parseFlag01(const char *v, const char *name, bool &out, std::string &err) {
   if (!v) {
     return true;
   }
@@ -18,7 +18,7 @@ bool parseFlag01(const char *v, const char *name, bool &out, std::string &err) {
 }
 
 /// Reads an integer in [lo, hi]; `range` is how the message states the values allowed.
-bool parseBounded(const char *v, const char *name, long lo, long hi, const std::string &range, int &out,
+inline bool parseBounded(const char *v, const char *name, long lo, long hi, const std::string &range, int &out,
                   std::string &err) {
   if (!v) {
     return true;
@@ -34,7 +34,7 @@ bool parseBounded(const char *v, const char *name, long lo, long hi, const std::
 }
 
 /// Reads an integer of at least lo (and at most 1000000).
-bool parseAtLeast(const char *v, const char *name, int lo, int &out, std::string &err) {
+inline bool parseAtLeast(const char *v, const char *name, int lo, int &out, std::string &err) {
   return parseBounded(v, name, lo, 1000000, ">= " + std::to_string(lo), out, err);
 }
 

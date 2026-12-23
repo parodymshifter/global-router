@@ -15,7 +15,7 @@ struct Leg {
 };
 using Candidate = std::vector<Leg>;
 
-std::vector<int> jogPositions(int lo, int hi) {
+inline std::vector<int> jogPositions(int lo, int hi) {
   std::vector<int> out;
   int span = hi - lo;
   if (span < 2) {
@@ -32,7 +32,7 @@ std::vector<int> jogPositions(int lo, int hi) {
   return out;
 }
 
-std::vector<Candidate> generateCandidates(Point p1, Point p2) {
+inline std::vector<Candidate> generateCandidates(Point p1, Point p2) {
   std::vector<Candidate> out;
   int xa = std::min(p1.x, p2.x), xb = std::max(p1.x, p2.x);
   int ya = std::min(p1.y, p2.y), yb = std::max(p1.y, p2.y);

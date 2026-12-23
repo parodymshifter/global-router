@@ -11,7 +11,7 @@
 // measured can only have come from the real Hanan-grid DP.
 // ---------------------------------------------------------------------------
 
-void testExactSteinerBeatsBothPlainMstAndCheapPassOnADegreeThreeHub() {
+inline void testExactSteinerBeatsBothPlainMstAndCheapPassOnADegreeThreeHub() {
   // A=(0,3), B=(4,3), C=(2,6), D=(2,0) -- shifted to non-negative
   // coordinates from the hand-derived diamond (0,0),(4,0),(2,3),(2,-3).
   std::vector<Point> pts = {{0, 3}, {4, 3}, {2, 6}, {2, 0}};
@@ -61,7 +61,7 @@ void testExactSteinerBeatsBothPlainMstAndCheapPassOnADegreeThreeHub() {
         "the exact solve's own output is a valid tree (edges = points-1)");
 }
 
-void testExactSteinerMatchesHandVerifiedOptimaOnSmallFixtures() {
+inline void testExactSteinerMatchesHandVerifiedOptimaOnSmallFixtures() {
   // Case 1: three collinear points -- the plain MST is already optimal
   // (no Steiner point can beat a straight line), matching the same
   // fixture steinerizeTree's own no-op test uses.
@@ -100,7 +100,7 @@ void testExactSteinerMatchesHandVerifiedOptimaOnSmallFixtures() {
         "point exactly");
 }
 
-void testExactSteinerOutputIsAlwaysAValidTree() {
+inline void testExactSteinerOutputIsAlwaysAValidTree() {
   std::vector<Point> pts = {{0, 0}, {10, 0}, {5, 10}, {5, 20}, {20, 0}, {15, 15}};
   SteinerResult sr = exactSteinerTree(pts);
 
@@ -140,7 +140,7 @@ netNine 0 9 1
 // fallback, not the exact path silently running anyway (which it is
 // mathematically capable of; the cap is a runtime/complexity choice, not
 // a correctness limit -- see the file header).
-void testDegreeCapGatingExercisesFr3sFallbackExactly() {
+inline void testDegreeCapGatingExercisesFr3sFallbackExactly() {
   Design d = parse("fr4route_selftest_ninepin.gr", kNinePinGr);
   RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
   check(rep.nets.size() == 1, "netNine produced a route");
@@ -173,7 +173,7 @@ void testDegreeCapGatingExercisesFr3sFallbackExactly() {
 // at its default of enabled) must fall back to fr3route's cheap pass, not
 // all the way down to fr1route's plain MST -- a distinct check from
 // testDisablingSteinerizeReproducesPlainMstTopology, which disables both.
-void testDisablingExactSteinerAloneFallsBackToCheapPassNotPlainMst() {
+inline void testDisablingExactSteinerAloneFallsBackToCheapPassNotPlainMst() {
   Design d = parse("fr4route_selftest_exactoff.gr", kHubGr);
   RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0,
                          /*streakThreshold=*/1, /*scaleByOverflow=*/false,
@@ -223,7 +223,7 @@ netHubB 1 4 1
 // above) routed through the real production pipeline. Both mechanisms
 // disabled reproduces the plain MST's 14 per net (28 total); the exact
 // solve enabled (default) reaches 10 per net (20 total).
-void testEndToEndExactSteinerizationReducesRealChargedWirelength() {
+inline void testEndToEndExactSteinerizationReducesRealChargedWirelength() {
   Design dWith = parse("fr4route_selftest_e2e_with.gr", kTwoHubsGr);
   RunReport withExact = route(dWith, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
   check(withExact.bestOverflow == 0, "both hub nets are uncongested (sanity)");
@@ -260,7 +260,7 @@ netTwo 0 2 1
 // 2-pin nets and already-optimal (collinear) small nets must come back
 // untouched by the exact solve, the same "strictly better only" gate
 // fr3route's own cheap pass already proves for itself.
-void testTwoPinAndAlreadyOptimalNetsAreUntouchedByTheExactSolve() {
+inline void testTwoPinAndAlreadyOptimalNetsAreUntouchedByTheExactSolve() {
   Design d2 = parse("fr4route_selftest_twopin.gr", kTwoPinGr);
   RunReport rep2 = route(d2, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
   check(rep2.nets.size() == 1, "netTwo produced a route");
@@ -307,7 +307,7 @@ netB 1 2 1
 // solve (capacity 1+1=2) converges both onto it with 0 overflow, but the
 // real per-layer capacity (1 each) forces the second net's segment onto
 // the other real layer once the first has committed.
-void testCapacityAwareLayerChoiceReactsToRealUsageNotJustPreference() {
+inline void testCapacityAwareLayerChoiceReactsToRealUsageNotJustPreference() {
   Design d = parse("fr5route_selftest_capaware.gr", kTwoLayerBidirGr);
   RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
   check(rep.nets.size() == 2, "both nets produced a route");
@@ -369,7 +369,7 @@ netL 0 2 1
 0
 )";
 
-void testDirectionPreferenceIsNeverViolated() {
+inline void testDirectionPreferenceIsNeverViolated() {
   Design d = parse("fr5route_selftest_direction.gr", kDirectionPreferenceGr);
   RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
   check(rep.nets.size() == 1, "netL produced a route");
@@ -399,7 +399,7 @@ void testDirectionPreferenceIsNeverViolated() {
 // different real layers (0, 2, 4) by construction (not derived from real
 // routing -- isolating this mechanism from assignSegmentLayer's own
 // choices, which the two tests above already cover).
-void testViaStitchingConnectsAThreeWayLayerMismatch() {
+inline void testViaStitchingConnectsAThreeWayLayerMismatch() {
   RoutedNet rn;
   rn.segs = {
       {0, 5, 0, 5, 5, 0},  // layer 0, from (0,5) to the hub
@@ -441,7 +441,7 @@ void testViaStitchingConnectsAThreeWayLayerMismatch() {
 // reproduces exactly that shape: a long already-committed leg, and a
 // second leg attaching at a point strictly inside the first leg's own
 // span (not one of its two declared endpoints), on a different layer.
-void testViaStitchingCatchesMidSpanMsmvAttachmentNotJustEndpoints() {
+inline void testViaStitchingCatchesMidSpanMsmvAttachmentNotJustEndpoints() {
   RoutedNet rn;
   rn.segs = {
       {0, 5, 0, 10, 5, 0}, // an already-committed wire, layer 0, x=0..10
@@ -480,7 +480,7 @@ netLong 0 2 1
 // it emits" warning describes, applied here to per-leg real-layer
 // charging. Calls assignSegmentLayer directly, bypassing route()
 // entirely, so the only thing under test is the charging loop itself.
-void testMultiTileSegmentChargesEveryUnitEdgeNotJustOnce() {
+inline void testMultiTileSegmentChargesEveryUnitEdgeNotJustOnce() {
   Design d = parse("fr5route_selftest_longedge.gr", kLongEdgeGr);
   RealLayerPlan lp(d.grid);
   RealUsage ru(d.grid);
@@ -506,7 +506,7 @@ void testMultiTileSegmentChargesEveryUnitEdgeNotJustOnce() {
 // wire leg with two degenerate ones (matching the exact shape found in
 // fr4route's own real adaptec1 output, net n7807) confirms only the
 // degenerate ones are removed.
-void testDegenerateZeroLengthSegmentsAreDropped() {
+inline void testDegenerateZeroLengthSegmentsAreDropped() {
   RoutedNet rn;
   rn.segs = {
       {0, 0, 0, 10, 0, 0},  // a real wire leg
@@ -527,7 +527,7 @@ void testDegenerateZeroLengthSegmentsAreDropped() {
 // reuses kTwoLayerBidirGr so the two branches genuinely differ (a
 // single-layer fixture would make both branches look identical and prove
 // nothing).
-void testTwodOnlyReproducesFr4routesExactSingleLayerOutput() {
+inline void testTwodOnlyReproducesFr4routesExactSingleLayerOutput() {
   Design dWith = parse("fr5route_selftest_twod_with.gr", kTwoLayerBidirGr);
   RunReport repWith = route(dWith, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
   // FR1ROUTE_TWOD_ONLY=1 means main() skips negotiateViaAssignment() entirely.
@@ -581,7 +581,7 @@ netPin 0 2 1
 // mode where a pin's own declared layer is never naturally reached.
 // gr_verify's own connectivity check (matching eval2008.pl) is reproduced
 // directly here: the route must touch each pin's exact (x, y, layer).
-void testPinAccessLayerIsAlwaysReached() {
+inline void testPinAccessLayerIsAlwaysReached() {
   Design d = parse("fr5route_selftest_pinlayer.gr", kPinLayerMismatchGr);
   RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
   check(rep.nets.size() == 1, "netPin produced a route");
@@ -639,7 +639,7 @@ netC 2 2 1
 // (self-tests here are pure in-process checks; the real external-tool
 // cross-check is part of this file's own real-benchmark verification,
 // not --selftest).
-void testEndToEndRoutingAndLayerAssignmentProducesAConnectedThreeDResult() {
+inline void testEndToEndRoutingAndLayerAssignmentProducesAConnectedThreeDResult() {
   Design d = parse("fr5route_selftest_e2e.gr", kMultiNetMultiLayerGr);
   RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
   check(rep.nets.size() == 3, "all three nets produced a route");
@@ -679,7 +679,7 @@ netAB 0 2 1
 // cheapest layer in isolation is 0 and B's is 1 (a moderate margin), but
 // the via site at (5,0) is tight enough (capacity 1, via spacing 10 on a
 // 10x10 tile) that its cost dominates the wire-cost margin.
-void testJointDPAvoidsAnAvoidableViaGreedyWouldCreate() {
+inline void testJointDPAvoidsAnAvoidableViaGreedyWouldCreate() {
   Design d = parse("fr6route_selftest_dpvia.gr", kTightViaGr);
   RealLayerPlan lp(d.grid);
   RealViaUsage rvu(d.grid);
@@ -740,7 +740,7 @@ void testJointDPAvoidsAnAvoidableViaGreedyWouldCreate() {
 // DP behave like the old independent-greedy path (mismatch, since the
 // via cost that used to deter it is now negligible), not like the
 // default weight=1.0 case (match).
-void testViaWeightKnobHasRealEffect() {
+inline void testViaWeightKnobHasRealEffect() {
   Design d = parse("fr6route_selftest_viaweight.gr", kTightViaGr);
   RealLayerPlan lp(d.grid);
   RealViaUsage rvu(d.grid);
@@ -790,7 +790,7 @@ netAB 0 2 1
 0
 )";
 
-void testViaCapacityIsChargedAndInfluencesLaterDecisions() {
+inline void testViaCapacityIsChargedAndInfluencesLaterDecisions() {
   Design d = parse("fr6route_selftest_viacap.gr", kModerateViaGr);
   RealLayerPlan lp(d.grid);
   RealViaUsage rvu(d.grid);

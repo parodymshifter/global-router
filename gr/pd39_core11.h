@@ -9,7 +9,7 @@
 // on measured task times -- `threads` workers, each idle one taking the best
 // ready position under `order` -- so schedules can be compared free of the
 // machine's other load. Returns the simulated finish time.
-double simulateDagSchedule(const CommutingDagPlan &plan, const std::vector<float> &taskTime, int threads,
+inline double simulateDagSchedule(const CommutingDagPlan &plan, const std::vector<float> &taskTime, int threads,
                            const DagReadyOrder &order, std::vector<double> *busyTime = nullptr) {
   const size_t n = plan.n;
   std::vector<uint32_t> waiting(plan.indeg.begin(), plan.indeg.end());
@@ -52,7 +52,7 @@ double simulateDagSchedule(const CommutingDagPlan &plan, const std::vector<float
   return now;
 }
 
-CommutingDagPlan buildCommutingDag(size_t n, size_t nCells, const CellsOfFn &cellsOf) {
+inline CommutingDagPlan buildCommutingDag(size_t n, size_t nCells, const CellsOfFn &cellsOf) {
   const auto tBuild0 = std::chrono::steady_clock::now(); // pd38route: PD37ROUTE_BATCH_TRACE timing
   std::vector<int64_t> last(nCells, -1);
   std::vector<uint32_t> predStart(n + 1, 0);
@@ -424,7 +424,7 @@ template <class T0> void runCommutingDagPlanPart5(T0 &tRun0) {
   }
 }
 
-void runCommutingDagPlan(const CommutingDagPlan &plan, int threads, const std::function<void(size_t)> &f) {
+inline void runCommutingDagPlan(const CommutingDagPlan &plan, int threads, const std::function<void(size_t)> &f) {
   const size_t n = plan.n;
   const std::vector<uint32_t> &succStart = plan.succStart, &succ = plan.succ;
   std::vector<std::atomic<uint32_t>> waiting(n);
@@ -462,7 +462,7 @@ void runCommutingDagPlan(const CommutingDagPlan &plan, int threads, const std::f
 struct PatternCellBox {
   int cx0, cy0, cx1, cy1;
 };
-std::vector<std::vector<int>> patternColorFirstFit(const std::vector<PatternCellBox> &bx, int cw, int ch) {
+inline std::vector<std::vector<int>> patternColorFirstFit(const std::vector<PatternCellBox> &bx, int cw, int ch) {
   std::vector<std::vector<int>> batches;
   std::vector<std::vector<char>> occ;
   for (size_t j = 0; j < bx.size(); ++j) {
@@ -549,7 +549,7 @@ inline size_t firstFreeBatch(const std::vector<uint64_t> &used, size_t n) {
 }
 
 /// Puts each box in the first batch none of whose boxes shares a cell with it.
-std::vector<std::vector<int>> patternColorBatches(const std::vector<PatternCellBox> &bx, int cw, int ch) {
+inline std::vector<std::vector<int>> patternColorBatches(const std::vector<PatternCellBox> &bx, int cw, int ch) {
   PatternCellBits cellBits(cw, ch);
   std::vector<std::vector<int>> batches;
   std::vector<uint64_t> used;

@@ -8,7 +8,7 @@
 // overflow is zero when 2D overflow is, and projecting the written solution
 // back gives exactly the 2D stage's tile edges -- the round trip
 // PD3ROUTE_LA_FROM relies on.
-void testNthuLayerAssignmentEndToEndAndRoundTrip() {
+inline void testNthuLayerAssignmentEndToEndAndRoundTrip() {
   Design d = parse("pd3route_selftest_e2e.gr", kMultiNetMultiLayerGr);
   RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
   auto tileEdges = [](const std::vector<Seg> &segs) {
@@ -56,7 +56,7 @@ void testNthuLayerAssignmentEndToEndAndRoundTrip() {
 // falls back to greedy per-segment layers); dropCycles keeps a spanning
 // tree of the same nodes, with the pin as a node of degree >= 1, so no
 // dropped stretch can have cut it off.
-void testDropCyclesKeepsARingNetAndItsPin() {
+inline void testDropCyclesKeepsARingNetAndItsPin() {
   std::vector<Seg> ring = {{0, 0, 0, 4, 0, 0}, {4, 0, 0, 4, 4, 0}, {4, 4, 0, 0, 4, 0}, {0, 4, 0, 0, 0, 0}};
   std::vector<Point> pins = {{2, 0}, {4, 4}};
   NetTree t;
@@ -75,7 +75,7 @@ void testDropCyclesKeepsARingNetAndItsPin() {
         "two disjoint wires are still rejected -- dropCycles never hides a real disconnection");
 }
 
-void testParseLaMode() {
+inline void testParseLaMode() {
   LaMode m = LaMode::kInherited;
   std::string err;
   check(parseLaMode(nullptr, m, err) && m == LaMode::kNthu, "unset -> nthu (this file's default)");
@@ -91,7 +91,7 @@ void testParseLaMode() {
 
 // NTHU's refinement cost: 1 for an edge one more net would overflow, a
 // length tie-break otherwise; zero/negative capacity counts as full.
-void testRefineCostCountsOnlyFullEdges() {
+inline void testRefineCostCountsOnlyFullEdges() {
   check(refineCost(8, 10, 2) == kRefineEps, "demand 8 + 2 = cap 10: fits exactly, not full -> tie-break only");
   check(refineCost(9, 10, 2) == 1.0, "demand 9 + 2 > cap 10: full -> 1");
   check(refineCost(0, 0, 2) == 1.0 && refineCost(0, -4, 2) == 1.0, "zero or negative capacity is full");
@@ -105,7 +105,7 @@ void testRefineCostCountsOnlyFullEdges() {
 // the search crosses at row 0 -- a 10-tile detour -- because length only
 // breaks ties; the inherited lambda search (all prices 1) goes straight
 // through the wall.
-void testRefineDetoursAroundFullEdgesRegardlessOfLength() {
+inline void testRefineDetoursAroundFullEdgesRegardlessOfLength() {
   std::string gr = "grid 30 10 2\nvertical capacity 0 4\nhorizontal capacity 4 0\n"
                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                    "num net 1\nn0 0 2 1\n25 55 1\n205 55 1\n0\n";
@@ -137,7 +137,7 @@ void testRefineDetoursAroundFullEdgesRegardlessOfLength() {
   check(l.found && crossing(l) == 5, "the lambda search (no usage awareness at price 1) goes straight through");
 }
 
-void testRefineOrderMatchesNthu() {
+inline void testRefineOrderMatchesNthu() {
   std::vector<size_t> order = refineOrder({0, 5, 5, 2}, {9, 3, 7, 1});
   check(order == std::vector<size_t>({2, 1, 3}),
         "overflow-free net 0 skipped; 5-overflow nets by larger bbox first (2 before 1); then net 3");
@@ -150,7 +150,7 @@ const char *kThreeOnOneRowGr = "grid 8 3 2\nvertical capacity 0 2\nhorizontal ca
 
 // A route file's nets, given pts/charges/giant by prepareFor2DRefine,
 // charge exactly the tiles their wires cover.
-void testPrepareFor2DRefineChargesExactlyTheWires() {
+inline void testPrepareFor2DRefineChargesExactlyTheWires() {
   Design d = parse("pd4route_selftest_row.gr", kThreeOnOneRowGr);
   std::vector<RoutedNet> nets = rowNets(d, 1);
   Usage u = usageFromCharges(d.grid, nets);
@@ -166,7 +166,7 @@ void testPrepareFor2DRefineChargesExactlyTheWires() {
 // End to end: all three nets start straight along the one-net row (7 tile
 // edges at 3x demand, 2D overflow 28). Refinement must spread them onto
 // rows 0, 1 and 2 -- zero overflow -- with every net still connected.
-void testRefine2DClearsTheThreeOnOneRowFixture() {
+inline void testRefine2DClearsTheThreeOnOneRowFixture() {
   Design d = parse("pd4route_selftest_row.gr", kThreeOnOneRowGr);
   std::vector<RoutedNet> nets = rowNets(d, 1);
   RefineSettings rs;
@@ -178,7 +178,7 @@ void testRefine2DClearsTheThreeOnOneRowFixture() {
   check(connected, "every net still connects its pins");
 }
 
-void testParseRefineSettings() {
+inline void testParseRefineSettings() {
   RefineSettings r;
   std::string err;
   check(parseRefineSettings(nullptr, nullptr, nullptr, nullptr, nullptr, r, err) && r.enabled && r.iters == 20 &&
@@ -197,7 +197,7 @@ void testParseRefineSettings() {
 // pd5route: the shuffled refinement order is a permutation of NTHU's set,
 // reproducible for a seed and iteration, different across iterations and
 // seeds; nthu order is unchanged.
-void testRefineShuffleIsASeededPermutation() {
+inline void testRefineShuffleIsASeededPermutation() {
   std::vector<long long> ov(40);
   std::vector<int> bb(40);
   for (int i = 0; i < 40; ++i) {
@@ -232,7 +232,7 @@ void testRefineShuffleIsASeededPermutation() {
 // each overflowed edge), expanded and clipped; netTouchesBox picks the nets
 // with wire in it; and on the three-nets-on-one-row fixture the region
 // negotiation alone reaches zero with every net connected.
-void testRegionNegotiationClearsTheThreeOnOneRowFixture() {
+inline void testRegionNegotiationClearsTheThreeOnOneRowFixture() {
   Design d = parse("pd5route_selftest_row.gr", kThreeOnOneRowGr);
   std::vector<RoutedNet> nets = rowNets(d, 1);
   Usage u = usageFromCharges(d.grid, nets);
@@ -272,7 +272,7 @@ void testRegionNegotiationClearsTheThreeOnOneRowFixture() {
 // reroute only the piece through that edge, reach zero overflow, leave the
 // left piece exactly where it was, keep the net a connected tree covering
 // its pins, and keep live usage equal to the charges.
-void testPieceRerouteMovesOnlyTheOverflowedPiece() {
+inline void testPieceRerouteMovesOnlyTheOverflowedPiece() {
   std::string gr = "grid 12 5 2\nvertical capacity 0 4\nhorizontal capacity 4 0\n"
                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                    "num net 1\nnT 0 3 1\n5 25 1\n105 25 1\n55 45 1\n0\n";
@@ -339,7 +339,7 @@ void testPieceRerouteMovesOnlyTheOverflowedPiece() {
 // with both heuristics; and some limited searches really were cheaper outside (the fixtures have teeth).
 // (4) The region stage with the evidence rule clears the three-nets-on-one-row fixture; (5) the variant key.
 // testBoxLimitSignalAndEvidenceRule, part 1: the next statements of the test
-void testBoxLimitSignalAndEvidenceRulePart1() {
+inline void testBoxLimitSignalAndEvidenceRulePart1() {
   {
     Design d = wallDesign("pd39route_selftest_boxlimit_wall.gr");
     const RoutingGrid &g = d.grid;
@@ -360,7 +360,7 @@ void testBoxLimitSignalAndEvidenceRulePart1() {
 }
 
 // testBoxLimitSignalAndEvidenceRule, part 2: the next statements of the test
-void testBoxLimitSignalAndEvidenceRulePart2() {
+inline void testBoxLimitSignalAndEvidenceRulePart2() {
   {
     std::string gr = "grid 30 30 2\nvertical capacity 0 20\nhorizontal capacity 20 0\n"
                      "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
@@ -430,7 +430,7 @@ void testBoxLimitSignalAndEvidenceRulePart2() {
 }
 
 // testBoxLimitSignalAndEvidenceRule, part 3: The region WL floor: a late round's decayed factor is held at the floor, the heuristic's scale with
-void testBoxLimitSignalAndEvidenceRulePart3() {
+inline void testBoxLimitSignalAndEvidenceRulePart3() {
   {
     Design d = parse("pd39route_selftest_evidence_row.gr", kThreeOnOneRowGr);
     std::vector<RoutedNet> nets = rowNets(d, 1);
@@ -470,7 +470,7 @@ void testBoxLimitSignalAndEvidenceRulePart3() {
 }
 
 // testBoxLimitSignalAndEvidenceRule, part 4: Part 167: the batched stage's sequential rerun. On the row fixture as path A: with a fallback gain no
-void testBoxLimitSignalAndEvidenceRulePart4() {
+inline void testBoxLimitSignalAndEvidenceRulePart4() {
   {
     // Part 167: the batched stage's sequential rerun. On the row fixture as path A: with a fallback gain no
     // batched stage can reach, the batched rounds run, the members go back to their entry routes, and the
@@ -508,7 +508,7 @@ void testBoxLimitSignalAndEvidenceRulePart4() {
 }
 
 // testBoxLimitSignalAndEvidenceRule, part 5: Part 140: the halo. A 6 x 3 grid, one-track horizontal edges (capacity 2, a net needs 2), all full but
-void testBoxLimitSignalAndEvidenceRulePart5() {
+inline void testBoxLimitSignalAndEvidenceRulePart5() {
   {
     // Part 140: the halo. A 6 x 3 grid, one-track horizontal edges (capacity 2, a net needs 2), all full but
     // edge (4,1): its distances run 0 at (4,1), 1 beside it, ...; the vertical edges all have room (0).
@@ -579,7 +579,7 @@ template <class T0, class T1> void testBoxLimitSignalAndEvidenceRulePart6(T0 &v,
         "portfolio variant parse: wlfloor (a number >= 0)");
 }
 
-void testBoxLimitSignalAndEvidenceRule() {
+inline void testBoxLimitSignalAndEvidenceRule() {
   testBoxLimitSignalAndEvidenceRulePart1();
   testBoxLimitSignalAndEvidenceRulePart2();
   testBoxLimitSignalAndEvidenceRulePart3();
@@ -590,7 +590,7 @@ void testBoxLimitSignalAndEvidenceRule() {
   testBoxLimitSignalAndEvidenceRulePart6(v, err);
 }
 
-void testBoxHeuristicFindsTheSameCost() {
+inline void testBoxHeuristicFindsTheSameCost() {
   std::string gr = "grid 30 30 2\nvertical capacity 0 20\nhorizontal capacity 20 0\n"
                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                    "num net 1\nn0 0 2 1\n5 5 1\n15 5 1\n0\n";
@@ -631,7 +631,7 @@ void testBoxHeuristicFindsTheSameCost() {
 
 // End to end on the three-nets-on-one-row fixture: refinement and region
 // negotiation in piece mode each reach zero with every net connected.
-void testPieceModeStagesClearTheThreeOnOneRowFixture() {
+inline void testPieceModeStagesClearTheThreeOnOneRowFixture() {
   for (int stage = 0; stage < 2; ++stage) {
     Design d = parse("pd6route_selftest_row.gr", kThreeOnOneRowGr);
     std::vector<RoutedNet> nets = rowNets(d, 1);
@@ -659,7 +659,7 @@ void testPieceModeStagesClearTheThreeOnOneRowFixture() {
 
 // (0,0) -> (3,3) with everything usable: 6 tile edges, and the cheapest
 // shape has one corner, so cost 6 + 1 * bend.
-void testBendAwareSearchCountsCorners() {
+inline void testBendAwareSearchCountsCorners() {
   auto all = [](bool, int, int) { return true; };
   double c = 0;
   std::vector<Point> p = bendAwareSearch(0, 0, 5, 5, {{0, 0}}, {{3, 3}}, 1.0, all, c);
@@ -685,7 +685,7 @@ const char *kWlGr = "grid 12 8 2\nvertical capacity 0 4\nhorizontal capacity 4 0
 // A two-pin net (1,1)-(8,1) routed as a detour: up to row 5 and back
 // (8 + 2 * 4 = 16 tile edges, 2 corners). Recovery must straighten it to
 // the 8-edge row-1 route, keep usage exact, keep the net connected.
-void testWlRecoveryShortensADetour() {
+inline void testWlRecoveryShortensADetour() {
   Design d = parse("pd7route_selftest_wl.gr", kWlGr);
   std::vector<RoutedNet> nets(1);
   nets[0].net = &d.nets[0];
@@ -705,7 +705,7 @@ void testWlRecoveryShortensADetour() {
 // nets fill it to capacity). Recovery must never route through it: the
 // result may shorten via row 0 or 2, but never uses the full edge, and 2D
 // overflow does not rise.
-void testWlRecoveryNeverUsesAFullEdge() {
+inline void testWlRecoveryNeverUsesAFullEdge() {
   Design d = parse("pd7route_selftest_wl.gr", kWlGr);
   std::vector<RoutedNet> nets(2);
   nets[0].net = &d.nets[0];

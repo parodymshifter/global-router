@@ -7,7 +7,7 @@
 
 /// pattern3DNet, phase 1: the net's route as a tree of key nodes with its pieces' alternative corner lists, and the timing rows of its
 /// keys; false when the net is left alone (no route, a pin off the tree, more than 2000 pieces). P pieces, K keys, tte the timing entry.
-static bool pattern3DNetShape(RoutedNet &rn, Pattern3DNetScratch &sc, int L, std::vector<int> &pieceLen, std::vector<double> &keyRows,
+static inline bool pattern3DNetShape(RoutedNet &rn, Pattern3DNetScratch &sc, int L, std::vector<int> &pieceLen, std::vector<double> &keyRows,
                               std::vector<double> &keyMax, const TimingTree::Entry *&tte, size_t &P, int &K) {
   using namespace p3d;
   pattern3DNetPart1(rn, sc);
@@ -143,7 +143,7 @@ static bool pattern3DNetCommit(const RoutingGrid &g, RealUsage &ru, RealViaUsage
   return true;
 }
 
-bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const RealLayerPlan &lp, RoutedNet &rn,
+inline bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const RealLayerPlan &lp, RoutedNet &rn,
                   NetCharge &charge, double &gainOut) {
   NetClock netClock(rn.net, kNt3D); // Part 131
   LayerBiasScope layerBias(rn.net); // Part 133
@@ -330,7 +330,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   gP3dSkippedTotal += st.skipped;
 }
 
-Pattern3DStats pattern3DPass(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, std::vector<RoutedNet> &nets,
+inline Pattern3DStats pattern3DPass(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, std::vector<RoutedNet> &nets,
                              std::vector<NetCharge> &charges, const std::vector<char> &eligible,
                              const std::vector<size_t> &order, Pattern3DMemo *memo = nullptr) {
   Pattern3DStats st;
@@ -374,7 +374,7 @@ Pattern3DStats pattern3DPass(const RoutingGrid &g, RealUsage &ru, RealViaUsage &
 // both its edge planes, and the plane against the direction never carries demand (wires and via demand go to the
 // layer's own direction), so summing it added a second idle-GCell floor exp(-c/2) per GCell: the report read 32.2M on
 // ariane133_51 against the evaluator's 22.4M. Routing decisions never read this function (stage report only).
-double routerScore(const RoutingGrid &g, const RealUsage &ru, const std::vector<RoutedNet> &nets) {
+inline double routerScore(const RoutingGrid &g, const RealUsage &ru, const std::vector<RoutedNet> &nets) {
   double total = 0;
   const size_t planeH = static_cast<size_t>(g.ny) * static_cast<size_t>(g.nx - 1);
   const size_t planeV = static_cast<size_t>(g.ny - 1) * static_cast<size_t>(g.nx);

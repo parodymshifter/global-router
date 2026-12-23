@@ -116,7 +116,7 @@ template <class T0> void patternStage2DPart6CasePart5CasePart1(T0 &dagDone) {
 }
 
 /// Sets every quantized edge cost of the pattern grid from the prices, in row blocks on the pool.
-void refreshPatternCosts(const RoutingGrid &g, const Prices &prices, int amount, gpu::PatternGrid &pg) {
+inline void refreshPatternCosts(const RoutingGrid &g, const Prices &prices, int amount, gpu::PatternGrid &pg) {
   workerPool().run(static_cast<size_t>(g.ny), [&](size_t yy) {
     int y = static_cast<int>(yy);
     for (int x = 0; x + 1 < g.nx; ++x) {
@@ -494,7 +494,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   }
 }
 
-PatternStageReport patternStage2D(const RoutingGrid &g, std::vector<RoutedNet> &nets, Usage &usage,
+inline PatternStageReport patternStage2D(const RoutingGrid &g, std::vector<RoutedNet> &nets, Usage &usage,
                                   Prices &prices, const PatternStageSettings &ps, bool trace) {
   PatternStageReport rep;
   auto tPre0 = std::chrono::steady_clock::now(); // pd37route: PD37ROUTE_BATCH_TRACE

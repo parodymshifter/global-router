@@ -271,7 +271,7 @@ static void relaxNeighbours(const RoutingGrid &g, const Prices &prices, const La
   }
 }
 
-DijkstraResult boundedDijkstra(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp,
+inline DijkstraResult boundedDijkstra(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp,
                                 SearchRegion &region, Point p1, int p1Layer, Point p2, int width,
                                 int margin) {
   int xa = std::min(p1.x, p2.x), xb = std::max(p1.x, p2.x);
@@ -342,7 +342,7 @@ DijkstraResult boundedDijkstra(const RoutingGrid &g, const Prices &prices, const
 
 // marginOverride >= 1 (this file's own mechanism: the net's own boxMargin)
 // replaces VROUTE_MAX_MARGIN as the cap; -1 reproduces nv4route exactly.
-DijkstraResult routeSegment(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp,
+inline DijkstraResult routeSegment(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp,
                              SearchRegion &region, Point p1, int p1Layer, Point p2, int width,
                              int marginOverride = -1) {
   static const int maxMargin = [] {
@@ -362,7 +362,7 @@ DijkstraResult routeSegment(const RoutingGrid &g, const Prices &prices, const La
   return DijkstraResult{};
 }
 
-void commitPath(const RoutingGrid &g, Prices &prices, Usage &usage, double epsilon, int width,
+inline void commitPath(const RoutingGrid &g, Prices &prices, Usage &usage, double epsilon, int width,
                 const std::vector<PathNode> &path, std::vector<Seg> &segs,
                 std::vector<ChargeRecord> &charges) {
   layPath(path, segs, [&](bool horizontal, int cross, int lo, int hi, int l) {
@@ -504,11 +504,11 @@ struct ThreadShare {
 thread_local ThreadShare *tShare = nullptr;
 thread_local bool tPrimary = false; // Part 168: this thread runs path A's own variant
 extern int gThreads; // PD37ROUTE_THREADS, defined with the worker pool
-int shareCores() {
+inline int shareCores() {
   static const int cores = std::max(1, static_cast<int>(std::thread::hardware_concurrency()));
   return cores;
 }
-int batchThreads() {
+inline int batchThreads() {
   if (!tShare) {
     return gThreads;
   }
@@ -545,7 +545,7 @@ struct WallBound {
 };
 thread_local WallBound *gWall = nullptr;
 
-void wallBuild(WallBound &wb, const RoutingGrid &g, const Prices &pr) {
+inline void wallBuild(WallBound &wb, const RoutingGrid &g, const Prices &pr) {
   const int B = wb.B;
   wb.nbx = (g.nx + B - 1) / B;
   wb.nby = (g.ny + B - 1) / B;
@@ -569,7 +569,7 @@ void wallBuild(WallBound &wb, const RoutingGrid &g, const Prices &pr) {
 
 // Lowers the blocks holding `charges`' edges to those edges' cost with the charges' own usage removed (what they
 // will cost once the net is ripped up). `usage` is the live usage the prices read; restored before returning.
-void wallLower(WallBound &wb, const RoutingGrid &g, const Prices &pr, Usage &usage,
+inline void wallLower(WallBound &wb, const RoutingGrid &g, const Prices &pr, Usage &usage,
                const std::vector<ChargeRecord> &charges) {
   for (const ChargeRecord &c : charges) {
     for (int t = c.a; t < c.b; ++t) {
@@ -599,7 +599,7 @@ void wallLower(WallBound &wb, const RoutingGrid &g, const Prices &pr, Usage &usa
 }
 
 // Per search: P[i] = sum of the column minima of columns x0 .. x0+i-1 over the box's rows; Q likewise for rows.
-void wallPrefix(WallBound &wb, int x0, int y0, int x1, int y1) {
+inline void wallPrefix(WallBound &wb, int x0, int y0, int x1, int y1) {
   wb.x0 = x0;
   wb.y0 = y0;
   const int by0 = y0 / wb.B, by1 = y1 / wb.B, bx0 = x0 / wb.B, bx1 = x1 / wb.B;

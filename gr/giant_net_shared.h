@@ -6,7 +6,7 @@
 // Giant nets: same fixed-shape, usage-charging exemption as mroute's, using
 // whichever tier's charging convention (the two are identical) since giant
 // nets never search either way.
-void routeGiantNet(const RoutingGrid &g, Usage &usage, const LayerPlan &lp, RoutedNet &rn) {
+inline void routeGiantNet(const RoutingGrid &g, Usage &usage, const LayerPlan &lp, RoutedNet &rn) {
   std::vector<int> nodeLayer(rn.pts.size(), -1);
   auto chargeH = [&](int y, int a, int b, int l) {
     if (a == b) {
