@@ -195,6 +195,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    # GitHub sometimes has no macOS machine to give (three runs on 2026-12-23): the job then never starts. It must not fail the
+    # run by itself; the compare job below tells that apart from a macOS job that ran and failed, and fails for the latter.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -242,29 +245,24 @@ jobs:
   portable-compare:
     name: Same routes on every platform (compare)
     needs: portable-fingerprint
+    # Always: without it this job is skipped, and says nothing, when the macOS job got no machine.
+    if: always()
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
+      - name: The verdict's own test
+        run: python3 perf/platform_compare.py --selftest
       - uses: actions/download-artifact@v8
         with:
           pattern: portable-*
-      - name: Compare Linux with macOS
+      - name: Compare Linux with macOS, or say that no Mac was available
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          status=0
-          for f in selftest.txt short.route full.route; do
-            if cmp -s "portable-ubuntu-latest/$f" "portable-macos-latest/$f"; then
-              echo "same: $f"
-            else
-              echo "DIFFERENT: $f"; status=1
-              [ "$f" = selftest.txt ] && diff "portable-ubuntu-latest/$f" "portable-macos-latest/$f" | head -40
-            fi
-          done
-          {
-            echo "### Same routes on every platform ($ROUTER)"
-            [ $status = 0 ] && echo "Linux and macOS: identical self-test output and synthetic-design routes." \
-                            || echo "Linux and macOS differ -- see the job log."
-          } >> "$GITHUB_STEP_SUMMARY"
-          exit $status
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > jobs.json
+          python3 perf/platform_compare.py --jobs jobs.json --linux portable-ubuntu-latest --mac portable-macos-latest \
+            --summary "$GITHUB_STEP_SUMMARY"
 
   valgrind:
     name: Valgrind (nightly)
