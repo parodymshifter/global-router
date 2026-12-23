@@ -152,12 +152,7 @@ const char *kThreeOnOneRowGr = "grid 8 3 2\nvertical capacity 0 2\nhorizontal ca
 // charge exactly the tiles their wires cover.
 void testPrepareFor2DRefineChargesExactlyTheWires() {
   Design d = parse("pd4route_selftest_row.gr", kThreeOnOneRowGr);
-  std::vector<RoutedNet> nets(3);
-  for (int i = 0; i < 3; ++i) {
-    nets[i].net = &d.nets[i];
-    nets[i].segs = {{0, 1, 0, 7, 1, 0}};
-  }
-  prepareFor2DRefine(d, nets);
+  std::vector<RoutedNet> nets = rowNets(d, 1);
   Usage u = usageFromCharges(d.grid, nets);
   bool row1 = true, elsewhere = true;
   for (int x = 0; x + 1 < 8; ++x) {
@@ -173,21 +168,13 @@ void testPrepareFor2DRefineChargesExactlyTheWires() {
 // rows 0, 1 and 2 -- zero overflow -- with every net still connected.
 void testRefine2DClearsTheThreeOnOneRowFixture() {
   Design d = parse("pd4route_selftest_row.gr", kThreeOnOneRowGr);
-  std::vector<RoutedNet> nets(3);
-  for (int i = 0; i < 3; ++i) {
-    nets[i].net = &d.nets[i];
-    nets[i].segs = {{0, 1, 0, 7, 1, 0}};
-  }
-  prepareFor2DRefine(d, nets);
+  std::vector<RoutedNet> nets = rowNets(d, 1);
   RefineSettings rs;
   RefineReport rr = refine2D(d, nets, rs, false);
   check(rr.before == 28, "starts at 2D overflow 28 (sanity)");
   check(rr.after == 0, "refinement reaches zero (got " + std::to_string(rr.after) + ")");
   check(totalOverflow(d.grid, usageFromCharges(d.grid, nets)) == 0, "and the returned nets really are overflow-free");
-  bool connected = true;
-  for (const RoutedNet &rn : nets) {
-    connected = connected && segsConnected(rn.segs);
-  }
+  const bool connected = allConnected(nets);
   check(connected, "every net still connects its pins");
 }
 
@@ -247,12 +234,7 @@ void testRefineShuffleIsASeededPermutation() {
 // negotiation alone reaches zero with every net connected.
 void testRegionNegotiationClearsTheThreeOnOneRowFixture() {
   Design d = parse("pd5route_selftest_row.gr", kThreeOnOneRowGr);
-  std::vector<RoutedNet> nets(3);
-  for (int i = 0; i < 3; ++i) {
-    nets[i].net = &d.nets[i];
-    nets[i].segs = {{0, 1, 0, 7, 1, 0}};
-  }
-  prepareFor2DRefine(d, nets);
+  std::vector<RoutedNet> nets = rowNets(d, 1);
   Usage u = usageFromCharges(d.grid, nets);
   TileBox b;
   check(overflowRegion(d.grid, u, 0, b) && b.x0 == 0 && b.x1 == 7 && b.y0 == 1 && b.y1 == 1,
@@ -268,10 +250,7 @@ void testRegionNegotiationClearsTheThreeOnOneRowFixture() {
   check(rr.before == 28 && rr.regionNets == 3, "starts at 28 with all three nets in the region");
   check(rr.after == 0 && totalOverflow(d.grid, usageFromCharges(d.grid, nets)) == 0,
         "region negotiation reaches zero, and the returned nets really are overflow-free");
-  bool connected = true;
-  for (const RoutedNet &rn : nets) {
-    connected = connected && segsConnected(rn.segs);
-  }
+  const bool connected = allConnected(nets);
   check(connected, "every net still connects its pins");
   Usage clean = usageFromCharges(d.grid, nets);
   check(!overflowRegion(d.grid, clean, 5, b), "no overflow -> no region");
@@ -362,17 +341,12 @@ void testPieceRerouteMovesOnlyTheOverflowedPiece() {
 // testBoxLimitSignalAndEvidenceRule, part 1: the next statements of the test
 void testBoxLimitSignalAndEvidenceRulePart1() {
   {
-    std::string gr = "grid 40 40 2\nvertical capacity 0 20\nhorizontal capacity 20 0\n"
-                     "minimum width 1 1\nminimum spacing 0 0\nvia spacing 0 0\n0 0 10 10\n"
-                     "num net 1\nnetW 0 2 1\n55 205 1\n155 205 1\n0\n";
-    Design d = parse("pd39route_selftest_boxlimit_wall.gr", gr.c_str());
+    Design d = wallDesign("pd39route_selftest_boxlimit_wall.gr");
     const RoutingGrid &g = d.grid;
     Prices pr(g);
     LayerPlan lp(g);
     SearchRegion region;
-    for (int y = 0; y < g.ny; ++y) {
-      pr.h[g.hIndex(10, y, 0)] = (y == 5) ? 1.0 : 1e6;
-    }
+    raiseWall(g, pr);
     std::vector<PathNode> src = {{5, 20, -1}};
     std::vector<Point> snk = {{15, 20}};
     MSMVResult narrow = multiSourceDijkstra(g, pr, lp, region, src, snk, 1, 6);
@@ -459,20 +433,12 @@ void testBoxLimitSignalAndEvidenceRulePart2() {
 void testBoxLimitSignalAndEvidenceRulePart3() {
   {
     Design d = parse("pd39route_selftest_evidence_row.gr", kThreeOnOneRowGr);
-    std::vector<RoutedNet> nets(3);
-    for (int i = 0; i < 3; ++i) {
-      nets[i].net = &d.nets[i];
-      nets[i].segs = {{0, 1, 0, 7, 1, 0}};
-    }
-    prepareFor2DRefine(d, nets);
+    std::vector<RoutedNet> nets = rowNets(d, 1);
     RegionSettings rs;
     rs.enabled = true;
     rs.evidenceStep = 2;
     RegionReport rr = regionNegotiate(d, nets, rs, false);
-    bool conn = true;
-    for (const RoutedNet &rn : nets) {
-      conn = conn && segsConnected(rn.segs);
-    }
+    const bool conn = allConnected(nets);
     check(rr.after == 0 && conn && rr.evReroutes > 0 && rr.evMeanMargin >= rs.boxInit,
           "region stage with the evidence rule: zero overflow, every net connected, margins from boxInit");
   }
@@ -494,12 +460,7 @@ void testBoxLimitSignalAndEvidenceRulePart3() {
     }
     check(pr.pdFactor < 0.001 && heuristicScale(pr) == 0.2 && minCost >= 0.2,
           "region WL floor: a decayed factor is held at the floor, as is the heuristic's scale");
-    std::vector<RoutedNet> nets(3);
-    for (int i = 0; i < 3; ++i) {
-      nets[i].net = &d.nets[i];
-      nets[i].segs = {{0, 1, 0, 7, 1, 0}};
-    }
-    prepareFor2DRefine(d, nets);
+    std::vector<RoutedNet> nets = rowNets(d, 1);
     RegionSettings rs;
     rs.enabled = true;
     rs.wlFloor = 0.2;
@@ -517,12 +478,7 @@ void testBoxLimitSignalAndEvidenceRulePart4() {
     // its own result (no rerun).
     auto runRow = [&](int batch, long long fallback, std::vector<std::vector<Seg>> &out) {
       Design d = parse("pd39route_selftest_fallback_row.gr", kThreeOnOneRowGr);
-      std::vector<RoutedNet> nets(3);
-      for (int i = 0; i < 3; ++i) {
-        nets[i].net = &d.nets[i];
-        nets[i].segs = {{0, 1, 0, 7, 1, 0}};
-      }
-      prepareFor2DRefine(d, nets);
+      std::vector<RoutedNet> nets = rowNets(d, 1);
       RegionSettings rs;
       rs.enabled = true;
       rs.dumpTag = "A";
@@ -535,23 +491,7 @@ void testBoxLimitSignalAndEvidenceRulePart4() {
       }
       return rr;
     };
-    auto sameSegs = [](const std::vector<std::vector<Seg>> &a, const std::vector<std::vector<Seg>> &b) {
-      if (a.size() != b.size()) {
-        return false;
-      }
-      for (size_t i = 0; i < a.size(); ++i) {
-        if (a[i].size() != b[i].size()) {
-          return false;
-        }
-        for (size_t k = 0; k < a[i].size(); ++k) {
-          if (a[i][k].x1 != b[i][k].x1 || a[i][k].y1 != b[i][k].y1 || a[i][k].x2 != b[i][k].x2 ||
-              a[i][k].y2 != b[i][k].y2 || a[i][k].l1 != b[i][k].l1 || a[i][k].l2 != b[i][k].l2) {
-            return false;
-          }
-        }
-      }
-      return true;
-    };
+    const auto &sameSegs = sameSegLists;
     std::vector<std::vector<Seg>> seqSegs, batchSegs, forcedSegs, keptSegs;
     const RegionReport seqR = runRow(0, 0, seqSegs);
     const RegionReport batchR = runRow(2, 0, batchSegs);
@@ -594,12 +534,7 @@ void testBoxLimitSignalAndEvidenceRulePart5() {
     // The dump changes nothing: the region stage on the row fixture, dump on and off.
     auto runRow = [&](bool on, std::vector<std::vector<Seg>> &out) {
       Design d = parse("pd39route_selftest_dump_row.gr", kThreeOnOneRowGr);
-      std::vector<RoutedNet> nets(3);
-      for (int i = 0; i < 3; ++i) {
-        nets[i].net = &d.nets[i];
-        nets[i].segs = {{0, 1, 0, 7, 1, 0}};
-      }
-      prepareFor2DRefine(d, nets);
+      std::vector<RoutedNet> nets = rowNets(d, 1);
       RegionSettings rs;
       rs.enabled = true;
       const std::string saved = gRegionDumpPrefix;
@@ -699,12 +634,7 @@ void testBoxHeuristicFindsTheSameCost() {
 void testPieceModeStagesClearTheThreeOnOneRowFixture() {
   for (int stage = 0; stage < 2; ++stage) {
     Design d = parse("pd6route_selftest_row.gr", kThreeOnOneRowGr);
-    std::vector<RoutedNet> nets(3);
-    for (int i = 0; i < 3; ++i) {
-      nets[i].net = &d.nets[i];
-      nets[i].segs = {{0, 1, 0, 7, 1, 0}};
-    }
-    prepareFor2DRefine(d, nets);
+    std::vector<RoutedNet> nets = rowNets(d, 1);
     long long after;
     if (stage == 0) {
       RefineSettings rs;
@@ -715,10 +645,7 @@ void testPieceModeStagesClearTheThreeOnOneRowFixture() {
       rs.enabled = rs.pieces = true;
       after = regionNegotiate(d, nets, rs, false).after;
     }
-    bool connected = true;
-    for (const RoutedNet &rn : nets) {
-      connected = connected && segsConnected(rn.segs);
-    }
+    const bool connected = allConnected(nets);
     std::string name = stage == 0 ? "refinement" : "region negotiation";
     check(after == 0 && totalOverflow(d.grid, usageFromCharges(d.grid, nets)) == 0,
           name + " in piece mode reaches zero");

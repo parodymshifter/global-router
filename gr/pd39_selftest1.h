@@ -4,6 +4,7 @@
 
 
 #include "selftest_helpers.h"
+#include "pd39_selftest_fixtures.h"
 
 const char *kBasicGr = R"(grid 4 4 2
 vertical capacity 0 2
@@ -784,35 +785,9 @@ void testSteinerizedOutputIsAlwaysAValidTree() {
         "edge count is exactly one less than point count -- the tree "
         "invariant holds however many nodes were Steinerized");
 
-  std::vector<int> parent(sr.pts.size());
-  for (size_t i = 0; i < parent.size(); ++i) {
-    parent[i] = static_cast<int>(i);
-  }
-  std::function<int(int)> find = [&](int a) {
-    while (parent[a] != a) {
-      parent[a] = parent[parent[a]];
-      a = parent[a];
-    }
-    return a;
-  };
-  bool anyCycle = false;
-  for (auto &e : sr.edges) {
-    int ra = find(e.first), rb = find(e.second);
-    if (ra == rb) {
-      anyCycle = true;
-    } else {
-      parent[ra] = rb;
-    }
-  }
-  check(!anyCycle, "no cycle was introduced by any Steinerization");
-  int root = find(0);
-  bool allConnected = true;
-  for (size_t i = 0; i < sr.pts.size(); ++i) {
-    if (find(static_cast<int>(i)) != root) {
-      allConnected = false;
-    }
-  }
-  check(allConnected, "every point, original and Steiner both, is in one connected component");
+  const TreeCheck tree = checkTree(sr.pts.size(), sr.edges, [](const std::pair<int, int> &e) { return e; });
+  check(!tree.cycle, "no cycle was introduced by any Steinerization");
+  check(tree.connected, "every point, original and Steiner both, is in one connected component");
 }
 
 // FR3ROUTE_STEINERIZE=0 must reproduce fr1route's exact plain-MST
@@ -865,16 +840,6 @@ void testDisablingSteinerizeReproducesPlainMstTopology() {
 // on elsewhere), so the real fast tier's specific candidate choice cannot
 // change the total either way.
 void testEndToEndSteinerizationReducesRealChargedWirelength() {
-  auto totalSpan = [](const RunReport &rep) {
-    long long total = 0;
-    for (const RoutedNet &rn : rep.nets) {
-      for (const Seg &s : rn.segs) {
-        total += std::abs(s.x2 - s.x1) + std::abs(s.y2 - s.y1);
-      }
-    }
-    return total;
-  };
-
   Design dWith = parse("fr3route_selftest_e2e_with.gr", kHubGr);
   RunReport withSteiner = route(dWith, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
   check(withSteiner.bestOverflow == 0, "the hub net is uncongested (sanity)");
@@ -890,11 +855,7 @@ void testEndToEndSteinerizationReducesRealChargedWirelength() {
   // Both switches off: this fixture's 3 pins are squarely inside the
   // exact solve's degree range, so useExactSteiner must also be disabled
   // to actually reach fr1route's plain MST.
-  RunReport withoutSteiner = route(dWithout, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0,
-                                    /*streakThreshold=*/1, /*scaleByOverflow=*/false,
-                                    /*relaxEnabled=*/true, /*ratioExponent=*/1.0,
-                                    /*exponentEscalation=*/0.0, /*useMSMV=*/true,
-                                    /*useSteinerize=*/false, /*useExactSteiner=*/false);
+  RunReport withoutSteiner = routePlainTree(dWithout);
   check(totalSpan(withoutSteiner) == 25,
         "with Steinerization disabled, the same net charges exactly 25 -- "
         "the plain MST's own total span, confirmed through the real "

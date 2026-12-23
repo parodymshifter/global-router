@@ -35,6 +35,7 @@
 #include <vector>
 
 #include "gr_io.h"
+#include "route_charge.h"
 
 using gr_io::Design;
 using gr_io::fail;
@@ -48,10 +49,6 @@ struct Usage2D {
 
 Usage2D charge(std::istream &in, const Design &d) {
   const RoutingGrid &g = d.grid;
-  std::unordered_map<std::string, int> width;
-  for (const gr_io::Net &n : d.nets) {
-    width[n.name] = n.minWidth;
-  }
   Usage2D u;
   u.hu.assign(static_cast<size_t>(g.nx - 1) * g.ny, 0);
   u.hc.assign(u.hu.size(), 0);
@@ -71,44 +68,9 @@ Usage2D charge(std::istream &in, const Design &d) {
       }
     }
   }
-  std::string line, cur;
-  bool open = false;
-  while (std::getline(in, line)) {
-    size_t b = line.find_first_not_of(" \t\r\n");
-    if (b == std::string::npos) {
-      continue;
-    }
-    std::string s = line.substr(b, line.find_last_not_of(" \t\r\n") - b + 1);
-    if (s == "!") {
-      open = false;
-      continue;
-    }
-    if (s[0] == '(') {
-      long long x1, y1, l1, x2, y2, l2;
-      if (!open || std::sscanf(s.c_str(), "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6) {
-        fail("malformed route line: " + s);
-      }
-      int ax = g.colOf(x1), ay = g.rowOf(y1), bx = g.colOf(x2), by = g.rowOf(y2), la = static_cast<int>(l1) - 1;
-      if (l1 != l2) {
-        continue;
-      }
-      auto it = width.find(cur);
-      int amt = (it == width.end() ? 1 : it->second) + g.minSpacing[la];
-      if (ay == by && ax != bx) {
-        for (int x = std::min(ax, bx); x < std::max(ax, bx); ++x) {
-          u.hu[static_cast<size_t>(ay) * (g.nx - 1) + x] += amt;
-        }
-      } else if (ax == bx && ay != by) {
-        for (int y = std::min(ay, by); y < std::max(ay, by); ++y) {
-          u.vu[static_cast<size_t>(y) * g.nx + ax] += amt;
-        }
-      }
-      continue;
-    }
-    std::istringstream hs(s);
-    hs >> cur;
-    open = true;
-  }
+  route_charge::chargeRoute(
+      in, d, [&](int x, int y, int, int amt) { u.hu[static_cast<size_t>(y) * (g.nx - 1) + x] += amt; },
+      [&](int x, int y, int, int amt) { u.vu[static_cast<size_t>(y) * g.nx + x] += amt; });
   return u;
 }
 

@@ -44,13 +44,8 @@ using gr_io::RoutingGrid;
 
 
 namespace selftest {
-static int failures = 0;
-static void check(bool c, const std::string &what) {
-  std::cout << (c ? "  ok   " : "  FAIL ") << what << "\n";
-  if (!c) {
-    ++failures;
-  }
-}
+#include "selftest_check.h"
+
 int run() {
   std::cout << "cutbound self test\n";
   // 3 x 3 tiles, 2 layers: horizontal capacity 2 on layer 1, vertical 2 on

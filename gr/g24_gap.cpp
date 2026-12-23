@@ -310,13 +310,8 @@ void tallyNets(const std::vector<Net> &nets, const Dist &d, const std::vector<Ne
 } // namespace gap
 
 namespace selftest {
-static int failures = 0;
-static void check(bool c, const std::string &what) {
-  std::cout << (c ? "  ok   " : "  FAIL ") << what << "\n";
-  if (!c) {
-    ++failures;
-  }
-}
+#include "selftest_check.h"
+
 int run() {
   std::cout << "g24_gap self test\n";
   using namespace gap;

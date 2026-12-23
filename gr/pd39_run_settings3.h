@@ -244,34 +244,10 @@ void RouterRun::readSettingsGroup8c() {
                 << " rounds\n";
     }
   });
-  step([&] {
-    if (const char *v = settings::get("PD23ROUTE_VCAP_B"); v) {
-      std::string sv(v);
-      if (sv != "0" && sv != "1") {
-        fail("PD23ROUTE_VCAP_B must be 0 or 1 (got '" + sv + "')");
-      }
-      vcapB = sv == "1";
-    }
-  });
-  step([&] {
-    if (const char *v = settings::get("PD22ROUTE_FALLBACK_PARALLEL"); v) {
-      std::string sv(v);
-      if (sv != "0" && sv != "1") {
-        fail("PD22ROUTE_FALLBACK_PARALLEL must be 0 or 1 (got '" + sv + "')");
-      }
-      fallbackParallel = sv == "1";
-    }
-  });
+  step([&] { readFlag("PD23ROUTE_VCAP_B", vcapB); });
+  step([&] { readFlag("PD22ROUTE_FALLBACK_PARALLEL", fallbackParallel); });
   // pd19route's own mechanism: the reclaim with a fallback.
-  step([&] {
-    if (const char *v = settings::get("PD19ROUTE_RECLAIM_FALLBACK"); v) {
-      std::string sv(v);
-      if (sv != "0" && sv != "1") {
-        fail("PD19ROUTE_RECLAIM_FALLBACK must be 0 or 1 (got '" + sv + "')");
-      }
-      reclaimFallback = sv == "1";
-    }
-  });
+  step([&] { readFlag("PD19ROUTE_RECLAIM_FALLBACK", reclaimFallback); });
   step([&] {
     {
       std::string err;

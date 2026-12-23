@@ -59,17 +59,12 @@ void testRetunedCoefficientsProduceAMateriallyDifferentPricingCurve() {
 // wall. Margin 16 searches rows 4..36, which contains the gap: the detour
 // (~30 extra tiles at price ~1) is far cheaper than one 1e6 edge.
 void testWiderBoxFindsDetourFixedMarginCannot() {
-  std::string gr = "grid 40 40 2\nvertical capacity 0 20\nhorizontal capacity 20 0\n"
-                   "minimum width 1 1\nminimum spacing 0 0\nvia spacing 0 0\n0 0 10 10\n"
-                   "num net 1\nnetW 0 2 1\n55 205 1\n155 205 1\n0\n";
-  Design d = parse("nv11route_selftest_wall.gr", gr.c_str());
+  Design d = wallDesign("nv11route_selftest_wall.gr");
   const RoutingGrid &g = d.grid;
   Prices pr(g);
   LayerPlan lp(g);
   SearchRegion region;
-  for (int y = 0; y < g.ny; ++y) {
-    pr.h[g.hIndex(10, y, 0)] = (y == 5) ? 1.0 : 1e6;
-  }
+  raiseWall(g, pr);
 
   std::vector<PathNode> sources = {{5, 20, -1}};
   std::vector<Point> sinks = {{15, 20}};

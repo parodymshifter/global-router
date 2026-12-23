@@ -58,33 +58,11 @@ void testReclaimFallback() {
   check(fallbackPrefersB(5, 100, 4, 200) && !fallbackPrefersB(4, 200, 5, 100), "lower overflow wins, whatever the wire");
   check(fallbackPrefersB(4, 200, 4, 199) && !fallbackPrefersB(4, 200, 4, 200) && !fallbackPrefersB(4, 199, 4, 200),
         "tied overflow: strictly less wire wins; a full tie keeps A");
-  const char *gr = "grid 16 5 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
-                   "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
-                   "num net 4\n"
-                   "nA 0 2 1\n5 15 1\n55 15 1\n"
-                   "nD 1 2 1\n105 15 1\n155 15 1\n"
-                   "nB 2 2 1\n105 35 1\n155 35 1\n"
-                   "nC 3 2 1\n105 35 1\n155 35 1\n0\n";
+  const char *gr = kDetourGr;
   Design d = parse("pd19route_selftest_fallback.gr", gr);
-  std::vector<RoutedNet> nets(4);
-  for (int i = 0; i < 4; ++i) {
-    nets[i].net = &d.nets[i];
-  }
-  nets[0].segs = {{0, 1, 0, 0, 0, 0}, {0, 0, 0, 5, 0, 0}, {5, 0, 0, 5, 1, 0}};
-  nets[1].segs = {{10, 1, 0, 10, 0, 0}, {10, 0, 0, 15, 0, 0}, {15, 0, 0, 15, 1, 0}};
-  nets[2].segs = {{10, 3, 0, 15, 3, 0}};
-  nets[3].segs = {{10, 3, 0, 15, 3, 0}};
-  prepareFor2DRefine(d, nets);
-  ReclaimSettings rs;
-  rs.ratio = 1.2;
-  rs.minExcess = 2;
-  RegionSettings region;
-  region.enabled = true;
-  region.rounds = 20;
-  region.expand = 0; // the box stays on row 3, so path A's region stage leaves A's and D's detours alone
-  RefineSettings refine;
-  refine.iters = 5;
-  FallbackReport fr = reclaimWithFallback(d, nets, rs, region, refine, false);
+  std::vector<RoutedNet> nets = detourNets(d);
+  FallbackSettings fs;
+  FallbackReport fr = reclaimWithFallback(d, nets, fs.rs, fs.region, fs.refine, false);
   long long ov = totalOverflow(d.grid, usageFromCharges(d.grid, nets)), w = totalWire2D(nets);
   long long wantOv = fr.tookB ? fr.overflowB : fr.overflowA, wantW = fr.tookB ? fr.wireB : fr.wireA;
   check(ov == wantOv && w == wantW, "the kept state carries the kept path's numbers (overflow " + std::to_string(ov) +
@@ -96,10 +74,7 @@ void testReclaimFallback() {
             ", B " + std::to_string(fr.overflowB) + "/" + std::to_string(fr.wireB) + ")");
   check(fr.reclaim.candidates == 2 && fr.tookB && fr.wireB < fr.wireA,
         "here both detours are reclaimable, so B wins on wire");
-  bool connected = true;
-  for (const RoutedNet &rn : nets) {
-    connected = connected && segsConnected(rn.segs);
-  }
+  const bool connected = allConnected(nets);
   check(connected, "every net still connects its pins");
 }
 
@@ -107,34 +82,12 @@ void testReclaimFallback() {
 // B-first order keeps B without running A, and its kept state is byte for
 // byte the both-paths order's.
 void testFallbackBFirst() {
-  const char *gr = "grid 16 5 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
-                   "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
-                   "num net 4\n"
-                   "nA 0 2 1\n5 15 1\n55 15 1\n"
-                   "nD 1 2 1\n105 15 1\n155 15 1\n"
-                   "nB 2 2 1\n105 35 1\n155 35 1\n"
-                   "nC 3 2 1\n105 35 1\n155 35 1\n0\n";
+  const char *gr = kDetourGr;
   auto run = [&](bool bFirst, FallbackReport &fr) {
     Design d = parse("pd20route_selftest_fallback.gr", gr);
-    std::vector<RoutedNet> nets(4);
-    for (int i = 0; i < 4; ++i) {
-      nets[i].net = &d.nets[i];
-    }
-    nets[0].segs = {{0, 1, 0, 0, 0, 0}, {0, 0, 0, 5, 0, 0}, {5, 0, 0, 5, 1, 0}};
-    nets[1].segs = {{10, 1, 0, 10, 0, 0}, {10, 0, 0, 15, 0, 0}, {15, 0, 0, 15, 1, 0}};
-    nets[2].segs = {{10, 3, 0, 15, 3, 0}};
-    nets[3].segs = {{10, 3, 0, 15, 3, 0}};
-    prepareFor2DRefine(d, nets);
-    ReclaimSettings rs;
-    rs.ratio = 1.2;
-    rs.minExcess = 2;
-    RegionSettings region;
-    region.enabled = true;
-    region.rounds = 20;
-    region.expand = 0;
-    RefineSettings refine;
-    refine.iters = 5;
-    fr = reclaimWithFallback(d, nets, rs, region, refine, false, bFirst);
+    std::vector<RoutedNet> nets = detourNets(d);
+    FallbackSettings fs;
+    fr = reclaimWithFallback(d, nets, fs.rs, fs.region, fs.refine, false, bFirst);
     std::vector<std::vector<Seg>> out;
     for (const RoutedNet &rn : nets) {
       out.push_back(rn.segs);
@@ -164,34 +117,12 @@ void testFallbackBFirst() {
 // ends above the threshold: three nets on a one-track row (residue never
 // clears) -- B is never run and A is kept.
 void testFallbackAFirstThreshold() {
-  const char *gr = "grid 16 5 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
-                   "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
-                   "num net 4\n"
-                   "nA 0 2 1\n5 15 1\n55 15 1\n"
-                   "nD 1 2 1\n105 15 1\n155 15 1\n"
-                   "nB 2 2 1\n105 35 1\n155 35 1\n"
-                   "nC 3 2 1\n105 35 1\n155 35 1\n0\n";
-  RegionSettings region;
-  region.enabled = true;
-  region.rounds = 20;
-  region.expand = 0;
-  RefineSettings refine;
-  refine.iters = 5;
-  ReclaimSettings rs;
-  rs.ratio = 1.2;
-  rs.minExcess = 2;
+  const char *gr = kDetourGr;
+  FallbackSettings fs;
   auto run = [&](long long aMax, FallbackReport &fr) {
     Design d = parse("pd21route_selftest_fallback.gr", gr);
-    std::vector<RoutedNet> nets(4);
-    for (int i = 0; i < 4; ++i) {
-      nets[i].net = &d.nets[i];
-    }
-    nets[0].segs = {{0, 1, 0, 0, 0, 0}, {0, 0, 0, 5, 0, 0}, {5, 0, 0, 5, 1, 0}};
-    nets[1].segs = {{10, 1, 0, 10, 0, 0}, {10, 0, 0, 15, 0, 0}, {15, 0, 0, 15, 1, 0}};
-    nets[2].segs = {{10, 3, 0, 15, 3, 0}};
-    nets[3].segs = {{10, 3, 0, 15, 3, 0}};
-    prepareFor2DRefine(d, nets);
-    fr = reclaimWithFallback(d, nets, rs, region, refine, false, false, aMax);
+    std::vector<RoutedNet> nets = detourNets(d);
+    fr = reclaimWithFallback(d, nets, fs.rs, fs.region, fs.refine, false, false, aMax);
     return totalWire2D(nets);
   };
   FallbackReport both, afirst;
@@ -203,13 +134,8 @@ void testFallbackAFirstThreshold() {
                     "num net 3\nnA 0 2 1\n5 5 1\n75 5 1\nnB 1 2 1\n5 5 1\n75 5 1\n"
                     "nC 2 2 1\n5 5 1\n75 5 1\n0\n";
   Design d = parse("pd21route_selftest_row.gr", row);
-  std::vector<RoutedNet> nets(3);
-  for (int i = 0; i < 3; ++i) {
-    nets[i].net = &d.nets[i];
-    nets[i].segs = {{0, 0, 0, 7, 0, 0}};
-  }
-  prepareFor2DRefine(d, nets);
-  FallbackReport stuck = reclaimWithFallback(d, nets, rs, region, refine, false, false, 10);
+  std::vector<RoutedNet> nets = rowNets(d, 0);
+  FallbackReport stuck = reclaimWithFallback(d, nets, fs.rs, fs.region, fs.refine, false, false, 10);
   check(stuck.overflowA > 10 && !stuck.ranB && !stuck.tookB,
         "A ends above the threshold (" + std::to_string(stuck.overflowA) + " > 10): B never runs, A kept");
 }
@@ -382,22 +308,14 @@ void testRegionVirtualCapReported() {
                     "nC 2 2 1\n5 5 1\n75 5 1\n0\n";
   auto run = [&](int tracks) {
     Design d = parse("pd22route_selftest_row.gr", row);
-    std::vector<RoutedNet> nets(3);
-    for (int i = 0; i < 3; ++i) {
-      nets[i].net = &d.nets[i];
-      nets[i].segs = {{0, 0, 0, 7, 0, 0}};
-    }
-    prepareFor2DRefine(d, nets);
+    std::vector<RoutedNet> nets = rowNets(d, 0);
     RegionSettings region;
     region.enabled = true;
     region.rounds = 5;
     region.vcapTracks = tracks;
     region.vcapRadius = 0;
     RegionReport rr = regionNegotiate(d, nets, region, false);
-    bool connected = true;
-    for (const RoutedNet &rn : nets) {
-      connected = connected && segsConnected(rn.segs);
-    }
+    const bool connected = allConnected(nets);
     check(connected, "every net still connects its pins (vcap " + std::to_string(tracks) + ")");
     return rr;
   };
@@ -411,26 +329,12 @@ void testRegionVirtualCapReported() {
 // keeps -- B taken on pd19route's fixture (routes compared seg by seg),
 // and A kept with B cancelled on the one-track row.
 void testFallbackParallelMatchesSequential() {
-  const char *gr = "grid 16 5 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
-                   "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
-                   "num net 4\n"
-                   "nA 0 2 1\n5 15 1\n55 15 1\n"
-                   "nD 1 2 1\n105 15 1\n155 15 1\n"
-                   "nB 2 2 1\n105 35 1\n155 35 1\n"
-                   "nC 3 2 1\n105 35 1\n155 35 1\n0\n";
+  const char *gr = kDetourGr;
   const char *row = "grid 8 1 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
                     "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                     "num net 3\nnA 0 2 1\n5 5 1\n75 5 1\nnB 1 2 1\n5 5 1\n75 5 1\n"
                     "nC 2 2 1\n5 5 1\n75 5 1\n0\n";
-  RegionSettings region;
-  region.enabled = true;
-  region.rounds = 20;
-  region.expand = 0;
-  RefineSettings refine;
-  refine.iters = 5;
-  ReclaimSettings rs;
-  rs.ratio = 1.2;
-  rs.minExcess = 2;
+  FallbackSettings fs;
   auto run = [&](const char *text, bool fixture, bool parallel, FallbackReport &fr) {
     Design d = parse("pd22route_selftest_parallel.gr", text);
     std::vector<RoutedNet> nets(fixture ? 4 : 3);
@@ -448,7 +352,7 @@ void testFallbackParallelMatchesSequential() {
       }
     }
     prepareFor2DRefine(d, nets);
-    fr = reclaimWithFallback(d, nets, rs, region, refine, false, false, fixture ? 0 : 10, parallel);
+    fr = reclaimWithFallback(d, nets, fs.rs, fs.region, fs.refine, false, false, fixture ? 0 : 10, parallel);
     std::vector<std::vector<int>> out;
     for (const RoutedNet &rn : nets) {
       out.emplace_back();
@@ -484,36 +388,15 @@ void testParseVirtualCap() {
 // exactly the no-virtual-capacity run's B -- while path A still gets the
 // zone. pd19route's fixture, both paths (row 3 overflows at A's start).
 void testVirtualCapPathAOnly() {
-  const char *gr = "grid 16 5 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
-                   "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
-                   "num net 4\n"
-                   "nA 0 2 1\n5 15 1\n55 15 1\n"
-                   "nD 1 2 1\n105 15 1\n155 15 1\n"
-                   "nB 2 2 1\n105 35 1\n155 35 1\n"
-                   "nC 3 2 1\n105 35 1\n155 35 1\n0\n";
-  RefineSettings refine;
-  refine.iters = 5;
-  ReclaimSettings rs;
-  rs.ratio = 1.2;
-  rs.minExcess = 2;
+  const char *gr = kDetourGr;
+  FallbackSettings fs;
   auto run = [&](int tracks, bool vcapB) {
     Design d = parse("pd23route_selftest_fallback.gr", gr);
-    std::vector<RoutedNet> nets(4);
-    for (int i = 0; i < 4; ++i) {
-      nets[i].net = &d.nets[i];
-    }
-    nets[0].segs = {{0, 1, 0, 0, 0, 0}, {0, 0, 0, 5, 0, 0}, {5, 0, 0, 5, 1, 0}};
-    nets[1].segs = {{10, 1, 0, 10, 0, 0}, {10, 0, 0, 15, 0, 0}, {15, 0, 0, 15, 1, 0}};
-    nets[2].segs = {{10, 3, 0, 15, 3, 0}};
-    nets[3].segs = {{10, 3, 0, 15, 3, 0}};
-    prepareFor2DRefine(d, nets);
-    RegionSettings region;
-    region.enabled = true;
-    region.rounds = 20;
-    region.expand = 0;
+    std::vector<RoutedNet> nets = detourNets(d);
+    RegionSettings region = fs.region;
     region.vcapTracks = tracks;
     region.vcapRadius = 0;
-    return reclaimWithFallback(d, nets, rs, region, refine, false, false, -1, false, vcapB);
+    return reclaimWithFallback(d, nets, fs.rs, region, fs.refine, false, false, -1, false, vcapB);
   };
   FallbackReport off = run(0, true), aOnly = run(1, false), both = run(1, true);
   check(aOnly.regionA.vcapEdges > 0 && aOnly.regionB.vcapEdges == 0,

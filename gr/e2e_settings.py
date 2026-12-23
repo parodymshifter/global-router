@@ -109,37 +109,28 @@ class E2E:
         self.checks.append((name, ok, detail))
         print(f'  {"ok  " if ok else "FAIL"} {name}' + (f' -- {detail}' if detail else ''))
 
-    def run25(self, extra, tag):
-        """Runs the router on the written 2025 design with extra settings; returns the critical net's horizontal wire by layer."""
-        work, router, cap, net, b25 = self.work, self.router, self.cap, self.net, self.b25
-        out = os.path.join(work, f'rows25.{tag}.route')
-        p = subprocess.run([router, cap, net, out], env=sealed({**b25, **extra}), capture_output=True, text=True)
+    def horizontal25(self, extra, name, counts):
+        """Runs the router on the written 2025 design; returns the horizontal wire by layer of the nets counts(name) accepts, and the trace."""
+        out = os.path.join(self.work, f'{name.replace(" ", ".")}.route')
+        p = subprocess.run([self.router, self.cap, self.net, out], env=sealed({**self.b25, **extra}), capture_output=True, text=True)
         if p.returncode != 0:
-            raise RuntimeError(f'rows25 {tag}: router exited {p.returncode}\n' + p.stderr[-2000:])
+            raise RuntimeError(f'{name}: router exited {p.returncode}\n' + p.stderr[-2000:])
         wire, cur = {}, None
         for line in open(out):
             t = line.split()
             if len(t) == 1 and t[0] not in '()':
                 cur = t[0]
-            elif len(t) == 6 and cur == 'crit' and t[2] == t[5] and t[1] == t[4] and t[0] != t[3]:
+            elif len(t) == 6 and counts(cur) and t[2] == t[5] and t[1] == t[4] and t[0] != t[3]:
                 wire[t[2]] = wire.get(t[2], 0) + abs(int(t[3]) - int(t[0])) // 4200
-        return wire
+        return wire, p.stderr
+
+    def run25(self, extra, tag):
+        """Runs the router on the written 2025 design with extra settings; returns the critical net's horizontal wire by layer."""
+        return self.horizontal25(extra, f'rows25 {tag}', lambda name: name == 'crit')[0]
 
     def wire25(self, extra, tag):
         """Runs the router on the written 2025 design; returns the unclassed nets' horizontal wire by layer and the trace."""
-        work, router, cap, net, b25 = self.work, self.router, self.cap, self.net, self.b25
-        out = os.path.join(work, f'pm25.{tag}.route')
-        p = subprocess.run([router, cap, net, out], env=sealed({**b25, **extra}), capture_output=True, text=True)
-        if p.returncode != 0:
-            raise RuntimeError(f'pm25 {tag}: router exited {p.returncode}\n' + p.stderr[-2000:])
-        wire, cur = {}, None
-        for line in open(out):
-            t = line.split()
-            if len(t) == 1 and t[0] not in '()':
-                cur = t[0]
-            elif len(t) == 6 and cur != 'crit' and t[2] == t[5] and t[1] == t[4] and t[0] != t[3]:
-                wire[t[2]] = wire.get(t[2], 0) + abs(int(t[3]) - int(t[0])) // 4200
-        return wire, p.stderr
+        return self.horizontal25(extra, f'pm25 {tag}', lambda name: name != 'crit')
 
     def refused(self, extra, tag):
         """Runs the hard design with extra settings; returns whether the run stopped with no route, and its message."""

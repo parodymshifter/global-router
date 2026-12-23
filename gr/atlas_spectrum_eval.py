@@ -20,6 +20,8 @@ import math
 import random
 import sys
 
+from rank_stats import ranks
+
 SPEC = ['spec_len', 'spec_rel', 'spec_large', 'spec_small', 'spec_slope',
         'xs_len', 'xs_rel', 'xs_large', 'xs_small', 'xs_slope']
 LOG_SPEC = {'spec_len', 'xs_len'}  # wavelengths: compared on a log scale
@@ -46,20 +48,6 @@ def tf(v, kind):
     if kind == 'log1p':
         return math.log10(1 + max(0.0, v))
     return float(v)
-
-
-def ranks(a):
-    idx = sorted(range(len(a)), key=lambda i: a[i])
-    r = [0.0] * len(a)
-    i = 0
-    while i < len(idx):
-        j = i
-        while j + 1 < len(idx) and a[idx[j + 1]] == a[idx[i]]:
-            j += 1
-        for k in range(i, j + 1):
-            r[idx[k]] = (i + j) / 2 + 1
-        i = j + 1
-    return r
 
 
 def pearson(x, y):

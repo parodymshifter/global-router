@@ -184,15 +184,7 @@ void RouterRun::readSettingsGroup4d() {
 
 // Group 4, part e of 5: 1 steps, from PD39ROUTE_SKIP_GIANT to PD39ROUTE_SKIP_GIANT.
 void RouterRun::readSettingsGroup4e() {
-  step([&] {
-    if (const char *v = settings::get("PD39ROUTE_SKIP_GIANT"); v) { // Part 212
-      std::string sv(v);
-      if (sv != "0" && sv != "1") {
-        fail("PD39ROUTE_SKIP_GIANT must be 0 or 1 (got '" + sv + "')");
-      }
-      skipGiant = sv == "1";
-    }
-  });
+  step([&] { readFlag("PD39ROUTE_SKIP_GIANT", skipGiant); }); // Part 212
 }
 
 // Group 5 of 9: 13 steps, from PD11ROUTE_PATTERN to PD9ROUTE_STOP_AT.
@@ -234,15 +226,7 @@ void RouterRun::readSettingsGroup5a() {
   step([&] {
     patternFirst = true;
   });
-  step([&] {
-    if (const char *v = settings::get("PD10ROUTE_PATTERN_FIRST"); v) {
-      std::string sv(v);
-      if (sv != "0" && sv != "1") {
-        fail("PD10ROUTE_PATTERN_FIRST must be 0 or 1 (got '" + sv + "')");
-      }
-      patternFirst = sv == "1";
-    }
-  });
+  step([&] { readFlag("PD10ROUTE_PATTERN_FIRST", patternFirst); });
 }
 
 // Group 5, part b of 5: 3 steps, from PD39ROUTE_REGION_SPEC to PD9ROUTE_SLOW_PIECES.
@@ -270,15 +254,7 @@ void RouterRun::readSettingsGroup5b() {
     }
   });
   // pd9route's own mechanisms: search-stage piece reroutes and a threshold stop.
-  step([&] {
-    if (const char *v = settings::get("PD9ROUTE_SLOW_PIECES"); v) {
-      std::string sv(v);
-      if (sv != "0" && sv != "1") {
-        fail("PD9ROUTE_SLOW_PIECES must be 0 or 1 (got '" + sv + "')");
-      }
-      slowPieces = sv == "1";
-    }
-  });
+  step([&] { readFlag("PD9ROUTE_SLOW_PIECES", slowPieces); });
 }
 
 // Group 5, part c of 5: 2 steps, from PD39ROUTE_SEARCH_DUMP to PD39ROUTE_P3D_DUMP.
@@ -303,40 +279,12 @@ void RouterRun::readSettingsGroup5c() {
       }
     }
   });
-  step([&] {
-    if (const char *v = settings::get("PD39ROUTE_P3D_DUMP"); v && *v) { // Part 264 (trace only): prefix,every
-      const std::string sv(v);
-      const size_t c = sv.rfind(',');
-      if (c == std::string::npos || c == 0) {
-        fail("PD39ROUTE_P3D_DUMP must be prefix,every (got '" + sv + "')");
-      }
-      gP3dDump.prefix = sv.substr(0, c);
-      outputOk(gP3dDump.prefix + ".0.bin", "PD39ROUTE_P3D_DUMP");
-      gP3dDump.every = settings::longValue("PD39ROUTE_P3D_DUMP (every)", sv.substr(c + 1).c_str());
-      if (gP3dDump.every <= 0) {
-        fail("PD39ROUTE_P3D_DUMP: every must be >= 1 (got '" + sv + "')");
-      }
-    }
-  });
+  step([&] { readDump("PD39ROUTE_P3D_DUMP", gP3dDump, outputOk); }); // Part 264 (trace only): prefix,every
 }
 
 // Group 5, part d of 5: 2 steps, from PD39ROUTE_LA_DUMP to PD39ROUTE_SLOW_PLATEAU.
 void RouterRun::readSettingsGroup5d() {
-  step([&] {
-    if (const char *v = settings::get("PD39ROUTE_LA_DUMP"); v && *v) { // Part 263 (trace only): prefix,every
-      const std::string sv(v);
-      const size_t c = sv.rfind(',');
-      if (c == std::string::npos || c == 0) {
-        fail("PD39ROUTE_LA_DUMP must be prefix,every (got '" + sv + "')");
-      }
-      gLaDump.prefix = sv.substr(0, c);
-      outputOk(gLaDump.prefix + ".0.bin", "PD39ROUTE_LA_DUMP");
-      gLaDump.every = settings::longValue("PD39ROUTE_LA_DUMP (every)", sv.substr(c + 1).c_str());
-      if (gLaDump.every <= 0) {
-        fail("PD39ROUTE_LA_DUMP: every must be >= 1 (got '" + sv + "')");
-      }
-    }
-  });
+  step([&] { readDump("PD39ROUTE_LA_DUMP", gLaDump, outputOk); }); // Part 263 (trace only): prefix,every
   step([&] {
     if (const char *v = settings::get("PD39ROUTE_SLOW_PLATEAU"); v) { // Part 148: window,gain%,floor -- read before route() runs the slow tier
       int w = -1;
@@ -496,15 +444,7 @@ void RouterRun::readSettingsGroup6b() {
       gPinResP0 = p0;
     }
   });
-  step([&] {
-    if (const char *v = settings::get("PD7ROUTE_LA_PINS"); v) {
-      std::string sv(v);
-      if (sv != "0" && sv != "1") {
-        fail("PD7ROUTE_LA_PINS must be 0 or 1 (got '" + sv + "')");
-      }
-      laPins = sv == "1";
-    }
-  });
+  step([&] { readFlag("PD7ROUTE_LA_PINS", laPins); });
 }
 
 // Group 6, part c of 3: 3 steps, from PD8ROUTE_REBUILD to PD6ROUTE_PIECES.
@@ -619,60 +559,15 @@ void RouterRun::readSettingsGroup7b() {
       region.damp = x;
     }
   });
-  step([&] {
-    if (const char *v = settings::get("PD39ROUTE_REGION_COOLDOWN"); v) { // Part 144
-      char *end = nullptr;
-      const long x = std::strtol(v, &end, 10);
-      if (!*v || *end || x < 0 || x > 1000) {
-        fail(std::string("PD39ROUTE_REGION_COOLDOWN must be an integer 0-1000 (got '") + v + "')");
-      }
-      region.cooldown = static_cast<int>(x);
-    }
-  });
+  step([&] { readWhole("PD39ROUTE_REGION_COOLDOWN", 0, 1000, "an integer 0-1000", region.cooldown); }); // Part 144
 }
 
 // PD39ROUTE_REGION_BATCH's children (_UNTIL, _MAX, _ROUNDS, _ADAPT, _FALLBACK); each acts only with the parent set.
 void RouterRun::readRegionBatchChildren() {
-  if (const char *u = settings::get("PD39ROUTE_REGION_BATCH_UNTIL"); u && *u) { // Part 160
-    char *end = nullptr;
-    const long k = std::strtol(u, &end, 10);
-    if (*end || k < 0 || k > 1000000) {
-      fail(std::string("PD39ROUTE_REGION_BATCH_UNTIL must be a round number 0-1000000 (got '") + u + "')");
-    }
-    region.batchUntil = static_cast<int>(k);
-  }
-  if (const char *a = settings::get("PD39ROUTE_REGION_BATCH_MAX"); a && *a) { // Part 165
-    char *end = nullptr;
-    const long long m = std::strtoll(a, &end, 10);
-    if (*end || m < 0) {
-      fail(std::string("PD39ROUTE_REGION_BATCH_MAX must be a number of overflow units >= 0 (got '") + a + "')");
-    }
-    region.batchMax = m;
-  }
-  if (const char *a = settings::get("PD39ROUTE_REGION_BATCH_ROUNDS"); a && *a) { // Part 163
-    char *end = nullptr;
-    const long f = std::strtol(a, &end, 10);
-    if (*end || f < 0 || f > 100) {
-      fail(std::string("PD39ROUTE_REGION_BATCH_ROUNDS must be a round-budget factor 0-100 (got '") + a + "')");
-    }
-    region.batchRounds = static_cast<int>(f);
-  }
-  if (const char *a = settings::get("PD39ROUTE_REGION_BATCH_ADAPT"); a && *a) { // Part 161
-    char *end = nullptr;
-    const long f = std::strtol(a, &end, 10);
-    if (*end || f < 0 || f > 100) {
-      fail(std::string("PD39ROUTE_REGION_BATCH_ADAPT must be a round-budget factor 0-100 (got '") + a + "')");
-    }
-    region.batchAdapt = static_cast<int>(f);
-  }
-  if (const char *a = settings::get("PD39ROUTE_REGION_BATCH_FALLBACK"); a && *a) { // Part 167
-    char *end = nullptr;
-    const long long gmin = std::strtoll(a, &end, 10);
-    if (*end || gmin < 0) {
-      fail(std::string("PD39ROUTE_REGION_BATCH_FALLBACK must be a number of overflow units >= 0 (got '") + a +
-           "')");
-    }
-    region.batchFallback = gmin;
-  }
+  readWholeOrEmpty("PD39ROUTE_REGION_BATCH_UNTIL", 0, 1000000, "a round number 0-1000000", region.batchUntil); // Part 160
+  readWholeOrEmpty("PD39ROUTE_REGION_BATCH_MAX", 0, LLONG_MAX, "a number of overflow units >= 0", region.batchMax); // Part 165
+  readWholeOrEmpty("PD39ROUTE_REGION_BATCH_ROUNDS", 0, 100, "a round-budget factor 0-100", region.batchRounds); // Part 163
+  readWholeOrEmpty("PD39ROUTE_REGION_BATCH_ADAPT", 0, 100, "a round-budget factor 0-100", region.batchAdapt); // Part 161
+  readWholeOrEmpty("PD39ROUTE_REGION_BATCH_FALLBACK", 0, LLONG_MAX, "a number of overflow units >= 0", region.batchFallback); // Part 167
 }
 

@@ -100,6 +100,8 @@ bool sameFile(const std::string &a, const std::string &b) {
   return same;
 }
 
+#include "pd39_run_readers.h"
+
 struct RouterRun {
   // ---- the command line ----
   std::string prog = "pd39route";

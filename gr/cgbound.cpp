@@ -57,6 +57,7 @@
 //        cgbound --selftest
 
 #include "gr_io.h"
+#include "region_graph.h"
 
 #include "Highs.h"
 

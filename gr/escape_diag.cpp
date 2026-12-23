@@ -43,6 +43,7 @@
 #include <vector>
 
 #include "gr_io.h"
+#include "route_charge.h"
 
 using gr_io::Design;
 using gr_io::fail;
@@ -50,55 +51,7 @@ using gr_io::RoutingGrid;
 
 namespace esc {
 
-// Reads a solution and charges per-layer usage (gr_verify's rule; the same code as grmap's readAndCharge).
-void readAndCharge(std::istream &in, const Design &d, std::vector<long long> &hu, std::vector<long long> &vu) {
-  const RoutingGrid &g = d.grid;
-  std::unordered_map<std::string, int> width;
-  for (const gr_io::Net &n : d.nets) {
-    width[n.name] = n.minWidth;
-  }
-  hu.assign(g.hCount(), 0);
-  vu.assign(g.vCount(), 0);
-  std::string line, cur;
-  bool open = false;
-  while (std::getline(in, line)) {
-    size_t b = line.find_first_not_of(" \t\r\n");
-    if (b == std::string::npos) {
-      continue;
-    }
-    std::string s = line.substr(b, line.find_last_not_of(" \t\r\n") - b + 1);
-    if (s == "!") {
-      open = false;
-      continue;
-    }
-    if (s[0] == '(') {
-      long long x1, y1, l1, x2, y2, l2;
-      if (!open || std::sscanf(s.c_str(), "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6) {
-        fail("malformed route line: " + s);
-      }
-      const int X1 = g.colOf(x1), Y1 = g.rowOf(y1), L1 = static_cast<int>(l1) - 1, X2 = g.colOf(x2),
-                Y2 = g.rowOf(y2), L2 = static_cast<int>(l2) - 1;
-      if (L1 != L2) {
-        continue;
-      }
-      auto it = width.find(cur);
-      const int amt = (it == width.end() ? 1 : it->second) + g.minSpacing[L1];
-      if (Y1 == Y2 && X1 != X2) {
-        for (int x = std::min(X1, X2); x < std::max(X1, X2); ++x) {
-          hu[g.hIndex(x, Y1, L1)] += amt;
-        }
-      } else if (X1 == X2 && Y1 != Y2) {
-        for (int y = std::min(Y1, Y2); y < std::max(Y1, Y2); ++y) {
-          vu[g.vIndex(X1, y, L1)] += amt;
-        }
-      }
-      continue;
-    }
-    std::istringstream hs(s);
-    hs >> cur;
-    open = true;
-  }
-}
+using route_charge::chargeLayers;
 
 // The 2D picture: per 2D edge, capacity and use; edges numbered H first (y * (nx-1) + x), then V (nH + y * nx + x).
 struct Grid2 {
@@ -549,7 +502,7 @@ int run() {
   std::remove(tmp.c_str());
   std::vector<long long> hu, vu;
   std::istringstream sol("a 0 1\n(25,25,1)-(35,25,1)\n!\nb 1 1\n(5,5,1)-(55,5,1)\n!\n");
-  esc::readAndCharge(sol, d, hu, vu);
+  esc::chargeLayers(sol, d, hu, vu);
   // a's segment uses the cut edge (2,2)-(3,2) once (2 units on cap 2: full, not over); add three more nets' worth
   hu[d.grid.hIndex(2, 2, 0)] += 4;
   esc::Grid2 m = esc::collapse(d.grid, hu, vu);
@@ -626,7 +579,7 @@ int main(int argc, char **argv) {
     fail(std::string("cannot open ") + argv[2]);
   }
   std::vector<long long> hu, vu;
-  esc::readAndCharge(in, d, hu, vu);
+  esc::chargeLayers(in, d, hu, vu);
   esc::Grid2 m = esc::collapse(d.grid, hu, vu);
   esc::Result r = esc::analyse(d, m, maxRay, wallFrac);
   std::printf("design %s, grid %d x %d, max ray %d, wall below %.2f of the common capacity\n", argv[1], m.nx, m.ny, maxRay, wallFrac);

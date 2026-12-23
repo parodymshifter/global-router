@@ -1,15 +1,9 @@
-// selftest_helpers.h -- the self-test helpers pd39route and sroute share: the failure count, check(), parse() and segsConnected().
+// selftest_helpers.h -- the self-test helpers pd39route and sroute share: selftest_check.h's check(), parse() and segsConnected().
 // Included once, inside `namespace selftest`, by pd39_selftest.h's first part and by sroute_selftest.h (one copy instead of two;
 // Part 286, clone pass of 2026-12-22). Not a standalone header: it uses what those two files include and readGr / Seg / Design from gr_io.
 #pragma once
 
-int failures = 0;
-void check(bool cond, const std::string &what) {
-  std::cout << (cond ? "  ok   " : "  FAIL ") << what << "\n";
-  if (!cond) {
-    ++failures;
-  }
-}
+#include "selftest_check.h"
 
 Design parse(const std::string &path, const char *text) {
   std::ofstream out(path);

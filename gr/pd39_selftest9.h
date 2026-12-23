@@ -726,13 +726,7 @@ void testRegionDamping() {
 // fixture (A at 0 <= the threshold, so B runs), path A's last margin stays within boxCap and B's within
 // boxCapB; boxCapB unset (-1) gives B the same cap as A.
 void testReclaimPathBoxCap() {
-  const char *gr = "grid 16 5 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
-                   "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
-                   "num net 4\n"
-                   "nA 0 2 1\n5 15 1\n55 15 1\n"
-                   "nD 1 2 1\n105 15 1\n155 15 1\n"
-                   "nB 2 2 1\n105 35 1\n155 35 1\n"
-                   "nC 3 2 1\n105 35 1\n155 35 1\n0\n";
+  const char *gr = kDetourGr;
   RefineSettings refine;
   refine.iters = 5;
   ReclaimSettings rs;

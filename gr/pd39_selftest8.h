@@ -179,21 +179,27 @@ void testPattern3DKeepsAnEquallyGoodRoute() {
   check(!ok && gain == 0 && rn.segs.size() == before.size(), "pattern 3D: an equally good route is kept");
 }
 
-// 3. Pins at (0,1) and (4,1), aligned, routed around a detour (up to row 3,
-// across, back down): the straight run on row 1 replaces it.
-void testPattern3DRemovesADetour() {
-  P3DFixture f("pd35route_selftest_p3.gr", "5 15 1\n45 15 1\n");
+/// Gives net 0 the detour of the two tests below (from row 1 up to row 3, across, back down) and runs the 3D pattern
+/// stage on it: true when a new route replaced it, with the gain it reported.
+bool replaceDetour(P3DFixture &f, RoutedNet &rn, double &gain) {
   const RoutingGrid &g = f.d.grid;
   RealUsage ru(g);
   RealViaUsage rvu(g);
-  RoutedNet rn;
   rn.net = &f.d.nets[0];
   rn.segs = {{0, 1, 0, 0, 1, 2}, {0, 1, 2, 0, 3, 2}, {0, 3, 2, 0, 3, 3}, {0, 3, 3, 4, 3, 3},
              {4, 3, 2, 4, 3, 3}, {4, 1, 2, 4, 3, 2}, {4, 1, 0, 4, 1, 2}};
   NetCharge c = p3dCharge(g, ru, rvu, rn.segs);
   RealLayerPlan lp(g);
+  return pattern3DNet(g, ru, rvu, lp, rn, c, gain);
+}
+
+// 3. Pins at (0,1) and (4,1), aligned, routed around a detour (up to row 3,
+// across, back down): the straight run on row 1 replaces it.
+void testPattern3DRemovesADetour() {
+  P3DFixture f("pd35route_selftest_p3.gr", "5 15 1\n45 15 1\n");
+  RoutedNet rn;
   double gain = 0;
-  bool ok = pattern3DNet(g, ru, rvu, lp, rn, c, gain);
+  const bool ok = replaceDetour(f, rn, gain);
   int wireTiles = 0;
   bool straight = true;
   for (const Seg &sg : rn.segs) {
@@ -242,17 +248,9 @@ void testPattern3D2008RemovesADetour() {
   Pattern3DSettings saved = gPattern3D;
   gPattern3D.mode2008 = true;
   gViaDemand.on = false;
-  const RoutingGrid &g = f.d.grid;
-  RealUsage ru(g);
-  RealViaUsage rvu(g);
   RoutedNet rn;
-  rn.net = &f.d.nets[0];
-  rn.segs = {{0, 1, 0, 0, 1, 2}, {0, 1, 2, 0, 3, 2}, {0, 3, 2, 0, 3, 3}, {0, 3, 3, 4, 3, 3},
-             {4, 3, 2, 4, 3, 3}, {4, 1, 2, 4, 3, 2}, {4, 1, 0, 4, 1, 2}};
-  NetCharge c = p3dCharge(g, ru, rvu, rn.segs);
-  RealLayerPlan lp(g);
   double gain = 0;
-  bool ok = pattern3DNet(g, ru, rvu, lp, rn, c, gain);
+  const bool ok = replaceDetour(f, rn, gain);
   int tiles = 0, vias = 0;
   for (const Seg &sg : rn.segs) {
     if (sg.l1 == sg.l2) {
@@ -773,20 +771,12 @@ template <class T0, class T1, class T2, class T3, class T4, class T5> void testW
   }
   {
     Design dr = parse("pd39route_selftest_coarseh_row.gr", kThreeOnOneRowGr);
-    std::vector<RoutedNet> nets(3);
-    for (int i = 0; i < 3; ++i) {
-      nets[i].net = &dr.nets[i];
-      nets[i].segs = {{0, 1, 0, 7, 1, 0}};
-    }
-    prepareFor2DRefine(dr, nets);
+    std::vector<RoutedNet> nets = rowNets(dr, 1);
     RegionSettings rs;
     rs.enabled = true;
     rs.wallB = 2;
     RegionReport rr = regionNegotiate(dr, nets, rs, false);
-    bool conn = true;
-    for (const RoutedNet &rn : nets) {
-      conn = conn && segsConnected(rn.segs);
-    }
+    const bool conn = allConnected(nets);
     RegionSettings v;
     std::string err;
     check(rr.after == 0 && conn && rr.wallBuilds > 0 && gWall == nullptr && applyRegionVariant("wall=4", v, err) &&

@@ -115,8 +115,8 @@ def components(def_path):
     return comp
 
 
-def nets(net_path):
-    """Yield (net index, [(pin name, slack, (x, y) of its first access point)]) in the .net's order."""
+def net_blocks(net_path):
+    """Yield (net index, [its pin lines, stripped]) in the .net's order."""
     i, pins = -1, None
     for line in open(net_path):
         s = line.strip()
@@ -128,29 +128,32 @@ def nets(net_path):
                 yield i, pins
             pins = None
         elif pins is not None and ',' in s and '[' in s:
+            pins.append(s)
+
+
+def first_access(text):
+    """The match of a pin's first access point, (layer, x, y), or None."""
+    return re.search(r'\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)', text)
+
+
+def nets(net_path):
+    """Yield (net index, [(pin name, slack, (x, y) of its first access point)]) in the .net's order."""
+    for i, lines in net_blocks(net_path):
+        pins = []
+        for s in lines:
             nm, rest = s.split(',', 1)
             sl = rest.split(',', 1)[0].strip()
-            m = re.search(r'\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)', rest)
+            m = first_access(rest)
             if m:
                 pins.append((nm.strip().replace('\\', ''), float(sl), (int(m.group(2)), int(m.group(3)))))
+        yield i, pins
 
 
 def nets_layers(net_path):
     """Yield (net index, [layer of each pin's first access point]) in the .net's order (Part 232, gr/tree_depth.py)."""
-    i, pins = -1, None
-    for line in open(net_path):
-        s = line.strip()
-        if s == '(':
-            i += 1
-            pins = []
-        elif s == ')':
-            if pins is not None:
-                yield i, pins
-            pins = None
-        elif pins is not None and ',' in s and '[' in s:
-            m = re.search(r'\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)', s.split(',', 1)[1])
-            if m:
-                pins.append(int(m.group(1)))
+    for i, lines in net_blocks(net_path):
+        found = [first_access(s.split(',', 1)[1]) for s in lines]
+        yield i, [int(m.group(1)) for m in found if m]
 
 
 def classes(slack):

@@ -14,25 +14,8 @@ void RouterRun::readSettingsGroup1() {
 
 // Group 1, part a of 5: 4 steps, from PD37ROUTE_THREADS to PD38ROUTE_P3D_REUSE.
 void RouterRun::readSettingsGroup1a() {
-  step([&] {
-    if (const char *v = settings::get("PD37ROUTE_THREADS"); v) {
-      char *end = nullptr;
-      long t = std::strtol(v, &end, 10);
-      if (!*v || *end || t < 1 || t > 256) {
-        fail(std::string("PD37ROUTE_THREADS must be 1..256 (got '") + v + "')");
-      }
-      gThreads = static_cast<int>(t);
-    }
-  });
-  step([&] {
-    if (const char *v = settings::get("PD38ROUTE_SLOW_DAG"); v) {
-      std::string sv(v);
-      if (sv != "0" && sv != "1") {
-        fail("PD38ROUTE_SLOW_DAG must be 0 or 1 (got '" + sv + "')");
-      }
-      gSlowDag = sv == "1";
-    }
-  });
+  step([&] { readWhole("PD37ROUTE_THREADS", 1, 256, "1..256", gThreads); });
+  step([&] { readFlag("PD38ROUTE_SLOW_DAG", gSlowDag); });
   step([&] {
     if (const char *v = settings::get("PD38ROUTE_FRAMES"); v && *v) {
       gFrames.on = true;
@@ -48,70 +31,20 @@ void RouterRun::readSettingsGroup1a() {
       }
     }
   });
-  step([&] {
-    if (const char *v = settings::get("PD38ROUTE_P3D_REUSE"); v) {
-      std::string sv(v);
-      if (sv != "0" && sv != "1") {
-        fail("PD38ROUTE_P3D_REUSE must be 0 or 1 (got '" + sv + "')");
-      }
-      gP3dReuse = sv == "1";
-    }
-  });
+  step([&] { readFlag("PD38ROUTE_P3D_REUSE", gP3dReuse); });
 }
 
 // Group 1, part b of 5: 4 steps, from PD38ROUTE_P3D_SKIP to PD38ROUTE_SLOW_SPREAD.
 void RouterRun::readSettingsGroup1b() {
-  step([&] {
-    if (const char *v = settings::get("PD38ROUTE_P3D_SKIP"); v) {
-      std::string sv(v);
-      if (sv != "0" && sv != "1") {
-        fail("PD38ROUTE_P3D_SKIP must be 0 or 1 (got '" + sv + "')");
-      }
-      gP3dSkip = sv == "1";
-    }
-  });
-  step([&] {
-    if (const char *v = settings::get("PD38ROUTE_PATTERN_DAG"); v) {
-      std::string sv(v);
-      if (sv != "0" && sv != "1") {
-        fail("PD38ROUTE_PATTERN_DAG must be 0 or 1 (got '" + sv + "')");
-      }
-      gPatternDag = sv == "1";
-    }
-  });
-  step([&] {
-    if (const char *v = settings::get("PD38ROUTE_SLOW_BATCH"); v) {
-      char *end = nullptr;
-      long b = std::strtol(v, &end, 10);
-      if (!*v || *end || b < 0 || b > 1000000) {
-        fail(std::string("PD38ROUTE_SLOW_BATCH must be 0..1000000 (got '") + v + "')");
-      }
-      gSlowBatch = static_cast<int>(b);
-    }
-  });
-  step([&] {
-    if (const char *v = settings::get("PD38ROUTE_SLOW_SPREAD"); v) {
-      char *end = nullptr;
-      long t = std::strtol(v, &end, 10);
-      if (!*v || *end || t < 0 || t > 100000) {
-        fail(std::string("PD38ROUTE_SLOW_SPREAD must be 0..100000 GCells (got '") + v + "')");
-      }
-      gSlowSpread = static_cast<int>(t);
-    }
-  });
+  step([&] { readFlag("PD38ROUTE_P3D_SKIP", gP3dSkip); });
+  step([&] { readFlag("PD38ROUTE_PATTERN_DAG", gPatternDag); });
+  step([&] { readWhole("PD38ROUTE_SLOW_BATCH", 0, 1000000, "0..1000000", gSlowBatch); });
+  step([&] { readWhole("PD38ROUTE_SLOW_SPREAD", 0, 100000, "0..100000 GCells", gSlowSpread); });
 }
 
 // Group 1, part c of 5: 3 steps, from PD38ROUTE_SLOW_CONFLICT to PD39ROUTE_SLOW_SEARCHES.
 void RouterRun::readSettingsGroup1c() {
-  step([&] {
-    if (const char *v = settings::get("PD38ROUTE_SLOW_CONFLICT"); v) {
-      std::string sv(v);
-      if (sv != "0" && sv != "1") {
-        fail("PD38ROUTE_SLOW_CONFLICT must be 0 or 1 (got '" + sv + "')");
-      }
-      gSlowConflict = sv == "1";
-    }
-  });
+  step([&] { readFlag("PD38ROUTE_SLOW_CONFLICT", gSlowConflict); });
   step([&] {
     if (const char *v = settings::get("PD39ROUTE_SEARCH_BIDIR"); v) { // Part 197: read before route()
       const std::string sv(v);
@@ -163,39 +96,13 @@ void RouterRun::readSettingsGroup1d() {
       outputOk(file, "PD39ROUTE_SLOW_TASKS");
     }
   });
-  step([&] {
-    if (const char *v = settings::get("PD38ROUTE_SLOW_LPT"); v) {
-      std::string sv(v);
-      if (sv != "0" && sv != "1") {
-        fail("PD38ROUTE_SLOW_LPT must be 0 or 1 (got '" + sv + "')");
-      }
-      gSlowBatchLpt = sv == "1";
-    }
-  });
-  step([&] {
-    if (const char *v = settings::get("PD37ROUTE_CELL"); v) {
-      char *end = nullptr;
-      long c = std::strtol(v, &end, 10);
-      if (!*v || *end || c < 1 || c > 1024) {
-        fail(std::string("PD37ROUTE_CELL must be 1..1024 (got '") + v + "')");
-      }
-      gCommuteCell = static_cast<int>(c);
-    }
-  });
+  step([&] { readFlag("PD38ROUTE_SLOW_LPT", gSlowBatchLpt); });
+  step([&] { readWhole("PD37ROUTE_CELL", 1, 1024, "1..1024", gCommuteCell); });
 }
 
 // Group 1, part e of 5: 6 steps, from PD39ROUTE_LA_CELL to VROUTE_HIST_STEP.
 void RouterRun::readSettingsGroup1e() {
-  step([&] {
-    if (const char *v = settings::get("PD39ROUTE_LA_CELL"); v) { // Part 129
-      char *end = nullptr;
-      long c = std::strtol(v, &end, 10);
-      if (!*v || *end || c < 0 || c > 1024) {
-        fail(std::string("PD39ROUTE_LA_CELL must be 0..1024 (got '") + v + "')");
-      }
-      gLaCell = static_cast<int>(c);
-    }
-  });
+  step([&] { readWhole("PD39ROUTE_LA_CELL", 0, 1024, "0..1024", gLaCell); }); // Part 129
   step([&] {
     if (const char *v = settings::get("PD39ROUTE_LA_CRIT"); v) { // Part 132
       if (std::strcmp(v, "0") && std::strcmp(v, "1")) {
@@ -204,26 +111,10 @@ void RouterRun::readSettingsGroup1e() {
       gLaCrit = v[0] == '1';
     }
   });
-  step([&] {
-    if (const char *e = settings::get("VROUTE_EPS"); e) {
-      epsilon = settings::realValue("VROUTE_EPS", e);
-    }
-  });
-  step([&] {
-    if (const char *r = settings::get("VROUTE_FAST_ROUNDS"); r) {
-      maxFastRounds = settings::intValue("VROUTE_FAST_ROUNDS", r);
-    }
-  });
-  step([&] {
-    if (const char *r = settings::get("VROUTE_SLOW_ROUNDS"); r) {
-      maxSlowRounds = settings::intValue("VROUTE_SLOW_ROUNDS", r);
-    }
-  });
-  step([&] {
-    if (const char *s = settings::get("VROUTE_HIST_STEP"); s) {
-      histStep = settings::realValue("VROUTE_HIST_STEP", s);
-    }
-  });
+  step([&] { readReal("VROUTE_EPS", epsilon); });
+  step([&] { readInt("VROUTE_FAST_ROUNDS", maxFastRounds); });
+  step([&] { readInt("VROUTE_SLOW_ROUNDS", maxSlowRounds); });
+  step([&] { readReal("VROUTE_HIST_STEP", histStep); });
 }
 
 // Group 2 of 9: 17 steps, from VROUTE_HIST_FACTOR to PD4ROUTE_REFINE.
@@ -236,18 +127,8 @@ void RouterRun::readSettingsGroup2() {
 
 // Group 2, part a of 4: 8 steps, from VROUTE_HIST_FACTOR to VROUTE_MSMV.
 void RouterRun::readSettingsGroup2a() {
-  step([&] {
-    if (const char *f = settings::get("VROUTE_HIST_FACTOR"); f) {
-      histFactor = settings::realValue("VROUTE_HIST_FACTOR", f);
-    }
-  });
-  step([&] {
-    if (const char *m = settings::get("VROUTE_HIST_MODE"); m && std::string(m) == "mult") {
-      histMode = HistMode::kMultiplicative;
-    } else if (m && std::string(m) == "ratio") { // m: the if's own (Part 215, review F5)
-      histMode = HistMode::kRatio;
-    }
-  });
+  step([&] { readReal("VROUTE_HIST_FACTOR", histFactor); });
+  step([&] { readHistMode("VROUTE_HIST_MODE", histMode); });
   step([&] {
     if (const char *s = settings::get("VROUTE_HIST_STREAK"); s) {
       streakThreshold = std::max(1, settings::intValue("VROUTE_HIST_STREAK", s));
@@ -258,26 +139,10 @@ void RouterRun::readSettingsGroup2a() {
       scaleByOverflow = true;
     }
   });
-  step([&] {
-    if (const char *r = settings::get("VROUTE_HIST_RELAX"); r) {
-      relaxEnabled = std::string(r) != "0";
-    }
-  });
-  step([&] {
-    if (const char *r = settings::get("VROUTE_HIST_RATIO_EXPONENT"); r) {
-      ratioExponent = settings::realValue("VROUTE_HIST_RATIO_EXPONENT", r);
-    }
-  });
-  step([&] {
-    if (const char *r = settings::get("VROUTE_HIST_EXPONENT_ESCALATION"); r) {
-      exponentEscalation = settings::realValue("VROUTE_HIST_EXPONENT_ESCALATION", r);
-    }
-  });
-  step([&] {
-    if (const char *r = settings::get("VROUTE_MSMV"); r) {
-      useMSMV = std::string(r) != "0";
-    }
-  });
+  step([&] { readNotZero("VROUTE_HIST_RELAX", relaxEnabled); });
+  step([&] { readReal("VROUTE_HIST_RATIO_EXPONENT", ratioExponent); });
+  step([&] { readReal("VROUTE_HIST_EXPONENT_ESCALATION", exponentEscalation); });
+  step([&] { readNotZero("VROUTE_MSMV", useMSMV); });
 }
 
 // Group 2, part b of 4: 7 steps, from FR3ROUTE_STEINERIZE to PD3ROUTE_LA_FROM.
@@ -286,24 +151,12 @@ void RouterRun::readSettingsGroup2b() {
   // exact plain-MST topology for direct comparison. Still governs the
   // fallback path below this file's own exact solve (either the nets it
   // skips by degree cap, or all nets if the exact solve itself is off).
-  step([&] {
-    if (const char *r = settings::get("FR3ROUTE_STEINERIZE"); r) {
-      useSteinerize = std::string(r) != "0";
-    }
-  });
+  step([&] { readNotZero("FR3ROUTE_STEINERIZE", useSteinerize); });
   // This file's own new mechanism: FR4ROUTE_EXACT_STEINER=0 disables the
   // exact Dreyfus-Wagner solve entirely, reproducing fr3route's own exact
   // behavior for direct comparison.
-  step([&] {
-    if (const char *r = settings::get("FR4ROUTE_EXACT_STEINER"); r) {
-      useExactSteiner = std::string(r) != "0";
-    }
-  });
-  step([&] {
-    if (const char *r = settings::get("FR4ROUTE_EXACT_MAX_PINS"); r) {
-      maxExactPins = settings::intValue("FR4ROUTE_EXACT_MAX_PINS", r);
-    }
-  });
+  step([&] { readNotZero("FR4ROUTE_EXACT_STEINER", useExactSteiner); });
+  step([&] { readInt("FR4ROUTE_EXACT_MAX_PINS", maxExactPins); });
   // This file's own mechanism: slow-tier search-box growth.
   step([&] {
     {
@@ -510,28 +363,10 @@ void RouterRun::readSettingsGroup3b() {
   // instance) -- see the file header for each one's role. Carried over
   // from nv1route's own NV1ROUTE_* vars, renamed NV2ROUTE_* for this
   // file's own functional reads.
-  step([&] {
-    if (const char *r = settings::get("NV2ROUTE_VIA_WEIGHT"); r) {
-      viaWeight = settings::realValue("NV2ROUTE_VIA_WEIGHT", r);
-    }
-  });
-  step([&] {
-    if (const char *s = settings::get("NV2ROUTE_HIST_STEP"); s) {
-      viaKnobs.step = settings::realValue("NV2ROUTE_HIST_STEP", s);
-    }
-  });
-  step([&] {
-    if (const char *f = settings::get("NV2ROUTE_HIST_FACTOR"); f) {
-      viaKnobs.factor = settings::realValue("NV2ROUTE_HIST_FACTOR", f);
-    }
-  });
-  step([&] {
-    if (const char *m = settings::get("NV2ROUTE_HIST_MODE"); m && std::string(m) == "mult") {
-      viaKnobs.mode = HistMode::kMultiplicative;
-    } else if (m && std::string(m) == "ratio") { // m: the if's own (Part 215, review F5)
-      viaKnobs.mode = HistMode::kRatio;
-    }
-  });
+  step([&] { readReal("NV2ROUTE_VIA_WEIGHT", viaWeight); });
+  step([&] { readReal("NV2ROUTE_HIST_STEP", viaKnobs.step); });
+  step([&] { readReal("NV2ROUTE_HIST_FACTOR", viaKnobs.factor); });
+  step([&] { readHistMode("NV2ROUTE_HIST_MODE", viaKnobs.mode); });
   step([&] {
     if (const char *s = settings::get("NV2ROUTE_HIST_STREAK"); s) {
       viaKnobs.streakThreshold = std::max(1, settings::intValue("NV2ROUTE_HIST_STREAK", s));
@@ -546,51 +381,17 @@ void RouterRun::readSettingsGroup3b() {
 
 // Group 3, part c of 5: 8 steps, from NV2ROUTE_HIST_RELAX to NV2ROUTE_WIRE_HIST_MODE.
 void RouterRun::readSettingsGroup3c() {
-  step([&] {
-    if (const char *r = settings::get("NV2ROUTE_HIST_RELAX"); r) {
-      viaKnobs.relaxEnabled = std::string(r) != "0";
-    }
-  });
-  step([&] {
-    if (const char *r = settings::get("NV2ROUTE_HIST_RATIO_EXPONENT"); r) {
-      viaKnobs.ratioExponent = settings::realValue("NV2ROUTE_HIST_RATIO_EXPONENT", r);
-    }
-  });
-  step([&] {
-    if (const char *r = settings::get("NV2ROUTE_HIST_EXPONENT_ESCALATION"); r) {
-      viaKnobs.exponentEscalation = settings::realValue("NV2ROUTE_HIST_EXPONENT_ESCALATION", r);
-    }
-  });
-  step([&] {
-    if (const char *r = settings::get("NV2ROUTE_VIA_ROUNDS"); r) {
-      viaRounds = settings::intValue("NV2ROUTE_VIA_ROUNDS", r);
-    }
-  });
-  step([&] {
-    if (const char *r = settings::get("NV2ROUTE_VIA_PATIENCE"); r) {
-      viaPatience = settings::intValue("NV2ROUTE_VIA_PATIENCE", r);
-    }
-  });
+  step([&] { readNotZero("NV2ROUTE_HIST_RELAX", viaKnobs.relaxEnabled); });
+  step([&] { readReal("NV2ROUTE_HIST_RATIO_EXPONENT", viaKnobs.ratioExponent); });
+  step([&] { readReal("NV2ROUTE_HIST_EXPONENT_ESCALATION", viaKnobs.exponentEscalation); });
+  step([&] { readInt("NV2ROUTE_VIA_ROUNDS", viaRounds); });
+  step([&] { readInt("NV2ROUTE_VIA_PATIENCE", viaPatience); });
 
   // This file's own new mechanism: the wire-history knobs, same roles as
   // the via ones above, independent WirePrices instance.
-  step([&] {
-    if (const char *s = settings::get("NV2ROUTE_WIRE_HIST_STEP"); s) {
-      wireKnobs.step = settings::realValue("NV2ROUTE_WIRE_HIST_STEP", s);
-    }
-  });
-  step([&] {
-    if (const char *f = settings::get("NV2ROUTE_WIRE_HIST_FACTOR"); f) {
-      wireKnobs.factor = settings::realValue("NV2ROUTE_WIRE_HIST_FACTOR", f);
-    }
-  });
-  step([&] {
-    if (const char *m = settings::get("NV2ROUTE_WIRE_HIST_MODE"); m && std::string(m) == "mult") {
-      wireKnobs.mode = HistMode::kMultiplicative;
-    } else if (m && std::string(m) == "ratio") { // m: the if's own (Part 215, review F5)
-      wireKnobs.mode = HistMode::kRatio;
-    }
-  });
+  step([&] { readReal("NV2ROUTE_WIRE_HIST_STEP", wireKnobs.step); });
+  step([&] { readReal("NV2ROUTE_WIRE_HIST_FACTOR", wireKnobs.factor); });
+  step([&] { readHistMode("NV2ROUTE_WIRE_HIST_MODE", wireKnobs.mode); });
 }
 
 // Group 3, part d of 5: 6 steps, from NV2ROUTE_WIRE_HIST_STREAK to PD33ROUTE_AP.
@@ -605,21 +406,9 @@ void RouterRun::readSettingsGroup3d() {
       wireKnobs.scaleByOverflow = true;
     }
   });
-  step([&] {
-    if (const char *r = settings::get("NV2ROUTE_WIRE_HIST_RELAX"); r) {
-      wireKnobs.relaxEnabled = std::string(r) != "0";
-    }
-  });
-  step([&] {
-    if (const char *r = settings::get("NV2ROUTE_WIRE_HIST_RATIO_EXPONENT"); r) {
-      wireKnobs.ratioExponent = settings::realValue("NV2ROUTE_WIRE_HIST_RATIO_EXPONENT", r);
-    }
-  });
-  step([&] {
-    if (const char *r = settings::get("NV2ROUTE_WIRE_HIST_EXPONENT_ESCALATION"); r) {
-      wireKnobs.exponentEscalation = settings::realValue("NV2ROUTE_WIRE_HIST_EXPONENT_ESCALATION", r);
-    }
-  });
+  step([&] { readNotZero("NV2ROUTE_WIRE_HIST_RELAX", wireKnobs.relaxEnabled); });
+  step([&] { readReal("NV2ROUTE_WIRE_HIST_RATIO_EXPONENT", wireKnobs.ratioExponent); });
+  step([&] { readReal("NV2ROUTE_WIRE_HIST_EXPONENT_ESCALATION", wireKnobs.exponentEscalation); });
 
   step([&] {
     if (g24Mode) {

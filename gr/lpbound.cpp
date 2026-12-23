@@ -45,6 +45,7 @@
 //        lpbound --selftest
 
 #include "gr_io.h"
+#include "region_graph.h"
 
 #include <fstream>
 
@@ -59,10 +60,6 @@ using namespace gr_io;
 #include <vector>
 
 namespace {
-
-struct Region {
-  int x0, y0, x1, y1;
-};
 
 struct Graph {
   int nNodes = 0; // region tiles, then O (index nNodes - 1)
@@ -79,76 +76,21 @@ struct NetTerms {
   double demand;
 };
 
-int nodeOf(const Region &r, int x, int y, int outside) {
-  if (x < r.x0 || x > r.x1 || y < r.y0 || y > r.y1) {
-    return outside;
-  }
-  return (y - r.y0) * (r.x1 - r.x0 + 1) + (x - r.x0);
-}
-
 Graph buildGraph(const RoutingGrid &g, const Region &r) {
   Graph G;
-  int w = r.x1 - r.x0 + 1, h = r.y1 - r.y0 + 1;
-  G.nNodes = w * h + 1;
-  int O = G.nNodes - 1;
-  G.adj.assign(G.nNodes, {});
-  auto add = [&](int a, int b, double cap) {
-    int e = static_cast<int>(G.edges.size());
-    G.edges.push_back({a, b, cap});
-    G.adj[a].push_back({b, e});
-    G.adj[b].push_back({a, e});
-  };
-  auto hcap2d = [&](int x, int y) {
-    double c = 0;
-    for (int l = 0; l < g.nLayers; ++l) {
-      c += std::max(0, g.hcap[g.hIndex(x, y, l)]);
-    }
-    return c;
-  };
-  auto vcap2d = [&](int x, int y) {
-    double c = 0;
-    for (int l = 0; l < g.nLayers; ++l) {
-      c += std::max(0, g.vcap[g.vIndex(x, y, l)]);
-    }
-    return c;
-  };
-  // Every grid edge with at least one end in the region; an edge from a
-  // region tile to an outside tile goes to O.
-  for (int y = std::max(0, r.y0 - 1); y <= std::min(g.ny - 1, r.y1 + 1); ++y) {
-    for (int x = std::max(0, r.x0 - 1); x + 1 < g.nx && x <= r.x1; ++x) {
-      int a = nodeOf(r, x, y, O), b = nodeOf(r, x + 1, y, O);
-      if (a == O && b == O) {
-        continue;
-      }
-      add(a, b, hcap2d(x, y));
-    }
-  }
-  for (int y = std::max(0, r.y0 - 1); y + 1 < g.ny && y <= r.y1; ++y) {
-    for (int x = std::max(0, r.x0 - 1); x <= std::min(g.nx - 1, r.x1 + 1); ++x) {
-      int a = nodeOf(r, x, y, O), b = nodeOf(r, x, y + 1, O);
-      if (a == O && b == O) {
-        continue;
-      }
-      add(a, b, vcap2d(x, y));
-    }
-  }
+  startRegionGraph(G, r);
+  forEachRegionEdge(g, r, G.nNodes - 1, [&](int x, int y, int dir, int a, int b) {
+    addRegionEdge(G, a, b, edgeCap2D(g, x, y, dir));
+  });
   return G;
 }
 
 std::vector<NetTerms> buildNets(const Design &d, const Region &r, int O) {
   std::vector<NetTerms> out;
   for (const Net &n : d.nets) {
-    if (n.pins.size() > 1000) {
+    std::vector<int> t = regionTerminals(n, r, O);
+    if (t.empty()) {
       continue;
-    }
-    std::vector<int> t;
-    for (const Pin &p : n.pins) {
-      t.push_back(nodeOf(r, p.x, p.y, O));
-    }
-    std::sort(t.begin(), t.end());
-    t.erase(std::unique(t.begin(), t.end()), t.end());
-    if (t.size() < 2) {
-      continue; // all pins in one tile, or all outside: costs 0
     }
     out.push_back({t, static_cast<double>(n.minWidth + d.grid.minSpacing[0])});
   }

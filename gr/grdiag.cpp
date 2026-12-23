@@ -600,13 +600,8 @@ void print(const Result &r) {
 } // namespace diag
 
 namespace selftest {
-static int failures = 0;
-static void check(bool c, const std::string &what) {
-  std::cout << (c ? "  ok   " : "  FAIL ") << what << "\n";
-  if (!c) {
-    ++failures;
-  }
-}
+#include "selftest_check.h"
+
 int run() {
   std::cout << "grdiag self test\n";
   // 10 x 3 tiles, 2 layers (layer 1 horizontal cap 2, layer 2 vertical cap

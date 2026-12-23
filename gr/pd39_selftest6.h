@@ -298,55 +298,73 @@ template <class T0> void testPlateauStopPart1(T0 &h) {
         "floor: a flat best of 100 stops with floor 100, not with floor 101");
 }
 
+/// One run of a 2D stage on the stuck fixture: rounds run, best overflow, whether the plateau rule stopped it, and the
+/// overflow its returned nets really carry.
+struct StuckRun {
+  int run = -1;
+  long long after = 0;
+  bool plateaued = false;
+  long long carried = 0;
+};
+
+/// The three runs of testPlateauStop: no window, window 5 with the floor at the stuck overflow, and one above it.
+struct StuckRuns {
+  StuckRun full, stop, floorAbove;
+};
+
+/// Runs a stage on a fresh copy of the stuck fixture without the plateau rule, with it, and with it out of reach.
+template <class T0, class T1, class Settings, class Stage>
+StuckRuns stuckRuns(T0 &row, T1 &stuck, Settings rs, long long start, Stage stage) {
+  auto runOnce = [&] {
+    Design d = parse("pd12route_selftest_stuck.gr", row);
+    std::vector<RoutedNet> nets = stuck(d);
+    StuckRun out = stage(d, nets, rs);
+    out.carried = totalOverflow(d.grid, usageFromCharges(d.grid, nets));
+    return out;
+  };
+  StuckRuns r;
+  r.full = runOnce();
+  rs.plateau = 5;
+  rs.plateauMin = start; // the stuck overflow itself: the rule applies
+  r.stop = runOnce();
+  rs.plateauMin = start + 1; // above it: the rule never applies
+  r.floorAbove = runOnce();
+  return r;
+}
+
 // testPlateauStop, part 2: the next statements of the test
 template <class T0, class T1> void testPlateauStopPart2(T0 &row, T1 &stuck) {
   for (int stage = 0; stage < 2; ++stage) {
     for (int pieces = 0; pieces < 2; ++pieces) {
       std::string name = std::string(stage == 0 ? "region" : "refinement") + (pieces ? " (pieces)" : " (whole nets)");
-      Design d1 = parse("pd12route_selftest_stuck.gr", row), d2 = parse("pd12route_selftest_stuck.gr", row);
-      std::vector<RoutedNet> n1 = stuck(d1), n2 = stuck(d2);
-      long long start = totalOverflow(d1.grid, usageFromCharges(d1.grid, n1));
-      int runFull, runStop;
-      long long afterFull, afterStop;
-      bool plFull, plStop;
-      int runFloorAbove = -1;
+      Design d1 = parse("pd12route_selftest_stuck.gr", row);
+      long long start = totalOverflow(d1.grid, usageFromCharges(d1.grid, stuck(d1)));
+      StuckRuns r;
       if (stage == 0) {
         RegionSettings rs;
         rs.enabled = true;
         rs.pieces = pieces;
         rs.rounds = 40;
-        RegionReport a = regionNegotiate(d1, n1, rs, false);
-        rs.plateau = 5;
-        rs.plateauMin = start; // the stuck overflow itself: the rule applies
-        RegionReport b = regionNegotiate(d2, n2, rs, false);
-        Design d3 = parse("pd12route_selftest_stuck.gr", row);
-        std::vector<RoutedNet> n3 = stuck(d3);
-        rs.plateauMin = start + 1; // above it: the rule never applies
-        runFloorAbove = regionNegotiate(d3, n3, rs, false).roundsRun;
-        runFull = a.roundsRun, runStop = b.roundsRun, afterFull = a.after, afterStop = b.after;
-        plFull = a.plateaued, plStop = b.plateaued;
+        r = stuckRuns(row, stuck, rs, start, [](Design &d, std::vector<RoutedNet> &n, const RegionSettings &s) {
+          const RegionReport rep = regionNegotiate(d, n, s, false);
+          return StuckRun{rep.roundsRun, rep.after, rep.plateaued};
+        });
       } else {
         RefineSettings rs;
         rs.pieces = pieces;
         rs.iters = 40;
-        RefineReport a = refine2D(d1, n1, rs, false);
-        rs.plateau = 5;
-        rs.plateauMin = start;
-        RefineReport b = refine2D(d2, n2, rs, false);
-        Design d3 = parse("pd12route_selftest_stuck.gr", row);
-        std::vector<RoutedNet> n3 = stuck(d3);
-        rs.plateauMin = start + 1;
-        runFloorAbove = refine2D(d3, n3, rs, false).itersRun;
-        runFull = a.itersRun, runStop = b.itersRun, afterFull = a.after, afterStop = b.after;
-        plFull = a.plateaued, plStop = b.plateaued;
+        r = stuckRuns(row, stuck, rs, start, [](Design &d, std::vector<RoutedNet> &n, const RefineSettings &s) {
+          const RefineReport rep = refine2D(d, n, s, false);
+          return StuckRun{rep.itersRun, rep.after, rep.plateaued};
+        });
       }
-      check(start > 0 && runFull == 40 && !plFull,
-            name + ", stuck fixture, no window: runs all 40 rounds (" + std::to_string(runFull) + ")");
-      check(runStop == 5 && plStop, name + ", window 5, floor = the stuck overflow " + std::to_string(start) +
-                                        ": stops after exactly 5 rounds (" + std::to_string(runStop) + ")");
-      check(runFloorAbove == 40, name + ", window 5, floor one above it: runs all 40 rounds (" +
-                                     std::to_string(runFloorAbove) + ")");
-      check(afterStop == afterFull && afterStop == totalOverflow(d2.grid, usageFromCharges(d2.grid, n2)),
+      check(start > 0 && r.full.run == 40 && !r.full.plateaued,
+            name + ", stuck fixture, no window: runs all 40 rounds (" + std::to_string(r.full.run) + ")");
+      check(r.stop.run == 5 && r.stop.plateaued, name + ", window 5, floor = the stuck overflow " + std::to_string(start) +
+                                        ": stops after exactly 5 rounds (" + std::to_string(r.stop.run) + ")");
+      check(r.floorAbove.run == 40, name + ", window 5, floor one above it: runs all 40 rounds (" +
+                                     std::to_string(r.floorAbove.run) + ")");
+      check(r.stop.after == r.full.after && r.stop.after == r.stop.carried,
             name + ": same best overflow either way, and the returned nets really carry it");
     }
   }
@@ -398,12 +416,7 @@ void testPlateauStop() {
                     "num net 3\nnA 0 2 1\n5 5 1\n75 5 1\nnB 1 2 1\n5 5 1\n75 5 1\n"
                     "nC 2 2 1\n5 5 1\n75 5 1\n0\n";
   auto stuck = [&](Design &d) {
-    std::vector<RoutedNet> nets(3);
-    for (int i = 0; i < 3; ++i) {
-      nets[i].net = &d.nets[i];
-      nets[i].segs = {{0, 0, 0, 7, 0, 0}};
-    }
-    prepareFor2DRefine(d, nets);
+    std::vector<RoutedNet> nets = rowNets(d, 0);
     return nets;
   };
   testPlateauStopPart2(row, stuck);
@@ -444,12 +457,7 @@ void testStageMarginCap() {
     long long after[2] = {0, 0};
     for (int capped = 0; capped < 2; ++capped) {
       Design d = parse("pd13route_selftest_stuck.gr", row);
-      std::vector<RoutedNet> nets(3);
-      for (int i = 0; i < 3; ++i) {
-        nets[i].net = &d.nets[i];
-        nets[i].segs = {{0, 0, 0, 7, 0, 0}};
-      }
-      prepareFor2DRefine(d, nets);
+      std::vector<RoutedNet> nets = rowNets(d, 0);
       if (stage == 0) {
         RegionSettings rs;
         rs.enabled = true;
@@ -524,23 +532,7 @@ void testRefineLowStop() {
     }
     return out;
   };
-  auto same = [](const std::vector<std::vector<Seg>> &a, const std::vector<std::vector<Seg>> &b) {
-    if (a.size() != b.size()) {
-      return false;
-    }
-    for (size_t i = 0; i < a.size(); ++i) {
-      if (a[i].size() != b[i].size()) {
-        return false;
-      }
-      for (size_t k = 0; k < a[i].size(); ++k) {
-        if (a[i][k].x1 != b[i][k].x1 || a[i][k].y1 != b[i][k].y1 || a[i][k].x2 != b[i][k].x2 ||
-            a[i][k].y2 != b[i][k].y2 || a[i][k].l1 != b[i][k].l1 || a[i][k].l2 != b[i][k].l2) {
-          return false;
-        }
-      }
-    }
-    return true;
-  };
+  const auto &same = sameSegLists;
   RefineReport full, stop, above;
   const auto sFull = runOn("pd39route_selftest_lowstop.gr", row, 0, 0, 1000, full);
   const auto sStop = runOn("pd39route_selftest_lowstop.gr", row, 0, 5, 1000, stop);
@@ -574,12 +566,7 @@ template <class T0, class T1> void testWorkGatedPlateauPart1(T0 &flat, T1 &pops)
 // testWorkGatedPlateauLambdaRunRegion: the body of the helper runRegion of testWorkGatedPlateau.
 template <class T0> auto testWorkGatedPlateauLambdaRunRegion(T0 &row, int window, long long popsNeeded) {
   Design d = parse("pd14route_selftest_stuck.gr", row);
-  std::vector<RoutedNet> nets(3);
-  for (int i = 0; i < 3; ++i) {
-    nets[i].net = &d.nets[i];
-    nets[i].segs = {{0, 0, 0, 7, 0, 0}};
-  }
-  prepareFor2DRefine(d, nets);
+  std::vector<RoutedNet> nets = rowNets(d, 0);
   RegionSettings rs;
   rs.enabled = true;
   rs.rounds = 40;
@@ -609,12 +596,7 @@ template <class T0, class T1, class T2> void testWorkGatedPlateauPart4(T0 &row, 
   { // Part 199: the same stop counted in reroutes (the fixture reroutes its 3 nets every round)
     auto runReroutes = [&](long long n) {
       Design d = parse("pd14route_selftest_stuck.gr", row);
-      std::vector<RoutedNet> nets(3);
-      for (int i = 0; i < 3; ++i) {
-        nets[i].net = &d.nets[i];
-        nets[i].segs = {{0, 0, 0, 7, 0, 0}};
-      }
-      prepareFor2DRefine(d, nets);
+      std::vector<RoutedNet> nets = rowNets(d, 0);
       RegionSettings rs;
       rs.enabled = true;
       rs.rounds = 40;
@@ -781,24 +763,10 @@ void testDetourReclaim() {
 // from the overflow) is skipped and only A is rerouted; with avoid 1 both
 // are rerouted again (row 1 is 2 rows from row 3).
 void testReclaimAvoidsOverflow() {
-  const char *gr = "grid 16 5 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
-                   "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
-                   "num net 4\n"
-                   "nA 0 2 1\n5 15 1\n55 15 1\n"
-                   "nD 1 2 1\n105 15 1\n155 15 1\n"
-                   "nB 2 2 1\n105 35 1\n155 35 1\n"
-                   "nC 3 2 1\n105 35 1\n155 35 1\n0\n";
+  const char *gr = kDetourGr;
   auto run = [&](int avoid, long long &avoided, long long &wireA, long long &wireD, long long &ovBefore) {
     Design d = parse("pd17route_selftest_avoid.gr", gr);
-    std::vector<RoutedNet> nets(4);
-    for (int i = 0; i < 4; ++i) {
-      nets[i].net = &d.nets[i];
-    }
-    nets[0].segs = {{0, 1, 0, 0, 0, 0}, {0, 0, 0, 5, 0, 0}, {5, 0, 0, 5, 1, 0}};
-    nets[1].segs = {{10, 1, 0, 10, 0, 0}, {10, 0, 0, 15, 0, 0}, {15, 0, 0, 15, 1, 0}};
-    nets[2].segs = {{10, 3, 0, 15, 3, 0}};
-    nets[3].segs = {{10, 3, 0, 15, 3, 0}};
-    prepareFor2DRefine(d, nets);
+    std::vector<RoutedNet> nets = detourNets(d);
     ReclaimSettings rs;
     rs.enabled = true;
     rs.ratio = 1.2;

@@ -8,15 +8,7 @@ template <class T0, class T1, class T2, class T3> auto testLowMemFallbackMatches
   bool saved = gLowMem;
   gLowMem = lowMem;
   Design d = parse("pd35route_selftest_lowmem.gr", gr);
-  std::vector<RoutedNet> nets(4);
-  for (int i = 0; i < 4; ++i) {
-    nets[i].net = &d.nets[i];
-  }
-  nets[0].segs = {{0, 1, 0, 0, 0, 0}, {0, 0, 0, 5, 0, 0}, {5, 0, 0, 5, 1, 0}};
-  nets[1].segs = {{10, 1, 0, 10, 0, 0}, {10, 0, 0, 15, 0, 0}, {15, 0, 0, 15, 1, 0}};
-  nets[2].segs = {{10, 3, 0, 15, 3, 0}};
-  nets[3].segs = {{10, 3, 0, 15, 3, 0}};
-  prepareFor2DRefine(d, nets);
+  std::vector<RoutedNet> nets = detourNets(d);
   fr = reclaimWithFallback(d, nets, rs, region, refine, false, false, aMax);
   out.clear();
   for (const RoutedNet &rn : nets) {
@@ -182,13 +174,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
 }
 
 void testLowMemFallbackMatches() {
-  const char *gr = "grid 16 5 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
-                   "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
-                   "num net 4\n"
-                   "nA 0 2 1\n5 15 1\n55 15 1\n"
-                   "nD 1 2 1\n105 15 1\n155 15 1\n"
-                   "nB 2 2 1\n105 35 1\n155 35 1\n"
-                   "nC 3 2 1\n105 35 1\n155 35 1\n0\n";
+  const char *gr = kDetourGr;
   RegionSettings region;
   testLowMemFallbackMatchesPart1(region);
   RefineSettings refine;
@@ -196,23 +182,7 @@ void testLowMemFallbackMatches() {
   ReclaimSettings rs;
   testLowMemFallbackMatchesPart3(rs);
   auto run = [&](bool lowMem, long long aMax, FallbackReport &fr, std::vector<std::vector<Seg>> &out) { return testLowMemFallbackMatchesLambdaRun(gr, region, refine, rs, lowMem, aMax, fr, out); };
-  auto sameSegs = [](const std::vector<std::vector<Seg>> &a, const std::vector<std::vector<Seg>> &b) {
-    if (a.size() != b.size()) {
-      return false;
-    }
-    for (size_t i = 0; i < a.size(); ++i) {
-      if (a[i].size() != b[i].size()) {
-        return false;
-      }
-      for (size_t k = 0; k < a[i].size(); ++k) {
-        if (a[i][k].x1 != b[i][k].x1 || a[i][k].y1 != b[i][k].y1 || a[i][k].x2 != b[i][k].x2 ||
-            a[i][k].y2 != b[i][k].y2 || a[i][k].l1 != b[i][k].l1 || a[i][k].l2 != b[i][k].l2) {
-          return false;
-        }
-      }
-    }
-    return true;
-  };
+  const auto &sameSegs = sameSegLists;
   FallbackReport f0, f1;
   std::vector<std::vector<Seg>> s0, s1;
   testLowMemFallbackMatchesPart4(run, sameSegs, f0, f1, s0, s1);
@@ -290,23 +260,7 @@ void testPatternIncrementalRefreshIsExact() {
     }
     return segs;
   };
-  auto same = [](const std::vector<std::vector<Seg>> &a, const std::vector<std::vector<Seg>> &b) {
-    if (a.size() != b.size()) {
-      return false;
-    }
-    for (size_t i = 0; i < a.size(); ++i) {
-      if (a[i].size() != b[i].size()) {
-        return false;
-      }
-      for (size_t j = 0; j < a[i].size(); ++j) {
-        const Seg &p = a[i][j], &q = b[i][j];
-        if (p.x1 != q.x1 || p.y1 != q.y1 || p.l1 != q.l1 || p.x2 != q.x2 || p.y2 != q.y2 || p.l2 != q.l2) {
-          return false;
-        }
-      }
-    }
-    return true;
-  };
+  const auto &same = sameSegLists;
   long long ovInc = 0, ovFull = 0, ovStale = 0;
   auto inc = run(0, ovInc), full = run(1, ovFull), stale = run(2, ovStale);
   check(ovFull > 0, "refresh fixture is congested (2D overflow " + std::to_string(ovFull) + " after 5 rounds)");

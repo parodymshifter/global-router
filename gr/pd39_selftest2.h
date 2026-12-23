@@ -107,35 +107,9 @@ void testExactSteinerOutputIsAlwaysAValidTree() {
   check(sr.edges.size() == sr.pts.size() - 1,
         "edge count is exactly one less than point count");
 
-  std::vector<int> parent(sr.pts.size());
-  for (size_t i = 0; i < parent.size(); ++i) {
-    parent[i] = static_cast<int>(i);
-  }
-  std::function<int(int)> find = [&](int a) {
-    while (parent[a] != a) {
-      parent[a] = parent[parent[a]];
-      a = parent[a];
-    }
-    return a;
-  };
-  bool anyCycle = false;
-  for (auto &e : sr.edges) {
-    int ra = find(e.first), rb = find(e.second);
-    if (ra == rb) {
-      anyCycle = true;
-    } else {
-      parent[ra] = rb;
-    }
-  }
-  check(!anyCycle, "no cycle in the exact solve's own output");
-  int root = find(0);
-  bool allConnected = true;
-  for (size_t i = 0; i < sr.pts.size(); ++i) {
-    if (find(static_cast<int>(i)) != root) {
-      allConnected = false;
-    }
-  }
-  check(allConnected,
+  const TreeCheck tree = checkTree(sr.pts.size(), sr.edges, [](const std::pair<int, int> &e) { return e; });
+  check(!tree.cycle, "no cycle in the exact solve's own output");
+  check(tree.connected,
         "every point, original and Steiner both, is in one connected component");
 }
 
@@ -250,16 +224,6 @@ netHubB 1 4 1
 // disabled reproduces the plain MST's 14 per net (28 total); the exact
 // solve enabled (default) reaches 10 per net (20 total).
 void testEndToEndExactSteinerizationReducesRealChargedWirelength() {
-  auto totalSpan = [](const RunReport &rep) {
-    long long total = 0;
-    for (const RoutedNet &rn : rep.nets) {
-      for (const Seg &s : rn.segs) {
-        total += std::abs(s.x2 - s.x1) + std::abs(s.y2 - s.y1);
-      }
-    }
-    return total;
-  };
-
   Design dWith = parse("fr4route_selftest_e2e_with.gr", kTwoHubsGr);
   RunReport withExact = route(dWith, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
   check(withExact.bestOverflow == 0, "both hub nets are uncongested (sanity)");
@@ -268,11 +232,7 @@ void testEndToEndExactSteinerizationReducesRealChargedWirelength() {
         "reach their true 10-tile-edge optimum each, totaling 20");
 
   Design dWithout = parse("fr4route_selftest_e2e_without.gr", kTwoHubsGr);
-  RunReport withoutExact = route(dWithout, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0,
-                                  /*streakThreshold=*/1, /*scaleByOverflow=*/false,
-                                  /*relaxEnabled=*/true, /*ratioExponent=*/1.0,
-                                  /*exponentEscalation=*/0.0, /*useMSMV=*/true,
-                                  /*useSteinerize=*/false, /*useExactSteiner=*/false);
+  RunReport withoutExact = routePlainTree(dWithout);
   check(totalSpan(withoutExact) == 28,
         "with both Steinerization mechanisms disabled, the same two nets "
         "fall back to the plain MST's own 14-tile-edge span each, "

@@ -57,23 +57,7 @@ void testThreadedLayerAssignmentIsExact() {
                          8, BoxGrowth{}, cs, AcceptMode::kKeep, false, -1, &ps);
   const RoutingGrid &g = d.grid;
   auto run = [&](int threads, bool ignoreOverlap) { return testThreadedLayerAssignmentIsExactLambdaRun(base, g, threads, ignoreOverlap); };
-  auto same = [](const std::vector<std::vector<Seg>> &a, const std::vector<std::vector<Seg>> &b) {
-    if (a.size() != b.size()) {
-      return false;
-    }
-    for (size_t i = 0; i < a.size(); ++i) {
-      if (a[i].size() != b[i].size()) {
-        return false;
-      }
-      for (size_t j = 0; j < a[i].size(); ++j) {
-        const Seg &p = a[i][j], &q = b[i][j];
-        if (p.x1 != q.x1 || p.y1 != q.y1 || p.l1 != q.l1 || p.x2 != q.x2 || p.y2 != q.y2 || p.l2 != q.l2) {
-          return false;
-        }
-      }
-    }
-    return true;
-  };
+  const auto &same = sameSegLists;
   Pattern3DSettings savedP = gPattern3D;
   testThreadedLayerAssignmentIsExactPart4();
   auto seq = run(1, false), par = run(4, false), rev = run(4, true);

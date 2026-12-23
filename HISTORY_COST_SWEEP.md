@@ -21868,3 +21868,29 @@ one-route command, not the reorder flow. With the setting off, the new binary's 
 
 **Not tested:** rates below 0.02, other start prices, the reorder flow, newblue3, newblue7 and bigblue4, and the 2024 / 2025 designs,
 which are what HeLEM-GR reports on.
+
+## Part 290: the remaining clones, with no change in results (2026-12-23)
+
+The user, 2026-12-23: finish the remaining clones (Teamscale's yellow "clone" findings) once Part 289 is pushed; size and nesting
+findings stay as they are, as decided on 2026-12-22. The findings list was read from Teamscale at bb8d57b: 4,543 findings, all yellow, none red,
+127 of them clones in 59 groups (`GlobalRouterRuns/p290_clones/findings.json`, `groups.txt`).
+
+**Batches 1 to 4: tools, scripts, self-tests and settings readers (31 groups).**
+
+| batch | groups | what the copies share now |
+|---|---|---|
+| 1, 2: analysis tools and scripts | 1-10, 57 | `route_charge.h` (reads a route, charges its edges), `region_graph.h` (a region's graph), `selftest_check.h`, `rank_stats.py`, `search_dump.py` |
+| 3: router self-test | 43-56 | `pd39_selftest_fixtures.h` (designs, nets and checks that several tests build) |
+| 4: settings readers | 38-42 | `pd39_run_readers.h` (reads a flag, an integer, a number, a dump target) |
+
+Checks, old against new on the same inputs:
+- Tools: all nine self-tests; `cutdetour`, `escape_diag`, `grdiag` and `grmap` on real adaptec1 and newblue4 routes and on malformed ones; `lpbound`,
+  `cutbound` and `cgbound` on small windows. All output identical, apart from the printed times in one `cgbound` window.
+- Scripts: `elmore_rows.py` self-test and net digests, `region_dump_analysis.py`, `search_bound_sim.py` and `search_parallel_sim.py` (two dump files)
+  identical; mypy 2.5.0 reports nothing.
+- Router: no warnings; self-test text identical (993 lines); 54 settings x 21 good and bad values, 1,134 start-up outputs, none differs;
+  `settings_check.py` ok; `SETTINGS.md` unchanged; `e2e_settings.py` 74 of 74; route hashes 2024 `b054d5b1e7c63332`, 2025 `d59ca236977cfd80`,
+  adaptec1 with 3 slow rounds `c65d6989a8055a7d` and newblue1 `48b1b7fbdcb6a986`, all as before.
+
+**One effect on old runs:** `elmore_rows.py` is one of the scripts whose hash a loop's `run.json` holds (`MANIFEST_SCRIPTS`), so
+`timing_loop.py --resume` or `--reuse` of a folder from before this Part stops on `scripts`; `--allow-changed scripts` is the deliberate way on.

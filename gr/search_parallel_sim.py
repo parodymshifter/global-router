@@ -22,23 +22,12 @@ import argparse
 import glob
 import heapq
 import math
-import struct
+
+from search_dump import read_dump
 
 
 def load(path):
-    b = open(path, 'rb').read()
-    x0, y0, w, h, ns, nk = struct.unpack_from('6i', b, 0)
-    o = 24
-    src = [struct.unpack_from('2i', b, o + 8 * i) for i in range(ns)]
-    o += 8 * ns
-    snk = [struct.unpack_from('2i', b, o + 8 * i) for i in range(nk)]
-    o += 8 * nk
-    nh, nv = (w - 1) * h, w * (h - 1)
-    hc = struct.unpack_from(f'{nh}d', b, o)
-    o += 8 * nh
-    vc = struct.unpack_from(f'{nv}d', b, o)
-    o += 8 * nv
-    C, pops, hs = struct.unpack_from('3d', b, o)
+    x0, y0, w, h, src, snk, hc, vc, C, pops, hs = read_dump(path)
     nodes_src = [(x - x0) + (y - y0) * w for x, y in src if x0 <= x < x0 + w and y0 <= y < y0 + h]
     nodes_snk = {(x - x0) + (y - y0) * w for x, y in snk if x0 <= x < x0 + w and y0 <= y < y0 + h}
     # adjacency as (neighbour, cost) lists

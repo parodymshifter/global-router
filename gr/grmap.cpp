@@ -40,6 +40,7 @@
 #include <vector>
 
 #include "gr_io.h"
+#include "route_charge.h"
 
 using gr_io::Design;
 using gr_io::fail;
@@ -90,56 +91,7 @@ struct Map {
   long long overflow2D = 0; // sum over 2D edges of max(0, use - cap): a cross-check against the scorer
 };
 
-// Reads a solution and charges per-layer usage (gr_verify's rule).
-void readAndCharge(std::istream &in, const Design &d, std::vector<long long> &hu, std::vector<long long> &vu) {
-  const RoutingGrid &g = d.grid;
-  std::unordered_map<std::string, int> width;
-  for (const gr_io::Net &n : d.nets) {
-    width[n.name] = n.minWidth;
-  }
-  hu.assign(g.hCount(), 0);
-  vu.assign(g.vCount(), 0);
-  std::string line, cur;
-  bool open = false;
-  while (std::getline(in, line)) {
-    size_t b = line.find_first_not_of(" \t\r\n");
-    if (b == std::string::npos) {
-      continue;
-    }
-    std::string s = line.substr(b, line.find_last_not_of(" \t\r\n") - b + 1);
-    if (s == "!") {
-      open = false;
-      continue;
-    }
-    if (s[0] == '(') {
-      long long x1, y1, l1, x2, y2, l2;
-      if (!open || std::sscanf(s.c_str(), "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6) {
-        fail("malformed route line: " + s);
-      }
-      Segment sg{g.colOf(x1), g.rowOf(y1), static_cast<int>(l1) - 1, g.colOf(x2), g.rowOf(y2),
-                 static_cast<int>(l2) - 1};
-      if (sg.l1 != sg.l2) {
-        continue;
-      }
-      auto it = width.find(cur);
-      int w = it == width.end() ? 1 : it->second;
-      int amt = w + g.minSpacing[sg.l1];
-      if (sg.y1 == sg.y2 && sg.x1 != sg.x2) {
-        for (int x = std::min(sg.x1, sg.x2); x < std::max(sg.x1, sg.x2); ++x) {
-          hu[g.hIndex(x, sg.y1, sg.l1)] += amt;
-        }
-      } else if (sg.x1 == sg.x2 && sg.y1 != sg.y2) {
-        for (int y = std::min(sg.y1, sg.y2); y < std::max(sg.y1, sg.y2); ++y) {
-          vu[g.vIndex(sg.x1, y, sg.l1)] += amt;
-        }
-      }
-      continue;
-    }
-    std::istringstream hs(s);
-    hs >> cur;
-    open = true;
-  }
-}
+using route_charge::chargeLayers;
 
 Map build(const Design &d, const std::vector<long long> &hu, const std::vector<long long> &vu) {
   const RoutingGrid &g = d.grid;
@@ -289,7 +241,7 @@ int run() {
   std::remove(tmp);
   std::istringstream sol("a 0 1\n(5,5,1)-(25,5,1)\n!\nb 1 1\n(5,5,1)-(25,5,1)\n!\nc 2 1\n(5,5,1)-(15,5,1)\n!\n");
   std::vector<long long> hu, vu;
-  readAndCharge(sol, d, hu, vu);
+  chargeLayers(sol, d, hu, vu);
   Map m = build(d, hu, vu);
   auto at = [&](int x, int y) { return m.tile[static_cast<size_t>(y) * m.nx + x]; };
   check(at(0, 0) == kRed && at(1, 0) == kRed, "tiles on the overflowed edge are red");
@@ -320,7 +272,7 @@ int main(int argc, char **argv) {
     fail(std::string("cannot open ") + argv[2]);
   }
   std::vector<long long> hu, vu;
-  gmap::readAndCharge(in, d, hu, vu);
+  gmap::chargeLayers(in, d, hu, vu);
   gmap::Map m = gmap::build(d, hu, vu);
   std::string out(argv[3]);
   if (out.size() > 5 && out.substr(out.size() - 5) == ".grid") {

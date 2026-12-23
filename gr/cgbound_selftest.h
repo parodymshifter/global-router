@@ -203,34 +203,62 @@ void testOutsideMergeOnlyLowers() {
   check(nets.empty(), "middle-tile region: both ends merge into O, no net has two nodes");
 }
 
+/// The small random-number rule the random instances are drawn with: the same draws on every machine.
+struct SmallRandom {
+  unsigned seed;
+  /// A number from 0 to m - 1.
+  int operator()(int m) {
+    seed = seed * 1103515245u + 12345u;
+    return static_cast<int>((seed >> 16) % static_cast<unsigned>(m));
+  }
+};
+
+/// One random instance: a 5 x 5 chip, its whole area as the region, and its nets on the region graph.
+struct RandomCase {
+  Design d;
+  Region r{0, 0, 4, 4};
+  Graph G;
+  std::vector<NetTerms> nets;
+};
+
+/// Draws an instance of nNets nets with 2 to 4 pins each; path is the temporary file its text passes through.
+RandomCase randomCase(const char *path, int nNets, SmallRandom &rnd) {
+  std::string gr = "grid 5 5 2\nvertical capacity 0 4\nhorizontal capacity 4 0\nminimum width 1 1\n"
+                   "minimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\nnum net " + std::to_string(nNets) + "\n";
+  for (int k = 0; k < nNets; ++k) {
+    int np = 2 + rnd(3);
+    gr += "n" + std::to_string(k) + " " + std::to_string(k) + " " + std::to_string(np) + " 1\n";
+    for (int p = 0; p < np; ++p) {
+      gr += std::to_string(5 + 10 * rnd(5)) + " " + std::to_string(5 + 10 * rnd(5)) + " 1\n";
+    }
+  }
+  gr += "0\n";
+  RandomCase c;
+  c.d = parseText(path, gr);
+  c.G = buildGraph(c.d.grid, c.r);
+  c.nets = buildNets(c.d, c.r, c.G.nNodes - 1);
+  return c;
+}
+
+/// The solver settings of the random instances: no trace, two threads, a tight gap.
+Settings randomCaseSettings() {
+  Settings st;
+  st.trace = false;
+  st.threads = 2;
+  st.gapTol = 1e-6;
+  return st;
+}
+
 // Random small instances: the certified bound never exceeds the fractional routing's overflow (weak duality), and
 // with every net exact it reaches it at convergence.
 void testRandomTight() {
-  unsigned seed = 11;
-  auto rnd = [&](int m) {
-    seed = seed * 1103515245u + 12345u;
-    return static_cast<int>((seed >> 16) % static_cast<unsigned>(m));
-  };
+  SmallRandom rnd{11};
   bool ok = true, tight = true;
   for (int trial = 0; trial < 6; ++trial) {
-    std::string gr = "grid 5 5 2\nvertical capacity 0 4\nhorizontal capacity 4 0\nminimum width 1 1\n"
-                     "minimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\nnum net 14\n";
-    for (int k = 0; k < 14; ++k) {
-      int np = 2 + rnd(3);
-      gr += "n" + std::to_string(k) + " " + std::to_string(k) + " " + std::to_string(np) + " 1\n";
-      for (int p = 0; p < np; ++p) {
-        gr += std::to_string(5 + 10 * rnd(5)) + " " + std::to_string(5 + 10 * rnd(5)) + " 1\n";
-      }
-    }
-    gr += "0\n";
-    Design d = parseText("cgbound_selftest_random.gr", gr);
-    Region r{0, 0, 4, 4};
-    Graph G = buildGraph(d.grid, r);
-    std::vector<NetTerms> nets = buildNets(d, r, G.nNodes - 1);
-    Settings st;
-    st.trace = false;
-    st.threads = 2;
-    st.gapTol = 1e-6;
+    RandomCase rc = randomCase("cgbound_selftest_random.gr", 14, rnd);
+    const Graph &G = rc.G;
+    const std::vector<NetTerms> &nets = rc.nets;
+    Settings st = randomCaseSettings();
     Result res = solve(G, nets, st);
     ok = ok && res.lower <= res.master + 1e-6;
     if (!(res.converged && res.allExact && std::fabs(res.lower - res.master) < 1e-4)) {
@@ -246,31 +274,13 @@ void testRandomTight() {
 // Part 224: the same instances with smoothed pricing and column aging -- still a valid bound, still tight at
 // convergence, and the same optimum as plain column generation.
 void testStabilized() {
-  unsigned seed = 11;
-  auto rnd = [&](int m) {
-    seed = seed * 1103515245u + 12345u;
-    return static_cast<int>((seed >> 16) % static_cast<unsigned>(m));
-  };
+  SmallRandom rnd{11};
   bool ok = true, tight = true, same = true, aged = false, misp = false;
   for (int trial = 0; trial < 6; ++trial) {
-    std::string gr = "grid 5 5 2\nvertical capacity 0 4\nhorizontal capacity 4 0\nminimum width 1 1\n"
-                     "minimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\nnum net 14\n";
-    for (int k = 0; k < 14; ++k) {
-      int np = 2 + rnd(3);
-      gr += "n" + std::to_string(k) + " " + std::to_string(k) + " " + std::to_string(np) + " 1\n";
-      for (int p = 0; p < np; ++p) {
-        gr += std::to_string(5 + 10 * rnd(5)) + " " + std::to_string(5 + 10 * rnd(5)) + " 1\n";
-      }
-    }
-    gr += "0\n";
-    Design d = parseText("cgbound_selftest_stab.gr", gr);
-    Region r{0, 0, 4, 4};
-    Graph G = buildGraph(d.grid, r);
-    std::vector<NetTerms> nets = buildNets(d, r, G.nNodes - 1);
-    Settings st;
-    st.trace = false;
-    st.threads = 2;
-    st.gapTol = 1e-6;
+    RandomCase rc = randomCase("cgbound_selftest_stab.gr", 14, rnd);
+    const Graph &G = rc.G;
+    const std::vector<NetTerms> &nets = rc.nets;
+    Settings st = randomCaseSettings();
     Result plain = solve(G, nets, st);
     st.smooth = 0.7;
     st.age = 5;
@@ -298,31 +308,13 @@ void testStabilized() {
 // same when drawn twice. On a 3 x 2 grid with two nets piled onto one bottom edge of capacity 1 track, repair moves
 // one of them over the top and reaches 0.
 void testRounding() {
-  unsigned seed = 23;
-  auto rnd = [&](int m) {
-    seed = seed * 1103515245u + 12345u;
-    return static_cast<int>((seed >> 16) % static_cast<unsigned>(m));
-  };
+  SmallRandom rnd{23};
   bool monotone = true, aboveOpt = true, same = true, sampled = false;
   for (int trial = 0; trial < 6; ++trial) {
-    std::string gr = "grid 5 5 2\nvertical capacity 0 4\nhorizontal capacity 4 0\nminimum width 1 1\n"
-                     "minimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\nnum net 16\n";
-    for (int k = 0; k < 16; ++k) {
-      int np = 2 + rnd(3);
-      gr += "n" + std::to_string(k) + " " + std::to_string(k) + " " + std::to_string(np) + " 1\n";
-      for (int q = 0; q < np; ++q) {
-        gr += std::to_string(5 + 10 * rnd(5)) + " " + std::to_string(5 + 10 * rnd(5)) + " 1\n";
-      }
-    }
-    gr += "0\n";
-    Design d = parseText("cgbound_selftest_round.gr", gr);
-    Region r{0, 0, 4, 4};
-    Graph G = buildGraph(d.grid, r);
-    std::vector<NetTerms> nets = buildNets(d, r, G.nNodes - 1);
-    Settings st;
-    st.trace = false;
-    st.threads = 2;
-    st.gapTol = 1e-6;
+    RandomCase rc = randomCase("cgbound_selftest_round.gr", 16, rnd);
+    const Graph &G = rc.G;
+    const std::vector<NetTerms> &nets = rc.nets;
+    Settings st = randomCaseSettings();
     Result res = solve(G, nets, st);
     for (int smp = 0; smp <= 4; ++smp) {
       Pick p = sampleMix(res, nets.size(), smp), again = sampleMix(res, nets.size(), smp);
@@ -474,27 +466,12 @@ void testMip() {
 void testLns() {
   // Part 233: the piecewise choice never raises the overflow, reports what its trees give, and with one piece
   // holding every net ends no higher than the whole-window exact choice over the same candidates
-  unsigned seed = 11;
-  auto rnd = [&](int m) {
-    seed = seed * 1103515245u + 12345u;
-    return static_cast<int>((seed >> 16) % static_cast<unsigned>(m));
-  };
+  SmallRandom rnd{11};
   bool monotone = true, whole = true, gained = false;
   for (int trial = 0; trial < 6; ++trial) {
-    std::string gr = "grid 5 5 2\nvertical capacity 0 4\nhorizontal capacity 4 0\nminimum width 1 1\n"
-                     "minimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\nnum net 16\n";
-    for (int k = 0; k < 16; ++k) {
-      int np = 2 + rnd(3);
-      gr += "n" + std::to_string(k) + " " + std::to_string(k) + " " + std::to_string(np) + " 1\n";
-      for (int q = 0; q < np; ++q) {
-        gr += std::to_string(5 + 10 * rnd(5)) + " " + std::to_string(5 + 10 * rnd(5)) + " 1\n";
-      }
-    }
-    gr += "0\n";
-    Design d = parseText("cgbound_selftest_lns.gr", gr);
-    Region r{0, 0, 4, 4};
-    Graph G = buildGraph(d.grid, r);
-    std::vector<NetTerms> nets = buildNets(d, r, G.nNodes - 1);
+    RandomCase rc = randomCase("cgbound_selftest_lns.gr", 16, rnd);
+    const Graph &G = rc.G;
+    const std::vector<NetTerms> &nets = rc.nets;
     Settings st;
     st.trace = false;
     st.threads = 1;

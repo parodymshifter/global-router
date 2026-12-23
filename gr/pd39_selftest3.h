@@ -163,35 +163,9 @@ void testTreeReconstructionIsAlwaysAValidTree() {
         "edge count is exactly one less than node count on a real "
         "4-way branch point");
 
-  std::vector<int> parent(t.nodes.size());
-  for (size_t i = 0; i < parent.size(); ++i) {
-    parent[i] = static_cast<int>(i);
-  }
-  std::function<int(int)> find = [&](int a) {
-    while (parent[a] != a) {
-      parent[a] = parent[parent[a]];
-      a = parent[a];
-    }
-    return a;
-  };
-  bool anyCycle = false;
-  for (auto &e : t.edges) {
-    int ra = find(e.a), rb = find(e.b);
-    if (ra == rb) {
-      anyCycle = true;
-    } else {
-      parent[ra] = rb;
-    }
-  }
-  check(!anyCycle, "no cycle in the reconstructed tree");
-  int root = find(0);
-  bool allConnected = true;
-  for (size_t i = 0; i < t.nodes.size(); ++i) {
-    if (find(static_cast<int>(i)) != root) {
-      allConnected = false;
-    }
-  }
-  check(allConnected, "every node is in one connected component");
+  const TreeCheck tree = checkTree(t.nodes.size(), t.edges, [](const NetTree::Edge &e) { return std::make_pair(e.a, e.b); });
+  check(!tree.cycle, "no cycle in the reconstructed tree");
+  check(tree.connected, "every node is in one connected component");
 }
 
 // Pin access remains correctly enforced through the new DP-based

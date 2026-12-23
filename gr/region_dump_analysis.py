@@ -23,22 +23,12 @@ import re
 import sys
 from collections import defaultdict
 
+from rank_stats import ranks
+
 WIN = 50
 
 
 def spearman(x, y):
-    def ranks(a):
-        idx = sorted(range(len(a)), key=lambda i: a[i])
-        r = [0.0] * len(a)
-        i = 0
-        while i < len(idx):
-            j = i
-            while j + 1 < len(idx) and a[idx[j + 1]] == a[idx[i]]:
-                j += 1
-            for k in range(i, j + 1):
-                r[idx[k]] = (i + j) / 2 + 1
-            i = j + 1
-        return r
     if len(x) < 3:
         return None
     rx, ry = ranks(x), ranks(y)
