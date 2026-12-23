@@ -190,7 +190,7 @@ class ElmoreStage:
 def selftest_grad_options(t):
     """Part 254: which command lines get --grad-ref-min, which designs the gradient ladder, and a failing gradient."""
     ok = tl.GRAD_REF_MIN == 0.1  # the default since 2026-12-12
-    args = ('/d', None, 'replace', '/r', 70, 0, '/t')
+    args = '/d', None, 'replace', '/r', 70, 0, '/t'
     ok &= tl.elmore_cmd(*args, '/g')[-4:] == ['--grad', '/g', '--grad-ref-min', '0.1']
     ok &= '--grad-ref-min' not in tl.elmore_cmd(*args)
     with replaced(GRAD_REF_MIN=0.0):
@@ -491,7 +491,7 @@ def selftest_activity_resume():
 
 def selftest_power_mult():
     """Part 245 / 253: --power-mult and --grad reach the candidates that use them and no others; --resume refuses uniform-power scores under the activity term."""
-    args = ('/x/d', None, 'replace', '/x/r', 70)
+    args = '/x/d', None, 'replace', '/x/r', 70
     # Part 245: --power-mult reaches every candidate with the power term on, and no other
     with replaced(POWER_MULT='/x/vmg.mult', ROWS_ACTIVITY=False):
         env = tl.route_env(180, 4)

@@ -22232,4 +22232,5 @@ an earlier loop needs `--allow-changed scripts`. Their output is unchanged (belo
   sessions, the long-lived session, `--rows`, resumed at two points, reused three ways, and a refused command line. **Not run with the real OpenROAD.**
 - `archive_compact.py`: only on a made-up folder. All 18 self-tests pass; mypy clean on 52 files; `e2e_settings.py` 74 of 74.
 
-**Teamscale:** 1,428 -> 1,361 after af0a106 (with the one red finding) -> 1,238 after 07c8162, none red.
+**Teamscale:** 1,428 -> 1,361 after af0a106 (with the one red finding) -> 1,238 after 07c8162
+-> 1,187 after 7cdb318, none red: long methods 372 -> 294, deep nesting 251 -> 155, none of either left in the Python scripts. GitHub had a Mac for 07c8162: Linux and macOS routes are identical.

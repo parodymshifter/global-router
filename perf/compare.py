@@ -19,8 +19,8 @@ def pct(new, old):
     return 100.0 * (new - old) / old if old else 0.0
 
 
-COSTS = (("cpu_s", "CPU seconds"), ("wall_s", "wall seconds"), ("rss_mb", "peak memory MB"))
-RESULTS = (("overflow", "total overflow"), ("wirelength", "scored wirelength"))
+COSTS = ("cpu_s", "CPU seconds"), ("wall_s", "wall seconds"), ("rss_mb", "peak memory MB")
+RESULTS = ("overflow", "total overflow"), ("wirelength", "scored wirelength")
 
 
 def parse_args():

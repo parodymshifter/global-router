@@ -168,18 +168,18 @@ def elmore(d, name, work, b, best, w, n, ks):
             print(f"{name}: elmore {c['tag']} delta {c['delta']:+.4f} (from {best['tag']} {best['delta']:+.4f})",
                   flush=True)
     if tl.LEAN:
-        return elmore_lean(best, (lambda: one(*job) for job in jobs), score)
+        return elmore_lean(best, jobs, one, score)
     out = [one(*job) for job in jobs]
     score(out)
     return out
 
 
-def elmore_lean(best, routes, score):
-    """The Elmore stage with --lean (2026-11-21): one route at a time; every other route packed while it is scored, so
+def elmore_lean(best, jobs, one, score):
+    """The Elmore stage with --lean (2026-11-21): one(*job) routes one candidate at a time; every other route packed while it is scored, so
     only the candidate sits uncompressed during an OpenROAD session (mempool_cluster: 12.4 GB per route)."""
     out, keep = [], best
-    for route_one in routes:
-        c = route_one()
+    for job in jobs:
+        c = one(*job)
         tl.prune([best] + out, c)
         score([c])
         out.append(c)
