@@ -43,6 +43,7 @@ BANDS = ["deep violet: 25% full or less", "violet: 25-50%", "blue: 50-75%", "yel
 HEX = ["#%02x%02x%02x" % c for c in grid_png.AMBER]
 
 def band(cls, ratio):
+    """The colour band of a tile, from its class and ratio."""
     if cls == 0:
         return 0 if ratio <= 0.25 else 1
     return cls + 1
@@ -63,12 +64,14 @@ for d in DESIGNS:
     rows.append(dict(d=d, route_file=ROUTE_FILE[d], nx=nx, ny=ny, counts=counts, sha=sha, ov=m.group(1), mx=m.group(2), wl=int(m.group(3))))
 
 def bar(counts):
+    """The bar showing each band's share of the tiles."""
     n = sum(counts)
     segs = "".join('<span style="flex:%d;background:%s" title="%s: %.1f%%"></span>' % (c, HEX[k], BANDS[k], 100 * c / n)
                    for k, c in enumerate(counts) if c)
     return '<div class="bar">%s</div>' % segs
 
 def share_table(counts):
+    """The table of the bands' shares."""
     n = sum(counts)
     cells = "".join("<tr><td><i style=\"background:%s\"></i>%s</td><td>%.1f%%</td></tr>" % (HEX[k], BANDS[k].split(':')[0], 100 * c / n)
                     for k, c in enumerate(counts[:6]))

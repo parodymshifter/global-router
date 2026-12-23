@@ -30,10 +30,12 @@ from collections import defaultdict
 
 
 def read_gr(path):
+    """Reads an ISPD 2008 design's header and capacity adjustments."""
     raw = open(path)
 
     class Lines:  # blank lines carry nothing in a .gr
         def readline(self):
+            """The next line that is not blank; an empty string at the end."""
             while True:
                 line = raw.readline()
                 if not line or line.strip():
@@ -102,6 +104,7 @@ def edges_of(g, segs):
 
 
 def cap_of(g, e):
+    """The capacity of a 3D edge: its adjusted value, or its layer's own."""
     c = g['adj'].get(e)
     return c if c is not None else (g['hcap'] if e[0] == 0 else g['vcap'])[e[3]]
 
@@ -122,6 +125,7 @@ class Mix:
     each movable net's candidate routes, the options)."""
 
     def __init__(self, g, out, files, opt, argv):
+        """Keeps the inputs and starts with no usage and no candidates."""
         self.g, self.out, self.files, self.opt, self.argv = g, out, files, opt, argv
         self.t0 = time.time()
         self.use = defaultdict(int)

@@ -30,10 +30,12 @@ def selftest_patience(t):
     calls = {}
 
     def run(scores, pat, rounds=12, power=0.0, wobble=None, one=False, drop=False):
+        """Runs the refinement on scripted scores."""
         tl.PATIENCE, tl.ONE_SESSION, cnt = pat, one, [0]
         calls.update(slack=0, sta=0)
 
         def fake_slack(d_, nm, c, wk_, idx_):  # like sta_slack: reads c's timing and power, and writes its slack
+            """Stands in for a slack session: gives the candidate made-up timing and slack."""
             if not (drop and c['tag'] != 'k180r'):  # drop: as a resumed slack file whose scores were never saved
                 c.update(tns=0.0, wns=0.0, power=power * (1 + (wobble or 0.0)))
             tl.save(c)
@@ -44,12 +46,14 @@ def selftest_patience(t):
             return f
 
         def fake_sta(d_, nm, cands):
+            """Stands in for a timing session over several candidates."""
             calls['sta'] += 1
             for c in cands:
                 c.update(tns=0.0, wns=0.0, power=power)
                 tl.save(c)
 
         def fake_route(d_, nm, wk_, tag, *a, **k):  # like route: no timing or power until a session scores it
+            """Stands in for the router: writes a route without scores."""
             r = os.path.join(pw, tag + '.route')
             open(r, 'w').write(tag)
             return {'tag': tag, 'route': r, 'k3': 180, 'kp': 0}
@@ -127,15 +131,18 @@ def selftest_grad_beside(t):
     routed, cmds = [], []
 
     def fake_route(d_, nm, wk_, tag, k3, kp, *a, **k):
+        """Stands in for the router: notes the tag it was asked for."""
         routed.append(tag)
         return {'tag': tag, 'k3': k3, 'kp': kp, 'route': os.path.join(wk_, tag + '.route'), 'of': 1.0, 'opens': 0}
 
     def fake_sta(d_, nm, cands):
+        """Stands in for a timing session: gives every candidate the same scores."""
         for c in cands:
             c.update(wns=-1.0, tns=-5.0, power=1.0)
         return 10
 
     def fake_cmd(d_, sf, sm, rows, K, kp, tree=None, grad=None):
+        """Stands in for the Elmore command: notes grad; its command makes empty files."""
         cmds.append(grad)
         return [sys.executable, '-c', f'open({rows!r}, "w"); {tree!r} and open({tree!r}, "w")']
     b = {'tag': 'base', 'k3': 0, 'kp': 0, 'wns': -1.0, 'tns': -9.0, 'power': 1.0, 'of': 1.0, 'delta': 0.0}
@@ -210,12 +217,14 @@ def selftest_reuse_tags(t):
     routed = []
 
     def fake_route(d_, nm, wk_, tag, k3, kp, *a, **k):
+        """Stands in for the router: writes a small route."""
         p = os.path.join(wk_, tag + '.route')
         open(p, 'w').write('B\n')
         routed.append(tag)
         return {'tag': tag, 'k3': k3, 'kp': kp, 'route': p, 'of': 10.0, 'opens': 0}
 
     def fake_sta(d_, nm, cands):
+        """Stands in for a timing session: scores each route by its text."""
         for c in cands:
             tl.unpack(c)
             c.update(wns=-1.0, tns=score[open(c['route']).read()], power=2.0, by_session=bool(tl.SESSION_BIN))
@@ -250,6 +259,7 @@ def selftest_session_script():
     """Part 227: timing_server.tcl loads the design exactly as timing_slack.tcl does (its lines from DESIGN_NAME to
     setRC.tcl are the slack script's, line for line), and walks the failing paths with the same steps."""
     def block(path):
+        """The design-loading lines of a script."""
         lines = open(path).read().split('\n')
         i = next(k for k, ln in enumerate(lines) if ln.startswith('set DESIGN_NAME'))
         j = next((k for k, ln in enumerate(lines) if ln.startswith('source') and 'NanGate45/setRC' in ln), len(lines))
@@ -285,6 +295,7 @@ def selftest_manifest_compare():
     kp1 = dict(kp0, k20ip1=1)
 
     def cmp(old_upd, new_upd, tags, allow=(), accept=False):
+        """Compares two manifests made from the base one."""
         return manifest.compare_manifest({**base, **old_upd}, {**base, **new_upd}, tags, set(allow), accept)
     pr, no = cmp({}, {}, kp1)
     ok &= pr == [] and no == []
@@ -358,6 +369,7 @@ def selftest_manifest_check_run(t):
     os.makedirs(design, exist_ok=True)
 
     def problems(argv):
+        """What check_run prints for this command line."""
         e = io.StringIO()
         with contextlib.redirect_stderr(e), contextlib.redirect_stdout(io.StringIO()):
             try:
@@ -476,6 +488,7 @@ def selftest_settle_fresh():
     real_cf, calls = tl.confirm_fresh, []
 
     def fake_cf(d, name, c):
+        """Stands in for the fresh confirmation: shifts the candidate's timing."""
         calls.append(c['tag'])
         c['by_session'] = False
         c['tns'] += {'a': 50.0, 'r': 1.0}[c['tag']]  # a's fresh TNS is worse (higher delta); r's barely moves
@@ -503,7 +516,8 @@ def selftest_files_and_counts(t):
     ok &= tl.tag_of({'k3': 180, 'src': 'i', 'kp': 4}, 2) == 'k180ip4m2'
     # --lean: a pruned route is compressed, the kept one is not, and unpack restores it exactly
     r1, r2 = os.path.join(t, 'x.route'), os.path.join(t, 'y.route')
-    open(r1, 'w').write('net0\n(\n0 0 1 0 5 1\n)\n'); shutil.copyfile(r1, r2)
+    open(r1, 'w').write('net0\n(\n0 0 1 0 5 1\n)\n')
+    shutil.copyfile(r1, r2)
     tl.LEAN, c1, c2 = True, {'route': r1}, {'route': r2}
     tl.prune([c1, c2], c2)
     ok &= not os.path.exists(r1) and os.path.exists(r1 + '.xz') and os.path.exists(r2)
@@ -516,11 +530,13 @@ def selftest_files_and_counts(t):
     tl.save({'tag': 'k20r', 'wns': -0.28017923, 'tns': -63180.6796875, 'power': 23.466699 + 1e-12})
     tl.save(n=1443997)
     keep_done = dict(tl.DONE)
-    tl.DONE.clear(); tl.N_SAVED = None
+    tl.DONE.clear()
+    tl.N_SAVED = None
     tl.load(tl.CKPT)
     ok &= tl.DONE == keep_done and tl.N_SAVED == 1443997 and 'route' not in tl.DONE['k20r']
     ok &= tl.DONE['k20r']['power'] == 23.466699 + 1e-12 and tl.DONE['k20r']['of'] == 178597927.0813
-    tl.DONE.clear(); tl.CKPT, tl.N_SAVED = None, None
+    tl.DONE.clear()
+    tl.CKPT, tl.N_SAVED = None, None
     # Part 215: the slack session's skip counts, from the fixed script's line and from the older one's
     ok &= tl.slack_counts('x\nSKIPPEDPATHS 0 BADPOINTS 6278\nSLACKNETS 9263\n') == (0, 6278)
     ok &= tl.slack_counts('SKIPPEDPATHS 6278\n') == (6278, None)

@@ -24,6 +24,7 @@ import xml.etree.ElementTree as ET
 
 
 def export(trace, schema):
+    """Exports one table of the trace as XML."""
     xp = f'/trace-toc/run[@number="1"]/data/table[@schema="{schema}"]'
     out = subprocess.run(['xcrun', 'xctrace', 'export', '--input', trace, '--xpath', xp],
                          capture_output=True, check=True)
@@ -40,6 +41,7 @@ def rows(xml_bytes):
     root = ET.fromstring(xml_bytes)
 
     def index(e):
+        """Notes an element and all below it by their id."""
         i = e.get('id')
         if i is not None:
             BY_ID[i] = e
@@ -53,6 +55,7 @@ def rows(xml_bytes):
 
 
 def resolve(e):
+    """The element itself, or the one it refers to."""
     r = e.get('ref')
     return BY_ID[r] if r is not None else e
 
@@ -88,6 +91,7 @@ def short(name):
 
 
 def text_int(e):
+    """The element's text as an integer, 0 if it has none."""
     try:
         return int(e.text)
     except (TypeError, ValueError):
@@ -98,6 +102,7 @@ BINARIES: dict[str | None, tuple[str | None, str | None]] = {}  # name -> (path,
 
 
 def frames(bt):
+    """The function names of a backtrace, innermost first; notes each binary seen."""
     out = []
     for f in bt:
         f = resolve(f)

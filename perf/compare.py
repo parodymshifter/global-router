@@ -15,10 +15,12 @@ import sys
 
 
 def pct(new, old):
+    """The growth from old to new, in percent."""
     return 100.0 * (new - old) / old if old else 0.0
 
 
 def main():
+    """The command line: compares two result files and prints the changes."""
     ap = argparse.ArgumentParser()
     ap.add_argument("new")
     ap.add_argument("old", nargs="?")

@@ -49,6 +49,7 @@ def pin_tiles(gr_path, g, want):
 
 
 def read_export(path):
+    """Reads cgbound's export: the region's box and each net's tree."""
     region, trees = None, {}
     with open(path) as f:
         for line in f:
@@ -74,6 +75,7 @@ def read_export(path):
 
 
 def ends(e):
+    """The two end tiles of an edge (direction, x, y)."""
     d, x, y = e
     return ((x, y), (x + 1, y)) if d == 0 else ((x, y), (x, y + 1))
 
@@ -84,6 +86,7 @@ def join_and_prune(edges, pins, nx, ny, margin=8):
     par = {}
 
     def find(a):
+        """The union-find's root of a."""
         par.setdefault(a, a)
         while par[a] != a:
             par[a] = par[par[a]]
@@ -91,6 +94,7 @@ def join_and_prune(edges, pins, nx, ny, margin=8):
         return a
 
     def union(a, b):
+        """Joins the sets of a and b."""
         ra, rb = find(a), find(b)
         if ra != rb:
             par[ra] = rb
@@ -161,6 +165,7 @@ def join_and_prune(edges, pins, nx, ny, margin=8):
 
 
 def main():
+    """The command line: merges the exported trees into the seed route and writes it."""
     if '--selftest' in sys.argv:
         return selftest()
     gr, seed, export, out = sys.argv[1:5]
@@ -216,9 +221,11 @@ def main():
 
 
 def selftest():
+    """The self test: small trees joined and pruned by hand."""
     fails = 0
 
     def check(c, what):
+        """Prints one check's result and counts a failure."""
         nonlocal fails
         print(('  ok   ' if c else '  FAIL ') + what)
         fails += not c

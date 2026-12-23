@@ -15,6 +15,7 @@ import sys
 
 
 def routes(path):
+    """Reads a route file, plain or .xz: each net's segments."""
     op = lzma.open if path.endswith('.xz') else open
     out, name, segs = {}, None, []
     with op(path, 'rt') as f:
@@ -32,6 +33,7 @@ def routes(path):
 
 
 def footprint(segs):
+    """A net's 2D footprint: its wire runs without layers and vias."""
     fp = set()
     for s in segs:
         x1, y1, l1, x2, y2, l2 = s.split()
@@ -43,6 +45,7 @@ def footprint(segs):
 
 
 def slack(path):
+    """Reads a slack file: net index -> slack."""
     d = {}
     for line in open(path):
         if line.startswith('#') or not line.strip():
@@ -53,6 +56,7 @@ def slack(path):
 
 
 def main():
+    """Prints, for each pair of consecutive rounds, how many nets changed."""
     work, pre = sys.argv[1], sys.argv[2]
     ks = sorted(int(m.group(1)) for f in os.listdir(work) for m in [re.match(re.escape(pre) + r'(\d+)\.route(\.xz)?$', f)] if m)
     prev = None

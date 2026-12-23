@@ -53,6 +53,7 @@ def diff(old_path, new_path, out_path):
 
 
 def selftest():
+    """The self test: small routes whose difference is known."""
     ok = True
     with tempfile.TemporaryDirectory() as t:
         def w(name, text):
@@ -64,16 +65,22 @@ def selftest():
         o = os.path.join(t, 'o')
         n, tot = diff(a, b, o)
         if (n, tot) != (2, 3) or set(nets(o)) != {'n2', 'n3'} or nets(o)['n2'] != ['0 0 1 2 0 1']:
-            print('FAIL: changed and new nets', (n, tot), open(o).read()); ok = False
+            print('FAIL: changed and new nets', (n, tot), open(o).read())
+            ok = False
         if diff(a, a, o) != (0, 2) or open(o).read() != '':
-            print('FAIL: identical routes give a non-empty diff'); ok = False
+            print('FAIL: identical routes give a non-empty diff')
+            ok = False
         try:  # a net of OLD missing from NEW
-            diff(b, a, o); print('FAIL: a dropped net was accepted'); ok = False
+            diff(b, a, o)
+            print('FAIL: a dropped net was accepted')
+            ok = False
         except ValueError:
             pass
         for bad in ('n1\n(\n0 0 1 0 1 1\n', '(\n)\n', 'n1\n(\n)\nn1\n(\n)\n', 'n1\n)\n'):
             try:
-                nets(w('bad', bad)); print('FAIL: broken route accepted:', repr(bad)); ok = False
+                nets(w('bad', bad))
+                print('FAIL: broken route accepted:', repr(bad))
+                ok = False
             except ValueError:
                 pass
     print('route_diff selftest: ' + ('pass' if ok else 'FAIL'))

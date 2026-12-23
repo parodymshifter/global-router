@@ -38,6 +38,7 @@ def read_design(path):
     f = open(path)
 
     def line():
+        """The next line that is not blank; an empty string at the end of the file."""
         while True:
             s = f.readline()
             if not s or s.strip():
@@ -129,6 +130,7 @@ def _ok_prefixes(st):
 
 
 def classify_path(path):
+    """The simplest class of route the path belongs to, tried from a pattern route upwards."""
     st = steps_of(path)
     pre = _ok_prefixes(st)
     if pre[-1]:
@@ -190,6 +192,7 @@ def classify_net(edges, pins):
 
 
 def main(argv):
+    """The command line: classifies the detours of a routed design and prints the table."""
     if len(argv) < 4:
         raise SystemExit(__doc__)
     top = 0
@@ -243,7 +246,9 @@ def main(argv):
 
 
 def selftest():
+    """The self test: paths whose class is known."""
     def walk(start, moves):
+        """The tiles visited from `start` by a string of E, W, N and S moves."""
         p, (x, y) = [start], start
         for m in moves:
             dx, dy = {'E': (1, 0), 'W': (-1, 0), 'N': (0, 1), 'S': (0, -1)}[m]

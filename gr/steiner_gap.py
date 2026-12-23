@@ -28,11 +28,13 @@ import tree_depth
 
 
 def steps2d(segs, g):
+    """The route's 2D length in unique GCell steps."""
     adj = tree_depth.graph(segs, g)
     return sum(len(v) for v in adj.values()) // 2
 
 
 def wire_cap(segs3, g, um, C):
+    """The capacitance of the net's wire, each (step, layer) counted once."""
     seen = set()
     for x1, y1, l1, x2, y2, _l2 in segs3:
         a, b = (x1 // g, y1 // g), (x2 // g, y2 // g)
@@ -49,6 +51,7 @@ def wire_cap(segs3, g, um, C):
 
 
 def run_steiner(binary, nets):
+    """Runs steiner_min on the nets: index -> its lengths and method."""
     inp = ''.join(f'{i} ' + ' '.join(f'{x} {y}' for x, y in pts) + '\n' for i, pts in nets)
     out = subprocess.run([binary], input=inp, capture_output=True, text=True, check=True).stdout
     res = {}
@@ -59,6 +62,7 @@ def run_steiner(binary, nets):
 
 
 def bucket(k):
+    """The pin-count class k falls in."""
     for lo, hi, lab in ((0, 2, '2 pins'), (3, 4, '3-4'), (5, 10, '5-10'), (11, 30, '11-30')):
         if lo <= k <= hi:
             return lab
@@ -66,6 +70,7 @@ def bucket(k):
 
 
 def measure(binary, route, design_dir, slack_file, mode, listing=None):
+    """Measures every classed net: its routed steps, Steiner minimum, wire and pin capacitance."""
     d = design_dir.rstrip('/')
     name = os.path.basename(d)
     rows = tree_depth.measure(route, design_dir, slack_file, mode)
@@ -113,6 +118,7 @@ def measure(binary, route, design_dir, slack_file, mode, listing=None):
 
 
 def report(out, label):
+    """A summary of the nets measured, as text."""
     if not out:
         return f'{label}: no nets'
     s = sum(o['steps'] for o in out)
@@ -128,6 +134,7 @@ def report(out, label):
 
 
 def selftest():
+    """The self test: small trees measured by hand."""
     ok = True
     segs = [(0, 0, 40, 0), (20, 0, 20, 20), (20, 0, 20, 0)]  # a T: 4 + 2 steps at g = 10
     ok &= steps2d(segs, 10) == 6
@@ -145,7 +152,9 @@ if __name__ == '__main__':
         sys.exit(0 if selftest() else 1)
     listing = None
     if '--list' in a:
-        k = a.index('--list'); listing = a[k + 1]; del a[k:k + 2]
+        k = a.index('--list')
+        listing = a[k + 1]
+        del a[k:k + 2]
     if len(a) != 5:
         sys.exit(__doc__)
     binary, route, design_dir, slack_file, mode = a

@@ -48,6 +48,7 @@ BENCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bench')
 
 
 def kv(line):
+    """The key=value words of a line as a dictionary, numbers as floats."""
     out = {}
     for tok in line.split():
         if '=' in tok:
@@ -60,6 +61,7 @@ def kv(line):
 
 
 def read_text(path):
+    """The file's text, or an empty string if it cannot be read."""
     try:
         return open(path, errors='replace').read()
     except OSError:
@@ -67,6 +69,7 @@ def read_text(path):
 
 
 def num(pattern, text):
+    """The number the pattern's first group finds in the text, or None."""
     m = re.search(pattern, text, re.MULTILINE)
     return float(m.group(1)) if m else None
 
@@ -136,6 +139,7 @@ def sta_of(s, n):
 
 
 def cap_header(cap):
+    """From a .cap header: the unit length cost and the median pitch."""
     with open(cap) as f:
         f.readline()
         unit_len = float(f.readline().split()[0])

@@ -22,6 +22,7 @@ import sys
 
 
 def random_tree(rng, n):
+    """A random tree of n nodes: parents, resistances, capacitances, pin capacitances and sink weights."""
     parent = [-1] + [rng.randrange(0, v) for v in range(1, n)]
     R = [0.0] + [rng.uniform(0.01, 0.5) for _ in range(1, n)]
     C = [0.0] + [rng.uniform(0.1, 3.0) for _ in range(1, n)]
@@ -48,6 +49,7 @@ def below(parent, R, C, pin, w):
 
 
 def objective(parent, R, C, pin, w, rdrv):
+    """The weighted sum of the sinks' Elmore delays."""
     cd, _ = below(parent, R, C, pin, w)
     total = sum(C) + sum(pin)
     d = 0.0
@@ -91,17 +93,21 @@ def node_ab(parent, R, C, pin, w, rdrv):
 
 
 def finite(parent, R, C, pin, w, rdrv, h=1e-3):
+    """The objective's gradients by finite differences: for each C, and for each R."""
     d0 = objective(parent, R, C, pin, w, rdrv)
     dC, dR = [0.0] * len(R), [0.0] * len(R)
     for v in range(1, len(R)):
-        C2 = list(C); C2[v] += h
-        R2 = list(R); R2[v] += h
+        C2 = list(C)
+        C2[v] += h
+        R2 = list(R)
+        R2[v] += h
         dC[v] = (objective(parent, R, C2, pin, w, rdrv) - d0) / h
         dR[v] = (objective(parent, R2, C, pin, w, rdrv) - d0) / h
     return dC, dR
 
 
 def compare(trees, seed):
+    """The largest error of each formula over random trees."""
     rng = random.Random(seed)
     worst = {'paper vs D(R_drv=0)': 0.0, 'nodeAB vs D(R_drv=0)': 0.0, 'nodeAB vs D(R_drv)': 0.0,
              'paper vs D(R_drv)': 0.0, 'nodeAB A - paper dC - R_drv x W(root)': 0.0}
@@ -129,6 +135,7 @@ def compare(trees, seed):
 
 
 def selftest():
+    """The self test: a tree worked out by hand."""
     # a hand-computed tree: root 0 -> 1 (R 1, C 2), 1 -> 2 (R 2, C 1, pin 1, w 1), 1 -> 3 (R 1, C 1, pin 2, w 3)
     t = [-1, 0, 1, 1], [0.0, 1.0, 2.0, 1.0], [0.0, 2.0, 1.0, 1.0], [0.0, 0.0, 1.0, 2.0], [0.0, 0.0, 1.0, 3.0]
     pc, pr = paper(*t)

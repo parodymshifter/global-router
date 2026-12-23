@@ -68,6 +68,7 @@ class Clash(Exception):
 
 
 def find_file(item):
+    """The path of an @file item, looked up here and beside this script."""
     path = item.removeprefix('@')
     if not os.path.isfile(path) and os.path.isfile(os.path.join(HERE, path)):
         path = os.path.join(HERE, path)
@@ -170,6 +171,7 @@ def notes(replaced, environ=None, dropped_label='the shell environment'):
 
 
 def _sha(path=None, data=None):
+    """The SHA-256 of a file, or of the data given."""
     import hashlib
     h = hashlib.sha256()
     if data is not None:
@@ -198,6 +200,7 @@ def provenance(router, items, final):
         p['binary_older_than_source'] = True
 
     def git(*a):
+        """A git command's output, or an empty string if it fails."""
         r = subprocess.run(['git', '-C', HERE] + list(a), capture_output=True, text=True)
         return r.stdout.rstrip() if r.returncode == 0 else ''  # rstrip: porcelain lines start with a status column
     p['commit'] = git('rev-parse', '--short=12', 'HEAD') or 'unknown'
@@ -207,6 +210,7 @@ def provenance(router, items, final):
 
 
 def record_line(p):
+    """The `record:` line of a run: router, source and configuration."""
     built = f" built {p['built']}" if 'built' in p else ' (binary not found)'
     rs = p.get('router_sha256', '')[:16]
     unc = f" uncommitted: {', '.join(p['uncommitted'])};" if p['uncommitted'] else ''
@@ -217,6 +221,7 @@ def record_line(p):
 
 
 def main(argv):
+    """The command line (see the top of the file)."""
     if argv[:1] == ['--selftest']:
         return selftest()
     if argv[:1] == ['run']:
@@ -291,6 +296,7 @@ class Checker:
     """Counts the self test's checks and prints each as ok or FAIL."""
 
     def __init__(self):
+        """Starts with no failure."""
         self.ok = True
 
     def check(self, cond, what):
@@ -303,6 +309,7 @@ class Fixture:
     """The self test's scratch folder and the settings files made in it."""
 
     def __init__(self):
+        """Makes the scratch folder and its settings files."""
         import tempfile
         self.d = tempfile.mkdtemp(prefix='settings_env_')
 
@@ -333,6 +340,7 @@ def check_clashes(ck, fx):
     """What stops loading: an unmarked redefinition, a name twice, a bad line, a missing file; explicit values replace."""
     d, a, c, dup, bad = fx.d, fx.a, fx.c, fx.dup, fx.bad
     def clash(items, part):
+        """Whether loading the items stops with a message holding `part`."""
         try:
             resolve(items)
         except Clash as e:

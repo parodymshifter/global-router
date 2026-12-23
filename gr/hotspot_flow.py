@@ -50,11 +50,13 @@ def key(rec):
 
 
 def best_of(recs):
+    """The best of the runs whose checks passed, or None."""
     ok = [r for r in recs if r.get('status') == 'OK']
     return min(ok, key=key) if ok else None
 
 
 def parse_summary(line):
+    """One line of a run summary as a dictionary: the name and its key=value words."""
     f = line.split()
     rec = {'name': f[0]}
     for kv in f[1:]:
@@ -71,6 +73,7 @@ def score(bench, route, name):
                        text=True).stdout
 
     def field(label):
+        """The number after a label in gr_verify's report, or None."""
         m = re.search(r'^\s*' + label + r'\s+(\d+)', v, re.MULTILINE)
         return int(m.group(1)) if m else None
 
@@ -223,9 +226,11 @@ def flow(design, base, work, out=None, router='./pd39route', settings=None, sets
 
 
 def selftest():
+    """The self test of the flow, on made-up runs."""
     ok = True
 
     def check(cond, what):
+        """Prints one check's result and notes a failure."""
         nonlocal ok
         print(('  ok   ' if cond else '  FAIL ') + what)
         ok = ok and cond
@@ -281,6 +286,7 @@ def selftest():
 
 
 def main():
+    """The command line: the self test, or the flow on one design."""
     if '--selftest' in sys.argv:
         good = selftest()
         print('SELF TEST PASS' if good else 'SELF TEST FAIL')
@@ -297,6 +303,7 @@ def main():
     a = ap.parse_args()
 
     def log(s):
+        """Prints a message with the date and time."""
         print(f'{time.strftime("%Y-%m-%d %H:%M:%S")} {s}', flush=True)
 
     best, _, _ = flow(a.design, os.path.abspath(a.base), os.path.abspath(a.work), out=a.out, router=a.router,

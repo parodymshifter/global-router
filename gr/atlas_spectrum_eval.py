@@ -41,6 +41,7 @@ SETS = [('ISPD 2008', lambda s: s == 'ispd08'), ('ISPD 2024', lambda s: s == 'is
 
 
 def tf(v, kind):
+    """The value transformed as `kind` says (log, log1p or as it is); None if it cannot be."""
     if v is None or not isinstance(v, (int, float)) or not math.isfinite(v):
         return None
     if kind == 'log':
@@ -51,6 +52,7 @@ def tf(v, kind):
 
 
 def pearson(x, y):
+    """Pearson's correlation of x and y; None with fewer than 3 points or no spread."""
     n = len(x)
     if n < 3:
         return None
@@ -62,10 +64,12 @@ def pearson(x, y):
 
 
 def spearman(x, y):
+    """Spearman's correlation: Pearson's on the ranks."""
     return pearson(ranks(x), ranks(y))
 
 
 def solve(A, b):
+    """Solves A x = b by Gauss-Jordan elimination; None if A is singular."""
     n = len(A)
     M = [row[:] + [b[i]] for i, row in enumerate(A)]
     for c in range(n):
@@ -81,6 +85,7 @@ def solve(A, b):
 
 
 def ridge(X, y, lam):
+    """Ridge regression of y on X with penalty lam: (mean of y, coefficients), or None."""
     n, p = len(X), len(X[0])
     my = sum(y) / n
     A = [[sum(x[i] * x[j] for x in X) + (lam if i == j else 0) for j in range(p)] for i in range(p)]

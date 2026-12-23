@@ -27,6 +27,7 @@ P124 = os.path.expanduser('~/Code/GlobalRouterRuns/runs/p124/p124_fast_')
 
 
 def kv(path):
+    """The key=value words of a file; empty if it cannot be read."""
     try:
         return {k: v for k, v in (t.split('=', 1) for t in open(path).read().split() if '=' in t)}
     except OSError:
@@ -34,6 +35,7 @@ def kv(path):
 
 
 def stage_total(path):
+    """The run's total time from its stage report, or None."""
     try:
         m = re.search(r'stage report: total \| ([\d.]+) s', open(path, errors='replace').read())
         return float(m.group(1)) if m else None
@@ -42,6 +44,7 @@ def stage_total(path):
 
 
 def osc_shares(dump):
+    """From a region dump: the rounds, and the oscillating share in the first and the last window."""
     if not os.path.exists(dump):
         return None
     head, totals, over, rr = rd.read_dump(dump)
@@ -65,6 +68,7 @@ def osc_shares(dump):
 
 
 def main():
+    """Prints the table of variants beside their parents."""
     rows = []
     for d in sys.argv[1:]:
         for s in sorted(glob.glob(os.path.join(d, '*.summary'))):

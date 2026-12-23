@@ -52,6 +52,7 @@ def multipliers(rows, idx, cap=None):
 
 
 def selftest():
+    """The self test: multipliers of a small made-up design."""
     ok = True
     idx = net_index_from_text('a\n(\nd/Z, 0, [(0, 1, 1)]\n)\nb\\[0\\]\n(\nd/Z, 0, [(0, 1, 1)]\n)\nc\n(\n)\n')
     ok &= idx == {'a': 0, 'b[0]': 1, 'c': 2}
@@ -73,6 +74,7 @@ def selftest():
 
 
 def net_index_from_text(text):
+    """Net name -> index, for .net text (through a temporary file)."""
     import os
     import tempfile
     with tempfile.NamedTemporaryFile('w', suffix='.net', delete=False) as f:
@@ -84,6 +86,7 @@ def net_index_from_text(text):
 
 
 def main():
+    """The command line: the self test, or one multiplier file."""
     a = sys.argv[1:]
     if a == ['--selftest']:
         sys.exit(0 if selftest() else 1)

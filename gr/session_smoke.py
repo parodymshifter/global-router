@@ -49,6 +49,7 @@ def agree(a, b):
 
 
 def slacks(path):
+    """Reads a slack file: net name -> slack."""
     out = {}
     for line in open(path):
         if line.strip():
@@ -58,6 +59,7 @@ def slacks(path):
 
 
 def measure(d, name, c, work, idx, tag):
+    """Measures one candidate's timing, power and slack."""
     m = dict(c, tag=tag)
     tl.sta_slack(d, name, m, work, idx)
     raw = os.path.join(work, tag + '.slack_names')
@@ -65,6 +67,7 @@ def measure(d, name, c, work, idx, tag):
 
 
 def run(d, work, session_bin):
+    """Compares the one-shot scripts and the session on one design."""
     d = os.path.abspath(d.rstrip('/'))
     name = os.path.basename(d)
     work = os.path.abspath(work)
@@ -101,6 +104,7 @@ def run(d, work, session_bin):
 
 
 def selftest():
+    """The self test: the comparison, on made-up measurements."""
     import tempfile
     t = tempfile.mkdtemp()
     a, b, c = (os.path.join(t, x) for x in 'abc')

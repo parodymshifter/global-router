@@ -20,6 +20,7 @@ AMBER = [(70, 25, 125), (140, 80, 205), (45, 95, 225), (245, 215, 45), (255, 170
 
 
 def color(palette, cls, ratio):
+    """The colour of a tile, from its class and ratio."""
     if palette != "amber":
         return CLASSIC[cls]
     if cls == 0:
@@ -28,6 +29,7 @@ def color(palette, cls, ratio):
 
 
 def read_grid(path):
+    """Reads a grmap grid file: its size, ratios and classes."""
     with open(path, "rb") as f:
         data = f.read()
     magic = data[:8]
@@ -46,9 +48,11 @@ def read_grid(path):
 
 
 def png(width, height, rows):
+    """A PNG image from rows of RGB bytes."""
     raw = b"".join(b"\x00" + r for r in rows)
 
     def chunk(tag, body):
+        """One PNG chunk: length, tag, body and checksum."""
         c = tag + body
         return struct.pack(">I", len(body)) + c + struct.pack(">I", zlib.crc32(c) & 0xFFFFFFFF)
 
@@ -57,6 +61,7 @@ def png(width, height, rows):
 
 
 def render(nx, ny, ratio, cls, palette="classic", scale=1):
+    """The grid drawn as a PNG, `scale` pixels per tile, north up."""
     rows = []
     for y in range(ny - 1, -1, -1):  # row 0 is the bottom: north up
         line = bytearray()
@@ -68,9 +73,11 @@ def render(nx, ny, ratio, cls, palette="classic", scale=1):
 
 
 def selftest():
+    """The self test: the colours and the image of a small grid."""
     ok = True
 
     def check(c, what):
+        """Prints one check's result and notes a failure."""
         nonlocal ok
         print(("  ok   " if c else "  FAIL ") + what)
         ok = ok and c
@@ -91,6 +98,7 @@ def selftest():
 
 
 def main(argv):
+    """The command line: the self test, or one grid to one PNG."""
     if argv[1:] == ["--selftest"]:
         return selftest()
     args, palette, scale = [], "classic", 1

@@ -20,15 +20,19 @@ import sys
 
 
 class Problems:
+    """The problems a flow script finds before it starts any work."""
     def __init__(self, prog):
+        """Starts an empty list for the script `prog`."""
         self.prog = prog
         self.items = []
 
     def add(self, msg):
+        """Adds a problem, once."""
         if msg not in self.items:
             self.items.append(msg)
 
     def need_file(self, path, what):
+        """Checks that a file is named, exists and can be read."""
         if not path:
             self.add(f'{what}: no file named')
         elif not os.path.exists(path):
@@ -42,12 +46,14 @@ class Problems:
         return False
 
     def need_dir(self, path, what):
+        """Checks that a folder exists."""
         if not path or not os.path.isdir(path):
             self.add(f'{what} {path} is not a folder' if path and os.path.exists(path) else f'{what} {path} does not exist')
             return False
         return True
 
     def need_exe(self, path, what):
+        """Checks that a program exists and can be run."""
         if not path or not os.path.isfile(path):
             self.add(f'{what} {path} does not exist')
         elif not os.access(path, os.X_OK):
@@ -57,6 +63,7 @@ class Problems:
         return False
 
     def need_output(self, path, what):
+        """Checks that an output file can be written where it is named."""
         if not path:
             self.add(f'{what}: no file named')
             return False
@@ -78,6 +85,7 @@ class Problems:
         return False
 
     def need_workdir(self, path, what):
+        """Checks that the work folder can be written, or made."""
         a = os.path.abspath(path)
         if os.path.exists(a):
             if not os.path.isdir(a):
@@ -96,6 +104,7 @@ class Problems:
         return True
 
     def stop_if_any(self, usage=None):
+        """If there are problems, prints them all, numbered, and exits with status 2."""
         if not self.items:
             return
         n = len(self.items)
@@ -154,6 +163,7 @@ def _close(a, b):
 
 
 def selftest():
+    """The self test: good and bad paths of each kind."""
     import tempfile
     t = tempfile.mkdtemp()
     f = os.path.join(t, 'f.txt')

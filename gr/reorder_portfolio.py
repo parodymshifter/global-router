@@ -65,6 +65,7 @@ FIELDS = 'status', 'of', 'max', 'wl', 'eval_of', 'eval_max', 'eval_wl', '2d', 'r
 
 
 def parse_summary(line):
+    """One line of a run summary as a dictionary: the name and its key=value words."""
     f = line.split()
     rec = {'name': f[0]}
     for kv in f[1:]:
@@ -80,6 +81,7 @@ def key(rec):
 
 
 def best_of(recs):
+    """The best of the runs whose checks passed, or None."""
     ok = [r for r in recs if r.get('status') == 'OK']
     return min(ok, key=key) if ok else None
 
@@ -95,12 +97,14 @@ def setting_layers(settings, sets, extra):
     # Part 258: through gr/settings_env.py -- the files' own redefinitions must be marked `override` (else Clash), and
     # the layers after them are explicit
     def pairs(xs):
+        """NAME=value words as (name, value) pairs."""
         return [tuple(x.split('=', 1)) for x in xs]
     final, _, replaced = settings_env.resolve(
         [x for x in settings if x.startswith('@')] + [('a job line setting', pairs([x for x in settings if not x.startswith('@')]))],
         explicit=[('the driver (two-ended search, Part 202)', pairs(SEARCH)), ('this run', pairs(extra)),
                   ('--set', pairs(sets))])
     def label(where):  # a settings file's 'fast08.env:31' reads as '@fast08.env', as on the job line
+        """How the log names the place a setting came from."""
         m = re.match(r'^(.+\.env):\d+$', where)
         return '@' + m.group(1) if m else where
     return final, [(k, old, label(osrc), new, label(nsrc)) for k, old, osrc, new, nsrc in replaced]
@@ -126,6 +130,7 @@ def variants(spreads):
 
 
 def run_batch(work, tag, bench, router, settings, sets, runs, jobs, part):
+    """Runs a set of variants through run_batch.sh; returns their summaries."""
     jobfile = os.path.join(work, f'{tag}.{part}.jobs')
     with open(jobfile, 'w') as f:
         f.writelines(' '.join([f'{tag}_{label}', bench, router] + settings + SEARCH + extra + sets) + '\n' for label, extra in runs)
@@ -149,6 +154,7 @@ class Design:
     one before it ended above zero (or failed its checks), exactly as the single-design flow always did."""
 
     def __init__(self, design, work, spreads, router, settings, sets, noslow_first, log, out=None, index=0):
+        """Sets the design up, its runs not yet started."""
         if ' ' in work:
             raise SystemExit('reorder_portfolio.py: WORK_DIR must not contain a space: ' + work)
         os.makedirs(work, exist_ok=True)
@@ -174,6 +180,7 @@ class Design:
             self.start_first()
 
     def start_first(self):
+        """Makes the first spread the next run."""
         self.log(f'{self.tag}: spread {self.spreads[0]} first')
         self.ready = [(1,) + v for v in variants(self.spreads[:1])]
 
@@ -182,6 +189,7 @@ class Design:
         return max([float(r.get('real_s') or 0) for r in self.recs] + [0])
 
     def run(self, item, jobs):
+        """Makes one run of this design."""
         _, label, extra = item
         return run_batch(self.work, self.tag, self.bench, self.router, self.settings, self.sets, [(label, extra)], jobs,
                          label)
@@ -213,6 +221,7 @@ class Design:
                 self.ready = [(2,) + v for v in variants(self.spreads[1:])]
 
     def done(self):
+        """Whether nothing is waiting or running."""
         return not self.ready and not self.running
 
 
@@ -294,6 +303,7 @@ def suite(design_list, work, jobs=3, spreads=DEFAULT_SPREADS, router='./pd39rout
 
 
 def desc(r):
+    """How the log names a run."""
     return 'no slow tier' if r['spread'] == 'noslow' else f"spread {r['spread']}"
 
 
@@ -307,6 +317,7 @@ def check_two_ended(work, tag, label, router, sets):
 
 
 def finish(work, tag, recs, t0, jobs, out, log):
+    """Writes portfolio.tsv and copies the best route out."""
     wall = time.time() - t0
     best = best_of(recs)
     with open(os.path.join(work, 'portfolio.tsv'), 'w') as f:
@@ -339,6 +350,7 @@ class Checker:
     """Counts the self test's checks and prints each as ok or FAIL."""
 
     def __init__(self):
+        """Starts with no failure."""
         self.ok = True
 
     def check(self, cond, what):
@@ -410,6 +422,7 @@ def check_queue(c):
                                                         'sp80': (70, 1600)}}
 
     def fake(d, item, jobs):
+        """Stands in for a run: returns the scripted overflow and time."""
         of, t = outcome[d.tag][item[1]]
         return [parse_summary(f'{d.tag}_{item[1]} status=OK of={of} max=2 wl={1000 + of} eval_of={of} eval_max=2 '
                               f'eval_wl={1000 + of} 2d=1 real_s={t} cpu_s={t} rss_mb=1')]
@@ -526,6 +539,7 @@ class Parser(argparse.ArgumentParser):
     """An argument parser that raises instead of exiting, so every problem is collected with the others."""
 
     def error(self, message):
+        """Raises the parser's message instead of exiting."""
         raise ValueError(message)
 
 
@@ -637,6 +651,7 @@ def main():
     a, designs, work = parse_and_check(ap)
 
     def log(s):
+        """Prints a message with the date and time."""
         print(f'{time.strftime("%Y-%m-%d %H:%M:%S")} {s}', flush=True)
 
     ignored_settings_log(a.settings, a.sets, a.spreads.split(','), a.noslow_first, log)  # Part 257

@@ -27,6 +27,7 @@ from search_dump import read_dump
 
 
 def load(path):
+    """Reads a search dump as a graph of (neighbour, cost) lists."""
     x0, y0, w, h, src, snk, hc, vc, C, pops, hs = read_dump(path)
     nodes_src = [(x - x0) + (y - y0) * w for x, y in src if x0 <= x < x0 + w and y0 <= y < y0 + h]
     nodes_snk = {(x - x0) + (y - y0) * w for x, y in snk if x0 <= x < x0 + w and y0 <= y < y0 + h}
@@ -51,6 +52,7 @@ def load(path):
 
 
 def dijkstra(inst):
+    """Dijkstra's search of the instance, up to its cheapest sink."""
     dist = {}
     q = [(0.0, s) for s in inst['src']]
     heapq.heapify(q)
@@ -73,11 +75,13 @@ def dijkstra(inst):
 
 
 def delta_stepping(inst, delta):
+    """Simulates delta-stepping: edges scanned per phase, their sum, nodes settled, and the cost found."""
     adj = inst['adj']
     dist = {}
     buckets = {}
 
     def relax(u, d):
+        """Lowers node u's distance to d, moving it to its new bucket."""
         old = dist.get(u, math.inf)
         if d < old:
             if old < math.inf:
@@ -126,6 +130,7 @@ def delta_stepping(inst, delta):
 
 
 def main():
+    """The command line: simulates every dumped search and prints the speedups."""
     ap = argparse.ArgumentParser()
     ap.add_argument('pattern')
     ap.add_argument('--threads', type=int, default=8)

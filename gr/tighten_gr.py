@@ -27,6 +27,7 @@ def read_gr(path):
     d.i = 0
 
     def nxt():
+        """The next line that is not blank."""
         while d.i < len(d.lines) and not d.lines[d.i].strip():
             d.i += 1
         s = d.lines[d.i]
@@ -82,10 +83,16 @@ def rudy_window(d, side):
         w, h = x1 - x0, y1 - y0
         if w > 0:
             v = amt / (h + 1)
-            dh[y0][x0] += v; dh[y0][x1 + 1] -= v; dh[y1 + 1][x0] -= v; dh[y1 + 1][x1 + 1] += v
+            dh[y0][x0] += v
+            dh[y0][x1 + 1] -= v
+            dh[y1 + 1][x0] -= v
+            dh[y1 + 1][x1 + 1] += v
         if h > 0:
             v = amt / (w + 1)
-            dv[y0][x0] += v; dv[y0][x1 + 1] -= v; dv[y1 + 1][x0] -= v; dv[y1 + 1][x1 + 1] += v
+            dv[y0][x0] += v
+            dv[y0][x1 + 1] -= v
+            dv[y1 + 1][x0] -= v
+            dv[y1 + 1][x1 + 1] += v
     for arr in (dh, dv):
         for y in range(ny + 1):
             for x in range(nx + 1):
@@ -168,10 +175,12 @@ def main():
     track = [d.minw[ln] + d.mins[ln] for ln in range(d.nl)]
 
     def tighten(c, ln):
+        """Capacity c of layer ln scaled by the factor, in whole tracks."""
         t = track[ln]
         return (int(c * f) // t) * t
 
     def cap_of(x, y, ln, dr):
+        """The capacity of an edge before tightening."""
         key = x, y, ln + 1, dr
         if key in d.adj:
             return d.adj[key]

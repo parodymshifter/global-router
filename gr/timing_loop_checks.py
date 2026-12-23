@@ -29,6 +29,7 @@ OPTIONS = {'--out': 'value', '--classes': 'value', '--refine': 'value', '--reuse
 def check_option_values(opts, p):
     """Part 216: the values of the options that take one, and an exported SLACK_BANDS."""
     def val(opt, conv, ok, what):
+        """The option's value converted, None if not given; adds a problem if it is not ok."""
         if opt not in opts:
             return None
         try:

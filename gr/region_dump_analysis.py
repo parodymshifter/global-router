@@ -29,6 +29,7 @@ WIN = 50
 
 
 def spearman(x, y):
+    """Spearman's rank correlation of x and y; None with fewer than 3 points."""
     if len(x) < 3:
         return None
     rx, ry = ranks(x), ranks(y)
@@ -59,6 +60,7 @@ def classify(series):
 
 
 def read_dump(path):
+    """Reads one region dump: header, overflow per round, excess per edge and round, reroutes."""
     over = defaultdict(dict)  # edge -> {round: excess}
     totals = {}
     reroutes = []  # (round, margin, limited, pops, halo)
@@ -218,6 +220,7 @@ def main():
 
 
 def _exists(p):
+    """Whether the file can be opened."""
     try:
         open(p).close()
         return True

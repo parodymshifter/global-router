@@ -74,6 +74,7 @@ class E2E:
     """One end-to-end run: the router, the work folder, the settings every run starts from and the checks so far."""
 
     def __init__(self, router, work):
+        """Loads the base settings and starts with no checks made."""
         self.router, self.work = router, work
         self.base, _, _ = settings_env.resolve(['@standard.env', '@fast08.env'])  # Part 258: settings only, no shell
         self.base.update(SHORT)

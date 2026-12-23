@@ -27,6 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def sh(cmd, **kw):
+    """Prints a command and runs it; stops if it fails."""
     print("+", " ".join(cmd), flush=True)
     return subprocess.run(cmd, check=True, **kw)
 
@@ -46,6 +47,7 @@ def timed_run(cmd, env, log_path):
 
 
 def cpu_model():
+    """The processor's name."""
     try:
         with open("/proc/cpuinfo") as f:
             for line in f:
@@ -57,7 +59,9 @@ def cpu_model():
 
 
 def parse_verify(text):
+    """The figures in gr_verify's report."""
     def num(label):
+        """The number after a label, or None."""
         m = re.search(r"^\s*" + re.escape(label) + r"\s+(-?\d+)", text, re.MULTILINE)
         return int(m.group(1)) if m else None
 
@@ -73,6 +77,7 @@ def parse_verify(text):
 
 
 def main():
+    """The command line: builds, runs and checks the router, then writes the results."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--router", default="pd39route")
     ap.add_argument("--out", default=os.path.join(ROOT, "perf", "out"))

@@ -45,6 +45,7 @@ GRAD_TAG = re.compile(r'e[\d.]+t?d$')  # an Elmore candidate routed with the arc
 
 
 def sha256_file(path):
+    """The SHA-256 of a file, or None if it cannot be read."""
     import hashlib
     h = hashlib.sha256()
     try:
@@ -111,6 +112,7 @@ def power_now():
 def same_power(a, b):
     """Whether two manifests' power fields give the same multipliers ('activity' and a made file's hash agree)."""
     def norm(x):
+        """The hash of a made file, or the value itself."""
         return x['sha256'] if isinstance(x, dict) else x
     return norm(a) == norm(b) or {norm(a), norm(b)} == {'activity'}
 
@@ -205,6 +207,7 @@ def settings_notes():
 
 
 def write_manifest(work, m):
+    """Writes the manifest into the work folder, whole or not at all."""
     tmp = os.path.join(work, MANIFEST + '.tmp')
     with open(tmp, 'w') as f:
         json.dump(m, f, indent=1, sort_keys=True)
@@ -212,6 +215,7 @@ def write_manifest(work, m):
 
 
 def read_manifest(folder):
+    """The folder's manifest, or None if it has none."""
     path = os.path.join(folder, MANIFEST)
     return json.load(open(path)) if os.path.exists(path) else None
 

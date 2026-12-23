@@ -115,6 +115,7 @@ def elmore(d, name, work, b, best, w, n, ks):
     jobs = ([] if tl.GRAD_ONLY and gfile else [(K, None) for K in ks]) + [(K, gfile) for K in ks if gfile]
 
     def one(K, gfile):
+        """Routes one candidate at Elmore strength K, with the arc gradient if gfile is given."""
         t = 't' if use_tree[K] else ''  # Part 227: the path-aware weights beside the rows (Part 229: not at 280 / 560)
         t += 'd' if gfile else ''  # Part 253: the arc gradient's weights
         tag = fresh_tag(f"{best['tag']}e{K:g}{t}")  # Part 251: not a reused row's tag
@@ -134,6 +135,7 @@ def elmore(d, name, work, b, best, w, n, ks):
                     src=best['src'])
 
     def scored(g):
+        """Sets and prints the delta of each candidate in g."""
         for c in g:
             c['delta'] = tl.delta(c, b, w, n)
             print(f"{name}: elmore {c['tag']} delta {c['delta']:+.4f} (from {best['tag']} {best['delta']:+.4f})",
@@ -186,6 +188,7 @@ def elmore_cmd(d, sf, smode, rows, K, kp, tree=None, grad=None):
 
 
 def write_tsv(path, allc, best, w, n, t0):
+    """Writes the table of all candidates, and which is best."""
     with open(path, 'w') as f:
         f.write('tag\tk3\tkp\twns\ttns\tpower\tof\topens\tdelta\tslack_nets\tunmatched\tclassed\n')
         f.writelines(f"{c['tag']}\t{c['k3']}\t{c['kp']}\t{c['wns']}\t{c['tns']}\t{c['power']}\t{c['of']}\t{c['opens']}"

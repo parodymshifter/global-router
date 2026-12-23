@@ -125,7 +125,7 @@ constexpr int kRingLo[kRings] = {0, 1, 3, 6, 11}, kRingHi[kRings] = {0, 2, 5, 10
 
 /// A cluster of overflowed edges: a hotspot.
 struct Cluster {
-  long long overflow = 0, edges = 0, nets = 0; ///< its overflow, overflowed edges, and the nets touching it
+  long long overflow = 0, edges = 0, nets = 0; ///< its overflow, the nets touching it, and edges (never filled in)
   Box box{INT_MAX, INT_MAX, INT_MIN, INT_MIN}; ///< its box
   /// D3, the neighbourhood of the hotspot (hood; filled for the largest hotspots only).
   bool hood = false;

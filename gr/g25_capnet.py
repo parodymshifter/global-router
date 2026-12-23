@@ -43,6 +43,7 @@ if os.access(OPENROAD + '.pinned', os.X_OK):  # the binary with its own copies o
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 def f32(x):
+    """x rounded to a 32-bit float."""
     return struct.unpack('f', struct.pack('f', x))[0]
 
 XF = {'R0': lambda w, h, x, y: (x, y), 'R180': lambda w, h, x, y: (w - x, h - y), 'MY': lambda w, h, x, y: (w - x, y),
@@ -103,7 +104,12 @@ exit
 '''
 
 def read_dump(path):
-    die = None; tracks = {}; shapes = collections.defaultdict(list); nets = []; pin = None
+    """Reads the pin dump: the die, each layer's tracks, the pin shapes and the nets with their pins."""
+    die = None
+    tracks = {}
+    shapes = collections.defaultdict(list)
+    nets = []
+    pin = None
     for line in open(path):
         t = line.split()
         if t[0] == 'D':
@@ -129,10 +135,14 @@ def read_dump(path):
 def parse_args():
     """The command line."""
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--def', dest='deff', required=True); ap.add_argument('--sdc', required=True)
-    ap.add_argument('--weights-from', required=True); ap.add_argument('--cap', required=True)
-    ap.add_argument('--net', required=True); ap.add_argument('--work')
-    ap.add_argument('--eval-dir', default=EVAL_DIR); ap.add_argument('--openroad', default=OPENROAD)
+    ap.add_argument('--def', dest='deff', required=True)
+    ap.add_argument('--sdc', required=True)
+    ap.add_argument('--weights-from', required=True)
+    ap.add_argument('--cap', required=True)
+    ap.add_argument('--net', required=True)
+    ap.add_argument('--work')
+    ap.add_argument('--eval-dir', default=EVAL_DIR)
+    ap.add_argument('--openroad', default=OPENROAD)
     ap.add_argument('--expect-cap', help='check: the .cap must equal this file byte for byte (the contest\'s, on its own DEF)')
     ap.add_argument('--expect-net', help='check: the .net must equal this file byte for byte')
     return ap.parse_args()
@@ -148,8 +158,10 @@ def run_openroad(a):
     if ' ' in work:
         sys.exit('g25_capnet: --work must not contain spaces (OpenROAD source)')
     os.makedirs(work, exist_ok=True)
-    tcl = os.path.join(work, 'g25_capnet.tcl'); open(tcl, 'w').write(tcl_script())
-    dump = os.path.join(work, 'pins.txt'); rawcap = os.path.join(work, 'raw.cap')
+    tcl = os.path.join(work, 'g25_capnet.tcl')
+    open(tcl, 'w').write(tcl_script())
+    dump = os.path.join(work, 'pins.txt')
+    rawcap = os.path.join(work, 'raw.cap')
     env = dict(os.environ, G25_DEF=os.path.abspath(a.deff), G25_SDC=os.path.abspath(a.sdc), G25_DUMP=dump, G25_CAP=rawcap)
     with open(os.path.join(work, 'openroad.log'), 'w') as log:
         rc = subprocess.run([a.openroad, '-exit', tcl], cwd=a.eval_dir, env=env, stdout=log, stderr=subprocess.STDOUT).returncode
@@ -182,7 +194,8 @@ def write_cap(a, rawcap, work, rc):
 def gcell_center(die, tile, size, x, y):
     """The centre of the GCell holding the point (x, y), in float32 arithmetic as the global router does."""
     XG, YG = size
-    gx = math.floor(f32((x - die[0]) // tile)); gy = math.floor(f32((y - die[1]) // tile))
+    gx = math.floor(f32((x - die[0]) // tile))
+    gy = math.floor(f32((y - die[1]) // tile))
     if gx >= XG: gx -= 1
     if gy >= YG: gy -= 1
     return gx * tile + tile // 2 + die[0], gy * tile + tile // 2 + die[1]
@@ -190,13 +203,16 @@ def gcell_center(die, tile, size, x, y):
 
 def single_track(tracks, boxes, lvl, tp):
     """pinOverlapsWithSingleTrack: the position a pin moves to when its boxes span one track, or None."""
-    d, gx, gy = tracks[lvl]; h = d == 'HORIZONTAL'
+    d, gx, gy = tracks[lvl]
+    h = d == 'HORIZONTAL'
     grid_ = gy if h else gx            # [origin, count, step]
     loc, pitch = grid_[0], (grid_[1] - grid_[0]) if len(grid_) > 1 else 1
-    mn = min(b[1] if h else b[0] for b in boxes); mx = max(b[3] if h else b[2] for b in boxes)
+    mn = min(b[1] if h else b[0] for b in boxes)
+    mx = max(b[3] if h else b[2] for b in boxes)
     if f32(f32(mx - mn) / pitch) <= 3:
         q = f32(f32(mx - loc) / pitch)
-        nt = math.floor(q) * pitch + loc; nt2 = math.floor(f32(q - 1)) * pitch + loc
+        nt = math.floor(q) * pitch + loc
+        nt2 = math.floor(f32(q - 1)) * pitch + loc
         if mn <= nt <= mx and mn <= nt2 <= mx: return None
         if mn < nt < mx: return (tp[0], nt) if h else (nt, tp[1])
         if mn < nt2 < mx: return (tp[0], nt2) if h else (nt2, tp[1])
@@ -208,10 +224,12 @@ def pin_rects(pin, shapes):
     kind, pn, sl, data, _ = pin
     if kind != 'I':
         return data
-    lx, ly, o, mname, mt, w, h = data[:7]; lx, ly, w, h = int(lx), int(ly), int(w), int(h)
+    lx, ly, o, mname, mt, w, h = data[:7]
+    lx, ly, w, h = int(lx), int(ly), int(w), int(h)
     rects = []
     for ln, x0, y0, x1, y1 in shapes[mname + '/' + mt]:
-        p0 = XF[o](w, h, x0, y0); p1 = XF[o](w, h, x1, y1)
+        p0 = XF[o](w, h, x0, y0)
+        p1 = XF[o](w, h, x1, y1)
         rects.append((ln, min(p0[0], p1[0]) + lx, min(p0[1], p1[1]) + ly, max(p0[0], p1[0]) + lx, max(p0[1], p1[1]) + ly))
     return rects
 
@@ -228,7 +246,8 @@ def pin_gcell(rects, tracks, cell):
         if c > votes: best, votes = p, c
     tp = single_track(tracks, boxes, low, pos[-1])
     if tp is not None:
-        g = cell(*tp); h = tracks[low][0] == 'HORIZONTAL'
+        g = cell(*tp)
+        h = tracks[low][0] == 'HORIZONTAL'
         if g != best and ((h and g[1] != best[1]) or (not h and g[0] != best[0])): best = g
     return best, low
 
@@ -244,10 +263,12 @@ def net_lines(nets, tracks, shapes, die, tile, size):
             continue
         drv = [p for p in pins if p[4]]
         order = drv[:1] + [p for p in pins if p is not (drv[0] if drv else None)]
-        out.append(name); out.append('( ')
+        out.append(name)
+        out.append('( ')
         for pin in order:
             best, low = pin_gcell(pin_rects(pin, shapes), tracks, cell)
-            gx = (best[0] - die[0]) // tile; gy = (best[1] - die[1]) // tile
+            gx = (best[0] - die[0]) // tile
+            gy = (best[1] - die[1]) // tile
             s = float(pin[2])  # seconds, STA's raw value (unconstrained: 1e+30)
             out.append(f'{pin[1]}, {s:g}, [({low - 1}, {gx}, {gy})]')
         out.append(') ')
@@ -260,7 +281,8 @@ def compare_expected(a):
     for mine, want in ((a.cap, a.expect_cap), (a.net, a.expect_net)):
         if not want:
             continue
-        x = open(mine).read().split('\n'); y = open(want).read().split('\n')
+        x = open(mine).read().split('\n')
+        y = open(want).read().split('\n')
         diff = [i for i in range(max(len(x), len(y))) if (x[i] if i < len(x) else None) != (y[i] if i < len(y) else None)]
         if diff:
             bad += 1

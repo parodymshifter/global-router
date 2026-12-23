@@ -26,6 +26,7 @@ from collections import defaultdict
 
 
 def read(path):
+    """Reads the task dump: each round's batches, and how its tasks ended."""
     rounds = defaultdict(list)  # round -> [(wall, [durations s])]
     stats = defaultdict(lambda: {'c': 0, 'u': 0, 'x': 0, 'xs': 0.0})
     for line in open(path):
@@ -70,6 +71,7 @@ def simulate(batches, T, look):
 
 
 def main():
+    """The command line: replays every round under each rule and prints the table."""
     path = sys.argv[1]
     T = int(sys.argv[2]) if len(sys.argv) > 2 else 8
     looks = [int(x) for x in (sys.argv[3] if len(sys.argv) > 3 else '1,2,4').split(',')]

@@ -83,6 +83,7 @@ td:first-child code { white-space: nowrap; }
 
 
 def slug(text, used):
+    """A page anchor made from heading text, not yet in `used` (and added to it)."""
     s = re.sub(r'<[^>]+>', '', text)
     s = re.sub(r'[^a-z0-9]+', '-', html.unescape(s).lower()).strip('-') or 'section'
     base, k = s, 2
@@ -106,6 +107,7 @@ def inline(text, here):
     codes = []
 
     def keep(m):
+        """Sets one code span aside, linked if it names a page or a setting."""
         body = m.group(1)
         code = f'<code>{html.escape(body, quote=False)}</code>'
         if body in HTML_OF and HTML_OF[body] != here:
@@ -118,6 +120,7 @@ def inline(text, here):
     s = html.escape(s, quote=False).replace('&lt;br&gt;', '<br>')
 
     def link(m):
+        """Turns one Markdown link into an HTML link."""
         label = re.sub(r'\x00(\d+)\x00', lambda c: re.sub(r'</?a[^>]*>', '', codes[int(c.group(1))]), m.group(1))
         return f'<a href="{html.escape(link_target(m.group(2)))}">{label}</a>'
     s = re.sub(r'\[([^\]]+)\]\(([^)\s]+)\)', link, s)
@@ -128,10 +131,12 @@ def inline(text, here):
 
 
 def indent_of(line):
+    """How many spaces the line starts with."""
     return len(line) - len(line.lstrip(' '))
 
 
 def blocks(lines, here, used, toc):
+    """Turns Markdown lines into a list of HTML blocks; headings are also noted in toc."""
     out, i, n = [], 0, len(lines)
     while i < n:
         line = lines[i]
@@ -180,6 +185,7 @@ def blocks(lines, here, used, toc):
 
 
 def cells(row):
+    """The cells of one Markdown table row."""
     row = row.strip()
     row = row.removeprefix('|')
     row = row.removesuffix('|')
@@ -187,6 +193,7 @@ def cells(row):
 
 
 def table(rows, here):
+    """A Markdown table as HTML; a setting's row gets the setting's name as its anchor."""
     head = cells(rows[0])
     body = [cells(r) for r in rows[2:]] if len(rows) > 1 and re.match(r'^\|[\s:|-]+\|?$', rows[1]) else \
         [cells(r) for r in rows[1:]]
@@ -201,6 +208,7 @@ def table(rows, here):
 
 
 def parse_list(lines, i, here, used, toc):
+    """Reads the list starting at line i: its HTML and the line after it."""
     n = len(lines)
     base = indent_of(lines[i])
     ordered = ITEM.match(lines[i]).group(2)[0].isdigit()
@@ -259,6 +267,7 @@ def glossary_aliases():
 def link_italics(body, aliases, page):
     """Each italic word that names a glossary entry links to it (on another page, to SETTINGS.html, anchor entry)."""
     def link(m):
+        """Links one italic word to its glossary entry, if it has one."""
         word = re.sub(r'<[^>]+>', '', m.group(1)).lower()
         for w in (word, word.removesuffix('s'), word.removesuffix('es'),
                   word + 's'):
@@ -293,6 +302,7 @@ def glossary_links(body):
 
 
 def render(md_name):
+    """The whole HTML page of one Markdown file."""
     here = HTML_OF[md_name]
     text = open(os.path.join(ROOT, md_name)).read()
     used, toc = set(), []
@@ -331,6 +341,7 @@ def render(md_name):
 
 
 def stale():
+    """The HTML pages that differ from what their Markdown gives now."""
     bad = []
     for md, out, _ in PAGES:
         path = os.path.join(ROOT, out)
@@ -340,15 +351,18 @@ def stale():
 
 
 def write():
+    """Writes every HTML page; returns their names."""
     for md, out, _ in PAGES:
         open(os.path.join(ROOT, out), 'w').write(render(md))
     return [out for _, out, _ in PAGES]
 
 
 def selftest():
+    """The self test: small pieces of Markdown and the HTML they must give."""
     fails = []
 
     def check(name, got, want):
+        """Notes a failure if `want` is not in `got`."""
         if want not in got:
             fails.append(f'{name}: {want!r} not in {got!r}')
     check('code literal', inline('`<id> *x*`', 'USAGE.html'), '<code>&lt;id&gt; *x*</code>')
@@ -394,6 +408,7 @@ def selftest():
 
 
 def main():
+    """The command line: the self test, the check that pages are current, or writing them."""
     if '--selftest' in sys.argv:
         return selftest()
     if '--check' in sys.argv:

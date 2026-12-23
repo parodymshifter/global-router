@@ -51,6 +51,7 @@ BUD = 256, 1024, 4096
 
 
 def load(path):
+    """Reads a search dump: the box, edge costs, sources, sinks, found cost, expansions and heuristic scale."""
     x0, y0, w, h, src, snk, hc, vc, C, pops, hs = read_dump(path)
     def inb(p):
         """Whether a point lies in the box."""
@@ -69,6 +70,7 @@ def stage_of(path):
 
 
 def dijkstra(w, h, hc, vc, starts):
+    """The distance of every node of the box from the nearest start."""
     n = w * h
     dist = [INF] * n
     pq = []
@@ -147,6 +149,7 @@ def heuristics(w, h, hc, vc, T, hs):
     bx0, bx1, by0, by1 = min(tx), max(tx), min(ty), max(ty)
 
     def ringof(x, y):
+        """The ring of tile (x, y): its Chebyshev distance to the sinks' box."""
         dx = bx0 - x if x < bx0 else x - bx1 if x > bx1 else 0
         dy = by0 - y if y < by0 else y - by1 if y > by1 else 0
         return max(dy, dx)
@@ -176,6 +179,7 @@ def heuristics(w, h, hc, vc, T, hs):
 
 
 def analyse(path):
+    """Measures one dumped search: what each heuristic would expand; None without a source or sink."""
     w, h, hc, vc, S, T, C, pops, hs = load(path)
     if not S or not T:
         return None
@@ -236,11 +240,13 @@ def analyse(path):
 
 
 def med(xs):
+    """The median of xs, 0 if empty."""
     xs = sorted(xs)
     return xs[len(xs) // 2] if xs else 0.0
 
 
 def main():
+    """The command line: analyses every dumped search and prints the table."""
     ap = argparse.ArgumentParser()
     ap.add_argument('pattern')
     ap.add_argument('--out')

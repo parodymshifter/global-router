@@ -29,11 +29,13 @@ TAG = re.compile(r'<(system-reminder|local-command-stdout|local-command-caveat|c
 
 
 def local(ts):
+    """A stored time as local time."""
     t = datetime.datetime.fromisoformat(ts.replace('Z', '+00:00'))
     return t.astimezone()
 
 
 def clip(text, n):
+    """The first n lines of the text, long ones cut."""
     lines = text.splitlines()
     out = [ln if len(ln) <= LINE_CHARS else ln[:LINE_CHARS] + ' ...' for ln in lines[:n]]
     if len(lines) > n:
@@ -42,10 +44,12 @@ def clip(text, n):
 
 
 def fence(text):
+    """The text as a Markdown code block."""
     return '```\n' + text.replace('```', "'''") + '\n```'
 
 
 def tool_line(b):
+    """A tool call as Markdown: its name and what it was given."""
     name, inp = b.get('name', '?'), b.get('input', {}) or {}
     if name == 'Bash':
         head = f"**Bash** -- {inp.get('description', '')}".rstrip(' -')
@@ -68,6 +72,7 @@ def tool_line(b):
 
 
 def result_text(b):
+    """A tool result's text, without injected tags."""
     c = b.get('content')
     if isinstance(c, list):
         c = '\n'.join(x.get('text', '') for x in c if isinstance(x, dict) and x.get('type') == 'text')
@@ -122,6 +127,7 @@ def render(path):
 
 
 def export(path, outdir, label):
+    """Exports one transcript as a file per day."""
     os.makedirs(outdir, exist_ok=True)
     files, cur, fh, count = [], None, None, 0
     for when, chunk in render(path):
@@ -142,6 +148,7 @@ def export(path, outdir, label):
 
 
 def main():
+    """Exports every transcript and writes the index."""
     os.makedirs(OUT, exist_ok=True)
     index = ['# Conversation history (Global Router)', '',
              f'Exported {datetime.datetime.now().astimezone():%Y-%m-%d %H:%M %Z} by `tools/export_conversations.py` from '

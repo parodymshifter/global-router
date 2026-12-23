@@ -22,6 +22,7 @@ from search_bound_sim import INF, dijkstra, load, stage_of
 
 
 def bidir(w, h, hc, vc, S, T):
+    """Bidirectional Dijkstra from S and T, always growing the side with fewer settled nodes."""
     n = w * h
     w1 = w - 1
     dist = [INF] * n, [INF] * n
@@ -71,6 +72,7 @@ def bidir_astar(w, h, hc, vc, S, T, hs):
     w1 = w - 1
 
     def box(nodes):
+        """The nodes' bounding box: lowest and highest x, lowest and highest y."""
         xs = [v % w for v in nodes]
         ys = [v // w for v in nodes]
         return min(xs), max(xs), min(ys), max(ys)
@@ -78,11 +80,13 @@ def bidir_astar(w, h, hc, vc, S, T, hs):
     tb, sb = box(T), box(S)
 
     def dist(x, y, b):
+        """The Manhattan distance from (x, y) to box b."""
         dx = b[0] - x if x < b[0] else x - b[1] if x > b[1] else 0
         dy = b[2] - y if y < b[2] else y - b[3] if y > b[3] else 0
         return dx + dy
 
     def pot(v):
+        """The potential of node v: half the difference of its distances to the two boxes, scaled."""
         x, y = v % w, v // w
         return 0.5 * hs * (dist(x, y, tb) - dist(x, y, sb))
 
@@ -128,11 +132,13 @@ def bidir_astar(w, h, hc, vc, S, T, hs):
 
 
 def med(xs):
+    """The median of xs, 0 if empty."""
     xs = sorted(xs)
     return xs[len(xs) // 2] if xs else 0.0
 
 
 def main():
+    """The command line: simulates every dumped search and prints the table."""
     ap = argparse.ArgumentParser()
     ap.add_argument('pattern')
     ap.add_argument('--out')

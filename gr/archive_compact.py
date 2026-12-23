@@ -33,6 +33,7 @@ DRY = '--dry-run' in sys.argv
 
 
 def log(msg):
+    """Prints a message with the time and adds it to the log file."""
     line = time.strftime('%Y-%m-%d %H:%M:%S ') + msg
     print(line, flush=True)
     with open(LOG, 'a') as f:
@@ -40,6 +41,7 @@ def log(msg):
 
 
 def stem(path):
+    """The path without its compression ending and its route kind's ending."""
     for s in ('.gz', '.xz'):
         path = path.removesuffix(s)
     for s in KINDS:
@@ -49,6 +51,7 @@ def stem(path):
 
 
 def kind(path):
+    """The route kind's ending of a path (one of KINDS)."""
     for s in ('.gz', '.xz'):
         path = path.removesuffix(s)
     for s in KINDS:
@@ -58,6 +61,7 @@ def kind(path):
 
 
 def in_progress(path):
+    """Whether a run may still be writing this file: young, empty, open, or its stderr still temporary."""
     st = stem(path)
     if os.path.exists(st + '.stderr.tmp') or time.time() - os.path.getmtime(path) < 3 * 3600:
         return True
@@ -94,6 +98,7 @@ def content_hash(path, xz=False):
 
 
 def candidates():
+    """Every route file under the archive that may be compacted, sorted."""
     out = []
     for top in sorted(os.listdir(ROOT)):
         if top in SKIP_DIRS or not os.path.isdir(os.path.join(ROOT, top)):
@@ -108,6 +113,7 @@ def candidates():
 
 
 def main():
+    """Hashes the files, removes duplicates and compresses the rest (see the top of the file)."""
     known = {}
     if os.path.exists(HASHES):
         for line in open(HASHES):

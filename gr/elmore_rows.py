@@ -47,6 +47,7 @@ WEIGHT = {1: 0.25, 2: 0.5, 3: 1.0}
 
 
 def layer_rc(env_path=os.path.join(HERE, 'standard25.env')):
+    """Each layer's resistance and capacitance, read from the settings file."""
     vals = {}
     for line in open(env_path):
         if '=' in line and not line.startswith('#'):

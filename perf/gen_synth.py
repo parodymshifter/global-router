@@ -11,6 +11,7 @@ import sys
 
 
 def main():
+    """Writes a made-up benchmark of the size asked for."""
     nx = int(sys.argv[1]) if len(sys.argv) > 1 else 90
     ny = int(sys.argv[2]) if len(sys.argv) > 2 else 90
     layers = int(sys.argv[3]) if len(sys.argv) > 3 else 4
@@ -22,6 +23,7 @@ def main():
     state = [seed & 0xFFFFFFFF]
 
     def rnd(n):
+        """The next pseudo-random number below n."""
         state[0] = (state[0] * 1103515245 + 12345) & 0xFFFFFFFF
         return (state[0] >> 8) % n
 

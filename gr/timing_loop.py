@@ -249,6 +249,7 @@ def tool_env(helpers):
 
 
 def weights(cap):
+    """The weights in a .cap file: the last four numbers of its second line."""
     with open(cap) as f:
         f.readline()
         return [float(x) for x in f.readline().split()[-4:]]
@@ -261,6 +262,7 @@ TIME_CMD = ['/usr/bin/time', '-l' if sys.platform == 'darwin' else '-v']
 
 
 def wait_slot():
+    """Waits until fewer than three timed routers are running."""
     while int(subprocess.run(f"pgrep -f '^{' '.join(TIME_CMD)} ' | wc -l", shell=True, capture_output=True,
                              text=True).stdout.strip() or 0) >= 3:
         time.sleep(5)
@@ -294,6 +296,7 @@ def route_env(k3, kp, slack_file=None, slack_mode='replace', extra=None):
 
 
 def route_with(d, name, work, tag, k3, kp, slack_file, slack_mode, base):
+    """Routes one candidate with these settings and evaluates it, or takes it from a resumed run."""
     cls_src = {'sf': slack_file, 'smode': slack_mode}  # the classes this candidate was routed with (the Elmore stage)
     if tag in RESERVED:  # Part 251: its route and scores would be taken for the reused row's
         raise SystemExit(f'timing_loop.py: new candidate {tag} has a reused row\'s tag (fresh_tag / refine_start)')
@@ -407,6 +410,7 @@ class Session:
     then SCOREs it, and with slack_raw also runs the slack walk. Returns text in the one-shot scripts' format."""
 
     def __init__(self, d, name, work):
+        """Starts the OpenROAD session in the work folder."""
         self.work, self.loaded, self.t = work, os.path.join(work, 'session.route'), 0.0
         tcl = os.path.join(work, 'timing_server.tcl')
         shutil.copyfile(SERVER_TCL, tcl)
@@ -419,6 +423,7 @@ class Session:
         self.have = False
 
     def wait(self, what):
+        """Waits for the session's line starting with `what`, and returns it."""
         for line in self.p.stdout:
             if line.startswith(what):
                 return line.strip()
@@ -426,6 +431,7 @@ class Session:
                          f'(see {self.err.name})')
 
     def cmd(self, *words):
+        """Sends a command and waits until it is done."""
         self.p.stdin.write(' '.join(words) + '\n')
         self.p.stdin.flush()
         r = self.wait('DONE ')
@@ -433,6 +439,7 @@ class Session:
             raise SystemExit(f'timing_loop.py: OpenROAD session: {" ".join(words)}: {r}')
 
     def measure(self, c, slack_raw=None):
+        """Measures candidate c in the session; slack_raw also writes its slack."""
         t0 = time.time()
         unpack(c)
         if not self.have:
@@ -456,6 +463,7 @@ class Session:
         return txt
 
     def close(self):
+        """Ends the session."""
         if self.p.poll() is None:
             self.p.stdin.write('QUIT\n')
             self.p.stdin.close()
@@ -657,6 +665,7 @@ def merge_slack(files, out):
 
 
 def tag_of(best, it):
+    """The tag of refinement round `it`, from the best candidate's."""
     return f"k{best['k3']}{best['src']}" + (f"p{best['kp']}" if best['kp'] else '') + f'm{it}'
 
 

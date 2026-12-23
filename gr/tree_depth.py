@@ -50,6 +50,7 @@ def graph(segs, g):
     """Adjacency over GCells from the route's segments (each planar segment is a straight run of GCells)."""
     adj = {}
     def link(p, q):
+        """Joins the neighbours p and q."""
         adj.setdefault(p, set()).add(q)
         adj.setdefault(q, set()).add(p)
     for x1, y1, x2, y2 in segs:
@@ -71,6 +72,7 @@ def graph(segs, g):
 
 
 def dists(adj, src):
+    """Every node's distance from src, in steps."""
     d = {src: 0}
     dq = deque([src])
     while dq:
@@ -83,6 +85,7 @@ def dists(adj, src):
 
 
 def measure(route, design_dir, slack_file, mode, top=None, listing=None):
+    """Measures the classed nets' trees: one row per net."""
     d = design_dir.rstrip('/')
     name = os.path.basename(d)
     allnets = {}
@@ -177,6 +180,7 @@ def elmore_net(segs, g, um, R, C, rdrv, drv, sinks):
     Planar steps cost R_l x um and C_l x um on their layer; vias cost nothing (the model elmore_rows.py uses)."""
     adj = {}
     def link(p, q, r, c):
+        """Joins p and q by an edge of resistance r and capacitance c."""
         adj.setdefault(p, []).append((q, r, c))
         adj.setdefault(q, []).append((p, r, c))
     for x1, y1, l1, x2, y2, l2 in segs:
@@ -196,6 +200,7 @@ def elmore_net(segs, g, um, R, C, rdrv, drv, sinks):
             link((p[0], p[1], l1), (q[0], q[1], l1), R[l1] * um, C[l1] * um)
             p = q
     def node(pt, layer):
+        """The graph node of a pin: on its layer, else the lowest at its GCell; None if there is none."""
         if (pt[0], pt[1], layer) in adj:
             return pt[0], pt[1], layer
         here = sorted(n for n in adj if n[0] == pt[0] and n[1] == pt[1])
@@ -290,6 +295,7 @@ def elmore_split(route, design_dir, slack_file, mode, lib=elmore_rows.LIBERTY):
 
 
 def summary(rows, label):
+    """A summary of the rows, as text."""
     if not rows:
         return f'{label}: no nets'
     man = sum(r[5] for r in rows)
@@ -307,6 +313,7 @@ def summary(rows, label):
 
 
 def selftest():
+    """The self test: small trees whose depths are known."""
     import tempfile
     ok = True
     # an L from (0,0) to (2,1) plus a branch back toward the source: the sink at (2,1) is 3 steps, Manhattan 3
@@ -351,12 +358,16 @@ if __name__ == '__main__':
         sys.exit(0 if selftest() else 1)
     top = listing = None
     if '--top' in a:
-        k = a.index('--top'); top = int(a[k + 1]); del a[k:k + 2]
+        k = a.index('--top')
+        top = int(a[k + 1])
+        del a[k:k + 2]
     if '--elmore' in a:
         a.remove('--elmore')
         out = elmore_split(*a)
         for label, sel in (('2+ sinks, all classes', out), ('2+ sinks, class 3', [o for o in out if o[0][2] == 3])):
-            dt = sum(o[1] for o in sel); pt = sum(o[2] for o in sel); bd = sum(o[3] for o in sel)
+            dt = sum(o[1] for o in sel)
+            pt = sum(o[2] for o in sel)
+            bd = sum(o[3] for o in sel)
             print(f'{label}: {len(sel)} nets; crit-weighted delay per net: driver {dt / len(sel):.1f} ps, wire path '
                   f'{pt / len(sel):.1f} ps (path share {pt / (dt + pt):.1%}); path-length bound {bd / (dt + pt):.1%} of '
                   f'the delay' if sel else f'{label}: none')
@@ -365,7 +376,9 @@ if __name__ == '__main__':
             print(f'   {o[0][1][:44]} class {o[0][2]} sinks {o[0][4]}: driver {o[1]:.1f} path {o[2]:.1f} bound {o[3]:.1f} ps')
         sys.exit(0)
     if '--list' in a:
-        k = a.index('--list'); listing = a[k + 1]; del a[k:k + 2]
+        k = a.index('--list')
+        listing = a[k + 1]
+        del a[k:k + 2]
     if len(a) != 4:
         sys.exit(__doc__)
     route, design_dir, slack_file, mode = a

@@ -34,10 +34,12 @@ ACTIVITY_FILES = 'activity.mult', 'activity.mult.tmp', 'activity.log', 'activity
 
 
 def is_power(tag, kp_by_tag):
+    """Whether a candidate has the power term on: by its recorded kp, else by its tag."""
     return kp_by_tag.get(tag, 0) > 0 or bool(POWER_TAG.match(tag))
 
 
 def reseed(src, dst, link=False, log=print):
+    """Copies the work folder src to dst without anything measured with the uniform power term."""
     from flowcheck import Problems
     p = Problems('activity_reseed.py')
     if p.need_dir(src, 'SRC_WORK_DIR') and not os.path.exists(os.path.join(src, 'scores.jsonl')):
@@ -97,6 +99,7 @@ def reseed(src, dst, link=False, log=print):
 
 
 def selftest():
+    """The self test: a small made-up work folder, reseeded and checked."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     t = tempfile.mkdtemp(prefix='activity_reseed.')
     src, dst = os.path.join(t, 'src'), os.path.join(t, 'dst')
@@ -148,6 +151,7 @@ def selftest():
 
 
 def main(argv):
+    """The command line: the self test, or one reseed."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     if argv == ['--selftest']:
         sys.exit(0 if selftest() else 1)

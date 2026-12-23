@@ -21,6 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def main():
+    """Checks the settings table against the router's source and the settings files."""
     stem = sys.argv[1] if len(sys.argv) > 1 else 'pd39route'
     # the router's source: its .cpp and the parts split out of it (Part 216, R3: <stem without 'route'>_run.h, _selftest.h)
     # (Part 286: the parts are several files each, <stem without 'route'>_run*.h and _selftest*.h; the settings table's own
