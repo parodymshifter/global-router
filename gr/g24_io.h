@@ -71,8 +71,8 @@ struct Layer {
 struct Resources {
   int nLayers = 0, xSize = 0, ySize = 0;
   double unitLength = 0, unitVia = 0;
-  std::vector<double> overflowCost; ///< per layer
-  std::vector<long long> xPitch, yPitch; ///< xSize-1, ySize-1
+  std::vector<double> overflowCost; ///< overflow cost per layer
+  std::vector<long long> xPitch, yPitch; ///< the pitches (xPitch, yPitch) of the xSize-1 columns and ySize-1 rows of edges
   std::vector<Layer> layers;
   std::vector<double> cap; ///< (z * ySize + y) * xSize + x
   /// ISPD 2025 (Part 125): the .cap's PPA weights w1..w4 (WNS, TNS, power,
@@ -201,7 +201,7 @@ inline void notePinTiming(Net &n, bool hasValue, double value) {
   n.timing.push_back(hasValue ? static_cast<float>(value) : std::numeric_limits<float>::quiet_NaN());
 }
 
-// Part 155 (HISTORY_COST_SWEEP.md): the strict checks both readers share, so the iostream readers (g24_verify)
+// Part 155 (HISTORY_COST_SWEEP.md): blankText and the other strict checks both readers share, so the iostream readers (g24_verify)
 // and the FastText ones (the routers) accept exactly the same files.
 inline bool blankText(const std::string &t) {
   for (char c : t) {
@@ -213,7 +213,7 @@ inline bool blankText(const std::string &t) {
 }
 inline bool costOk(double v) { return std::isfinite(v) && v >= 0; }
 
-// The .cap values after they are read: costs and weights finite and >= 0, pitches >= 1 (a zero-width GCell has
+// Checks the resource header: the .cap values after they are read: costs and weights finite and >= 0, pitches >= 1 (a zero-width GCell has
 // no length), every layer's direction 0 or 1 (layer 0 included) and minimum length finite and >= 0.
 inline bool checkResourceHeader(const Resources &r, std::string &err) {
   if (!costOk(r.unitLength) || !costOk(r.unitVia)) {
@@ -613,7 +613,7 @@ struct StdCapIn {
   bool readToken(std::string &s) {
     return static_cast<bool>(in >> s);
   }
-  /** Reads the rest of the current line. */
+  /** Reads (gets) the rest of the current line. */
   bool getline(std::string &line) {
     return static_cast<bool>(std::getline(in, line));
   }

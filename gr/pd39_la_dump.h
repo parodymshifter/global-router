@@ -7,9 +7,9 @@
 struct LaDumpFile {
   std::ofstream f; ///< the open file
 
-  /// Writes a 32-bit integer.
+  /// Writes a 32-bit integer (i32).
   void i32(int32_t v) { f.write(reinterpret_cast<const char *>(&v), sizeof v); }
-  /// Writes a 64-bit real.
+  /// Writes a 64-bit real (f64).
   void f64(double v) { f.write(reinterpret_cast<const char *>(&v), sizeof v); }
 };
 

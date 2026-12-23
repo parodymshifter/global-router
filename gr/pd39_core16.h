@@ -458,7 +458,7 @@ inline bool netOverflowedVia(const RoutingGrid &g, const RealUsage &ru, const Re
   return false;
 }
 
-// pd3route: netOverflowedVia without the via-site check (kNthu mode).
+// pd3route: whether a net's wire is overflowed: netOverflowedVia without the via-site check (kNthu mode).
 inline bool netOverflowedWire(const RoutingGrid &g, const RealUsage &ru, const NetCharge &c) {
   for (const ChargeEntry &e : c.ruH) {
     if (ru.h[e.idx] > g.hcap[e.idx]) {

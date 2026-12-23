@@ -90,7 +90,7 @@ Grid2 collapse(const RoutingGrid &g, const std::vector<long long> &hu, const std
   return m;
 }
 
-// The most common capacity among edges [b, e) (ties: the larger).
+// The mode: the most common capacity (cap) among edges [b, e) (ties: the larger).
 long long modeCap(const std::vector<long long> &cap, size_t b, size_t e) {
   std::map<long long, size_t> n;
   for (size_t i = b; i < e; ++i) {
@@ -110,7 +110,7 @@ long long modeCap(const std::vector<long long> &cap, size_t b, size_t e) {
 struct Result {
   size_t pinTiles = 0, walledIn = 0, crowded = 0, walls = 0;
   size_t overEdges = 0;
-  // Local cut bound: every net with a pin in tile t and a pin elsewhere crosses t's boundary at least once, charging
+  // Escape pressure and the local cut bound: every net with a pin in tile t and a pin elsewhere crosses t's boundary at least once, charging
   // at least its width plus the smallest spacing; excess_t = max(0, that need - t's boundary capacity). An edge
   // borders two tiles, so total 2D overflow >= sum(excess) / 2; tiles of one checkerboard colour share no edge, so
   // it is also >= the sum over either colour. bound() is the largest of the three.
@@ -223,9 +223,9 @@ TileDemand collectDemand(const Design &d, const Grid2 &m) {
 
 /** What casting the four rays of one pin tile finds. */
 struct RayScan {
-  long long bcap = 0;            ///< capacity of the tile's boundary edges
+  long long bcap = 0;            ///< bcap: capacity of the tile's boundary edges
   int shortRays = 0;             ///< rays that hit a wall within two tiles
-  std::vector<long long> lens = std::vector<long long>(4); ///< ray length per direction
+  std::vector<long long> lens = std::vector<long long>(4); ///< lengths: ray length per direction
   std::vector<size_t> rayEdges;  ///< edges of the short rays
 };
 
@@ -371,7 +371,7 @@ int edgeDist(const Grid2 &m, const std::vector<int> &dt, size_t e) {
   return std::min(da, db);
 }
 
-/** The distance band (0..5, or 6 for none) a tile distance falls into. */
+/** The bin (distance band (0..5, or 6 for none)) a tile distance falls into. */
 int binOf(int dist) {
   static const int bins[] = {0, 1, 2, 5, 10};
   if (dist < 0) {
@@ -477,6 +477,7 @@ void print(const Result &r, size_t edges) {
 
 } // namespace esc
 
+/// The selftest namespace: the checks --selftest runs.
 namespace selftest {
 int failures = 0;
 void check(bool c, const std::string &what) {
@@ -484,7 +485,7 @@ void check(bool c, const std::string &what) {
   failures += !c;
 }
 
-// A 6 x 6 grid, 2 layers (H on layer 1, V on layer 2), capacity 20 per layer (10 tracks), spacing 1. A block cuts
+// The self-test's .gr text (kGr): a 6 x 6 grid, 2 layers (H on layer 1, V on layer 2), capacity 20 per layer (10 tracks), spacing 1. A block cuts
 // the four edges around tile (2,2) to 2. Net a has pins in (2,2) and (5,5); net b in (0,0) and (5,0). The route
 // overflows the cut edge east of (2,2) by 4.
 const char *kGr = "grid 6 6 2\nvertical capacity 0 20\nhorizontal capacity 20 0\nminimum width 1 1\n"
@@ -545,6 +546,7 @@ int run() {
 }
 } // namespace selftest
 
+/// The main program: diagnoses one route, or runs the self-test.
 int main(int argc, char **argv) {
   if (argc >= 2 && std::string(argv[1]) == "--selftest") {
     return selftest::run();

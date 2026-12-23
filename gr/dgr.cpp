@@ -136,7 +136,7 @@ int bends(const Sub &s, const Cand &c) {
 
 struct Problem {
   Grid2 g;
-  std::vector<double> amount; ///< per net: track use in capacity units
+  std::vector<double> amount; ///< amount per net: track use in capacity units
   std::vector<Sub> subs;
   std::vector<Cand> cands;
   std::vector<std::vector<std::pair<int, int>>> netTiles; ///< per net: its distinct pin tiles (for the writer)
@@ -145,7 +145,7 @@ struct Problem {
   int zPerOrient = 0;
 };
 
-// Rectilinear minimum spanning tree (Prim, Manhattan) over a net's distinct pin tiles; returns its edges.
+// The rectilinear minimum spanning tree, RMST (Prim, Manhattan) over a net's distinct pin tiles; returns its edges.
 std::vector<std::pair<int, int>> rmst(const std::vector<std::pair<int, int>> &p) {
   size_t n = p.size();
   std::vector<std::pair<int, int>> e;
@@ -280,7 +280,7 @@ struct Settings {
   unsigned seed = 1;
 };
 
-// f and f' of the overflow term, at x = (demand - capacity) / (track x scale).
+// The value (v) and derivative (dv), f and f', of the overflow term, at x = (demand - capacity) / (track x scale).
 inline void fval(const std::string &f, double x, double &v, double &dv) {
   if (f == "relu") {
     v = x > 0 ? x : 0;
@@ -605,7 +605,7 @@ void testZCandidates(SelfCheck &check) {
   check(P3.subs[0].count == 6 && lenOk, "Z candidates: 2 L + 2 + 2 Z, every one monotone (length 9)");
 }
 
-// 4. f' agrees with a finite difference, for every f.
+// 4. the derivative f' agrees with a finite difference, for every f.
 void testDerivative(SelfCheck &check) {
   bool fd = true;
   for (const char *f : {"sigmoid", "relu", "softplus", "exp"}) {
@@ -715,6 +715,7 @@ int selftest() {
 
 } // namespace
 
+/// The main program: solves one design, or runs the self-test.
 int main(int argc, char **argv) {
   try {
     if (argc == 2 && std::string(argv[1]) == "--selftest") {

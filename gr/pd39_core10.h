@@ -762,7 +762,7 @@ size_t runCommutingDagFn(size_t n, size_t nCells, const CellsOfFn &cellsOf, int 
 struct CommutingDagPlan {
   size_t n = 0, edges = 0;
   std::vector<uint32_t> succStart, succ, indeg;
-  /// pd39route (Part 132): when set, each position's bottom level -- its own
+  /// pd39route (Part 132): priorities (prio); when set, each position's bottom level -- its own
   /// estimated work plus the longest estimated chain of work after it -- and
   /// the scheduler runs the ready position with the largest first (critical
   /// path first), not the lowest. Order only: the routes are the same.
@@ -790,7 +790,7 @@ inline size_t runCommutingDag(const std::vector<NetBox> &boxes, int nx, int ny, 
       threads, f);
 }
 
-// The graph: position k depends on the last earlier position listing each
+// Runs the commuting DAG. The graph: position k depends on the last earlier position listing each
 // of its cells (duplicates in a list are harmless).
 inline size_t runCommutingDagFn(size_t n, size_t nCells, const CellsOfFn &cellsOf, int threads,
                          const std::function<void(size_t)> &f, const std::function<double(size_t)> *weight) {
@@ -802,7 +802,7 @@ inline size_t runCommutingDagFn(size_t n, size_t nCells, const CellsOfFn &cellsO
   return plan.edges;
 }
 
-// pd39route (Part 132): bottom levels, latest position first (every edge
+// pd39route (Part 132): the critical path priority: bottom levels, latest position first (every edge
 // runs from a lower position to a higher one).
 inline void setCriticalPathPriority(CommutingDagPlan &plan, const std::function<double(size_t)> &weight) {
   const size_t n = plan.n;

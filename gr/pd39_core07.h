@@ -694,9 +694,9 @@ inline RegionReport regionNegotiate(const Design &d, std::vector<RoutedNet> &net
 /// is a greedy pack of rectangles from all hotspots with disjoint boundaries. With a file path, the crossing nets
 /// of each hotspot's tightest cut are written there too. Routes are not changed.
 struct ForcedHotspot {
-  int x0 = 0, y0 = 0, x1 = -1, y1 = -1; ///< the overflowed tiles' box
+  int x0 = 0, y0 = 0, x1 = -1, y1 = -1; ///< the overflowed tiles' box, (x0, y0) to (x1, y1)
   long long excess = 0, edges = 0;
-  int wx = 0, wy = 0; ///< its worst tile
+  int wx = 0, wy = 0; ///< its worst tile, (wx, wy)
   long long worst = 0;
 };
 

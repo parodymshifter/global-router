@@ -53,7 +53,7 @@ const char *kNames[kClasses] = {"<=50% violet", "50-75% blue", "75-90% green", "
                                 "100% orange", "overflow red", "blocked grey"};
 const unsigned char kRgb[kClasses][3] = {{128, 64, 200}, {40, 100, 230}, {40, 170, 70}, {240, 210, 40},
                                          {245, 130, 30}, {215, 30, 30}, {60, 60, 60}};
-// Order for "worst": blocked is the least informative, then violet up to red.
+// Rank for "worst": blocked is the least informative, then violet up to red.
 int rank(Cls c) { return c == kBlocked ? -1 : static_cast<int>(c); }
 
 Cls classify(long long use, long long cap) {
@@ -85,8 +85,8 @@ struct Segment {
 
 struct Map {
   int nx = 0, ny = 0;
-  std::vector<Cls> tile;           ///< ny * nx, row 0 = bottom
-  std::vector<float> ratio;        ///< ny * nx: worst use / capacity over the tile's edges (0 if all blocked)
+  std::vector<Cls> tile;           ///< class of each tile, ny * nx, row 0 = bottom
+  std::vector<float> ratio;        ///< ny * nx: worst ratio of use to capacity over the tile's edges (0 if all blocked)
   long long edges[kClasses] = {0}, tiles[kClasses] = {0};
   long long overflow2D = 0; ///< sum over 2D edges of max(0, use - cap): a cross-check against the scorer
 };
@@ -198,6 +198,7 @@ void printCounts(const Map &m) {
 
 } // namespace gmap
 
+/// The selftest namespace: the checks --selftest runs.
 namespace selftest {
 static int failures = 0;
 static void check(bool c, const std::string &what) {
@@ -257,6 +258,7 @@ int run() {
 }
 } // namespace selftest
 
+/// The main program: draws one map, or runs the self-test.
 int main(int argc, char **argv) {
   if (argc == 2 && std::string(argv[1]) == "--selftest") {
     return selftest::run();

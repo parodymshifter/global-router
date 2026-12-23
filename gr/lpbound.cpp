@@ -68,7 +68,7 @@ struct Graph {
     double cap;
   };
   std::vector<Edge> edges;
-  std::vector<std::vector<std::pair<int, int>>> adj; ///< node -> (neighbor, edge)
+  std::vector<std::vector<std::pair<int, int>>> adj; ///< adjacency: each node's neighbours, with the edge to each
 };
 
 struct NetTerms {
@@ -326,6 +326,7 @@ void testFeasibleStaysZero() {
 
 } // namespace
 
+/// The main program: the bound for one design, or the self-test.
 int main(int argc, char **argv) {
   if (argc == 2 && std::string(argv[1]) == "--selftest") {
     std::cout << "self test\n";

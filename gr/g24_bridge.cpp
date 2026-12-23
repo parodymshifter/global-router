@@ -107,6 +107,7 @@ int run() {
 }
 } // namespace selftest
 
+/// The main program: converts one route, or runs the self-test.
 int main(int argc, char **argv) {
   if (argc == 2 && std::string(argv[1]) == "--selftest") {
     return selftest::run();

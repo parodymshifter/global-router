@@ -274,7 +274,7 @@ struct SolutionReport {
 
 inline void appendInt(std::string &o, long long v);
 
-// ISPD 2025 (Part 125): one segment in DEF units -- GCell centres, the
+// ISPD 2025 (Part 125): appends one segment (seg) in DEF units -- GCell centres, the
 // .cap's layer names, a via one layer at a time (the evaluator takes a via
 // only between adjacent layers).
 inline void appendSeg25(const Resources &r, const Seg &g, std::string &o, SolutionReport &rep) {
@@ -321,7 +321,7 @@ inline void appendSeg25(const Resources &r, const Seg &g, std::string &o, Soluti
 struct SetCoverage {
   std::set<std::tuple<int, int, int>> pts;
 
-  /** Marks every grid point a segment touches: a wire's points on its layer, a via's points on its column. */
+  /** Covers a segment: marks every grid point a segment touches: a wire's points on its layer, a via's points on its column. */
   void cover(const Seg &g) {
     if (g.zl == g.zh) {
       for (int x = g.xl; x <= g.xh; ++x) {
@@ -336,7 +336,7 @@ struct SetCoverage {
     }
   }
 
-  /** True if a segment touched the point. */
+  /** Has (x, y, z): true if a segment touched the point. */
   bool has(int x, int y, int z) const {
     return pts.count({x, y, z}) != 0;
   }
@@ -526,7 +526,7 @@ struct QueryCoverage {
     }
   }
 
-  /** True if a segment covered the point. */
+  /** Has (x, y, z): true if a segment covered the point. */
   bool has(int x, int y, int z) const {
     long long i = idxOf(x, y, z);
     return i >= 0 && cov[static_cast<size_t>(i)];

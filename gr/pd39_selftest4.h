@@ -626,7 +626,7 @@ inline void testPdCongPowerByMultiplicationMatchesPow() {
   check(worst <= 1e-13, "cong^5 by multiplication matches std::pow(cong, 5) to 1e-13 relative everywhere");
 }
 
-// The whole acceptance rule, both modes, every ordering of before/after.
+// The reroute's revert decision: the whole acceptance rule, both modes, every ordering of before/after.
 inline void testRevertRerouteDecision() {
   check(revertReroute(AcceptMode::kRevert, 5, 6), "revert: a locally worse reroute is undone");
   check(!revertReroute(AcceptMode::kRevert, 5, 5), "revert: an equal one is kept (inherited rule: undo only if worse)");

@@ -19,6 +19,7 @@
 
 using namespace gpu;
 
+/// The number of failures so far.
 static int failures = 0;
 static void check(bool c, const std::string &what) {
   std::cout << (c ? "  ok   " : "  FAIL ") << what << "\n";

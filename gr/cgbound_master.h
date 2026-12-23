@@ -13,7 +13,7 @@ struct Settings {
   int threads = 8;
   bool trace = true;
   double gapTol = 0.5; ///< stop once the certificate is this close to the fractional routing
-  bool ipm = true; ///< interior point without crossover: central duals, which stabilize column generation
+  bool ipm = true; ///< ipm: interior point without crossover: central duals, which stabilize column generation
   /// Part 224 (stabilized column generation, both off by default):
   /// smooth (Wentges): price at A * l_best + (1 - A) * l_master, l_best the lengths of the best bound so far; a
   /// smoothed round that finds no cheaper tree is priced again at the master's own lengths (a mispricing), so the
@@ -29,12 +29,12 @@ struct Result {
   double lower = 0;    ///< best certified lower bound
   double master = kInf; ///< last master value (fractional routing overflow)
   int rounds = 0;
-  bool converged = false; ///< no cheaper column for any net
+  bool converged = false; ///< converged: no cheaper column for any net
   bool allExact = false;  ///< every net priced exactly (then lower == master at convergence)
   std::vector<std::vector<int>> heaviest; ///< per net, the edges of its heaviest column in the last solved master
   std::vector<std::vector<std::vector<int>>> trees; ///< Part 233: per net, its trees above 1e-6 in the last solved master
   std::vector<std::vector<double>> weight;          ///< Part 233: and their weights
-  std::vector<std::vector<std::vector<int>>> pool;  ///< Part 233: per net, every tree in the last solved master (--mip)
+  std::vector<std::vector<std::vector<int>>> pool;  ///< Part 233: the pool: per net, every tree in the last solved master (--mip)
   long long aged = 0;      ///< Part 224: trees removed by --age
   int mispriced = 0;       ///< Part 224: smoothed rounds re-priced at the master's lengths
 };
@@ -87,17 +87,17 @@ class ColumnGen {
   Highs h;
   std::vector<int> edgeRow;
   int nRows = 0, nCols = 0;
-  std::vector<std::vector<std::vector<int>>> cols; // net -> its columns' edges
-  std::vector<std::vector<int>> colIndex;          // net -> its columns' HiGHS indices
-  std::vector<std::vector<int>> colAge;            // Part 224: net -> its columns' rounds at zero weight
-  std::vector<double> len, lenEps, lenSm, lenBest; // lenBest: Part 224, --smooth's stability centre
+  std::vector<std::vector<std::vector<int>>> cols; // net -> its columns (cols), each as its edges
+  std::vector<std::vector<int>> colIndex;          // net -> the HiGHS index of each of its columns
+  std::vector<std::vector<int>> colAge;            // Part 224: net -> the age of each of its columns, in rounds at zero weight
+  std::vector<double> len, lenEps, lenSm, lenBest; // lengths; lenBest: Part 224, --smooth's stability centre
   std::vector<double> lb;
   std::vector<std::vector<int>> cand;
   std::vector<char> better;
-  double bigSlack = 0; // Part 224: sum over nets above --exact of demand x (heuristic tree - subset bound) at L
+  double bigSlack = 0; // Part 224: the slack of big nets: sum over nets above --exact of demand x (heuristic tree - subset bound) at L
 };
 
-// Sets up the master LP: one convexity row per net, solver options.
+// Sets up column generation's master LP: one convexity row per net, solver options.
 ColumnGen::ColumnGen(const Graph &G, const std::vector<NetTerms> &nets, const Settings &st)
     : G(G), nets(nets), st(st), E(G.edges.size()), K(nets.size()), edgeRow(E, -1), cols(K), colIndex(K), colAge(K),
       len(E), lenEps(E), lenSm(E), lb(K), cand(K), better(K) {
@@ -202,7 +202,7 @@ size_t ColumnGen::heaviest(const HighsSolution &sol, size_t k) const {
   return bj;
 }
 
-// Keeps, per net, its heaviest column (--export), its whole pool (--mip all) and its trees above 1e-6 with their weights
+// Records the solution: per net, its heaviest column (--export), its whole pool (--mip all) and its trees above 1e-6 with their weights
 // (the mix, for --sample) from the last solved master.
 void ColumnGen::recordSolution(const HighsSolution &sol) {
   for (size_t k = 0; k < K; ++k) {
@@ -449,7 +449,7 @@ Result ColumnGen::run(const std::vector<std::vector<int>> *seed) {
   return std::move(res);
 }
 
-// The fractional min-overflow routing of the nets on the region graph and the best certified lower bound.
+// Solves for the fractional min-overflow routing of the nets on the region graph and the best certified lower bound.
 Result solve(const Graph &G, const std::vector<NetTerms> &nets, const Settings &st,
              const std::vector<std::vector<int>> *seed = nullptr) {
   ColumnGen cg(G, nets, st);

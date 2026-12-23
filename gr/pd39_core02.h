@@ -114,8 +114,8 @@ template <class T0, class T1, class T2> void exactSteinerTreePart1(T0 &pts, T1 &
 
 /// The Steiner program's tables: per set of terminals (a bit mask) and meeting vertex.
 struct SteinerTables {
-  std::vector<std::vector<long long>> &dp;    ///< the least cost of a tree that joins the set at the vertex
-  std::vector<std::vector<int>> &parentSub;   ///< the half the set was split into there, or -1
+  std::vector<std::vector<long long>> &dp;    ///< dp: the least cost of a tree that joins the set at the vertex
+  std::vector<std::vector<int>> &parentSub;   ///< the parent subset: the half the set was split into there, or -1
   std::vector<std::vector<int>> &relayFrom;   ///< the vertex the meeting point moved from, or -1
 };
 
@@ -318,7 +318,7 @@ inline void checkSegRange(const Design &d) {
 }
 
 /// Adds a charge record back onto the 2D usage (the inverse of undoCharge); defined below.
-void addCharge2D(const RoutingGrid &g, Usage &u, const ChargeRecord &c); // defined below
+void addCharge2D(const RoutingGrid &g, Usage &u, const ChargeRecord &c); // adds one charge record (2D); defined below
 inline void undoCharge(const RoutingGrid &g, Usage &u, const ChargeRecord &c) {
   if (c.horizontal) {
     for (int x = c.a; x < c.b; ++x) {
@@ -348,7 +348,7 @@ struct RoutedNet {
   std::vector<Seg> segs;
   std::vector<ChargeRecord> charges;
   bool giant = false;
-  /// Once true, this net is always routed by the Dijkstra tier from here on
+  /// Escalated: once true, this net is always routed by the Dijkstra tier from here on
   /// -- see the file header for why there's no reason to downgrade back.
   bool escalated = false;
   /// This file's own mechanism: the slow tier's search-box margin for this

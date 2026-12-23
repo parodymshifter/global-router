@@ -139,25 +139,25 @@ std::vector<RoutedNet> readSolution(const std::string &path,
 // ---------------------------------------------------------------------------
 
 struct Report {
-  /// Geometry problems, found before anything else is trusted.
+  /// Geometry problems (malformed or out-of-bounds segments), found before anything else is trusted.
   long long malformedSegments = 0;
   long long outOfBoundsSegments = 0;
 
-  /// Connectivity.
+  /// Connectivity: disconnected nets, missing pins, unrouted nets.
   long long disconnectedNets = 0;
   long long netsWithMissingPins = 0;
   long long unroutedNets = 0;
 
-  /// Congestion.
+  /// Congestion: overflow, total and largest.
   long long totalOverflow = 0;
   int maxOverflow = 0;
   long long overflowedEdges = 0;
 
-  // Size.
-  long long wirelength = 0; ///< unit grid edges, width weighted
+  // Size: wirelength and vias.
+  long long wirelength = 0; ///< wirelength in unit grid edges, width weighted
   long long viaCount = 0;
 
-  std::vector<std::string> firstProblems; ///< capped sample for the user
+  std::vector<std::string> firstProblems; ///< the first problems: a capped sample for the user
 
   void note(const std::string &s) {
     if (firstProblems.size() < 20) {
@@ -417,6 +417,7 @@ void scanOverflow(const std::vector<int> &use, const std::vector<int> &cap, Repo
 
 } // namespace
 
+/// Verifies a solution: geometry first, then connectivity, congestion and size.
 Report verify(const Design &d, const std::vector<RoutedNet> &sol) {
   const RoutingGrid &g = d.grid;
   Report rep;
@@ -503,7 +504,7 @@ void printReport(const Report &r) {
 // Self test
 // ---------------------------------------------------------------------------
 
-// The point of these is not to show the verifier working on good input. It is
+// The self-test. The point of these cases is not to show the verifier working on good input. It is
 // to show it failing on input that is broken in a specific way. A verifier that
 // only ever passes is indistinguishable from one that always passes.
 
@@ -529,7 +530,7 @@ netC 2 2 1
 0
 )";
 
-// Clean: three nets, each within capacity, each connected. netC's pins are
+// A good solution (kGood): three nets, each within capacity, each connected. netC's pins are
 // declared on layer 1 but the run is on layer 2, so it needs a via at each
 // end down to the pin's actual layer.
 const char *kGood = R"(netA 0
@@ -545,7 +546,7 @@ netC 2
 !
 )";
 
-// netA is drawn in two pieces that do not meet.
+// Split (kSplit): netA is drawn in two pieces that do not meet.
 const char *kSplit = R"(netA 0
 (5,5,1)-(15,5,1)
 (25,5,1)-(35,5,1)
@@ -558,7 +559,7 @@ netC 2
 !
 )";
 
-// netC omitted entirely.
+// Missing (kMissing): netC omitted entirely.
 const char *kMissing = R"(netA 0
 (5,5,1)-(35,5,1)
 !

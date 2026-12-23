@@ -47,28 +47,29 @@ using namespace gr_io;
 
 namespace {
 
+/// Infinity (kInf): the cost of what is not allowed.
 const double kInf = 1e300;
 
 /// One net's 2D tree over unit tile edges, rooted.
 struct NetTree {
   int net = -1;
-  int demandH = 2;                  ///< minimum width + spacing (all 2008 layers share spacing; checked at load)
-  std::vector<int> nodeX, nodeY;    ///< tiles
+  int demandH = 2;                  ///< demand of a wire: minimum width + spacing (all 2008 layers share spacing; checked at load)
+  std::vector<int> nodeX, nodeY;    ///< each node's tile, x and y
   std::vector<int> parent;          ///< node -> parent node (-1 root)
   std::vector<int> parentEdge;      ///< node -> the 2D edge to its parent: index into the global edge list, -1 root
-  std::vector<char> parentHoriz;    ///< node -> that edge's direction
+  std::vector<char> parentHoriz;    ///< node -> whether its parent edge is horizontal
   std::vector<std::vector<int>> kids;
-  std::vector<int> order;           ///< root first (BFS)
+  std::vector<int> order;           ///< order of the nodes, root first (BFS)
   std::vector<int> pinLo, pinHi;    ///< node -> pin layer range (-1: no pin)
 };
 
 struct Problem {
   int nl = 0;
-  std::vector<int> hl, vl; ///< layers per direction
+  std::vector<int> hl, vl; ///< the horizontal (hl) and vertical (vl) layers
   /// a 2D edge id: h edges 0..nH-1 (x, y) -> y*(nx-1)+x, v edges nH + y*nx + x
   int nx = 0, ny = 0;
   size_t nH = 0, nV = 0;
-  std::vector<int> capH, capV; ///< per (edge, layer): [edge * nl + l]
+  std::vector<int> capH, capV; ///< capacity per (edge, layer): [edge * nl + l]
   std::vector<NetTree> nets;
   long long routeVias = 0; ///< the route file's own via count (its layer assignment)
 };
@@ -149,7 +150,7 @@ bool buildTree(const Problem &p, const std::vector<std::pair<char, std::pair<int
 /// The DP: per node, best[v][l] = least cost of v's subtree given the edge to v's parent sits on layer l.
 /// Returns the net's minimum of vias + priced wire; fills choice (per node, its parent edge's layer) if asked.
 struct Scratch {
-  std::vector<double> best;      ///< node * nl + l
+  std::vector<double> best;      ///< best cost, at node * nl + l
   std::vector<double> kidBest;   ///< per kid, per layer (reused)
 };
 
@@ -269,11 +270,11 @@ long long viasOf(const Problem &p, const NetTree &t, const std::vector<int> &cho
 
 struct Result {
   double lower = 0;
-  long long upper = LLONG_MAX; ///< best feasible assignment found (or the route's)
+  long long upper = LLONG_MAX; ///< upper bound: best feasible assignment found (or the route's)
   int iters = 0;
 };
 
-// A feasible assignment from the prices: nets one at a time, each solved with the prices plus a near-prohibitive
+// A sequential primal: a feasible assignment from the prices: nets one at a time, each solved with the prices plus a near-prohibitive
 // charge on every (edge, layer) the nets before it have filled; returns its vias, or -1 if one still overflows.
 long long sequentialPrimal(const Problem &p, const std::vector<double> &mu) {
   const size_t nl = p.nl;
@@ -612,7 +613,7 @@ void testUncapacitated() {
   check(c == 0 && viasOf(p, p.nets[0], ch) == 0, "a straight net with pins on layer 0 and room on layer 0: 0 vias");
 }
 
-// Two nets on a row whose layer 0 holds one net: one net must go to layer 2 -- 2 vias at each end, 4 in all. The
+// Two nets on a row whose layer 0 holds one net: one net is forced up, to layer 2 -- 2 vias at each end, 4 in all. The
 // bound must reach 4 (never above), and the iterations find the feasible assignment with 4.
 void testForcedUp() {
   Problem p = rowProblem(5, 2, 2);
@@ -643,6 +644,7 @@ void testPartwaySwitch() {
 
 } // namespace
 
+/// The main program: the bound for one route, or the self-test.
 int main(int argc, char **argv) {
   if (argc == 2 && std::string(argv[1]) == "--selftest") {
     std::cout << "self test\n";

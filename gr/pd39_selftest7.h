@@ -49,7 +49,7 @@ inline void testSlowTierReclaim() {
         "bad flag or negative period rejected");
 }
 
-// pd19route: the choice rule, then both paths on pd17route's 16 x 5
+// pd19route: the reclaim fallback: the choice rule, then both paths on pd17route's 16 x 5
 // fixture (A and D detoured, B and C sharing row 3). Whatever the region
 // stage and refinement make of each path, the kept state is the better of
 // the two by (overflow, then wire), and the report's numbers are the kept

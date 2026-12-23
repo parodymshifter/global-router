@@ -6,6 +6,7 @@
 
 namespace {
 
+/// Infinity (kInf): the distance of a node not reached.
 const double kInf = std::numeric_limits<double>::infinity();
 const double kEps = 1e-11; // tie-break length on every edge: no zero-length cycles; corrected out of the bound
 
@@ -16,7 +17,7 @@ struct Graph {
     double cap;
   };
   std::vector<Edge> edges;
-  std::vector<std::vector<std::pair<int, int>>> adj; ///< node -> (neighbor, edge)
+  std::vector<std::vector<std::pair<int, int>>> adj; ///< adjacency: each node's neighbours, with the edge to each
   int w = 0;                                          ///< region width (for node coordinates)
   std::unordered_map<long long, int> gridEdge;        ///< (x, y, dir) of a chip edge -> its region edge (--seed)
   std::vector<std::array<int, 3>> edgeXY;             ///< region edge -> (x, y, dir) of its chip edge (--export)
@@ -25,7 +26,7 @@ struct Graph {
 };
 
 struct NetTerms {
-  std::vector<int> terms; ///< distinct nodes, sorted
+  std::vector<int> terms; ///< terminals: distinct nodes, sorted
   double demand;
   std::string name;
   /// Part 233, --fix-outside: the net's outside wire is held fixed. Each connected piece of it that reaches the
@@ -224,10 +225,10 @@ struct Fixed {
 /// The connected pieces of one net's wire outside the region (--fix-outside): a union-find over the outside tiles the
 /// wire passes through.
 struct OutsidePieces {
-  std::unordered_map<long long, int> uf; ///< outside tile -> union-find index
+  std::unordered_map<long long, int> uf; ///< uf: outside tile -> union-find index
   std::vector<int> par;
   static long long tkey(int x, int y) { return (static_cast<long long>(y) << 32) | static_cast<unsigned>(x); }
-  /// The union-find index of tile (x, y), made on first use.
+  /// The id (union-find index) of tile (x, y), made on first use.
   int id(int x, int y) {
     auto [it, fresh] = uf.emplace(tkey(x, y), static_cast<int>(par.size()));
     if (fresh) {
@@ -235,7 +236,7 @@ struct OutsidePieces {
     }
     return it->second;
   }
-  /// The representative of a's piece (with path compression).
+  /// The root (representative) of a's piece (with path compression).
   int root(int a) { return par[a] == a ? a : par[a] = root(par[a]); }
   /// Joins the pieces holding tiles (x1, y1) and (x2, y2).
   void join(int x1, int y1, int x2, int y2) {
@@ -268,7 +269,7 @@ class FixedReader {
   std::vector<std::array<int, 3>> wire_; // (dir, x, y) of each 2D wire edge of the current net
 };
 
-// Ends the current net: its region edges, and the pieces of its wire outside the region.
+// Finishes the current net: its region edges, and the pieces of its wire outside the region.
 void FixedReader::finish() {
   if (cur_ < 0) {
     return;
@@ -437,7 +438,7 @@ void relaxLayer(const Graph &G, const std::vector<double> &len, double *dS, int 
   }
 }
 
-// Layer S of the Dreyfus-Wagner table (a set of two or more terminals): the best split into A and S without A at each
+// Merges subsets into layer S of the Dreyfus-Wagner table (a set of two or more terminals): the best split into A and S without A at each
 // node; bS records -A.
 void mergeSubsets(const Scratch &s, int S, int n, double *dS, int *bS) {
   int low = S & -S;

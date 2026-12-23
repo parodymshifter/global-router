@@ -22157,3 +22157,21 @@ with 0 and 3 slow rounds `c65d6989a8055a7d`, newblue1 `48b1b7fbdcb6a986`; byte-i
 record: router pd39 (/Users/bobboyd/Code/GlobalRouterTemp/p294/new/pd39) sha256 e97736fb2648a03d built 2026-12-23 15:43:01; source cc49c8690410 uncommitted: gr/pd39_core01.h, gr/pd39_core02.h, gr/pd39_core03.h, gr/pd39_core04.h, gr/pd39_core05.h, gr/pd39_core06.h, gr/pd39_core07.h, gr/pd39_core08.h, gr/pd39_core09.h, gr/pd39_core10.h, gr/pd39_core11.h, gr/pd39_core12.h, gr/pd39_core13.h, gr/pd39_core14.h, gr/pd39_core15.h, gr/pd39_core16.h, gr/pd39_core17.h, gr/pd39_core18.h, gr/pd39_core20.h, gr/pd39_core21.h, gr/pd39_core22.h, gr/pd39_la_round0.h, gr/pd39_parse.h, gr/pd39_run.h, gr/pd39_run_inputs.h, gr/pd39_run_settings1.h, gr/pd39_run_settings2.h, gr/pd39_run_settings3.h, gr/pd39_run_work.h, gr/pd39_selftest1.h, gr/pd39_selftest10.h, gr/pd39_selftest11.h, gr/pd39_selftest12.h, gr/pd39_selftest13.h, gr/pd39_selftest2.h, gr/pd39_selftest3.h, gr/pd39_selftest4.h, gr/pd39_selftest5.h, gr/pd39_selftest6.h, gr/pd39_selftest7.h, gr/pd39_selftest8.h, gr/pd39_selftest9.h, gr/pd39_selftest_fixtures.h; sha256 83852d04db5031d5; config @gr/standard.env @gr/fast08.env @gr/speed08.env -> 51 settings sha256 6d461ac9e2658c18
 ```
 The old build: sha256 076526a76f9fc84f, Part 293's timed build (its `record:` line is there), on the same settings.
+
+**Teamscale after the push of Part 294:** 4,330 -> 3,260 findings, none red. Functions defined in headers 583 -> 0, missing comments 1,845 -> 1,355, unrelated
+comments 428 -> 426; six comments became "commented-out code" (formulas and arrows that read as code), fixed in Part 295.
+
+## Part 295: comments that name what they describe, pd39_run.h documented, redundant Python brackets removed (2026-12-23)
+
+The user, 2026-12-23: the next cheapest groups of Teamscale's findings. Comments and brackets only; no compiled code changed.
+
+- **"Unrelated" comments (426):** Teamscale flags a comment that shares no word with the name it describes (measured before the pass on 542 one-line comments: of 190
+  sharing a word 5 were flagged, of 352 sharing none 184). Each comment was reworded by hand (`GlobalRouterRuns/p295_reworded_comments/map.txt`). Two groups were not about wording: a
+  namespace's closing comment, and a file's header, are matched against the next declaration that has no comment of its own; those declarations got one.
+- **`pd39_run.h`:** every field and function of `RouterRun` has a one-line meaning, taken from the settings table and the function's own code.
+- **Commented-out code (6):** five comments put in words; the sixth, `boxCap`'s, reworded.
+- **Redundant brackets (60, Python):** each edit kept only if the file's syntax tree stayed the same (`apply.py`).
+
+**Checks:** all 23 programs' object files, the router's included, are byte-identical before and after, so routes, speed and the binary are those of Part 294 and
+were not measured again. `pd39route --selftest` passes; `e2e_settings.py` 74 of 74; `settings_check.py` ok; mypy clean on 52 files; the ten edited scripts that have
+a self-test pass it. Reading the code behind the comments corrected four drafts before they were committed (`pdFactorForIter` falls from 0.993 towards 0; it does not rise).

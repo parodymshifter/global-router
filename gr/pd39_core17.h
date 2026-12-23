@@ -118,7 +118,7 @@ inline void splitToUnitEdges(const NetTree &in, NetTree &out) {
 // dropped redundant cycle stretch is no longer charged.
 // ---------------------------------------------------------------------------
 
-struct TileBox; // defined with the region stage; only its fields are read here
+struct TileBox; // a box of tiles, defined with the region stage; only its fields are read here
 bool tileInBox(const TileBox *box, int x, int y);
 
 #include "pd39_pieces.h"
@@ -368,7 +368,7 @@ inline PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Pri
 // ---------------------------------------------------------------------------
 
 struct WlSettings {
-  bool enabled = true; ///< PD7ROUTE_WL
+  bool enabled = true; ///< enabled by PD7ROUTE_WL
   // Defaults from the adaptec1 sweep (HISTORY_COST_SWEEP.md Part 69): the
   // box margin mattered more than the corner cost (bend 3 / 4 passes:
   // margin 3 -> 6050170 scored WL, margin 8 -> 5991707).
@@ -400,21 +400,21 @@ inline bool parseWlSettings(const char *enabled, const char *passes, const char 
 
 /// The bend-aware search over (tile, arrival direction) states of one box: its tables and queue.
 struct BendSearch {
-  using Entry = std::pair<double, int>; ///< a state's estimated total cost, and the state
+  using Entry = std::pair<double, int>; ///< queue entry: a state's estimated total cost, and the state
 
-  int x0;                   ///< the box's left column
-  int y0;                   ///< its bottom row
-  int x1;                   ///< its right column
-  int y1;                   ///< its top row
+  int x0;                   ///< x0, the box's left column
+  int y0;                   ///< y0, its bottom row
+  int x1;                   ///< x1, its right column
+  int y1;                   ///< y1, its top row
   int w;                    ///< its width
-  std::vector<double> dist; ///< per state: the cheapest cost so far
+  std::vector<double> dist; ///< distance per state: the cheapest cost so far
   std::vector<int> par;     ///< per state: the state before it, -1 at a source
-  std::vector<char> isSink; ///< per tile
-  int sx0;                  ///< the sinks' bounding box: left
-  int sx1;                  ///< right
-  int sy0;                  ///< bottom
-  int sy1;                  ///< top
-  std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> q; ///< the open states
+  std::vector<char> isSink; ///< per tile: whether it is a sink
+  int sx0;                  ///< the sinks' bounding box: left (sx0)
+  int sx1;                  ///< the sinks' right (sx1)
+  int sy0;                  ///< the sinks' bottom (sy0)
+  int sy1;                  ///< the sinks' top (sy1)
+  std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> q; ///< q: the open states
 
   /// An empty search of the box, aimed at `sinks`.
   BendSearch(int bx0, int by0, int bx1, int by1, const std::vector<Point> &sinks)
@@ -433,9 +433,9 @@ struct BendSearch {
     }
   }
 
-  /// Whether the box holds the tile.
+  /// Whether the tile is inside the box.
   bool inside(int x, int y) const { return x >= x0 && x <= x1 && y >= y0 && y <= y1; }
-  /// The state of tile (x, y) reached in direction d (0 horizontal, 1 vertical).
+  /// The id of the state of tile (x, y) reached in direction d (0 horizontal, 1 vertical).
   int id(int x, int y, int d) const { return ((y - y0) * w + (x - x0)) * 2 + d; }
   /// A lower bound on the cost from (x, y) to a sink: the distance to the sinks' bounding box.
   double toSinks(int x, int y) const {
@@ -455,7 +455,7 @@ struct BendSearch {
     }
   }
 
-  /// Offers the four neighbours of state st, at tile (x, y).
+  /// Expands state st: offers the four its neighbours, at tile (x, y).
   void expand(int st, int x, int y, double bend, const std::function<bool(bool, int, int)> &usable) {
     const int dx[4] = {1, -1, 0, 0}, dy[4] = {0, 0, 1, -1};
     for (int k = 0; k < 4; ++k) {
@@ -491,7 +491,7 @@ struct BendSearch {
     return -1;
   }
 
-  /// The tiles of the state chain that ends at `found`, source first. Consecutive states on the same tile cannot occur (every move
+  /// Traces the tiles of the state chain that ends at `found`, source first. Consecutive states on the same tile cannot occur (every move
   /// changes tile), so the path is a tile sequence.
   std::vector<Point> trace(int found) const {
     std::vector<Point> path;

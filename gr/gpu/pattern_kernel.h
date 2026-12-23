@@ -57,7 +57,7 @@ inline int64_t quantizeCost(double c) {
 
 struct PatternGrid {
   int nx = 0, ny = 0;
-  std::vector<int64_t> h; ///< (nx-1) * ny: edge (x,y)-(x+1,y) at y*(nx-1)+x
+  std::vector<int64_t> h; ///< h: (nx-1) * ny: edge (x,y)-(x+1,y) at y*(nx-1)+x
   std::vector<int64_t> v; ///< nx * (ny-1): edge (x,y)-(x,y+1) at y*nx+x
 };
 
@@ -67,7 +67,7 @@ struct PatternBatch {
 };
 
 struct PatternResult {
-  std::vector<int32_t> best; ///< candidate index, -1 if none
+  std::vector<int32_t> best; ///< the best candidate's index, -1 if none
   std::vector<int64_t> cost;
 };
 
@@ -251,7 +251,7 @@ private:
       const int64_t *p = &rp[static_cast<size_t>(y - ylo) * W];
       return p[hi - xlo] - p[lo - xlo];
     }
-    /** Cost of the vertical run on column x between rows a and c. */
+    /** Cost of the vertical run on column (col) x between rows a and c. */
     int64_t col(int x, int a, int c) const {
       int lo = a < c ? a : c, hi = a < c ? c : a;
       const int64_t *p = &cp[static_cast<size_t>(x - xlo) * H];

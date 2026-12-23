@@ -79,7 +79,7 @@ long long hpwlOf(const Dist &d, const std::vector<Access> &pts) {
   return d.box(x0, x1, y0, y1);
 }
 
-// Each pin's access point re-chosen, two greedy passes.
+// The HPWL with the best AP: each pin's access point re-chosen, two greedy passes.
 long long hpwlBestAP(const Dist &d, const Net &n) {
   std::vector<Access> cur;
   for (const auto &p : n.pins) {
@@ -309,6 +309,7 @@ void tallyNets(const std::vector<Net> &nets, const Dist &d, const std::vector<Ne
 
 } // namespace gap
 
+/// The selftest namespace: the checks --selftest runs.
 namespace selftest {
 #include "selftest_check.h"
 
@@ -353,6 +354,7 @@ int run() {
 }
 } // namespace selftest
 
+/// The main program: measures the gap on one design, or runs the self-test.
 int main(int argc, char **argv) {
   if (argc == 2 && std::string(argv[1]) == "--selftest") {
     return selftest::run();

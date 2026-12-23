@@ -62,11 +62,11 @@ struct EvictIndex {
   std::vector<RoutedNet> &nets;           ///< every net
   std::vector<std::vector<int>> onH, onV; ///< per horizontal and vertical edge: the nets on it
 
-  /// Enters a net on the edges it is charged for.
+  /// Adds a net: enters it on the edges it is charged for.
   void add(int id) {
     forChargedEdges(g, nets[static_cast<size_t>(id)].charges, [&](bool h, size_t e) { (h ? onH : onV)[e].push_back(id); });
   }
-  /// Takes a net off the edges it is charged for.
+  /// Removes a net: takes it off the edges it is charged for.
   void remove(int id) {
     forChargedEdges(g, nets[static_cast<size_t>(id)].charges, [&](bool h, size_t e) {
       std::vector<int> &l = (h ? onH : onV)[e];
@@ -449,7 +449,7 @@ inline bool parseCostRel(const char *v, double &out, std::string &err) {
 }
 
 struct RegionSettings {
-  bool enabled = false; ///< PD5ROUTE_REGION
+  bool enabled = false; ///< enabled by PD5ROUTE_REGION
   int expand = 5;       ///< PD5ROUTE_REGION_EXPAND: tiles added around the overflow's bbox
   int rounds = 60;      ///< PD5ROUTE_REGION_ROUNDS
   int boxInit = 10;     ///< PD5ROUTE_REGION_BOX_INIT: MSMV margin in round 0
@@ -560,7 +560,7 @@ inline bool parseRegionSettings(const char *enabled, const char *expand, const c
 }
 
 struct TileBox {
-  int x0, y0, x1, y1; ///< inclusive tile bounds
+  int x0, y0, x1, y1; ///< inclusive tile bounds, (x0, y0) to (x1, y1)
 };
 
 inline bool tileInBox(const TileBox *box, int x, int y) {
@@ -630,22 +630,22 @@ struct RegionReport {
   int regionNets = 0, roundsRun = 0;
   TileBox box{0, 0, -1, -1};
   bool costStopped = false; ///< pd14route: stopped by the work-gated rule
-  long long pops = 0;       ///< pd14route: search-node expansions in the stage
+  long long pops = 0;       ///< pd14route: pops: search-node expansions in the stage
   bool plateaued = false; ///< pd12route: stopped by the plateau rule
-  double seconds = 0;     ///< pd12route: stage wall time
+  double seconds = 0;     ///< pd12route: wall time of the stage in seconds
   int lastMargin = 0;     ///< pd13route: the margin of the last round run
   long long vcapEdges = 0; ///< pd22route: 2D edges priced against a virtual capacity
-  int vcapReduction = 0;   ///< pd22route: capacity units taken off each
+  int vcapReduction = 0;   ///< pd22route: reduction of the virtual capacity: capacity units taken off each
   bool cancelled = false;  ///< pd22route: stopped by the fallback's cancel flag
   bool aborted = false;    ///< Part 146: stopped early, no better than its start (PD39ROUTE_REGION_ABORT)
   int switchedAt = -1;     ///< Part 161: the round a batched stage switched to sequential (-1: it did not)
   int threadsMin = 0, threadsMax = 0; ///< Part 165: the fewest and most threads a batched round ran on
   bool fallbackDue = false;    ///< Part 167: a batched stage short of PD39ROUTE_REGION_BATCH_FALLBACK, routes reset
-  int fallbackFrom = -1;       ///< Part 167: the batched rounds run before the sequential rerun (-1: none)
+  int fallbackFrom = -1;       ///< Part 167: the fallback came after this many batched rounds, then the sequential rerun (-1: none)
   long long fallbackBest = 0;  ///< Part 167: the batched rounds' best
   double fallbackSeconds = 0;  ///< Part 167: their time (included in `seconds`)
   long long wallBuilds = 0, wallLowered = 0; ///< Part 150: the wall-aware heuristic's table
-  long long evReroutes = 0, evLimited = 0, evGrew = 0; ///< Part 138: box evidence, summed over rounds
+  long long evReroutes = 0, evLimited = 0, evGrew = 0; ///< Part 138: box evidence (ev: reroutes, limited by the box, grew it), summed over rounds
   double evMeanMargin = 0;                               ///< Part 138: members' mean margin at the end
 };
 
@@ -697,7 +697,7 @@ inline long long virtualCapZone(const RoutingGrid &g, const Usage &u, int reduct
 // round's overflowed edges and every reroute's margin, box limit, work and halo (below). Never read by routing.
 std::string gRegionDumpPrefix;
 
-/// edgeHalo's search: gives edge i's neighbours without a distance theirs, and queues them; the edges form a w x h grid.
+/// Spreads the halo, edgeHalo's search: gives edge i's neighbours without a distance theirs, and queues them; the edges form a w x h grid.
 inline void spreadHalo(std::vector<int> &dist, std::vector<size_t> &q, size_t i, int w, int h) {
   const int x = static_cast<int>(i % w), y = static_cast<int>(i / w);
   const int nb[4][2] = {{x - 1, y}, {x + 1, y}, {x, y - 1}, {x, y + 1}};
@@ -785,7 +785,7 @@ inline NetBox netBoxOf(const RoutingGrid &g, const RoutedNet &rn) {
 /// Part 159: one region round through runSlowBatched (PD39ROUTE_REGION_BATCH); defined after it.
 struct RegionBatchStats {
   long long rerouted = 0, batches = 0, committed = 0, unchanged = 0, carried = 0;
-  double searchS = 0, commitS = 0, syncS = 0, taskS = 0, longestS = 0; ///< Part 164 (trace): the phases' times
+  double searchS = 0, commitS = 0, syncS = 0, taskS = 0, longestS = 0; ///< Part 164 (trace): the phases' times in seconds: search, commit, sync, tasks, longest
   int threads = 0;                                                      ///< Part 165: the round's thread count
 };
 RegionBatchStats regionBatchedRound(const RoutingGrid &g, std::vector<RoutedNet> &nets, const std::vector<size_t> &list,

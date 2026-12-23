@@ -55,12 +55,13 @@
 #include <string>
 #include <vector>
 
+/// The tool's code (hr: hotspot rings).
 namespace hr {
 
 struct Grid {
   int nx = 0, ny = 0;
   std::vector<float> ratio;
-  std::vector<uint8_t> cls; ///< 5 = overflowed
+  std::vector<uint8_t> cls; ///< class of each tile (5 = overflowed)
   float at(int x, int y) const { return ratio[static_cast<size_t>(y) * nx + x]; }
 };
 
@@ -276,7 +277,7 @@ std::vector<std::array<double, 4>> shellProfile(const Grid &g, const Box &core, 
   return out;
 }
 
-// 1D k-means on `v` (k groups), centroids started at the (2i+1)/2k
+// Natural bands: 1D k-means on `v` (k groups), centroids started at the (2i+1)/2k
 // quantiles; returns the sorted centroids.
 std::vector<double> naturalBands(std::vector<double> v, int k) {
   std::vector<double> c;
@@ -316,6 +317,7 @@ std::vector<double> naturalBands(std::vector<double> v, int k) {
 
 } // namespace hr
 
+/// The selftest namespace: the checks --selftest runs.
 namespace selftest {
 static int failures = 0;
 static void check(bool c, const std::string &what) {

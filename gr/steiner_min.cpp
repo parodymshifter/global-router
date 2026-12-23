@@ -88,7 +88,7 @@ static vector<P> hanan(const vector<P> &p) {
   return h;
 }
 
-// Dreyfus-Wagner on the metric closure of the Hanan grid. Terminal k-1 is the root; dp over subsets of the others.
+// The exact length: Dreyfus-Wagner on the metric closure of the Hanan grid. Terminal k-1 is the root; dp over subsets of the others.
 static long exact(const vector<P> &t) {
   int k = (int)t.size();
   if (k < 2) {
@@ -429,7 +429,7 @@ static int selftest() {
   return bad ? 1 : 0;
 }
 
-// A whole number from 0 to 1000000, or the run stops (exit 2) naming the option: atoi turned "abc" into 0 silently.
+// A count argument: a whole number from 0 to 1000000, or the run stops (exit 2) naming the option: atoi turned "abc" into 0 silently.
 static int countArg(const char *option, const char *text) {
   char *end = nullptr;
   errno = 0;

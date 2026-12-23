@@ -26,7 +26,7 @@ struct RefineReport {
   long long before = 0, after = 0;
   int itersRun = 0;
   bool plateaued = false; ///< pd12route: stopped by the plateau rule
-  double seconds = 0;     ///< pd12route: stage wall time
+  double seconds = 0;     ///< pd12route: wall time of the stage in seconds
   int lastMargin = 0;     ///< pd13route: the margin of the last round run
   long long annealWorse = 0, annealKept = 0; ///< Part 147: worse reroutes seen / kept by annealing
   long long shiftCandidates = 0, shiftShifted = 0, shiftWire = 0; ///< Part 152: the lateral-shift probe
@@ -35,7 +35,7 @@ struct RefineReport {
   bool cancelled = false; ///< Part 168: stopped by a cancel flag
   bool lowStopped = false; ///< Part 168: stopped by PD39ROUTE_REFINE_STOP
   int lastGain = -1;       ///< Part 168 (trace): the last iteration that lowered the best (-1: none)
-  int longestWait = 0;     ///< Part 168 (trace): the most iterations without gain that a later gain ended
+  int longestWait = 0;     ///< Part 168 (trace): the longest wait: the most iterations without gain that a later gain ended
 };
 
 // Part 168 (trace): how a refinement's gains were spread over its iterations.
@@ -107,7 +107,7 @@ inline bool parsePlateauSettings(const char *region, const char *refine, const c
 // helpers it needs, buildNetTree/splitToUnitEdges; see its definition).
 struct TileBox;
 struct PieceStats {
-  bool ok = true; ///< false: the net's wiring is not a tree -- caller falls back to a whole-net reroute
+  bool ok = true; ///< ok; false: the net's wiring is not a tree -- caller falls back to a whole-net reroute
   int pieces = 0, reverted = 0;
   int patterned = 0; ///< pd10route: pieces rerouted by an L/Z shape, no maze search
 };
@@ -278,7 +278,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
 /// A net's tiles as sorted keys.
 struct TileList {
   std::vector<long long> keys;
-  /// 1 when tile t is in the list, else 0.
+  /// The count of tile t: 1 when it is in the list, else 0.
   size_t count(long long t) const { return std::binary_search(keys.begin(), keys.end(), t) ? 1 : 0; }
 };
 
@@ -346,7 +346,7 @@ inline void reportDetourProbe(std::ostream &os) {
 
 // pd10route: PD10ROUTE_PATTERN_FIRST (set once in main()).
 bool patternFirst = false;
-std::atomic<long long> patternedTotal{0}, piecesTotal{0}; // run-wide counts (pd38route: atomic)
+std::atomic<long long> patternedTotal{0}, piecesTotal{0}; // run-wide totals of patterned pieces and all pieces (pd38route: atomic)
 PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Prices &prices, const LayerPlan &lp,
                             SearchRegion &region, RoutedNet &rn, int margin, AcceptMode accept,
                             const TileBox *box);
@@ -467,17 +467,17 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
 
 /// A straight piece of a net: its direction, the row or column it lies in, and its two ends along it.
 struct ShiftRun {
-  bool horiz; ///< whether it runs along a row
-  int cross;  ///< its row (column)
-  int lo, hi; ///< its two ends
+  bool horiz; ///< horizontal: whether it runs along a row
+  int cross;  ///< the line it crosses at: its row (column)
+  int lo, hi; ///< its two ends, lo and hi
 
   /// The edge from `a` to `a + 1` along the run's direction, in row (column) c.
   ShiftLegalPiecesUE along(int a, int c) const { return horiz ? ShiftLegalPiecesUE{true, a, c} : ShiftLegalPiecesUE{false, c, a}; }
-  /// The edge from row (column) c to c + 1, at position a along the run.
+  /// The edge across: from row (column) c to c + 1, at position a along the run.
   ShiftLegalPiecesUE across(int a, int c) const { return horiz ? ShiftLegalPiecesUE{false, a, c} : ShiftLegalPiecesUE{true, c, a}; }
 };
 
-/// The U that takes the run to row (column) c2: a jog at each end and the run between them.
+/// The detour, a U that takes the run to row (column) c2: a jog at each end and the run between them.
 inline std::vector<ShiftLegalPiecesUE> shiftDetour(const ShiftRun &run, int c2) {
   std::vector<ShiftLegalPiecesUE> fresh;
   auto jog = [&](int a) { // the edges from (a, cross) to (a, c2)

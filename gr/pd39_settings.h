@@ -35,10 +35,10 @@ extern char **environ;
 namespace settings {
 
 enum class Kind {
-  Flag,    // 0 or 1, checked at start-up (Part 216; before it several took anything but 0 as on)
+  Flag,    // a flag, 0 or 1, checked at start-up (Part 216; before it several took anything but 0 as on)
   OnIfSet, // on when set; its value must be 1, checked at start-up (Part 216; before it any value, even 0, was on)
-  Int,     // a whole number, checked here
-  Real,    // a number, checked here
+  Int,     // Int: a whole number, checked here
+  Real,    // Real: a number, checked here
   Number,  // a number checked by its own parser at its read
   List,    // several values, checked by its own parser
   Text,    // a word from a set: its `allowed` words checked at start-up, or its own parser at its read
@@ -49,10 +49,10 @@ struct Info {
   const char *name;
   Kind kind;
   const char *meaning;
-  const char *allowed = nullptr; ///< Part 216: a Text setting's words, '|'-separated, checked at start-up
+  const char *allowed = nullptr; ///< Part 216: the words allowed in a Text setting, '|'-separated, checked at start-up
 };
 
-// Sorted by name in byte order (strcmp), for find(); the self-test checks the order.
+// The table (kTable) of every setting, sorted by name in byte order (strcmp), for find(); the self-test checks the order.
 inline constexpr Info kTable[] = {
     {"FR1ROUTE_TWOD_ONLY", Kind::OnIfSet, "single-layer 2D output with no vias (fr1route's; a self-test reference)"},
     {"FR3ROUTE_STEINERIZE", Kind::Flag, "0: plain MST topology, not the Steinerized one (fr3route; 0 = off, else on)"},

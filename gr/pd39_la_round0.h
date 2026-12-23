@@ -19,29 +19,29 @@ static inline const std::vector<Seg> &negotiateViaAssignmentSegs2DOf(bool pack16
 
 /// Part 132 (trace only): one net's times -- tree, dynamic program, commit -- written to `out` when it goes; off without one.
 struct LaPhaseClock {
-  using Clock = std::chrono::steady_clock; ///< the clock read
-  std::array<float, 3> *out;               ///< where the three times go, or null
-  Clock::time_point start;                 ///< when the net began
+  using Clock = std::chrono::steady_clock; ///< the clock that is read
+  std::array<float, 3> *out;               ///< out: where the three times go, or null
+  Clock::time_point start;                 ///< the start: when the net began
   Clock::time_point built;                 ///< when its tree was built
-  Clock::time_point solved;                ///< when the dynamic program ended
+  Clock::time_point solved;                ///< solved: when the dynamic program ended
 
   /// Starts the clock.
   explicit LaPhaseClock(std::array<float, 3> *o) : out(o), start(out ? Clock::now() : Clock::time_point()), built(start), solved(start) {}
   LaPhaseClock(const LaPhaseClock &) = delete;
   LaPhaseClock &operator=(const LaPhaseClock &) = delete;
-  /// Writes the times.
+  /// Ends the phase clock: writes the times.
   ~LaPhaseClock() {
     if (out) {
       guardedFlush([this]() { record(); }, "a layer-assignment phase time");
     }
   }
-  /// Notes the end of a phase.
+  /// Marks the end of a phase.
   void mark(Clock::time_point &at) const {
     if (out) {
       at = Clock::now();
     }
   }
-  /// The three times; a net without a tree DP counts all of it as commit.
+  /// Records the three times; a net without a tree DP counts all of it as commit.
   void record() {
     const Clock::time_point end = Clock::now();
     if (built == start) {
@@ -65,35 +65,35 @@ struct LayerNegotiation {
   const bool nthu;                ///< LaMode::kNthu
   const bool laPins;              ///< whether a node's stack must reach its pins' layers
   const bool laTrace;             ///< PD37ROUTE_BATCH_TRACE
-  std::vector<PinRange> pinRange; ///< per net, empty (not under kNthu)
-  RealLayerPlan lp;               ///< the layers of each direction
-  RealUsage ru;                   ///< wire usage per layer
-  RealViaUsage rvu;               ///< via usage
+  std::vector<PinRange> pinRange; ///< pin range per net, empty (not under kNthu)
+  RealLayerPlan lp;               ///< lp: the layers of each direction
+  RealUsage ru;                   ///< ru: wire usage per layer
+  RealViaUsage rvu;               ///< rvu: via usage
   std::vector<int> viaCap;        ///< via capacity per layer pair
-  ViaPrices vp;                   ///< via history
+  ViaPrices vp;                   ///< via prices: the via history
   bool viaAware = true;           ///< NV2ROUTE_VIA_AWARE
   bool wireAware = true;          ///< NV2ROUTE_WIRE_AWARE
   const bool keepWireHist;        ///< whether wire history is kept
   WirePrices wireHist;            ///< wire history
-  const std::vector<double> *wireHistH;   ///< its horizontal half, or null
-  const std::vector<double> *wireHistV;   ///< its vertical half, or null
+  const std::vector<double> *wireHistH;   ///< the wire history's horizontal half, or null
+  const std::vector<double> *wireHistV;   ///< the wire history's vertical half, or null
   std::vector<NetCharge> charges; ///< per net: what it charges
   std::vector<NetTree> trees;     ///< per net: its tree (not under kNthu, which rebuilds it)
-  const bool pack16;              ///< whether 2D routes fit the 16-bit form
-  std::vector<std::vector<NegotiateViaAssignmentSeg16>> segs2D16; ///< per net: its 2D route, packed
-  std::vector<std::vector<Seg>> segs2D;   ///< per net: its 2D route, when it does not fit
+  const bool pack16;              ///< pack routes: whether 2D routes fit the 16-bit form
+  std::vector<std::vector<NegotiateViaAssignmentSeg16>> segs2D16; ///< 2D segments per net: its route, packed
+  std::vector<std::vector<Seg>> segs2D;   ///< 2D segments per net: its route, when it does not fit
   std::vector<char> usesTreeDP;   ///< per net: whether the tree DP placed it
   std::atomic<long long> laFailTree{0};   ///< Part 213: trees that could not be built
-  std::atomic<long long> laFailDp{0};     ///< Part 213: built trees with no assignment
-  std::mutex laFailMu;            ///< guards laFailNames
-  std::vector<std::string> laFailNames;   ///< the first few of those nets
+  std::atomic<long long> laFailDp{0};     ///< Part 213: DP failures: built trees with no assignment
+  std::mutex laFailMu;            ///< the mutex that guards laFailNames
+  std::vector<std::string> laFailNames;   ///< names of the first few nets that failed
   std::vector<size_t> order;      ///< the nets in assignment order
   std::vector<std::array<float, 3>> laPhase; ///< per net: its phase times (trace only)
 
   /// Whether a 0 / 1 setting is on (`v` its text, null when unset: on).
   static bool isOn(const char *v) { return !v || std::string(v) != "0"; }
 
-  /// Sets everything up; no net is placed yet.
+  /// Sets the layer negotiation up; no net is placed yet.
   LayerNegotiation(const RoutingGrid &grid, std::vector<RoutedNet> &allNets, int rounds, double viaFactor, bool nthuMode, bool pins,
                    bool trace)
       : g(grid), nets(allNets), maxRounds(rounds), viaWeight(viaFactor), nthu(nthuMode), laPins(pins), laTrace(trace),
@@ -105,7 +105,7 @@ struct LayerNegotiation {
         segs2D(nthu && !pack16 ? nets.size() : 0), usesTreeDP(nets.size(), 0), order(nets.size()),
         laPhase(laTrace ? nets.size() : 0) {}
 
-  /// Net i's 2D route: as stored, or unpacked into a per-thread buffer (valid until the thread's next call).
+  /// The 2D segments of net i's route: as stored, or unpacked into a per-thread buffer (valid until the thread's next call).
   const std::vector<Seg> &segs2DOf(size_t i) const { return negotiateViaAssignmentSegs2DOf(pack16, segs2D, segs2D16, i); }
 
   /// Builds net i's tree from its 2D route, and its nodes' pin layers.
@@ -129,7 +129,7 @@ struct LayerNegotiation {
     }
   }
 
-  /// Part 213: counts a failed assignment (the tree build, or the DP on a built tree) and keeps the first few net names.
+  /// Part 213: notes a failure: counts a failed assignment (the tree build, or the DP on a built tree) and keeps the first few net names.
   void noteFailure(bool built, const RoutedNet &rn) {
     (built ? laFailDp : laFailTree).fetch_add(1, std::memory_order_relaxed);
     std::lock_guard<std::mutex> lk(laFailMu);
@@ -166,7 +166,7 @@ struct LayerNegotiation {
     return true;
   }
 
-  /// Places a net segment by segment, each on its emptiest layer.
+  /// Assigns a net greedily, segment by segment, each on its emptiest layer.
   void assignGreedily(RoutedNet &rn) {
     for (Seg &s : rn.segs) {
       assignSegmentLayer(g, ru, lp, rn.net->minWidth, s);

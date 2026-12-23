@@ -110,7 +110,7 @@ struct SteinerMove {
   Pt point;
 };
 
-/** Looks over every pair of u's tree neighbours for the largest gain from joining them through their median point. */
+/** The best Steiner move: looks over every pair of u's tree neighbours for the largest gain from joining them through their median point. */
 SteinerMove bestSteinerMove(const std::vector<Pt> &pts, const Adjacency &adj, size_t u) {
   SteinerMove mv;
   const std::vector<int> &nb = adj[u];
@@ -128,14 +128,14 @@ SteinerMove bestSteinerMove(const std::vector<Pt> &pts, const Adjacency &adj, si
   return mv;
 }
 
-/** Removes the tree edge a-b. */
+/** Unlinks nodes a and b: removes their tree edge. */
 void unlinkNodes(Adjacency &adj, int a, int b) {
   auto &A = adj[static_cast<size_t>(a)], &B = adj[static_cast<size_t>(b)];
   A.erase(std::find(A.begin(), A.end(), b));
   B.erase(std::find(B.begin(), B.end(), a));
 }
 
-/** Adds the tree edge a-b. */
+/** Links nodes a and b: adds their tree edge. */
 void linkNodes(Adjacency &adj, int a, int b) {
   adj[static_cast<size_t>(a)].push_back(b);
   adj[static_cast<size_t>(b)].push_back(a);
@@ -407,7 +407,7 @@ void regionStats(const RoutingGrid &g, const std::vector<Kept> &kept, Extra &e) 
                     : 0;
 }
 
-/** Fraction of kept nets whose pins fall in more than two of the k x k regions. */
+/** The span share: fraction of kept nets whose pins fall in more than two of the k x k regions. */
 double spanShare(const std::vector<Kept> &kept, long long k, const RoutingGrid &g) {
   auto reg = [&](int x, int y) {
     return static_cast<size_t>((static_cast<long long>(y) * k / g.ny) * k + static_cast<long long>(x) * k / g.nx);

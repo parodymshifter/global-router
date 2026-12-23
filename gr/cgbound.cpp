@@ -113,7 +113,7 @@ bool parseReal(const char *s, double &out) {
 struct Options {
   Settings st;
   std::string seedPath, exportPath, sampleOut;
-  int samples = -1, repairPasses = 100; ///< Part 233
+  int samples = -1, repairPasses = 100; ///< Part 233: samples drawn (-1: off) and repair passes on each start
   double mipTime = -1;                  ///< Part 233: --mip SECONDS (exact choice among the trees; needs --sample)
   bool mipAll = false;                  ///< --mip-pool all: every tree in the last master, not only the mix
   double lnsTime = -1, lnsPieceTime = 30; ///< Part 233: --lns SECONDS (piecewise exact choice; needs --sample)
@@ -351,7 +351,7 @@ void repairJobs(const Options &o, const Window &w, const Result &res, std::vecto
   });
 }
 
-// Prints the table of starts; returns the index of the best non-seed start by (overflow, wire).
+// Prints the table of starts; reports the index of the best non-seed start by (overflow, wire).
 size_t reportJobs(const std::vector<Job> &jobs) {
   size_t best = jobs.size();
   std::cout << "start\tbefore\tafter\tpasses\tmoves\twire\n";

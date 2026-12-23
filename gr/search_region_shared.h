@@ -7,7 +7,7 @@
 struct RegionBox {
   int x0 = 0, y0 = 0, w = 0, h = 0, nLayers = 0;
 
-  /// Moves the box; returns its number of nodes.
+  /// Places (moves) the box; returns its number of nodes.
   size_t place(int x0_, int y0_, int w_, int h_, int nLayers_) {
     x0 = x0_;
     y0 = y0_;
@@ -18,7 +18,7 @@ struct RegionBox {
   }
   /// Whether tile (x, y) is in the box.
   bool inRegion(int x, int y) const { return x >= x0 && x < x0 + w && y >= y0 && y < y0 + h; }
-  /// The node number of tile (x, y) on layer l.
+  /// The index (idx) of the node of tile (x, y) on layer l.
   int idx(int x, int y, int l) const { return (l * h + (y - y0)) * w + (x - x0); }
   /// The tile and layer of node i.
   void coordsOf(int i, int &x, int &y, int &l) const {

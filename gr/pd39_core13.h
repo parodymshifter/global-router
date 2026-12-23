@@ -682,7 +682,7 @@ inline std::vector<int> viaCapacityPerLayerPair(const RoutingGrid &g) {
 /// mroute.cpp's own convention -- via capacity is about physical site
 /// count, not net width, unlike wire capacity).
 struct RealViaUsage {
-  std::vector<int32_t> usage; ///< pd35route: 4-byte (was 8)
+  std::vector<int32_t> usage; ///< pd35route: usage in 4 bytes (was 8)
   explicit RealViaUsage(const RoutingGrid &g) : usage(viaCount(g), 0) {
     // Part 215 (review F5): charge logs keep via indices in 32 bits (rvuIdx); a grid with more via sites stops here
     if (usage.size() > std::numeric_limits<uint32_t>::max()) {
@@ -716,7 +716,7 @@ struct NetCharge {
   std::vector<uint32_t> rvuIdx;
 };
 
-// Fails loudly on a grid whose layer-edge or via-site count does not fit
+// Checks the index width: fails loudly on a grid whose layer-edge or via-site count does not fit
 // the 32-bit indices above.
 inline void checkIndexWidth(const RoutingGrid &g) {
   const size_t lim = std::numeric_limits<uint32_t>::max();
@@ -760,6 +760,6 @@ inline void undoCharge(RealUsage &ru, RealViaUsage &rvu, const NetCharge &c) {
 /// reroute choice and its best-round rule all see it.
 struct ViaDemandModel {
   bool on = false;
-  std::vector<int> dir; ///< per layer: 0 horizontal, 1 vertical, -1 none
+  std::vector<int> dir; ///< direction per layer: 0 horizontal, 1 vertical, -1 none
 };
 ViaDemandModel gViaDemand;

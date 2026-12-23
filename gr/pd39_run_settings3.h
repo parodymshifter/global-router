@@ -24,7 +24,7 @@ inline void RouterRun::printRegionBatch(int B, int sp) {
             << "\n";
 }
 
-// Group 7, part c of 5: 1 steps, from PD39ROUTE_REGION_BATCH to PD39ROUTE_REGION_BATCH.
+// Reads settings group 7c: 1 step, PD39ROUTE_REGION_BATCH.
 inline void RouterRun::readSettingsGroup7c() {
   step([&] {
     if (const char *v = settings::get("PD39ROUTE_REGION_BATCH"); v && *v) { // Part 159: B[,spread]
@@ -46,7 +46,7 @@ inline void RouterRun::readSettingsGroup7c() {
   });
 }
 
-// Group 7, part d of 5: 4 steps, from PD39ROUTE_REGION_A1 to PD39ROUTE_REGION_WL_FLOOR.
+// Reads settings group 7d: 4 steps, from PD39ROUTE_REGION_A1 to PD39ROUTE_REGION_WL_FLOOR.
 inline void RouterRun::readSettingsGroup7d() {
   step([&] {
     if (const char *v = settings::get("PD39ROUTE_REGION_A1"); v && *v) { // Part 157 (trace only): rounds r1,r2,...
@@ -90,7 +90,7 @@ inline void RouterRun::readSettingsGroup7d() {
   });
 }
 
-// Group 7, part e of 5: 2 steps, from PD39ROUTE_REGION_BOX_EVIDENCE to PD39ROUTE_REGION_LAGRANGE.
+// Reads settings group 7e: 2 steps, from PD39ROUTE_REGION_BOX_EVIDENCE to PD39ROUTE_REGION_LAGRANGE.
 inline void RouterRun::readSettingsGroup7e() {
   step([&] {
     if (const char *v = settings::get("PD39ROUTE_REGION_BOX_EVIDENCE"); v) { // Part 138
@@ -134,7 +134,7 @@ inline void RouterRun::readSettingsExpMult() {
   });
 }
 
-// Group 8 of 9: 22 steps, from PD39ROUTE_REGION_OVER to (none).
+// Reads settings group 8: 22 steps, from PD39ROUTE_REGION_OVER on.
 inline void RouterRun::readSettingsGroup8() {
   readSettingsGroup8a();
   readSettingsGroup8b();
@@ -143,7 +143,7 @@ inline void RouterRun::readSettingsGroup8() {
   readSettingsGroup8e();
 }
 
-// Group 8, part a of 5: 2 steps, from PD39ROUTE_REGION_OVER to PD39ROUTE_PORTFOLIO.
+// Reads settings group 8a: 2 steps, from PD39ROUTE_REGION_OVER to PD39ROUTE_PORTFOLIO.
 inline void RouterRun::readSettingsGroup8a() {
   step([&] {
     if (const char *v = settings::get("PD39ROUTE_REGION_OVER"); v) { // Part 179: the over-capacity cost's slack
@@ -190,7 +190,7 @@ inline void RouterRun::readSettingsGroup8a() {
   });
 }
 
-// Group 8, part b of 5: 5 steps, from ? to ?.
+// Reads settings group 8b: 5 steps.
 inline void RouterRun::readSettingsGroup8b() {
   // Settings that cannot run together -- checked after every region setting is parsed (Part 159: the
   // WALL_H / BOX_EVIDENCE check used to sit before BOX_EVIDENCE was read, so it never fired).
@@ -236,7 +236,7 @@ inline void RouterRun::readSettingsGroup8b() {
   });
 }
 
-// Group 8, part c of 5: 5 steps, from ? to PD38ROUTE_REGION_COST_REL.
+// Reads settings group 8c: 5 steps, the last PD38ROUTE_REGION_COST_REL.
 inline void RouterRun::readSettingsGroup8c() {
   step([&] {
     if (region.damp > 0 || region.cooldown > 0) {
@@ -258,7 +258,7 @@ inline void RouterRun::readSettingsGroup8c() {
   });
 }
 
-// Group 8, part d of 5: 4 steps, from PD16ROUTE_RECLAIM_RATIO to ?.
+// Reads settings group 8d: 4 steps, from PD16ROUTE_RECLAIM_RATIO on.
 inline void RouterRun::readSettingsGroup8d() {
   step([&] {
     {
@@ -298,7 +298,7 @@ inline void RouterRun::readSettingsGroup8d() {
   });
 }
 
-// Group 8, part e of 5: 6 steps, from PD16ROUTE_RECLAIM to PD39ROUTE_FORCED_REPORT.
+// Reads settings group 8e: 6 steps, from PD16ROUTE_RECLAIM to PD39ROUTE_FORCED_REPORT.
 inline void RouterRun::readSettingsGroup8e() {
   step([&] {
     {
@@ -337,7 +337,7 @@ inline void RouterRun::readSettingsGroup8e() {
   });
 }
 
-// Group 9 of 9: 4 steps, from PD39ROUTE_NET_TIMES to (none).
+// Reads settings group 9: 4 steps, from PD39ROUTE_NET_TIMES on.
 inline void RouterRun::readSettingsGroup9() {
   step([&] {
     netTimes = settings::get("PD39ROUTE_NET_TIMES"); // Part 131

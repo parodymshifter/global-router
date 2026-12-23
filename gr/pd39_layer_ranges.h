@@ -27,12 +27,12 @@ struct RangePick {
 
 /// A node's layer ranges, numbered lo x L + hi, with their costs before the via demand.
 struct LayerRanges {
-  size_t kids = 0;            ///< the node's child edges
-  std::vector<double> base;   ///< per range: the stack's own cost and each child's cheapest cost inside it
-  std::vector<uint64_t> cov;  ///< per range: the layers its children take, as bits
-  std::vector<int> choice;    ///< per range and child: the layer taken
-  std::vector<int> order;     ///< the ranges every child has a layer in, cheapest first
-  std::vector<double> best;   ///< while filling: each child's cheapest cost since lo
+  size_t kids = 0;            ///< kids: the node's child edges
+  std::vector<double> base;   ///< per range: base cost: the stack's own cost and each child's cheapest cost inside it
+  std::vector<uint64_t> cov;  ///< per range: cov, the layers covered: those its children take, as bits
+  std::vector<int> choice;    ///< choice per range and child: the layer taken
+  std::vector<int> order;     ///< order of trial: the ranges every child has a layer in, cheapest first
+  std::vector<double> best;   ///< best cost while filling: each child's cheapest cost since lo
   std::vector<int> bestLayer; ///< while filling: the layer of that cost
 
   /// Fills the table for a node with `nKids` children: childCost(child, layer) and stackCost(lo, hi) are the costs.

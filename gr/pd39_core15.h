@@ -74,7 +74,7 @@ struct WirePrices {
   /// pd35route (memory): 1-byte saturating streaks (were int); identical for
   /// any streak threshold <= 255 (updateWireHistory refuses more).
   std::vector<uint8_t> streakH, streakV;
-  OpStacks histOpsH, histOpsV; ///< pd35route: sparse (see OpStacks)
+  OpStacks histOpsH, histOpsV; ///< pd35route: the history's growth steps (ops), sparse (see OpStacks)
   explicit WirePrices(const RoutingGrid &g, bool allocate = true)
       : histH(allocate ? g.hCount() : 0, 1.0), histV(allocate ? g.vCount() : 0, 1.0),
         streakH(allocate ? g.hCount() : 0, 0), streakV(allocate ? g.vCount() : 0, 0) {}
@@ -129,12 +129,12 @@ inline void updateWireHistory(const RoutingGrid &g, WirePrices &wp, const RealUs
 struct NetTree {
   std::vector<Point> nodes;
   struct Edge {
-    int a, b; ///< node indices
+    int a, b; ///< its two ends a and b, as node indices
     bool horizontal;
     int cross, lo, hi;
   };
   std::vector<Edge> edges;
-  std::vector<std::vector<int>> adj; ///< node index -> incident edge indices
+  std::vector<std::vector<int>> adj; ///< adjacency: node index -> incident edge indices
 };
 
 /// Orders a layer-assignment tree's nodes breadth first from `root`: parent (-1 at the root), the edge's length and its index per
@@ -268,12 +268,12 @@ struct BuildNetTreeCand {
 
 struct BuildNetTreeScratch {
   std::vector<BuildNetTreeCand> cand;
-  std::vector<std::pair<long long, int>> index; ///< (key, node), sorted by key
-  std::vector<std::pair<long long, int>> fresh; ///< nodes made after the index (defensive)
+  std::vector<std::pair<long long, int>> index; ///< the index: (key, node), sorted by key
+  std::vector<std::pair<long long, int>> fresh; ///< fresh nodes, made after the index (defensive)
   std::vector<std::pair<int, int>> first;       ///< (sequence, cand position) of each key's first sighting
   std::vector<const Seg *> legs;
-  std::vector<std::array<int, 3>> hLegs, vLegs; ///< (line, lo, running max of hi within the line)
-  std::vector<std::array<int, 3>> byRow, byCol; ///< (y, x, node), (x, y, node)
+  std::vector<std::array<int, 3>> hLegs, vLegs; ///< horizontal and vertical legs: (line, lo, running max of hi within the line)
+  std::vector<std::array<int, 3>> byRow, byCol; ///< nodes by row, (y, x, node), and by column, (x, y, node)
   std::vector<int> uf;
   std::vector<std::pair<int, int>> onLine;
 };
@@ -537,10 +537,10 @@ inline bool buildNetTree(const std::vector<Seg> &segs, NetTree &t, bool dropCycl
 /// pd39route (Part 133): the pre-Part-133 tree builder, unchanged, kept only
 /// as the self-test's reference for buildNetTree above.
 struct BuildNetTreeReferenceScratch {
-  std::vector<std::pair<long long, int>> index; ///< (key, node), sorted by key
-  std::vector<std::pair<long long, int>> fresh; ///< added since the last sort
+  std::vector<std::pair<long long, int>> index; ///< the index: (key, node), sorted by key
+  std::vector<std::pair<long long, int>> fresh; ///< fresh entries, added since the last sort
   std::vector<const Seg *> legs;
-  std::vector<std::pair<int, int>> byY, byX; ///< (coord, node), sorted
+  std::vector<std::pair<int, int>> byY, byX; ///< nodes by y and by x: (coord, node), sorted
   std::vector<int> uf;
   std::vector<std::pair<int, int>> onLine;
 };

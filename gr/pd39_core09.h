@@ -28,7 +28,7 @@ inline bool parseSlowReclaim(const char *atStop, const char *every, SlowReclaim 
   return true;
 }
 
-// pd19route: B (the reclaim path) is kept only if it is no worse on
+// pd19route: the fallback prefers B (the reclaim path); it is kept only if it is no worse on
 // overflow and, when tied, shorter.
 inline bool fallbackPrefersB(long long overflowA, long long wireA, long long overflowB, long long wireB) {
   return overflowB < overflowA || (overflowB == overflowA && wireB < wireA);
@@ -142,7 +142,7 @@ struct PortfolioResult {
   RefineReport refine;
 };
 
-// Index of the best result: least overflow, then least wire, then the earliest.
+// Picks from the portfolio: index of the best result: least overflow, then least wire, then the earliest.
 inline size_t pickPortfolio(const std::vector<PortfolioResult> &res) {
   size_t best = 0;
   for (size_t i = 1; i < res.size(); ++i) {
@@ -157,13 +157,13 @@ inline size_t pickPortfolio(const std::vector<PortfolioResult> &res) {
 struct FallbackReport {
   long long overflowA = 0, wireA = 0, overflowB = 0, wireB = 0;
   bool tookB = false;
-  bool ranA = true; ///< pd20route: false when B reached zero first and A was skipped
-  bool ranB = true; ///< pd21route: false when A ended above the threshold and B was skipped
-  bool parallel = false; ///< pd22route: B ran on a second thread alongside A
+  bool ranA = true; ///< pd20route: whether A ran; false when B reached zero first and A was skipped
+  bool ranB = true; ///< pd21route: whether B ran; false when A ended above the threshold and B was skipped
+  bool parallel = false; ///< pd22route: in parallel: B ran on a second thread alongside A
   ReclaimReport reclaim;
   RegionReport regionA, regionB;
   RefineReport refineA, refineB;
-  std::vector<PortfolioResult> portfolio; ///< Part 135: path A's variants (empty = off)
+  std::vector<PortfolioResult> portfolio; ///< Part 135: the portfolio, path A's variants (empty = off)
   size_t portfolioPick = 0;
   bool portfolioSkipped = false; ///< gated portfolio: path A ended at or below the threshold, no variants run
   bool portfolioCancelled = false; ///< Part 168: speculative variants were running and were cancelled
@@ -718,7 +718,7 @@ inline FallbackReport reclaimWithFallback(const Design &d, std::vector<RoutedNet
 }
 
 struct PatternStageSettings {
-  bool enabled = true; ///< PD11ROUTE_PATTERN
+  bool enabled = true; ///< enabled by PD11ROUTE_PATTERN
   int rounds = 30;     ///< PD11ROUTE_PATTERN_ROUNDS
   int cell = 8;        ///< PD11ROUTE_PATTERN_CELL
 };
@@ -767,12 +767,12 @@ int gSlowTaskRound = -1; // set by the slow tier around its runSlowBatched call;
 /// `u` (by charging and undoing rn's routes).
 struct SlowBatchReport {
   long long batches = 0, committed = 0, unchanged = 0, carried = 0;
-  double searchS = 0, commitS = 0, syncS = 0; ///< trace
+  double searchS = 0, commitS = 0, syncS = 0; ///< trace: search, commit and sync times in seconds
   double taskS = 0, longestS = 0, topS = 0;      ///< trace: all tasks, each batch's longest, the run's longest
   long long popsAll = 0;                         ///< trace: search pops of every task, carried ones included
   std::vector<size_t> carriedNets;               ///< video trace (gRecordCarried): nets carried, in commit order
 };
-bool gRecordCarried = false; // pd38route: set when PD38ROUTE_FRAMES is on
+bool gRecordCarried = false; // pd38route: record what is carried; set when PD38ROUTE_FRAMES is on
 
 inline void addCharge2D(const RoutingGrid &g, Usage &u, const ChargeRecord &c) {
   if (c.horizontal) {
@@ -799,7 +799,7 @@ inline bool sameCharges2D(const std::vector<ChargeRecord> &a, const std::vector<
   return true;
 }
 
-// Within a batch, every net is searched against the same batch-start state
+// Runs a batch on T threads. Within a batch, every net is searched against the same batch-start state
 // and commits in net order, so the order workers take them in changes
 // nothing; `weight[pos]` (the caller's work estimate) puts the biggest
 // first, so a long search does not start last and hold the batch.

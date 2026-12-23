@@ -363,7 +363,7 @@ std::vector<RoutedNet> buildRoutedNets(const Design &d) {
   return nets;
 }
 
-// Net typing (see this file's header and netDetourFreedomScore's comment):
+// Assigns the priorities: net typing (see this file's header and netDetourFreedomScore's comment):
 // F_i computed once for every non-giant net, bucketed by population
 // percentile (droute/croute's self-normalizing technique -- not a fixed
 // threshold, see mroute step 3 for why that misfires on a skewed real
@@ -500,7 +500,7 @@ struct Run {
   void slowPhase(int maxSlowRounds);
 };
 
-// Builds the nets, routes the giant ones, and computes the risk order, the priorities and the long-range classes.
+// Prepares the run: builds the nets, routes the giant ones, and computes the risk order, the priorities and the long-range classes.
 void Run::prepare(const Design &d) {
   nets = buildRoutedNets(d);
   for (RoutedNet &rn : nets) {

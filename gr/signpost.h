@@ -22,6 +22,7 @@
 #include <os/signpost.h>
 #endif
 
+/// The router's profiling markers (grprof).
 namespace grprof {
 
 inline bool enabled() {

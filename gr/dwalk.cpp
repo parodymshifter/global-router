@@ -132,7 +132,7 @@ bool readProblem(std::istream &in, Problem &p, std::string &err) {
 
 struct WalkStats {
   int steps = 0, released = 0, heldMax = 0;
-  double before = 0, after = 0; ///< cost over the listed edges: fractional mix, rounded
+  double before = 0, after = 0; ///< cost before and after, over the listed edges: fractional mix, rounded
   double maxResidual = 0;       ///< the largest held-row residual seen in a step (projection accuracy)
 };
 
@@ -573,6 +573,7 @@ void testReaderRefuses() {
 
 } // namespace
 
+/// The main program: rounds one design's mix, or runs the self-test.
 int main(int argc, char **argv) {
   if (argc == 2 && std::string(argv[1]) == "--selftest") {
     std::cout << "self test\n";

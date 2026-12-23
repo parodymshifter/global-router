@@ -31,16 +31,16 @@ struct SearchHeap {
   /// fill one 64-byte line: the buffer is 64-byte aligned and the root sits at slot 3, so the children of heap
   /// position p (4p+1..4p+4) are slots 4p+4..4p+7.
   struct Entry {
-    uint64_t key; ///< orderedBits(priority)
+    uint64_t key; ///< the key: orderedBits(priority)
     int index;
-    int ghost; ///< 1: a second entry for a node already in the heap (a source listed twice; not in pos)
+    int ghost; ///< ghost entry (1): a second entry for a node already in the heap (a source listed twice; not in pos)
   };
   static_assert(sizeof(Entry) == 16, "four heap entries per 64-byte line");
   static constexpr size_t kOff = 3;
   int *pos = nullptr; ///< pos[node]: its entry's slot, -1 if none; valid for nodes the search has touched
 
   SearchHeap() = default;
-  /// scratch storage: a copy starts empty
+  /// a search heap is scratch storage: a copy starts empty
   SearchHeap(const SearchHeap &) {}
   SearchHeap &operator=(const SearchHeap &o) {
     if (this != &o) {
@@ -68,7 +68,7 @@ struct SearchHeap {
   }
   bool empty() const { return n_ == 0; }
   size_t size() const { return n_; }
-  /// a new search: pos must read -1 for every node it has not pushed
+  /// starts a new search: pos must read -1 for every node it has not pushed
   void start(int *positions) {
     n_ = 0;
     pos = positions;
@@ -175,8 +175,8 @@ struct SearchRegion : RegionBox {
   std::vector<int> parent;
   std::vector<int> stamp;
   int generation = 0;
-  SearchHeap heap;               ///< Part 154: the search queue's storage, kept across searches
-  std::vector<int> heapPos;      ///< Part 154: the queue's slot of each node (-1: none), reset with dist
+  SearchHeap heap;               ///< Part 154: the heap: the search queue's storage, kept across searches
+  std::vector<int> heapPos;      ///< Part 154: the heap position (slot) of each node (-1: none), reset with dist
   std::vector<int> sinkOf, sinkStamp; ///< Part 154: which sink a tile is, valid where sinkStamp == generation
   /// Part 197: the backward side of a two-ended search (PD39ROUTE_SEARCH_BIDIR), valid where stampB == generation
   std::vector<double> distB;
@@ -220,7 +220,7 @@ struct SearchRegion : RegionBox {
     dist[i] = d;
     parent[i] = p;
   }
-  /// Part 197: the backward side, and reads of either side that do not touch a node
+  /// Part 197: the backward side (B: distance, parent, stamp), and reads of either side that do not touch a node
   double distAtB(int i) { return touch(i, distB, parentB, stampB, heapPosB); }
   void setDistB(int i, double d, int p) {
     stampB[i] = generation;
@@ -231,7 +231,7 @@ struct SearchRegion : RegionBox {
   double peekB(int i) const { return stampB[i] == generation ? distB[i] : std::numeric_limits<double>::infinity(); }
 
 private:
-  /// Node i's distance on one side of the search; its first use in this search starts it at infinity, unqueued.
+  /// Touches node i: its distance on one side of the search; its first use in this search starts it at infinity, unqueued.
   double touch(int i, std::vector<double> &ds, std::vector<int> &from, std::vector<int> &seen, std::vector<int> &pos) const {
     if (seen[i] != generation) {
       seen[i] = generation;
@@ -424,7 +424,7 @@ thread_local long long gSearchPops = 0;
 // a reroute read, for the speculative-exact ceiling.
 thread_local std::vector<int> *gReadTiles = nullptr;
 thread_local int gReadNx = 0;
-std::map<int, std::pair<double, double>> gRegionSpecTotal; // Part 236: per B, pops and time units summed
+std::map<int, std::pair<double, double>> gRegionSpecTotal; // Part 236: region-spec totals: per B, pops and time units summed
 std::mutex gRegionSpecMutex; // portfolio variants run region stages on other threads
 std::vector<int> gRegionSpec; // Part 236: PD39ROUTE_REGION_SPEC window sizes (empty: off)
 /// one window size's tally, per round
@@ -432,7 +432,7 @@ struct SpecWindow {
   int B = 0;
   long long win = 0, inWin = 0, nets = 0, conflicts = 0;
   double pops = 0, conflictPops = 0, units = 0, winSum = 0, winMax = 0;
-  std::vector<long long> stamp; ///< per tile: 1 + the window that last wrote it
+  std::vector<long long> stamp; ///< stamp per tile: 1 + the window that last wrote it
 };
 // Part 138: set when a search's box may have limited it (MSMVResult::boxLimited, or the no-path retry);
 // a caller clears it before a reroute and reads it after. Never read by routing itself.
@@ -443,8 +443,8 @@ thread_local bool gBoxLimited = false;
 // Never read by routing.
 bool gSearchTraceOn = false;
 struct SearchTraceStats {
-  static constexpr int kR = 6; ///< ratio < 2, 2-10, 10-100, 100-1e3, >= 1e3, heuristic 0 (scale or length)
-  static constexpr int kF = 4; ///< fill < 0.1, 0.1-0.5, 0.5-0.9, >= 0.9
+  static constexpr int kR = 6; ///< kR bins of the ratio: < 2, 2-10, 10-100, 100-1e3, >= 1e3, heuristic 0 (scale or length)
+  static constexpr int kF = 4; ///< kF bins of the fill: < 0.1, 0.1-0.5, 0.5-0.9, >= 0.9
   long long n = 0, pops = 0;
   long long nR[kR] = {}, popsR[kR] = {}, nF[kF] = {}, popsF[kF] = {};
   void add(double ratio, bool zero, double fill, long long p) {
@@ -481,7 +481,7 @@ struct SearchDump {
   std::atomic<long long> seen{0}, written{0};
 };
 SearchDump gSearchDump;
-thread_local bool gSearchDumpHere = false; // set by the region stage around its reroutes
+thread_local bool gSearchDumpHere = false; // search dump on in this thread; set by the region stage around its reroutes
 thread_local int gSlowTaskRoundHere = -1;  // Part 197 (trace): the slow round whose batch task this thread is in
 thread_local bool gRegionTaskHere = false; // Part 197 (trace): this thread is in a batched region stage's task
 // Part 157 (BEST_RESULTS_PLAN.md track A, step A1; trace only): PD39ROUTE_REGION_A1=r1,r2,... -- at the start of
@@ -499,10 +499,10 @@ thread_local bool gA1Dry = false; // inside a replay: run-wide counters are left
 /// variant that has finished go to the ones still running. Batched results do not depend on the thread count.
 struct ThreadShare {
   std::atomic<int> running{0};
-  std::atomic<int> primary{0}; ///< Part 168: 1 while path A's own variant runs beside speculative ones
+  std::atomic<int> primary{0}; ///< Part 168: the primary path: 1 while path A's own variant runs beside speculative ones
 };
 thread_local ThreadShare *tShare = nullptr;
-thread_local bool tPrimary = false; // Part 168: this thread runs path A's own variant
+thread_local bool tPrimary = false; // Part 168: primary: this thread runs path A's own variant
 extern int gThreads; // PD37ROUTE_THREADS, defined with the worker pool
 inline int shareCores() {
   static const int cores = std::max(1, static_cast<int>(std::thread::hardware_concurrency()));
@@ -540,7 +540,7 @@ struct WallBound {
   std::vector<double> minH; ///< minH[x * nby + by]: cheapest H edge x -> x+1 in rows of block by
   std::vector<double> minV; ///< minV[y * nbx + bx]: cheapest V edge y -> y+1 in columns of block bx
   std::vector<double> P, Q; ///< per search: prefix sums of the column / row minima across the box
-  int x0 = 0, y0 = 0;       ///< per search: the box origin P and Q are indexed from
+  int x0 = 0, y0 = 0;       ///< per search: x0, y0: the box origin P and Q are indexed from
   long long builds = 0, lowered = 0;
 };
 thread_local WallBound *gWall = nullptr;
@@ -598,7 +598,7 @@ inline void wallLower(WallBound &wb, const RoutingGrid &g, const Prices &pr, Usa
   }
 }
 
-// Per search: P[i] = sum of the column minima of columns x0 .. x0+i-1 over the box's rows; Q likewise for rows.
+// The wall bound's prefix sums, per search: P[i] = sum of the column minima of columns x0 .. x0+i-1 over the box's rows; Q likewise for rows.
 inline void wallPrefix(WallBound &wb, int x0, int y0, int x1, int y1) {
   wb.x0 = x0;
   wb.y0 = y0;

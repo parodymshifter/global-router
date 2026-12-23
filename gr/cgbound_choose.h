@@ -20,7 +20,7 @@ namespace {
 const double kWire = 1e-4; // per edge: shorter trees win ties; far below one unit of overflow on any route
 
 struct Pick {
-  std::vector<std::vector<int>> tree; ///< net -> edges
+  std::vector<std::vector<int>> tree; ///< tree of each net: its edges
 };
 
 double regionOverflow(const Graph &G, const std::vector<double> &load) {
@@ -35,7 +35,7 @@ struct RepairStats {
   double before = 0, after = 0;
   int passes = 0;
   size_t moves = 0;
-  size_t wire = 0; ///< region edges over all nets' trees, after
+  size_t wire = 0; ///< wire: region edges over all nets' trees, after
 };
 
 // The marginal overflow of putting a net of demand d on each edge, given the load without it, plus kWire per edge.
@@ -267,7 +267,7 @@ MipLoads mipLoads(const Graph &G, const std::vector<NetTerms> &nets, const TreeS
 struct MipModel {
   HighsLp lp;
   HighsSolution start;
-  std::vector<std::pair<size_t, int>> colOf; ///< column -> (net, candidate)
+  std::vector<std::pair<size_t, int>> colOf; ///< what each column is of: its net and that net's candidate
   std::vector<int> netRow, edgeRow;
   int nRows = 0;
 };

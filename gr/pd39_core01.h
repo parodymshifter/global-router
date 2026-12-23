@@ -133,7 +133,7 @@ inline std::vector<int> computeCapV2d(const RoutingGrid &g) {
 
 struct Usage {
   std::vector<int> h, v;
-  /// This file's own new mechanism: 2D-collapsed capacity, computed once
+  /// This file's own new mechanism: 2D-collapsed capacity (capH, capV), computed once
   /// per Usage construction and carried alongside live usage so every
   /// function that already threads a `Usage` reference (negotiateWire,
   /// updateHistory, totalOverflow, netOverflowed, overflowOverUnion) has
@@ -149,7 +149,7 @@ struct Usage {
 enum class CostModel { kLambda, kPresentDemand, kRefine };
 
 struct CostSettings {
-  CostModel model = CostModel::kLambda; ///< route()'s default; main() defaults to pd
+  CostModel model = CostModel::kLambda; ///< model used: route()'s default; main() defaults to pd
   double wlFloor = 0.0;                 ///< PD1ROUTE_WL_FLOOR: WL term = max(factor, floor)
 };
 
@@ -245,6 +245,8 @@ inline double pow(double x, double y) {
 }
 } // namespace detmath
 
+/// The present-demand price's factor at round iter: rises from 0 towards 1.
+/// The present-demand price's factor at an iteration (iter): falls from 0.993 at 0 towards 0.
 inline double pdFactorForIter(int iter) { return 1.0 - detmath::exp(-5.0 * detmath::exp(-0.1 * iter)); }
 
 struct Prices {
@@ -259,12 +261,12 @@ struct Prices {
   // Empty for almost every edge (only edges that have ever gone over
   // capacity accumulate entries), so the memory cost is proportional to
   // actual congestion, not grid size.
-  OpStacks histOpsH, histOpsV; ///< pd35route: sparse (see OpStacks)
+  OpStacks histOpsH, histOpsV; ///< pd35route: the history's growth steps (ops), sparse (see OpStacks)
   explicit Prices(const RoutingGrid &g)
       : h(h2dCount(g), 1.0), v(v2dCount(g), 1.0), histH(h2dCount(g), 1.0), histV(v2dCount(g), 1.0),
         streakH(h2dCount(g), 0), streakV(v2dCount(g), 0) {}
 
-  /// This file's own mechanism: present-demand pricing state. Unused (and
+  /// This file's own mechanism: the cost model and the present-demand pricing state. Unused (and
   /// left empty) under kLambda. `live` points at route()'s one Usage object,
   /// so every cost read sees demand as of this instant -- a net ripped off
   /// an edge makes it cheaper at once, no price to decay. pdHist counts the
@@ -284,10 +286,10 @@ struct Prices {
   /// pd22route: virtual capacity. When set (the region stage only), the
   /// present-demand cost prices edge e against virtualCap(cap, red[e]).
   const std::vector<int> *vredH = nullptr, *vredV = nullptr;
-  /// pd39route (Part 135): the region stage's Lagrangian multipliers (PD39ROUTE_REGION_LAGRANGE), one per
+  /// pd39route (Part 135): the region stage's Lagrangian multipliers lagH and lagV (PD39ROUTE_REGION_LAGRANGE), one per
   /// 2D edge, added as lambda x demand to the present-demand cost; null = none (the cost unchanged).
   const std::vector<double> *lagH = nullptr, *lagV = nullptr;
-  /// Part 144: the region stage's route-change damping (PD39ROUTE_REGION_DAMP). While a net is rerouted, an
+  /// Part 144: the region stage's route-change (increment) damping, incH and incV, (PD39ROUTE_REGION_DAMP). While a net is rerouted, an
   /// edge whose stamp equals incStamp is on the net's previous route, and the congestion part of its cost (all
   /// but the WL term, which floors the heuristic) is multiplied by 1 - incBeta. Null = off.
   const std::vector<uint32_t> *incH = nullptr, *incV = nullptr;
@@ -431,10 +433,10 @@ struct Score2D {
   bool on = false;
   bool hist = true;
   double w = 5;                     ///< mean overflow weight of the routing layers
-  std::vector<double> wlH, wlV;     ///< unitLength x pitch, per 2D edge
-  std::vector<double> capH, capV;   ///< summed real capacity (tracks)
-  std::vector<int> nH, nV;          ///< routable layers (capacity > 0.001)
-  double minWl = 1;                 ///< the A* scale
+  std::vector<double> wlH, wlV;     ///< wirelength cost: unitLength x pitch, per 2D edge
+  std::vector<double> capH, capV;   ///< capacity: summed real capacity (tracks)
+  std::vector<int> nH, nV;          ///< number (nH, nV) of routable layers (capacity > 0.001)
+  double minWl = 1;                 ///< the least wirelength cost, the A* scale
 };
 Score2D gScore2D;
 
@@ -462,7 +464,7 @@ inline double score2dCost(double wl, double C, int n, double w, long long D, int
 // says it needs, rather than repairing a finished route. One line per 2D edge: "H x y price" (the edge from tile
 // (x, y) to (x + 1, y)) or "V x y price" ((x, y) to (x, y + 1)); '#' lines are comments; an edge not listed has 0.
 // Prices are >= 0, so the A* heuristic and the two-ended search's potentials stay admissible and consistent.
-std::vector<float> gSeedH, gSeedV; // empty: off
+std::vector<float> gSeedH, gSeedV; // price seed per 2D edge, horizontal and vertical; empty: off
 // Part 210: PD39ROUTE_REGION_ROUND0=over -- the region stage's round 0 reroutes only the nets on over-capacity edges, as
 // every later round does, instead of every net with wire in the box (all, the default). For a start that is already
 // a negotiated answer (PD3ROUTE_LA_FROM: the hotspot program's rounded mix), so the stage rounds it rather than
@@ -540,7 +542,7 @@ inline long long countTotal(const std::atomic<long long> &n, const std::atomic<b
 // counts it), with virtualCap's floor (never below half the real capacity). Price only: overflow, the history
 // term and every stop and keep rule still read the real capacity. Reaches every present-demand stage (pattern,
 // slow tier, region, reclaim); refinement and layer assignment price on their own.
-std::vector<int> gPinResH, gPinResV; // capacity units reserved per 2D edge; empty: off
+std::vector<int> gPinResH, gPinResV; // pin reserve: capacity units reserved per 2D edge; empty: off
 double gPinResAlpha = 0, gPinResP0 = 0;
 std::atomic<long long> gPinResReads{0}; // trace: reads priced against a reserved capacity (see countRead)
 std::atomic<bool> gPinResAny{false};
@@ -914,7 +916,7 @@ inline void growHistory(double &hist, OpStacks &ops, const HistGrowth &hg, size_
   }
 }
 
-/// Undoes the last growth of an edge that is no longer overflowed.
+/// Relaxes the history: undoes the last growth of an edge that is no longer overflowed.
 inline void relaxHistory(double &hist, OpStacks &ops, size_t i) {
   if (ops.empty(i)) {
     return;
@@ -975,7 +977,7 @@ struct LayerPlan {
 #include "point_tree_shared.h"
 
 // ---------------------------------------------------------------------------
-// This file's own new mechanism: cheap, local Steinerization of the plain
+// The Manhattan distance, then this file's own new mechanism: cheap, local Steinerization of the plain
 // MST, applied once per net at construction time. See the file header
 // for the full derivation (Ho-Vijayan-Wong style, scoped to degree-2
 // nodes only, since the exact optimal Steiner point for exactly 3

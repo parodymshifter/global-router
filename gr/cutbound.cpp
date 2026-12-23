@@ -43,6 +43,7 @@ using gr_io::RoutingGrid;
 #include "cut_bound.h"
 
 
+/// The selftest namespace: the checks --selftest runs.
 namespace selftest {
 #include "selftest_check.h"
 
@@ -102,6 +103,7 @@ int run() {
 }
 } // namespace selftest
 
+/// The main program: the bound of one design, or the self-test.
 int main(int argc, char **argv) {
   if (argc == 2 && std::string(argv[1]) == "--selftest") {
     return selftest::run();

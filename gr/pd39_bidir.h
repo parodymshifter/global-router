@@ -6,18 +6,18 @@
 template <class Pot> struct BidirLoop {
   const RoutingGrid &g;     ///< the grid
   const Prices &prices;     ///< the edge prices the search reads
-  SearchRegion &region;     ///< both trees' distances and heaps
-  const Pot &pot;           ///< the potential of a tile
-  const double pS;          ///< the least potential of a source
-  const double pT;          ///< the largest potential of a sink
-  const int x0, y0, x1, y1; ///< the search box
-  const int amount;         ///< what the net takes of an edge: its width and the spacing
-  const bool isH, isV;      ///< the directions the 2D plane has
-  double mu = std::numeric_limits<double>::infinity();       ///< the cost of the best route found so far
-  double minEdgeG = std::numeric_limits<double>::infinity(); ///< least forward distance on a border the box could grow past
+  SearchRegion &region;     ///< the search region: both trees' distances and heaps
+  const Pot &pot;           ///< pot: the potential of a tile
+  const double pS;          ///< pS: the least potential of a source
+  const double pT;          ///< pT: the largest potential of a sink
+  const int x0, y0, x1, y1; ///< the search box, (x0, y0) to (x1, y1)
+  const int amount;         ///< the amount the net takes of an edge: its width and the spacing
+  const bool isH, isV;      ///< isH, isV: the directions the 2D plane has
+  double mu = std::numeric_limits<double>::infinity();       ///< mu: the cost of the best route found so far
+  double minEdgeG = std::numeric_limits<double>::infinity(); ///< minimum edge distance: least forward distance (g) on a border the box could grow past
   double topF = std::numeric_limits<double>::infinity();     ///< the forward heap's top at the last check
   int meetF = -1, meetB = -1; ///< the tiles where the best route's two halves meet
-  long long nf = 0, nb = 0;   ///< tiles expanded forward and backward
+  long long nf = 0, nb = 0;   ///< tiles expanded, nf forward and nb backward
 
   /// Runs the search to its stop.
   void run() {
@@ -32,7 +32,7 @@ template <class Pot> struct BidirLoop {
   }
 
 private:
-  /// Whether neither heap can still give a route cheaper than mu.
+  /// Whether the search is finished: neither heap can still give a route cheaper than mu.
   GR_INLINE bool finished() {
     const double inf = std::numeric_limits<double>::infinity();
     const bool ef = region.heap.empty(), eb = region.heapB.empty();
@@ -89,7 +89,7 @@ private:
     }
   }
 
-  /// Offers tile ni = (nx, ny) the distance nd by way of tile i, and the route through the edge between them.
+  /// Relaxes an edge: offers tile ni = (nx, ny) the distance nd by way of tile i, and the route through the edge between them.
   template <bool kFwd> GR_INLINE void relax(int i, int ni, int nx, int ny, double nd) {
     if (kFwd) {
       if (nd < region.distAt(ni)) {

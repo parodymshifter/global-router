@@ -41,10 +41,11 @@ using gr_io::Design;
 using gr_io::fail;
 using gr_io::RoutingGrid;
 
+/// The tool's code (cd: cut detour).
 namespace cd {
 
 struct Usage2D {
-  std::vector<long long> hu, hc, vu, vc; ///< per 2D edge: h index y*(nx-1)+x, v index y*nx+x
+  std::vector<long long> hu, hc, vu, vc; ///< use (u) and capacity (c) per 2D edge, horizontal (hu, hc) and vertical (vu, vc): h index y*(nx-1)+x, v index y*nx+x
 };
 
 Usage2D charge(std::istream &in, const Design &d) {
@@ -75,7 +76,7 @@ Usage2D charge(std::istream &in, const Design &d) {
 }
 
 struct Result {
-  std::vector<int> nearest, window; ///< per overflowed edge; INT_MAX = none
+  std::vector<int> nearest, window; ///< nearest room and window, per overflowed edge; INT_MAX = none
   long long overflowedEdges = 0, overflow = 0;
 };
 
@@ -158,6 +159,7 @@ std::string pctStr(std::vector<int> v, double q) {
 
 } // namespace cd
 
+/// The selftest namespace: the checks --selftest runs.
 namespace selftest {
 static int failures = 0;
 static void check(bool c, const std::string &what) {
@@ -194,6 +196,7 @@ int run() {
 }
 } // namespace selftest
 
+/// The main program: the detours of one route, or the self-test.
 int main(int argc, char **argv) {
   if (argc == 2 && std::string(argv[1]) == "--selftest") {
     return selftest::run();

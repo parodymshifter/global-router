@@ -3,7 +3,7 @@
 // text is not a value it takes. Included once, by pd39route.cpp, before the routing code.
 #pragma once
 
-/// Reads "0" or "1".
+/// Parses a flag: "0" or "1" (01).
 inline bool parseFlag01(const char *v, const char *name, bool &out, std::string &err) {
   if (!v) {
     return true;
@@ -17,7 +17,7 @@ inline bool parseFlag01(const char *v, const char *name, bool &out, std::string 
   return true;
 }
 
-/// Reads an integer in [lo, hi]; `range` is how the message states the values allowed.
+/// Parses a bounded integer in [lo, hi]; `range` is how the message states the values allowed.
 inline bool parseBounded(const char *v, const char *name, long lo, long hi, const std::string &range, int &out,
                   std::string &err) {
   if (!v) {

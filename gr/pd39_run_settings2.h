@@ -3,7 +3,7 @@
 // not a standalone header -- it uses the code above that point. The routes are unchanged.
 #pragma once
 
-// Group 4, part a of 5: 3 steps, from PD39ROUTE_TIMING_LAYERS to PD39ROUTE_TIMING_KMIN.
+// Reads settings group 4a: 3 steps, from PD39ROUTE_TIMING_LAYERS to PD39ROUTE_TIMING_KMIN.
 inline void RouterRun::readSettingsGroup4a() {
   step([&] {
     if (g24Mode) {
@@ -44,7 +44,7 @@ inline void RouterRun::readSettingsGroup4a() {
   });
 }
 
-// Group 4, part b of 5: 4 steps, from PD39ROUTE_TIMING_SCALE to PD33ROUTE_LA_COST.
+// Reads settings group 4b: 4 steps, from PD39ROUTE_TIMING_SCALE to PD33ROUTE_LA_COST.
 inline void RouterRun::readSettingsGroup4b() {
   step([&] {
     {
@@ -93,7 +93,7 @@ inline void RouterRun::readSettingsGroup4b() {
   });
 }
 
-// Group 4, part c of 5: 4 steps, from PD34ROUTE_2D_COST to PD33ROUTE_VIA_DEMAND.
+// Reads settings group 4c: 4 steps, from PD34ROUTE_2D_COST to PD33ROUTE_VIA_DEMAND.
 inline void RouterRun::readSettingsGroup4c() {
   step([&] {
     if (g24Mode) {
@@ -141,7 +141,7 @@ inline void RouterRun::readSettingsGroup4c() {
   });
 }
 
-// Group 4, part d of 5: 4 steps, from PD33ROUTE_LA_COST to PD35ROUTE_PATTERN3D.
+// Reads settings group 4d: 4 steps, from PD33ROUTE_LA_COST to PD35ROUTE_PATTERN3D.
 inline void RouterRun::readSettingsGroup4d() {
   step([&] {
     if (!g24Mode) {
@@ -182,12 +182,12 @@ inline void RouterRun::readSettingsGroup4d() {
   });
 }
 
-// Group 4, part e of 5: 1 steps, from PD39ROUTE_SKIP_GIANT to PD39ROUTE_SKIP_GIANT.
+// Reads settings group 4e: 1 step, PD39ROUTE_SKIP_GIANT.
 inline void RouterRun::readSettingsGroup4e() {
   step([&] { readFlag("PD39ROUTE_SKIP_GIANT", skipGiant); }); // Part 212
 }
 
-// Group 5 of 9: 13 steps, from PD11ROUTE_PATTERN to PD9ROUTE_STOP_AT.
+// Reads settings group 5: 13 steps, from PD11ROUTE_PATTERN to PD9ROUTE_STOP_AT.
 inline void RouterRun::readSettingsGroup5() {
   readSettingsGroup5a();
   readSettingsGroup5b();
@@ -196,7 +196,7 @@ inline void RouterRun::readSettingsGroup5() {
   readSettingsGroup5e();
 }
 
-// Group 5, part a of 5: 3 steps, from PD11ROUTE_PATTERN to PD10ROUTE_PATTERN_FIRST.
+// Reads settings group 5a: 3 steps, from PD11ROUTE_PATTERN to PD10ROUTE_PATTERN_FIRST.
 inline void RouterRun::readSettingsGroup5a() {
   // pd11route's own mechanism: the batched pattern stage.
   step([&] {
@@ -229,7 +229,7 @@ inline void RouterRun::readSettingsGroup5a() {
   step([&] { readFlag("PD10ROUTE_PATTERN_FIRST", patternFirst); });
 }
 
-// Group 5, part b of 5: 3 steps, from PD39ROUTE_REGION_SPEC to PD9ROUTE_SLOW_PIECES.
+// Reads settings group 5b: 3 steps, from PD39ROUTE_REGION_SPEC to PD9ROUTE_SLOW_PIECES.
 inline void RouterRun::readSettingsGroup5b() {
   step([&] { // Part 236: trace only -- routes unchanged
     if (const char *v = settings::get("PD39ROUTE_REGION_SPEC"); v) {
@@ -257,7 +257,7 @@ inline void RouterRun::readSettingsGroup5b() {
   step([&] { readFlag("PD9ROUTE_SLOW_PIECES", slowPieces); });
 }
 
-// Group 5, part c of 5: 2 steps, from PD39ROUTE_SEARCH_DUMP to PD39ROUTE_P3D_DUMP.
+// Reads settings group 5c: 2 steps, from PD39ROUTE_SEARCH_DUMP to PD39ROUTE_P3D_DUMP.
 inline void RouterRun::readSettingsGroup5c() {
   step([&] {
     if (const char *v = settings::get("PD39ROUTE_SEARCH_DUMP"); v && *v) { // Part 153 (trace only): prefix,every,minpops; Part 197: read before route(), so `all` covers the slow tier
@@ -282,7 +282,7 @@ inline void RouterRun::readSettingsGroup5c() {
   step([&] { readDump("PD39ROUTE_P3D_DUMP", gP3dDump, outputOk); }); // Part 264 (trace only): prefix,every
 }
 
-// Group 5, part d of 5: 2 steps, from PD39ROUTE_LA_DUMP to PD39ROUTE_SLOW_PLATEAU.
+// Reads settings group 5d: 2 steps, from PD39ROUTE_LA_DUMP to PD39ROUTE_SLOW_PLATEAU.
 inline void RouterRun::readSettingsGroup5d() {
   step([&] { readDump("PD39ROUTE_LA_DUMP", gLaDump, outputOk); }); // Part 263 (trace only): prefix,every
   step([&] {
@@ -305,7 +305,7 @@ inline void RouterRun::readSettingsGroup5d() {
   });
 }
 
-// Group 5, part e of 5: 3 steps, from PD39ROUTE_SLOW_CUT to PD9ROUTE_STOP_AT.
+// Reads settings group 5e: 3 steps, from PD39ROUTE_SLOW_CUT to PD9ROUTE_STOP_AT.
 inline void RouterRun::readSettingsGroup5e() {
   step([&] {
     if (const char *v = settings::get("PD39ROUTE_SLOW_CUT"); v) { // Part 173: tracks,radius,below,every,full
@@ -353,14 +353,14 @@ inline void RouterRun::readSettingsGroup5e() {
   });
 }
 
-// Group 6 of 9: 10 steps, from PD16ROUTE_RECLAIM_RATIO to PD6ROUTE_PIECES.
+// Reads settings group 6: 10 steps, from PD16ROUTE_RECLAIM_RATIO to PD6ROUTE_PIECES.
 inline void RouterRun::readSettingsGroup6() {
   readSettingsGroup6a();
   readSettingsGroup6b();
   readSettingsGroup6c();
 }
 
-// Group 6, part a of 3: 4 steps, from PD16ROUTE_RECLAIM_RATIO to PD39ROUTE_SKIP_GIANT.
+// Reads settings group 6a: 4 steps, from PD16ROUTE_RECLAIM_RATIO to PD39ROUTE_SKIP_GIANT.
 inline void RouterRun::readSettingsGroup6a() {
   // pd18route's own mechanism: the slow tier's reclaim settings.
   step([&] {
@@ -407,7 +407,7 @@ inline void RouterRun::readSettingsGroup6a() {
   });
 }
 
-// Group 6, part b of 3: 3 steps, from PD39ROUTE_PRICE_SEED to PD7ROUTE_LA_PINS.
+// Reads settings group 6b: 3 steps, from PD39ROUTE_PRICE_SEED to PD7ROUTE_LA_PINS.
 inline void RouterRun::readSettingsGroup6b() {
   step([&] {
     if (const char *v = settings::get("PD39ROUTE_PRICE_SEED"); v && *v) { // Part 210: file[,scale]
@@ -447,7 +447,7 @@ inline void RouterRun::readSettingsGroup6b() {
   step([&] { readFlag("PD7ROUTE_LA_PINS", laPins); });
 }
 
-// Group 6, part c of 3: 3 steps, from PD8ROUTE_REBUILD to PD6ROUTE_PIECES.
+// Reads settings group 6c: 3 steps, from PD8ROUTE_REBUILD to PD6ROUTE_PIECES.
 inline void RouterRun::readSettingsGroup6c() {
   step([&] {
     {
@@ -495,7 +495,7 @@ inline void RouterRun::readSettingsGroup6c() {
   });
 }
 
-// Group 7 of 9: 12 steps, from PD22ROUTE_VCAP to PD39ROUTE_REGION_LAGRANGE.
+// Reads settings group 7: 12 steps, from PD22ROUTE_VCAP to PD39ROUTE_REGION_LAGRANGE.
 inline void RouterRun::readSettingsGroup7() {
   readSettingsGroup7a();
   readSettingsGroup7b();
@@ -505,7 +505,7 @@ inline void RouterRun::readSettingsGroup7() {
   readSettingsExpMult();
 }
 
-// Group 7, part a of 5: 3 steps, from PD22ROUTE_VCAP to PD39ROUTE_REGION_WALL_H.
+// Reads settings group 7a: 3 steps, from PD22ROUTE_VCAP to PD39ROUTE_REGION_WALL_H.
 inline void RouterRun::readSettingsGroup7a() {
   // pd22route's own mechanisms: virtual capacity in the region stage, and
   // the fallback's paths on two threads.
@@ -547,7 +547,7 @@ inline void RouterRun::readSettingsGroup7a() {
   });
 }
 
-// Group 7, part b of 5: 2 steps, from PD39ROUTE_REGION_DAMP to PD39ROUTE_REGION_COOLDOWN.
+// Reads settings group 7b: 2 steps, from PD39ROUTE_REGION_DAMP to PD39ROUTE_REGION_COOLDOWN.
 inline void RouterRun::readSettingsGroup7b() {
   step([&] {
     if (const char *v = settings::get("PD39ROUTE_REGION_DAMP"); v) { // Part 144

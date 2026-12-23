@@ -103,11 +103,11 @@ public:
 private:
   const std::vector<UnitEdge> &ue_;
   const std::set<long long> &pins_;
-  std::map<long long, std::vector<int>> adj_; // tile -> its edges
+  std::map<long long, std::vector<int>> adj_; // adjacency: tile -> its edges
   std::vector<char> used_;
 
   bool isKey(long long t) { return pins_.count(t) || adj_[t].size() != 2; }
-  /// Extends the path from edge `prev` through tile t up to a key tile (or an edge already used); returns the last tile.
+  /// Grows the path from edge `prev` through tile t up to a key tile (or an edge already used); returns the last tile.
   long long grow(int prev, long long t, std::vector<int> &path) {
     while (!isKey(t)) {
       const int nextEdge = adj_[t][0] == prev ? adj_[t][1] : adj_[t][0];
@@ -127,9 +127,9 @@ private:
 /// The net's tree with one piece taken out: the parts it falls into, as sets of tiles.
 class PieceCut {
 public:
-  std::vector<char> inPiece; ///< per unit edge
+  std::vector<char> inPiece; ///< whether in the piece, per unit edge
   TileList tiles;            ///< the tiles left and the piece's ends; a tile's number is its place here
-  int rootA, rootB;          ///< the parts that hold the piece's two ends; equal: the net was not a tree there
+  int rootA, rootB;          ///< roots A and B of the parts that hold the piece's two ends; equal: the net was not a tree there
 
   PieceCut(const std::vector<UnitEdge> &ue, const Piece &p) : inPiece(ue.size(), 0) {
     for (int e : p.edges) {
@@ -166,7 +166,7 @@ public:
       visit(b);
     }
   }
-  /// The edges left, followed by the ones that replace the piece.
+  /// The edges joined: those left, followed by the ones that replace the piece.
   std::vector<UnitEdge> joined(const std::vector<UnitEdge> &ue, const std::vector<UnitEdge> &fresh) const {
     std::vector<UnitEdge> next;
     for (size_t i = 0; i < ue.size(); ++i) {
@@ -180,7 +180,7 @@ public:
 
 private:
   std::vector<std::pair<int, int>> left_;  // the edges left, as tile numbers
-  std::vector<int> up_;                    // union-find over tile numbers
+  std::vector<int> up_;                    // up links of the union-find over tile numbers
   int endA_, endB_;                        // the piece's ends
 
   /// Fills tiles, left_ and the ends.
@@ -207,7 +207,7 @@ private:
     endA_ = number(p.endA);
     endB_ = number(p.endB);
   }
-  /// The part tile number a is in, named by one of its tiles.
+  /// Finds the part tile number a is in, named by one of its tiles.
   int find(int a) {
     while (up_[a] != a) {
       up_[a] = up_[up_[a]];

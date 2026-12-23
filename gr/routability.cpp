@@ -101,6 +101,7 @@
 using gr_io::Design;
 using gr_io::RoutingGrid;
 
+/// The measurements (rt: routability).
 namespace rt {
 
 struct NetBox {
@@ -146,7 +147,7 @@ struct Features {
   double util = 0, rudyP99 = 0, rudyP999 = 0, rudyOver = 0, rudyExcess = 0;
   double escMax = 0, escP999 = 0, cut3Max = 0, longShare = 0;
   long long escOver1 = 0, escOver09 = 0, cut3Over1 = 0;
-  Spectrum spec, specX; ///< Part 139: the RUDY ratio field and its excess over capacity
+  Spectrum spec, specX; ///< Part 139: spectrum of the RUDY ratio field and its excess over capacity
 };
 
 double pct(std::vector<double> v, double q) {
@@ -164,7 +165,7 @@ struct Caps2D {
   double total = 0;
 };
 
-/** Sums every edge's capacity over the layers. */
+/** Collects the capacities: sums every edge's capacity over the layers. */
 Caps2D collectCaps(const RoutingGrid &g) {
   Caps2D c;
   c.h.assign(static_cast<size_t>(g.nx - 1) * g.ny, 0);
@@ -226,7 +227,7 @@ struct RudyFields {
   long long longNets = 0;
 };
 
-/** Spreads every net's demand over its bounding box (difference arrays, then prefix sums). */
+/** Builds the RUDY fields: spreads every net's demand over its bounding box (difference arrays, then prefix sums). */
 RudyFields buildRudy(const RoutingGrid &g, const std::vector<NetBox> &nb) {
   RudyFields rf;
   rf.dH.assign((g.nx + 1) * static_cast<size_t>(g.ny + 1), 0);

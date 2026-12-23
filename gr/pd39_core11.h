@@ -494,15 +494,15 @@ inline std::vector<std::vector<int>> patternColorFirstFit(const std::vector<Patt
 }
 /// Per cell of the pattern stage's grid, the batches that already use it, as bits.
 struct PatternCellBits {
-  int cw;                     ///< the grid's width in cells
+  int cw;                     ///< cw: the grid's width in cells
   size_t cells;               ///< its cells
   size_t W = 4;               ///< words per cell (capacity 64 W batches); doubled as needed
-  std::vector<uint64_t> bits; ///< W words per cell
+  std::vector<uint64_t> bits; ///< bits: W words per cell
 
-  /// An empty grid.
+  /// An empty grid of cell bits, one bit per pattern batch.
   PatternCellBits(int width, int height) : cw(width), cells(static_cast<size_t>(width) * height), bits(cells * W, 0) {}
 
-  /// The first word of a cell.
+  /// Where (at) the words start of a cell.
   size_t at(int cx, int cy) const { return (static_cast<size_t>(cy) * cw + cx) * W; }
 
   /// The batches that use any cell of the box, `words` words of them, into `u`.
@@ -518,7 +518,7 @@ struct PatternCellBits {
     }
   }
 
-  /// Gives every cell of the box to a batch.
+  /// Marks every cell of the box with a batch.
   void mark(const PatternCellBox &b, size_t batch) {
     for (int cy = b.cy0; cy <= b.cy1; ++cy) {
       for (int cx = b.cx0; cx <= b.cx1; ++cx) {
@@ -527,7 +527,7 @@ struct PatternCellBits {
     }
   }
 
-  /// Doubles every cell's words, keeping its bits.
+  /// Grows: doubles every cell's words, keeping its bits.
   void grow() {
     std::vector<uint64_t> wider(cells * W * 2, 0);
     for (size_t c = 0; c < cells; ++c) {
@@ -594,7 +594,7 @@ struct FrameDumper {
   /// usage-weighted mean metal layer (1-based), how far that mean moved since the last
   /// 3D frame, maze searches covering the tile this round, nets carried (conflicts) here.
   std::vector<float> chVia, chLayer, chShift, chSearch, chConflict;
-  std::vector<float> prevLayer; ///< per GCell
+  std::vector<float> prevLayer; ///< previous layer's value per GCell
   void ensureCh() {
     if (chVia.empty()) {
       const size_t pn = static_cast<size_t>(pnx) * pny;
@@ -692,9 +692,9 @@ struct FrameDumper {
   }
   /// One GCell's load over its up to four edges.
   struct CellLoad {
-    double worst = 0;    ///< the highest usage ratio (3 for usage without capacity)
-    int64_t used = 0;    ///< the usage summed
-    bool blocked = true; ///< whether no edge has capacity or usage
+    double worst = 0;    ///< the worst: the highest usage ratio (3 for usage without capacity)
+    int64_t used = 0;    ///< used: the usage summed
+    bool blocked = true; ///< blocked: whether no edge has capacity or usage
 
     /// Adds one edge of usage u and capacity c.
     void add(long long u, long long c) {

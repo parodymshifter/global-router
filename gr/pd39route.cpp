@@ -1454,6 +1454,7 @@
 #include "pd39_run.h"
 #include "pd39_selftest.h"
 
+/// The main program: --selftest, --settings, or a routing run.
 int main(int argc, char **argv) {
   std::ios::sync_with_stdio(false);
 

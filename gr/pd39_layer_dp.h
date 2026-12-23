@@ -6,9 +6,9 @@
 
 /// One tile edge a wire would cross, as the cost sees it.
 struct LayerTile {
-  bool horizontal; ///< its direction
-  int at;          ///< its column (horizontal) or row
-  size_t idx;      ///< its index on the layer asked about
+  bool horizontal; ///< horizontal: its direction
+  int at;          ///< where it is at: its column (horizontal) or row
+  size_t idx;      ///< idx: its index on the layer asked about
   long long use;   ///< its usage with the wire added
   double hist;     ///< its wire history (1 without one)
 };
@@ -23,13 +23,13 @@ struct LayerRootPick {
 /// One run of the dynamic program: its inputs, and its tables in the thread's scratch. Rooted at node 0; see the comment above
 /// kLaOverflowPenalty for what the tables hold.
 struct LayerDp {
-  static constexpr double kInf = std::numeric_limits<double>::max() / 4; ///< no such assignment
+  static constexpr double kInf = std::numeric_limits<double>::max() / 4; ///< infinity: no such assignment
 
   const RoutingGrid &g;                                ///< the grid
-  const RealUsage &ru;                                 ///< wire usage per layer
-  const RealViaUsage &rvu;                             ///< via usage
+  const RealUsage &ru;                                 ///< ru: wire usage per layer
+  const RealViaUsage &rvu;                             ///< rvu: via usage
   const std::vector<int> &viaCap;                      ///< via capacity per layer pair
-  const RealLayerPlan &lp;                             ///< the layers of each direction
+  const RealLayerPlan &lp;                             ///< lp: the layers of each direction
   int width;                                           ///< the net's wire width
   const NetTree &t;                                    ///< the net's tree
   double viaWeight;                                    ///< the via cost's factor (usage-priced vias)
@@ -38,12 +38,12 @@ struct LayerDp {
   const std::vector<double> *historyWireV;             ///< vertical wire history, or null
   bool nthuCost;                                       ///< pd3route's cost: overflow first, vias second
   const std::vector<std::pair<int, int>> *nodePinRange; ///< per node: its pins' lowest and highest layer, or null
-  LayerAssignDPLaScratch &sc;                          ///< this thread's tables
+  LayerAssignDPLaScratch &sc;                          ///< sc: this thread's scratch tables
   int L;                                               ///< the number of layers
-  bool vdCache;                                        ///< whether stacks pay via demand
+  bool vdCache;                                        ///< via demand cached: whether stacks pay via demand
   int rangeNode = -1;                                  ///< the node sc.ranges is filled for
 
-  /// Node v's child edges.
+  /// The children of node v, as edges.
   LayerAssignDPIntSpan childrenOf(int v) const {
     return {sc.childList.data() + sc.childStart[v], static_cast<size_t>(sc.childStart[v + 1] - sc.childStart[v])};
   }
@@ -231,7 +231,7 @@ struct LayerDp {
     return total;
   }
 
-  /// Node u's cheapest stack when its parent edge is on layer ref, and its children's layers; false when no range of layers reaches
+  /// Resolves node u: its cheapest stack when its parent edge is on layer ref, and its children's layers; false when no range of layers reaches
   /// the parent's layer and the pins'.
   bool resolve(int u, int ref, const LayerAssignDPIntSpan &children, double &outTotal, Range &outRange, std::vector<int> &outChoice) {
     if (vdCache && !sc.vdReady[u]) {
@@ -302,7 +302,7 @@ struct LayerDp {
     return best;
   }
 
-  /// Fills the tables, leaves first, and picks the root's layer; false when no assignment exists.
+  /// Solves the net: fills the tables, leaves first, and picks the root's layer; false when no assignment exists.
   bool solve(LayerRootPick &root) {
     listChildren();
     clearTables();

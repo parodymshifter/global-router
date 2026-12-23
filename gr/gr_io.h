@@ -82,7 +82,7 @@ public:
   }
 
   bool done() const { return pos_ >= toks_.size(); }
-  /// "<file>:<line>: " -- the prefix of a problem reported on that line (Part 216)
+  /// "<file>:<line>: " -- where: the prefix of a problem reported on that line (Part 216)
   std::string where(int line) const { return name_ + ":" + std::to_string(line) + ": "; }
   /// The line of the next token (the file's last line at the end).
   int line() const { return done() ? lastLine_ : lines_[pos_]; }
@@ -213,14 +213,14 @@ inline std::string readWholeFile(const std::string &path) {
 struct RoutingGrid {
   int nx = 0, ny = 0, nLayers = 0;
 
-  /// Origin and tile pitch, used only to map real coordinates to tiles.
+  /// Origin (llx, lly) and tile pitch (tileW, tileH), used only to map real coordinates to tiles.
   long long llx = 0, lly = 0, tileW = 1, tileH = 1;
 
   /// Per layer nominal capacities, before adjustments.
   std::vector<int> hCapLayer, vCapLayer;
   std::vector<int> minWidth, minSpacing, viaSpacing;
 
-  /// Dense per edge capacity.
+  /// Dense per edge capacity, horizontal (hcap) and vertical (vcap).
   std::vector<int> hcap, vcap;
 
   size_t hCount() const {
@@ -397,7 +397,7 @@ struct GrReadState {
   size_t &nNoted;
   Design d;
 
-  /** Records a problem at `line`; only the first kMaxNoted are kept, every one is counted. */
+  /** Notes a problem at `line`; only the first kMaxNoted are kept, every one is counted. */
   void note(int line, const std::string &msg) {
     if (noted.size() < kMaxNoted) {
       noted.push_back(tk.where(line) + msg);

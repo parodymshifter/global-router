@@ -34,7 +34,7 @@ void check(bool ok, const std::string &what) {
 
 // ---- ISPD 2008 ---------------------------------------------------------------------------------------------
 
-// A small good design: 4 x 3 tiles, 2 layers (layer 1 horizontal, layer 2 vertical), tiles 10 x 10 at (0, 0).
+// The good design's text up to the nets (kHeader): a small design: 4 x 3 tiles, 2 layers (layer 1 horizontal, layer 2 vertical), tiles 10 x 10 at (0, 0).
 const char *kHeader = "grid 4 3 2\n"
                       "vertical capacity 0 20\n"
                       "horizontal capacity 20 0\n"
@@ -55,7 +55,7 @@ const char *kAdj = "2\n"
 
 std::string good() { return std::string(kHeader) + kNets + kAdj; }
 
-// Replace the first occurrence of `from` in `text` (which must occur).
+// The text with a replacement: replace the first occurrence of `from` in `text` (which must occur).
 std::string with(const std::string &text, const std::string &from, const std::string &to) {
   size_t at = text.find(from);
   if (at == std::string::npos) {
@@ -229,7 +229,7 @@ int main2008(const std::string &path) {
 
 // ---- ISPD 2024 / 2025 ----------------------------------------------------------------------------------------
 
-// g24_verify's hand-checked fixture: 3 layers, 4 x 3 GCells.
+// The .cap text (kCap): g24_verify's hand-checked fixture: 3 layers, 4 x 3 GCells.
 const char *kCap = "3 4 3\n1 4 10 20 30\n5 6 7\n8 9\n"
                    "M1 0 0\n0 0 0 0\n0 0 0 0\n0 0 0 0\n"
                    "M2 0 1\n1 1 1 1\n2 2 2 2\n0 1 1 1\n"
@@ -238,9 +238,9 @@ const char *kNet = "netA\n(\n[(0, 0, 0)]\n[(0, 3, 0), (0, 3, 1)]\n)\n"
                    "netB\n(\n[(0, 1, 1)]\n[(0, 1, 2)]\n)\n";
 
 struct Read24 {
-  std::string err;           ///< "" if both readers accepted
-  bool agree = true;         ///< the iostream and FastText readers gave the same verdict and message
-  std::vector<g24::Net> nets; ///< from the FastText reader
+  std::string err;           ///< the error, "" if both readers accepted
+  bool agree = true;         ///< agreement: the iostream and FastText readers gave the same verdict and message
+  std::vector<g24::Net> nets; ///< the nets, from the FastText reader
   g24::Resources res;
 };
 
@@ -254,7 +254,7 @@ void writeFile(const std::string &path, const std::string &text) {
   std::fclose(f);
 }
 
-// Both readers, the verifier's (iostream) and the routers' (FastText), on the same text.
+// Reads with both readers, the verifier's (iostream) and the routers' (FastText), on the same text.
 Read24 read24(const std::string &cap, const std::string &net) {
   Read24 out;
   std::string e1, e2;
@@ -402,6 +402,7 @@ int main2024(const std::string &capPath, const std::string &netPath) {
 
 } // namespace
 
+/// The main program: checks the files given, or runs the self-test.
 int main(int argc, char **argv) {
   if (argc == 2 && std::string(argv[1]) == "--selftest") {
     std::cout << "input_check self test\n";

@@ -220,7 +220,7 @@ inline void testCommutingBatches() {
         "commuting batches, coarse cells: never fewer batches, conservative");
 }
 
-// pd37route: the dependency graph runs every position after each earlier
+// pd37route: the commuting DAG's order: the dependency graph runs every position after each earlier
 // position whose box overlaps it (4 threads; each start and finish takes a
 // ticket from one counter), on 300 random boxes; and runs every position.
 inline void testCommutingDagOrder() {

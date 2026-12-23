@@ -107,7 +107,7 @@ struct LayerPlan {
 #include "point_tree_shared.h"
 
 // ---------------------------------------------------------------------------
-// RUDY-style congestion estimate, used only to choose the order the slow
+// Half-perimeter wirelength (HPWL), then the RUDY-style congestion estimate, used only to choose the order the slow
 // tier tries already-escalated nets in (see this file's header). Identical
 // to croute.cpp's version -- see there for the full derivation and its
 // controlled-fixture proofs; not repeated here.
@@ -217,7 +217,7 @@ inline double netRichRisk(const RoutingGrid &g, const std::vector<double> &densi
 }
 
 // ---------------------------------------------------------------------------
-// Synthetic detour-slack net typing (see this file's header for the full
+// The splitmix64 hash, then synthetic detour-slack net typing (see this file's header for the full
 // derivation). Everything here is computed once per net at setup time and
 // never touched again -- CLAUDE.md: "Do not change layer range or width
 // class mid-flow: it invalidates every accumulated price." The same applies
@@ -290,7 +290,7 @@ struct Seg {
 struct ChargeRecord {
   bool horizontal;
   int cross, a, b, layer, amount;
-  /// Set at commit time from the committing net's own classification -- kept
+  /// Whether the net is long-range: set at commit time from the committing net's own classification -- kept
   /// on the record itself (not looked up from the net at undo time) so
   /// undoCharge stays self-contained at every one of its call sites.
   bool longRange = false;
@@ -331,7 +331,7 @@ struct RoutedNet {
   std::vector<Seg> segs;
   std::vector<ChargeRecord> charges;
   bool giant = false;
-  /// Once true, this net is always routed by the Dijkstra tier from here on
+  /// Escalated: once true, this net is always routed by the Dijkstra tier from here on
   /// -- see the file header for why there's no reason to downgrade back.
   bool escalated = false;
   /// Synthetic detour-slack criticality's w_i (see computeNetTyping) -- 1.0

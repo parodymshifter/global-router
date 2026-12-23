@@ -96,7 +96,7 @@ inline void chargeViaDemand(const RoutingGrid &g, RealUsage &ru, const std::vect
 struct ScoreModel {
   bool on = false;
   double roundGain = 0; ///< score removed by the current round's accepted nets
-  std::vector<double> w;          ///< per layer
+  std::vector<double> w;          ///< weight (w) per layer
   double unitVia = 0;
   /// Part 222 (2026-11-29): the evaluator's idle loss of the GCells no edge reaches -- the last column of every
   /// horizontal layer and the last row of every vertical one (an edge belongs to its lower-left GCell). Constant: those
@@ -119,7 +119,7 @@ struct ScoreModel {
     }
     return capIdxV.empty() ? capV[i] : capTable[capIdxV[i]];
   }
-  /// pd35route: the pattern reroute's wirelength term.
+  /// pd35route: the pattern reroute's wirelength term, per unit of length.
   double unitLength = 0;
   std::vector<long long> xPitch, yPitch;
 };
@@ -137,10 +137,10 @@ ScoreModel gScore;
 /// for the net they are placing (tLayerBias).
 struct TimingLayerModel {
   bool on = false;
-  std::vector<float> slack;                 ///< per Design net (id order); NaN = no value
-  std::vector<uint8_t> cls;                 ///< per net: 0 (unclassed) .. 3 (most critical)
-  double k[4] = {0, 0, 0, 0};               ///< per class
-  std::vector<double> relR;                 ///< per layer: R_l / max R
+  std::vector<float> slack;                 ///< slack per Design net (id order); NaN = no value
+  std::vector<uint8_t> cls;                 ///< class (cls) per net: 0 (unclassed) .. 3 (most critical)
+  double k[4] = {0, 0, 0, 0};               ///< strength k per class
+  std::vector<double> relR;                 ///< relative resistance per layer: R_l / max R
   /// Part 133: PD39ROUTE_POWER_LAYERS -- every net's wire on layer l also
   /// pays kp x C_l / max C (switching power grows with wire capacitance;
   /// NanGate45's metal4-8 have the most, metal9-10 the least).
@@ -164,7 +164,7 @@ struct TimingLayerModel {
       }
     }
   }
-  std::vector<std::vector<double>> bias;    ///< [class][layer] = k[class] * relR[layer] + kp * relC[layer]
+  std::vector<std::vector<double>> bias;    ///< bias by class, then layer: the class strength k times relR, plus kp times relC
   bool rowOn[4] = {false, false, false, false};
   double rowMax[4] = {0, 0, 0, 0};
   size_t counts[4] = {0, 0, 0, 0};
@@ -180,14 +180,14 @@ struct TimingLayerModel {
   // modelled critical delay by two thirds, re-ordering inside a net by 2-6%. So the weight is per net: a long net
   // with many sinks bids more for metal9-10 than a short two-pin one. The power term is not scaled. Off (g 0):
   // byte-identical.
-  std::vector<float> hpwl, sinks; ///< per net, from the reader (pins' bounding box half-perimeter; pins - 1)
+  std::vector<float> hpwl, sinks; ///< HPWL and sinks per net, from the reader (pins' bounding box half-perimeter; pins - 1)
   std::vector<float> mult;        ///< per net: the timing term's multiplier (empty: off)
   // Part 245: PD39ROUTE_POWER_MULT=<file> -- a multiplier per net for the power term (kp x C_l / max C) of its class
   // row and of its path-aware tree rows (TimingTree::Entry::pm), first use the driver's switching activity relative to
   // the wire-weighted mean, so the term's total pull is unchanged and lands on wire that switches (Part 245 A0: on
   // visible mempool_group 47% of signal wire is on nets that never switch). A net with its own row
   // (PD39ROUTE_TIMING_ROWS) keeps the row as given: its power part is the rows file's. Empty: off, byte-identical.
-  std::vector<float> pmult;       ///< per net (empty: off)
+  std::vector<float> pmult;       ///< power multiplier per net (empty: off)
   // Part 215: PD39ROUTE_TIMING_ROWS=<file> -- a listed net's whole bias row (one value per layer, timing and power
   // together) given outright, in place of its class's row and any multiplier: a delay model computed outside the
   // router (first use: Elmore with the driver's resistance) is scored without a rebuild. Empty: off.
@@ -200,9 +200,9 @@ struct TimingLayerModel {
   /// wire-weighted mean multiplier is 1, so the total pull is unchanged and only its distribution moves -- what
   /// Part 204's ceiling measured.
   double benefitG = 0, benefitM = 8, benefitP = 7, benefitRef = 0, benefitQ = -1;
-  size_t benefitHi = 0, benefitLo = 0; ///< trace: nets at the upper / lower bound
+  size_t benefitHi = 0, benefitLo = 0; ///< trace: nets whose benefit is at the upper / lower bound
 
-  /// Part 205: each classed net's W = (wire + P x sinks) x sinks (0 for the others); the classed ones also in `classed`.
+  /// Part 205: the benefit weights: each classed net's W = (wire + P x sinks) x sinks (0 for the others); the classed ones also in `classed`.
   std::vector<double> benefitWeights(std::vector<double> &classed) const {
     std::vector<double> w(cls.size(), 0.0);
     for (size_t i = 0; i < cls.size(); ++i) {
@@ -222,7 +222,7 @@ struct TimingLayerModel {
     return classed[at] > 0 ? classed[at] : 1.0;
   }
 
-  /// The classed nets' wire (HPWL + 1), each times its multiplier at reference W `ref`.
+  /// The benefit's pull: the classed nets' wire (HPWL + 1), each times its multiplier at reference W `ref`.
   double benefitPull(const std::vector<double> &w, double ref) const {
     double sum = 0;
     for (size_t i = 0; i < cls.size(); ++i) {
@@ -536,11 +536,11 @@ struct TimingTree {
   };
   struct Entry {
     double knet = 0, rdrv = 0;
-    double pm = 1; ///< Part 245: the net's power multiplier (PD39ROUTE_POWER_MULT; 1 when off)
-    uint32_t s0 = 0, s1 = 0; ///< its sinks, [s0, s1) in sinks
+    double pm = 1; ///< Part 245: pm, the net's power multiplier (PD39ROUTE_POWER_MULT; 1 when off)
+    uint32_t s0 = 0, s1 = 0; ///< its sinks, s0 to s1:, [s0, s1) in sinks
   };
   double um = 0, kp = 0;
-  std::vector<int32_t> of;        ///< per net: its entry, or -1
+  std::vector<int32_t> of;        ///< of[net], per net: its entry, or -1
   std::vector<Entry> entries;
   std::vector<Sink> sinks;
   std::vector<double> R, C;       ///< per layer, kOhm/um and fF/um (PD39ROUTE_LAYER_R / _C)
@@ -553,7 +553,7 @@ struct TimingTree {
     }
     return &entries[static_cast<size_t>(of[static_cast<size_t>(n->id)])];
   }
-  /// counters (trace): trees given path-aware rows, and fallbacks to the net's row (driver or a sink off its tree)
+  /// counters (trace): trees used (given path-aware rows), and those fallen back to the net's row (driver or a sink off its tree)
   std::atomic<size_t> used{0}, fellBack{0};
   void setLayers(const std::vector<double> &r, const std::vector<double> &c) {
     R = r;

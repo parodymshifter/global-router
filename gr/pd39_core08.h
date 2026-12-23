@@ -43,7 +43,7 @@ inline void printHotspot(size_t k, const ForcedHotspot &h, long long forced, con
   std::cerr << " (" << kind << ")\n";
 }
 
-/// Whether a net has a pin inside the rectangle and a pin outside it.
+/// Whether a net crosses the cut: it has a pin inside the rectangle and a pin outside it.
 inline bool crossesCut(const Net &n, const cut::Rect &r) {
   auto inside = [&](const Pin &p) { return p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1; };
   return std::any_of(n.pins.begin(), n.pins.end(), inside) && !std::all_of(n.pins.begin(), n.pins.end(), inside);
@@ -465,7 +465,7 @@ inline void detourTrace(const char *stage, const std::vector<RoutedNet> &nets) {
 // ---------------------------------------------------------------------------
 
 struct ReclaimSettings {
-  bool enabled = false;   ///< PD16ROUTE_RECLAIM
+  bool enabled = false;   ///< enabled by PD16ROUTE_RECLAIM
   double ratio = 1.5;     ///< PD16ROUTE_RECLAIM_RATIO: wire > ratio * pin MST
   int minExcess = 4;      ///< PD16ROUTE_RECLAIM_MIN_EXCESS: and wire - MST >= this
   double mu = 8.0;        ///< PD16ROUTE_RECLAIM_MU: keep iff saved wire > mu * added overflow
@@ -520,7 +520,7 @@ SlowCutSettings gSlowCut;
 /// round 0) to the end of the tier. Only the cost changes: escalation, the best round and every stop are judged on
 /// real demand, and the later stages build their own prices (the region stage's own over= is separate).
 struct SlowOverSettings {
-  double slack = -1; ///< < 0: off
+  double slack = -1; ///< slack; < 0: off
   long long below = LLONG_MAX;
 };
 SlowOverSettings gSlowOver;
@@ -530,7 +530,7 @@ public:
   bool on() const { return on_; }
   int startRound() const { return start_; }
   long long edges() const { return edges_; }
-  /// The round boundary: start the cut, or rebuild its zone, as the settings say. `overflow` is the real 2D overflow.
+  /// A step at the round boundary: start the cut, or rebuild its zone, as the settings say. `overflow` is the real 2D overflow.
   void step(const RoutingGrid &g, Usage &u, Prices &pr, int round, long long overflow, bool trace) {
     if (gSlowCut.tracks <= 0) {
       return;
@@ -560,7 +560,7 @@ public:
                 << (gSlowCut.full ? "full" : "price only") << ")\n";
     }
   }
-  /// The cut on a Usage rebuilt from the charges (real capacities).
+  /// Reapplies the cut to a Usage rebuilt from the charges (real capacities).
   void reapply(Usage &u) const {
     if (!on_ || !gSlowCut.full) {
       return;
@@ -595,7 +595,7 @@ private:
 
 struct ReclaimReport {
   long long candidates = 0, kept = 0;
-  long long avoided = 0; ///< pd17route: nets over the ratio skipped for being near overflow
+  long long avoided = 0; ///< pd17route: nets avoided: over the ratio skipped for being near overflow
   long long wireBefore = 0, wireAfter = 0, overflowBefore = 0, overflowAfter = 0;
   double seconds = 0;
 };

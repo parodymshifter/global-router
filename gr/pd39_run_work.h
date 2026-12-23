@@ -106,7 +106,7 @@ static inline void printFallbackPaths(const FallbackReport &fr) {
             << refineGains(fr.refineB) << ")\n";
 }
 
-/// Which path's result was kept, and why.
+/// Prints the fallback's choice: which path's result was kept, and why.
 static inline void printFallbackChoice(const FallbackReport &fr) {
   if (!fr.ranB) {
     std::cerr << "reclaim fallback: A overflow " << fr.overflowA << " wire " << fr.wireA

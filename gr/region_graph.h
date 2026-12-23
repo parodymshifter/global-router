@@ -63,7 +63,7 @@ template <class Visit> void forEachRegionEdge(const gr_io::RoutingGrid &g, const
   }
 }
 
-/// The distinct nodes of a net's pins, sorted; empty for a net that costs nothing here (all its pins on one node) and
+/// A net's terminals in the region: the distinct nodes of its pins, sorted; empty for a net that costs nothing here (all its pins on one node) and
 /// for one above 1000 pins, which ISPD 2008 exempts.
 std::vector<int> regionTerminals(const gr_io::Net &n, const Region &r, int O) {
   std::vector<int> t;

@@ -15,7 +15,7 @@
 #include <vector>
 #include "gr_io.h"
 
-// environ: declared in pd39_settings.h, which includes this file.
+// The settings' checks. environ: declared in pd39_settings.h, which includes this file.
 
 namespace settings {
 
@@ -33,7 +33,7 @@ inline const char *kindName(Kind k) {
   return "?";
 }
 
-// The table entry for a name (the part of "NAME=value" before '=' when len is given), or nullptr.
+// Finds the table entry for a name (the part of "NAME=value" before '=' when len is given), or nullptr.
 inline const Info *find(const char *name, size_t len = std::string::npos) {
   if (len == std::string::npos) {
     len = std::strlen(name);
@@ -300,7 +300,7 @@ inline std::vector<std::string> problems(char *const *envp) {
   return out;
 }
 
-// At the start of a routing run: stop on any problem, listing them all.
+// Checks the environment at the start of a routing run: stop on any problem, listing them all.
 inline void checkEnvironment(char *const *envp = environ) {
   const std::vector<std::string> p = problems(envp);
   if (p.empty()) {
@@ -376,7 +376,7 @@ inline std::vector<std::string> ignored(char *const *envp, int format) {
   return out;
 }
 
-// `pd39route --settings`: the table, with the value of every setting the environment sets.
+// Prints for `pd39route --settings`: the table, with the value of every setting the environment sets.
 inline void print(std::ostream &os, char *const *envp = environ) {
   size_t w = 0;
   for (const Info &i : kTable) {

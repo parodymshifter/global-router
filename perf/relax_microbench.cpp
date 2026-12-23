@@ -25,6 +25,7 @@
 
 namespace {
 
+/// A barrier: threads wait at it until all have arrived.
 struct Barrier {
   std::atomic<int> count{0};
   std::atomic<int> sense{0};
@@ -120,6 +121,7 @@ double timePhases(int T, int W, int H, long F, int phases) {
 
 }  // namespace
 
+/// The main program: runs both measurements.
 int main(int argc, char **argv) {
   int W = argc > 2 ? std::atoi(argv[1]) : 200, H = argc > 2 ? std::atoi(argv[2]) : 200;
   std::printf("box %d x %d (%d nodes, %.0f KB of distances)\n", W, H, W * H, W * H * 8 / 1024.0);

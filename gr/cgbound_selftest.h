@@ -221,7 +221,7 @@ struct RandomCase {
   std::vector<NetTerms> nets;
 };
 
-/// Draws an instance of nNets nets with 2 to 4 pins each; path is the temporary file its text passes through.
+/// Draws a random case: an instance of nNets nets with 2 to 4 pins each; path is the temporary file its text passes through.
 RandomCase randomCase(const char *path, int nNets, SmallRandom &rnd) {
   std::string gr = "grid 5 5 2\nvertical capacity 0 4\nhorizontal capacity 4 0\nminimum width 1 1\n"
                    "minimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\nnum net " + std::to_string(nNets) + "\n";
@@ -271,7 +271,7 @@ void testRandomTight() {
   check(tight, "and with every net exact the bound reaches the fractional optimum at convergence");
 }
 
-// Part 224: the same instances with smoothed pricing and column aging -- still a valid bound, still tight at
+// Part 224: the same instances with smoothed (stabilized) pricing and column aging -- still a valid bound, still tight at
 // convergence, and the same optimum as plain column generation.
 void testStabilized() {
   SmallRandom rnd{11};
@@ -357,7 +357,7 @@ void testRounding() {
         "two nets on one track: repair moves one over the top (4 -> 0, one move, a 4-edge detour)");
 }
 
-// The next pseudo-random number in 0 .. m - 1 (a linear congruential generator, seed advanced in place).
+// The next pseudo-random number below m, from 0 (a linear congruential generator, seed advanced in place).
 int lcgBelow(unsigned &seed, int m) {
   seed = seed * 1103515245u + 12345u;
   return static_cast<int>((seed >> 16) % static_cast<unsigned>(m));
@@ -429,7 +429,7 @@ double bruteChoice(const Graph &G, const std::vector<NetTerms> &nets, const Tree
   return brute;
 }
 
-// Part 233: the exact choice equals brute force over the same candidates, and never ends above its start.
+// Part 233: the exact (MIP) choice equals brute force over the same candidates, and never ends above its start.
 void testMip() {
   unsigned seed = 7;
   bool exact = true, noWorse = true, chose = false;

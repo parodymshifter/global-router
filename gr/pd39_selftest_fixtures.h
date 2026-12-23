@@ -3,7 +3,7 @@
 // standalone header.
 #pragma once
 
-/// A 16 x 5 chip, one track per edge: nets A and D on row 1, nets B and C sharing row 3 (pd17route's fixture).
+/// The detour fixture's .gr text: a 16 x 5 chip, one track per edge: nets A and D on row 1, nets B and C sharing row 3 (pd17route's fixture).
 const char *const kDetourGr = "grid 16 5 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
                               "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                               "num net 4\n"
@@ -51,7 +51,7 @@ struct FallbackSettings {
   ReclaimSettings rs;
   RegionSettings region;
   RefineSettings refine;
-  /// Region box at expand 0: it stays on row 3, so path A's region stage leaves A's and D's detours alone.
+  /// Fallback settings with the region box at expand 0: it stays on row 3, so path A's region stage leaves A's and D's detours alone.
   FallbackSettings() {
     rs.ratio = 1.2;
     rs.minExcess = 2;
@@ -105,7 +105,7 @@ template <class Edges, class Ends> TreeCheck checkTree(size_t n, const Edges &ed
   return out;
 }
 
-/// The tile edges every net's segments cover, added up over the nets.
+/// The total span: the tile edges every net's segments cover, added up over the nets.
 inline long long totalSpan(const RunReport &rep) {
   long long total = 0;
   for (const RoutedNet &rn : rep.nets) {

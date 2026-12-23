@@ -20,11 +20,11 @@ struct Rect {
 };
 
 struct Result {
-  std::vector<Rect> best;      ///< positive bounds, largest first
-  long long packed = 0;        ///< greedy sum over rectangles with disjoint boundaries
+  std::vector<Rect> best;      ///< the best rectangles: positive bounds, largest first
+  long long packed = 0;        ///< packed bound: greedy sum over rectangles with disjoint boundaries
   std::vector<Rect> packedSet;
   long long rects = 0;
-  std::vector<Rect> tightest; ///< highest demand / capacity, whatever the bound (how close a cut comes)
+  std::vector<Rect> tightest; ///< the tightest cuts: highest demand / capacity, whatever the bound (how close a cut comes)
 };
 
 inline long long hCap2(const gr_io::RoutingGrid &g, int x, int y) {
@@ -71,7 +71,7 @@ struct NetInfo {
 
 struct RegionNets {
   std::vector<NetInfo> info;
-  std::vector<std::vector<int>> tileNets; ///< [(y - ry0) * W + (x - rx0)] -> ids into info
+  std::vector<std::vector<int>> tileNets; ///< [(y - ry0) * W + (x - rx0)] -> the tile's nets, as ids into info
   int W, H;
 };
 
@@ -112,7 +112,7 @@ inline RegionNets collectRegionNets(const gr_io::Design &d, int rx0, int ry0, in
   return rn;
 }
 
-// Fills r's crossing-net count, demand, boundary capacity and bound. stamp / stampId mark nets already counted.
+// Measures rectangle r: fills its crossing-net count, demand, boundary capacity and bound. stamp / stampId mark nets already counted.
 inline void measureRect(const gr_io::RoutingGrid &g, const RegionNets &rn, int rx0, int ry0, std::vector<int> &stamp,
                         int stampId, Rect &r) {
   for (int y = r.y0; y <= r.y1; ++y) {
@@ -154,7 +154,7 @@ inline void packDisjoint(const gr_io::RoutingGrid &g, const std::vector<Rect> &a
   }
 }
 
-// Remembers r among the rectangles with the highest demand to capacity (trimmed to the best 5 whenever 64 pile up).
+// Keeps r among the rectangles with the highest demand to capacity (trimmed to the best 5 whenever 64 pile up).
 inline void keepTightest(Result &res, const Rect &r) {
   if (r.capacity <= 0) {
     return;

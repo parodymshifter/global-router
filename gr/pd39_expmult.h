@@ -10,8 +10,8 @@ struct ExpMult {
   double start = 0.1;
 };
 
-constexpr double kExpMultFloor = 1e-4;  // a price never decays to 0, from which no factor could raise it
-constexpr double kExpMultCeil = 1e4;    // nor grows without bound on an edge no net can leave
+constexpr double kExpMultFloor = 1e-4;  // the floor: a price never decays to 0, from which no factor could raise it
+constexpr double kExpMultCeil = 1e4;    // the ceiling: nor grows without bound on an edge no net can leave
 constexpr double kExpMultMaxPower = 30; // bounds one step, so a huge excess cannot overflow exp()
 
 /// One multiplicative step of every price toward its edge's present usage.
@@ -23,7 +23,7 @@ inline void advanceExpMultiplier(std::vector<double> &lam, const std::vector<int
   }
 }
 
-/// Reads "rho" or "rho,start"; false on anything else, a negative rate or a start price that is not positive.
+/// Parses the exponential multiplier setting: reads "rho" or "rho,start"; false on anything else, a negative rate or a start price that is not positive.
 inline bool parseExpMult(const char *text, ExpMult &out) {
   char *end = nullptr;
   ExpMult read;

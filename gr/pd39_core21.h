@@ -326,7 +326,7 @@ void negotiateLayerRounds(LayerNegotiation &n, int patience, const HistKnobs &vi
   negotiateViaAssignmentPart13(n.nets, rep, n.ru, n.rvu, n.charges, n.usesTreeDP, stageObjective, keepBest, bestCharges, bestSegs, runPattern3D, finalOverflow);
 }
 
-/// Places every net's 2D route on the layers: round 0, then up to maxRounds rounds and the 3D pattern passes.
+/// Negotiates the via assignment: places every net's 2D route on the layers: round 0, then up to maxRounds rounds and the 3D pattern passes.
 inline ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<RoutedNet> &nets,
                                              int maxRounds = 60, int patience = 20,
                                              double viaWeight = 1.0,
@@ -388,7 +388,7 @@ inline void writeSolution(const std::string &path, const RoutingGrid &g,
 /// that need what the Design cannot hold. Null on the 2008 path.
 struct G24Input {
   g24::Resources res;
-  /// In memory (self tests), or -- pd35route, Part 111 -- empty, with the
+  /// The nets, in memory (self tests), or -- pd35route, Part 111 -- empty, with the
   /// netlist streamed from netPath: once into the Design, once more when the
   /// solution is written. `align` re-applies the access-point choice then.
   std::vector<g24::Net> nets;

@@ -88,7 +88,7 @@ struct Report {
     long long over = 0;
   };
   std::vector<LayerDetail> layers;
-  std::vector<std::string> problems; ///< first few structural messages
+  std::vector<std::string> problems; ///< problems found: first few structural messages
   bool legal() const { return opens == 0 && missing == 0 && structural == 0; }
 };
 
@@ -132,7 +132,7 @@ public:
   /// After score(): the per-GCell grid described in the file header.
   struct Grid {
     int nx = 0, ny = 0;
-    std::vector<float> ratio;   ///< row-major, y * nx + x
+    std::vector<float> ratio;   ///< ratio per GCell, row-major, y * nx + x
     std::vector<uint8_t> cls;
   };
   Grid congestionGrid(int maxSide, bool mean = false) const {
@@ -208,11 +208,11 @@ private:
     std::unordered_map<std::string, int> byName;
     std::vector<char> seen;
     std::vector<long long> viasPerLayer;
-    int cur = -1; ///< net index, -1 outside a net
+    int cur = -1; ///< the current net's index, -1 outside a net
     bool inBody = false, skipping = false, bad = false;
-    std::vector<std::array<int, 3>> viaLoc; ///< x, y, z (lower layer)
+    std::vector<std::array<int, 3>> viaLoc; ///< via locations: x, y, z (lower layer)
 
-    /** Indexes the nets by name for a solution over `nLayers` layers. */
+    /** Starts a scan: indexes the nets by name for a solution over `nLayers` layers. */
     Scan(const std::vector<Net> &nets, int nLayers) : seen(nets.size(), 0), viasPerLayer(nLayers, 0) {
       for (size_t i = 0; i < nets.size(); ++i) {
         byName[nets[i].name] = static_cast<int>(i);
@@ -468,7 +468,7 @@ private:
     }
   }
 
-  // Flood fill over this net's covered GCells from pin 0's access points;
+  // Whether the net is connected: flood fill over this net's covered GCells from pin 0's access points;
   // every other pin must have a reached access point. Marks with net +
   // nNets as the evaluator does, so the next net's flags are unaffected.
   bool connected(const Net &n, int net, int nNets) {
@@ -581,7 +581,7 @@ static void check(bool c, const std::string &what) {
   }
 }
 
-// 3 layers (M1 unroutable, M2 horizontal, M3 vertical), 4 x 3 GCells,
+// The self-test's .cap text (kCap): 3 layers (M1 unroutable, M2 horizontal, M3 vertical), 4 x 3 GCells,
 // pitches x 5 6 7, y 8 9; unit length cost 1, via cost 4, overflow costs
 // 10 20 30. M2 capacities: row 0 all 1, row 1 all 2, row 2 "0 1 1 1"; M3
 // all 1.
@@ -592,7 +592,7 @@ const char *kCap = "3 4 3\n1 4 10 20 30\n5 6 7\n8 9\n"
 // netA: pins at M1 (0,0) and M1 (3,0) or (3,1). netB: M1 (1,1) and M1 (1,2).
 const char *kNet = "netA\n(\n[(0, 0, 0)]\n[(0, 3, 0), (0, 3, 1)]\n)\n"
                    "netB\n(\n[(0, 1, 1)]\n[(0, 1, 2)]\n)\n";
-// netA: up to M2 at (0,0), along row 0 to x 3, down to M1. netB: up to M3
+// The self-test's solution text (kSol): netA: up to M2 at (0,0), along row 0 to x 3, down to M1. netB: up to M3
 // at (1,1) (two via layers), up column 1 to y 2, down to M1.
 const char *kSol = "netA\n(\n0 0 0 0 0 1\n0 0 1 3 0 1\n3 0 0 3 0 1\n)\n"
                    "netB\n(\n1 1 0 1 1 2\n1 1 2 1 2 2\n1 2 0 1 2 2\n)\n";
@@ -789,6 +789,7 @@ int run() {
 
 } // namespace selftest
 
+/// The main program: verifies one solution, or runs the self-test.
 int main(int argc, char **argv) {
   if (argc == 2 && std::string(argv[1]) == "--selftest") {
     return selftest::run();

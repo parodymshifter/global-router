@@ -159,7 +159,7 @@ inline WlReport wlRecover2D(const Design &d, std::vector<RoutedNet> &nets, const
 // ---------------------------------------------------------------------------
 
 struct RebuildSettings {
-  bool enabled = true; ///< PD8ROUTE_REBUILD
+  bool enabled = true; ///< enabled by PD8ROUTE_REBUILD
   int margin = 16;     ///< PD8ROUTE_REBUILD_MARGIN: tiles around the pins' bbox (adaptec1: 8 -> 5991122, 16 -> 5958029)
   int maxPins = 32;    ///< PD8ROUTE_REBUILD_MAX_PINS: larger nets are left alone (cost)
 };
@@ -399,7 +399,7 @@ inline bool loadLaFirst(const std::string &path, size_t nNets, std::vector<int32
   }
   return true;
 }
-// `order` holds positions, ids[position] the net's id. Listed nets move to the front by rank, the rest keep their
+// Applies the first-nets list to layer assignment (LA). `order` holds positions, ids[position] the net's id. Listed nets move to the front by rank, the rest keep their
 // order. Returns how many moved to the front.
 inline size_t laApplyFirst(std::vector<size_t> &order, const std::vector<long long> &ids, const std::vector<int32_t> &rank) {
   auto rankOf = [&](size_t i) {
@@ -428,9 +428,9 @@ inline size_t laApplyFirst(std::vector<size_t> &order, const std::vector<long lo
 /// only if score (over every GCell either version touches) + wirelength +
 /// vias is lower -- the exact change in the total.
 struct Pattern3DSettings {
-  int passes = 0; ///< PD35ROUTE_PATTERN3D
+  int passes = 0; ///< passes, PD35ROUTE_PATTERN3D
   bool trace = false;
-  /// The ISPD 2008 cost (set on the .gr path): a wire GCell costs 1, plus
+  /// The mode for the ISPD 2008 cost (set on the .gr path): a wire GCell costs 1, plus
   /// kLaOverflowPenalty per unit it pushes over capacity; a via 1 per layer
   /// crossed; no via demand. A reroute is kept only if kLaOverflowPenalty x
   /// (overflow over the touched edges) + tiles + vias falls -- overflow
@@ -458,7 +458,7 @@ struct Pattern3DStats {
 struct Pattern3DMemo {
   int pass = 0;
   std::vector<int64_t> cellStamp, lastExam;
-  CommutingDagPlan plan; ///< PD38ROUTE_P3D_REUSE: the first pass's graph
+  CommutingDagPlan plan; ///< the plan kept by PD38ROUTE_P3D_REUSE: the first pass's graph
 };
 bool gP3dSkip = false;
 bool gP3dReuse = false; // PD38ROUTE_P3D_REUSE
@@ -468,7 +468,7 @@ bool gP3dSkipTestAll = false;    // self-test control: skip every net after the 
 namespace p3d {
 
 struct Alt {
-  std::vector<Point> corners; ///< u, bends..., v
+  std::vector<Point> corners; ///< corners: u, bends..., v
 };
 
 inline long long key2(int x, int y) { return (static_cast<long long>(y) << 32) | static_cast<unsigned>(x); }
@@ -570,8 +570,8 @@ using DumpClock = std::chrono::steady_clock; // Part 264 (trace only)
 struct Pattern3DNetScratch {
   std::vector<std::tuple<int, int, int>> unit;
   std::vector<long long> nodeKey;
-  std::vector<int> la, lb;                 ///< links, in link order
-  std::vector<int> adjStart, adjFill, adj; ///< CSR, neighbours in link order
+  std::vector<int> la, lb;                 ///< la and lb, the two ends of the links, in link order
+  std::vector<int> adjStart, adjFill, adj; ///< adjacency in CSR form, neighbours in link order
   std::vector<int> parent, bfs, kidStart, kidFill, kid, nkids, keyIdx, keyNode, pinLo, pinHi;
   std::vector<char> dead;
   std::vector<long long> keys;

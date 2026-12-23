@@ -574,7 +574,7 @@ struct RefineSettings {
   int plateau = 0;            ///< pd12route: PD12ROUTE_REFINE_PLATEAU (0 = off)
   double plateauGain = 0.01;  ///< pd12route: PD12ROUTE_PLATEAU_GAIN / 100
   long long plateauMin = 0;   ///< pd12route: PD12ROUTE_PLATEAU_MIN
-  int boxCap = 0;             ///< pd13route: PD13ROUTE_*_BOX_CAP (0 = uncapped)
+  int boxCap = 0;             ///< pd13route: the box margin's cap, PD13ROUTE_*_BOX_CAP; 0: none
   /// Part 147: PD39ROUTE_REFINE_ANNEAL=T0,alpha (T0 0 = off): with the revert rule, a worse reroute is kept with
   /// probability exp(-added local overflow / T), T = T0 x alpha^iteration; the best state is still what is kept.
   double annealT0 = 0;
@@ -619,7 +619,7 @@ inline bool parseRefineOrder(const char *order, const char *seed, RefineSettings
   return true;
 }
 
-// PD4ROUTE_REFINE (0|1), _ITERS (>= 0), _BOX_INIT (>= 1), _BOX_INC (>= 0),
+// Parses the refine settings: PD4ROUTE_REFINE (0|1), _ITERS (>= 0), _BOX_INIT (>= 1), _BOX_INC (>= 0),
 // _ACCEPT (keep|revert). Unset = NTHU's values above. Fails loudly.
 inline bool parseRefineSettings(const char *enabled, const char *iters, const char *boxInit,
                          const char *boxInc, const char *accept, RefineSettings &out,

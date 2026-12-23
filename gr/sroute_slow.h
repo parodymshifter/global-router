@@ -78,7 +78,7 @@ class BoundedSearch {
   std::priority_queue<QueueEntry, std::vector<QueueEntry>, QueueCmp> pq;
 };
 
-// Puts the start node (at p1Layer, or on every layer when it is negative) in the queue at distance 0.
+// Seeds the search: puts the start node (at p1Layer, or on every layer when it is negative) in the queue at distance 0.
 inline void BoundedSearch::seed(Point p1, int p1Layer) {
   if (p1Layer >= 0) {
     int i = region.idx(p1.x, p1.y, p1Layer);
@@ -93,7 +93,7 @@ inline void BoundedSearch::seed(Point p1, int p1Layer) {
   }
 }
 
-// Offers node (nx, ny, nl) distance d + w through node `from`.
+// Relaxes an edge: offers node (nx, ny, nl) distance d + w through node `from`.
 inline void BoundedSearch::relax(int from, double d, int nx, int ny, int nl, double w) {
   int ni = region.idx(nx, ny, nl);
   if (d + w < region.distAt(ni)) {
