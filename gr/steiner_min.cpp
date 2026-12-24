@@ -103,6 +103,45 @@ static vector<P> hanan(const vector<P> &p) {
   return h;
 }
 
+const long kFar = 1L << 60; ///< a length no tree reaches (far)
+
+/// The distances between every two of the points, row by row.
+static vector<long> distances(const vector<P> &v) {
+  int n = (int)v.size();
+  vector<long> dist((size_t)n * n);
+  for (int a = 0; a < n; a++) {
+    for (int b = 0; b < n; b++) {
+      dist[(size_t)a * n + b] = md(v[a], v[b]);
+    }
+  }
+  return dist;
+}
+
+/// Fills subset S's row of dp: the best split of S in two at each point, then a walk from point to point.
+static void solve_subset(size_t S, int n, const vector<long> &dist, vector<long> &dp, vector<long> &tmp) {
+  long *row = &dp[S * n];
+  size_t low = S & (~S + 1);
+  for (size_t A = (S - 1) & S; A; A = (A - 1) & S) {
+    if (!(A & low)) {
+      continue; // each split once
+    }
+    const long *ra = &dp[A * n], *rb = &dp[(S ^ A) * n];
+    for (int a = 0; a < n; a++) {
+      row[a] = min(row[a], ra[a] + rb[a]);
+    }
+  }
+  for (int b = 0; b < n; b++) {
+    long best = row[b];
+    for (int a = 0; a < n; a++) {
+      best = min(best, row[a] + dist[(size_t)a * n + b]);
+    }
+    tmp[b] = best;
+  }
+  for (int b = 0; b < n; b++) {
+    row[b] = tmp[b];
+  }
+}
+
 // The exact length: Dreyfus-Wagner on the metric closure of the Hanan grid. Terminal k-1 is the root; dp over subsets of the others.
 static long exact(const vector<P> &t) {
   int k = (int)t.size();
@@ -114,52 +153,55 @@ static long exact(const vector<P> &t) {
   }
   vector<P> v = hanan(t);
   int n = (int)v.size(), m = k - 1;
-  vector<long> dist((size_t)n * n);
-  for (int a = 0; a < n; a++) {
-    for (int b = 0; b < n; b++) {
-      dist[(size_t)a * n + b] = md(v[a], v[b]);
-    }
-  }
+  const vector<long> dist = distances(v);
   size_t full = ((size_t)1 << m) - 1;
-  const long INF = 1L << 60;
-  vector<long> dp((full + 1) * n, INF);
-  vector<long> tmp(n);
+  vector<long> dp((full + 1) * n, kFar), tmp(n);
   for (int i = 0; i < m; i++) {
     for (int a = 0; a < n; a++) {
       dp[((size_t)1 << i) * n + a] = md(t[i], v[a]);
     }
   }
   for (size_t S = 1; S <= full; S++) {
-    if ((S & (S - 1)) == 0) {
-      continue;
-    }
-    long *row = &dp[S * n];
-    size_t low = S & (~S + 1);
-    for (size_t A = (S - 1) & S; A; A = (A - 1) & S) {
-      if (!(A & low)) {
-        continue; // each split once
-      }
-      const long *ra = &dp[A * n], *rb = &dp[(S ^ A) * n];
-      for (int a = 0; a < n; a++) {
-        row[a] = min(row[a], ra[a] + rb[a]);
-      }
-    }
-    for (int b = 0; b < n; b++) {
-      long best = row[b];
-      for (int a = 0; a < n; a++) {
-        best = min(best, row[a] + dist[(size_t)a * n + b]);
-      }
-      tmp[b] = best;
-    }
-    for (int b = 0; b < n; b++) {
-      row[b] = tmp[b];
+    if ((S & (S - 1)) != 0) {
+      solve_subset(S, n, dist, dp, tmp);
     }
   }
-  long ans = INF;
+  long ans = kFar;
   for (int a = 0; a < n; a++) {
     ans = min(ans, dp[full * n + a] + md(v[a], t[k - 1]));
   }
   return ans;
+}
+
+/// The candidate that shortens the MST of cur most (the first of equals), its length in best; -1 if none does.
+static int best_candidate(vector<P> &cur, const vector<P> &cand, long &best) {
+  int gi = -1;
+  for (size_t c = 0; c < cand.size(); c++) {
+    if (find(cur.begin(), cur.end(), cand[c]) != cur.end()) {
+      continue;
+    }
+    cur.push_back(cand[c]);
+    long L = mst(cur);
+    cur.pop_back();
+    if (L < best) {
+      best = L, gi = (int)c;
+    }
+  }
+  return gi;
+}
+
+/// Prunes the Steiner points (from index `first` on) whose removal does not lengthen the MST.
+static void prune_points(vector<P> &cur, size_t first, long &best) {
+  for (size_t s = first; s < cur.size();) {
+    vector<P> w = cur;
+    w.erase(w.begin() + s);
+    long L = mst(w);
+    if (L <= best) {
+      cur = w, best = L;
+    } else {
+      s++;
+    }
+  }
 }
 
 // Iterated 1-Steiner: add the Hanan point that lowers the MST most, while one does; drop Steiner points whose MST
@@ -169,35 +211,12 @@ static long one_steiner(const vector<P> &t) {
   vector<P> cand = hanan(t);
   long best = mst(cur);
   for (;;) {
-    long gbest = best;
-    int gi = -1;
-    for (size_t c = 0; c < cand.size(); c++) {
-      if (find(cur.begin(), cur.end(), cand[c]) != cur.end()) {
-        continue;
-      }
-      cur.push_back(cand[c]);
-      long L = mst(cur);
-      cur.pop_back();
-      if (L < gbest) {
-        gbest = L, gi = (int)c;
-      }
-    }
+    int gi = best_candidate(cur, cand, best);
     if (gi < 0) {
       break;
     }
     cur.push_back(cand[gi]);
-    best = gbest;
-    // prune Steiner points (indices >= t.size()) whose removal does not lengthen the MST
-    for (size_t s = t.size(); s < cur.size();) {
-      vector<P> w = cur;
-      w.erase(w.begin() + s);
-      long L = mst(w);
-      if (L <= best) {
-        cur = w, best = L;
-      } else {
-        s++;
-      }
-    }
+    prune_points(cur, t.size(), best);
   }
   return best;
 }
@@ -274,32 +293,59 @@ static long mst_with(const vector<P> &p, const vector<E> &e, const P &c) {
   return tot;
 }
 
-static long batched(const vector<P> &t) {
-  vector<P> cur = t;
-  vector<P> cand = hanan(t);
-  vector<E> e = mst_edges(cur);
+/// The total length of the edges.
+static long total_length(const vector<E> &e) {
   long L = 0;
   for (auto &x : e) {
     L += x.w;
   }
+  return L;
+}
+
+/// The candidates that shorten the MST on their own, as (-gain, index), the largest gain first.
+static vector<pair<long, int>> gains(const vector<P> &cur, const vector<E> &e, const vector<P> &cand, long L) {
+  vector<pair<long, int>> g;
+  vector<P> sorted_cur = cur;
+  sort(sorted_cur.begin(), sorted_cur.end());
+  for (size_t c = 0; c < cand.size(); c++) {
+    if (binary_search(sorted_cur.begin(), sorted_cur.end(), cand[c])) {
+      continue;
+    }
+    long gain = L - mst_with(cur, e, cand[c]);
+    if (gain > 0) {
+      g.push_back(make_pair(-gain, (int)c));
+    }
+  }
+  sort(g.begin(), g.end());
+  return g;
+}
+
+/// Drops one Steiner point (index `first` or later, the last such) of degree 2 or less; whether there was one.
+static bool drop_low_degree(vector<P> &cur, const vector<E> &e, size_t first) {
+  vector<int> deg(cur.size(), 0);
+  for (auto &x : e) {
+    deg[x.a]++, deg[x.b]++;
+  }
+  for (size_t s = cur.size(); s-- > first;) {
+    if (deg[s] <= 2) {
+      cur.erase(cur.begin() + s);
+      return true;
+    }
+  }
+  return false;
+}
+
+static long batched(const vector<P> &t) {
+  vector<P> cur = t;
+  vector<P> cand = hanan(t);
+  vector<E> e = mst_edges(cur);
+  long L = total_length(e);
   for (;;) {
     long start = L;
-    vector<pair<long, int>> g;
-    vector<P> sorted_cur = cur;
-    sort(sorted_cur.begin(), sorted_cur.end());
-    for (size_t c = 0; c < cand.size(); c++) {
-      if (binary_search(sorted_cur.begin(), sorted_cur.end(), cand[c])) {
-        continue;
-      }
-      long gain = L - mst_with(cur, e, cand[c]);
-      if (gain > 0) {
-        g.push_back(make_pair(-gain, (int)c));
-      }
-    }
+    const vector<pair<long, int>> g = gains(cur, e, cand, L);
     if (g.empty()) {
       break;
     }
-    sort(g.begin(), g.end());
     for (auto &x : g) {
       long nl = mst_with(cur, e, cand[x.second]);
       if (nl < L) {
@@ -309,26 +355,9 @@ static long batched(const vector<P> &t) {
       }
     }
     // drop Steiner points of degree <= 2: in L1, d(a, b) <= d(a, s) + d(s, b), so this never lengthens the tree
-    for (bool again = true; again;) {
-      again = false;
-      vector<int> deg(cur.size(), 0);
-      for (auto &x : e) {
-        deg[x.a]++, deg[x.b]++;
-      }
-      for (size_t s = cur.size(); s-- > t.size();) {
-        if (deg[s] <= 2) {
-          cur.erase(cur.begin() + s);
-          again = true;
-          break;
-        }
-      }
-      if (again) {
-        e = mst_edges(cur);
-        L = 0;
-        for (auto &x : e) {
-          L += x.w;
-        }
-      }
+    while (drop_low_degree(cur, e, t.size())) {
+      e = mst_edges(cur);
+      L = total_length(e);
     }
     if (L >= start) {
       break;
@@ -487,55 +516,65 @@ static int countArg(const char *option, const char *text) {
   return (int)v;
 }
 
+/// The largest nets each method is used for.
+struct Limits {
+  int exact_max = 10, heur_max = 30, batch_max = 400; ///< exact, iterated 1-Steiner (heur) and batched
+};
+
+/// Measures one net's line and prints its result; an empty line gives nothing.
+static void measure_line(const string &line, const Limits &lim) {
+  istringstream is(line);
+  string id;
+  if (!(is >> id)) {
+    return;
+  }
+  vector<P> p;
+  long x, y;
+  while (is >> x >> y) {
+    p.push_back(P(x, y));
+  }
+  p = dedup(p);
+  int k = (int)p.size();
+  long h = hpwl(p), m = mst(p), s;
+  char how;
+  if (k <= 1) {
+    s = 0, how = 'T';
+  } else if (k <= lim.exact_max) {
+    s = exact(p), how = 'E';
+  } else if (k <= lim.heur_max) {
+    s = one_steiner(p), how = 'H';
+  } else if (k <= lim.batch_max) {
+    s = batched(p), how = 'B';
+  } else {
+    s = -1, how = 'N';
+  }
+  printf("%s %d %ld %ld %ld %c\n", id.c_str(), k, h, m, s, how);
+}
+
 int main(int argc, char **argv) {
-  int exact_max = 10, heur_max = 30, batch_max = 400;
+  Limits lim;
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "--selftest")) {
       return selftest();
     }
     if (!strcmp(argv[i], "--exact-max") && i + 1 < argc) {
-      exact_max = countArg("--exact-max", argv[++i]);
+      lim.exact_max = countArg("--exact-max", argv[++i]);
     } else if (!strcmp(argv[i], "--heur-max") && i + 1 < argc) {
-      heur_max = countArg("--heur-max", argv[++i]);
+      lim.heur_max = countArg("--heur-max", argv[++i]);
     } else if (!strcmp(argv[i], "--batch-max") && i + 1 < argc) {
-      batch_max = countArg("--batch-max", argv[++i]);
+      lim.batch_max = countArg("--batch-max", argv[++i]);
     } else {
       fprintf(stderr, "usage: steiner_min [--exact-max K] [--heur-max K] [--batch-max K] < nets | --selftest\n");
       return 2;
     }
   }
-  if (exact_max > 16) {
+  if (lim.exact_max > 16) {
     fprintf(stderr, "--exact-max above 16 needs too much memory\n");
     return 2;
   }
   string line;
   while (getline(cin, line)) {
-    istringstream is(line);
-    string id;
-    if (!(is >> id)) {
-      continue;
-    }
-    vector<P> p;
-    long x, y;
-    while (is >> x >> y) {
-      p.push_back(P(x, y));
-    }
-    p = dedup(p);
-    int k = (int)p.size();
-    long h = hpwl(p), m = mst(p), s;
-    char how;
-    if (k <= 1) {
-      s = 0, how = 'T';
-    } else if (k <= exact_max) {
-      s = exact(p), how = 'E';
-    } else if (k <= heur_max) {
-      s = one_steiner(p), how = 'H';
-    } else if (k <= batch_max) {
-      s = batched(p), how = 'B';
-    } else {
-      s = -1, how = 'N';
-    }
-    printf("%s %d %ld %ld %ld %c\n", id.c_str(), k, h, m, s, how);
+    measure_line(line, lim);
   }
   return 0;
 }

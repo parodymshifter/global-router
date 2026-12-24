@@ -138,6 +138,20 @@ RadialPower radialPower(const std::vector<std::complex<double>> &a, int nxp, int
 }
 
 /** Fills the spectrum summary (mean wavelength, large and small shares, slope) from the radial power. */
+/// The slope of a line fitted to the log of the mean power against the log of k, for k from 2 to n / 4.
+inline double logSlope(const RadialPower &rp, int n) {
+  const std::vector<double> &pk = rp.pk;
+  double sx = 0, sy = 0, sxx = 0, sxy = 0;
+  int m = 0;
+  for (int k = 2; k <= n / 4; ++k) {
+    if (rp.nk[k] > 0 && pk[k] > 0) {
+      const double lx = std::log(double(k)), ly = std::log(pk[k] / rp.nk[k]);
+      sx += lx, sy += ly, sxx += lx * lx, sxy += lx * ly, ++m;
+    }
+  }
+  return m >= 2 && m * sxx - sx * sx > 0 ? (m * sxy - sx * sy) / (m * sxx - sx * sx) : 0;
+}
+
 void summarizeSpectrum(const RadialPower &rp, int n, int s, int nx, int ny, Spectrum &sp) {
   const std::vector<double> &pk = rp.pk;
   double tot = 0, mom = 0, large = 0, small = 0;
@@ -161,15 +175,7 @@ void summarizeSpectrum(const RadialPower &rp, int n, int s, int nx, int ny, Spec
   sp.large = large / tot;
   sp.smallOk = double(n) * s / 8 < n / 2.0; // some k <= N/2 has a wavelength under 8 GCells
   sp.small = sp.smallOk ? small / tot : 0;
-  double sx = 0, sy = 0, sxx = 0, sxy = 0;
-  int m = 0;
-  for (int k = 2; k <= n / 4; ++k) {
-    if (rp.nk[k] > 0 && pk[k] > 0) {
-      const double lx = std::log(double(k)), ly = std::log(pk[k] / rp.nk[k]);
-      sx += lx, sy += ly, sxx += lx * lx, sxy += lx * ly, ++m;
-    }
-  }
-  sp.slope = m >= 2 && m * sxx - sx * sx > 0 ? (m * sxy - sx * sy) / (m * sxx - sx * sx) : 0;
+  sp.slope = logSlope(rp, n);
 }
 
 Spectrum spectrumOf(const std::vector<double> &field, int nx, int ny) {

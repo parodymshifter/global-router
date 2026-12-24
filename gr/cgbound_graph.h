@@ -139,6 +139,25 @@ long netOfHeader(const char *buf, const std::unordered_map<std::string, size_t> 
   return it == byName.end() ? -1 : static_cast<long>(it->second);
 }
 
+/// Adds a wire line's edges that lie in the region graph.
+void addLineEdges(const char *line, const RoutingGrid &g, const Graph &G, std::vector<int> &edges) {
+  wireLineEdges(line, g, [&](int dir, int x, int y) {
+    auto it = G.gridEdge.find(Graph::key(x, y, dir));
+    if (it != G.gridEdge.end()) {
+      edges.push_back(it->second);
+    }
+  });
+}
+
+/// Each net's index, by its name.
+std::unordered_map<std::string, size_t> indexByName(const std::vector<NetTerms> &nets) {
+  std::unordered_map<std::string, size_t> byName;
+  for (size_t k = 0; k < nets.size(); ++k) {
+    byName[nets[k].name] = k;
+  }
+  return byName;
+}
+
 // --seed: a route file's nets projected onto the region graph (their wire edges with at least one end in the
 // region; vias and outside wire dropped), one starting column per net -- a real routing projects to a connected
 // subgraph holding the net's nodes, so each is a valid column and the master starts at that routing's overflow
@@ -146,10 +165,7 @@ long netOfHeader(const char *buf, const std::unordered_map<std::string, size_t> 
 // Returns per net (index into nets) its edges; nets the file lacks get none. A .gz file is read through gzip -dc.
 std::vector<std::vector<int>> readSeed(const std::string &path, const RoutingGrid &g, const Graph &G,
                                        const std::vector<NetTerms> &nets, size_t &found) {
-  std::unordered_map<std::string, size_t> byName;
-  for (size_t k = 0; k < nets.size(); ++k) {
-    byName[nets[k].name] = k;
-  }
+  const std::unordered_map<std::string, size_t> byName = indexByName(nets);
   std::vector<std::vector<int>> out(nets.size());
   bool gz;
   FILE *f = openRouteFile(path, gz);
@@ -163,12 +179,7 @@ std::vector<std::vector<int>> readSeed(const std::string &path, const RoutingGri
     }
     if (buf[0] == '(') {
       if (cur >= 0) {
-        wireLineEdges(buf, g, [&](int dir, int x, int y) {
-          auto it = G.gridEdge.find(Graph::key(x, y, dir));
-          if (it != G.gridEdge.end()) {
-            out[cur].push_back(it->second);
-          }
-        });
+        addLineEdges(buf, g, G, out[cur]);
       }
       continue;
     }
@@ -263,6 +274,8 @@ class FixedReader {
   bool inside(int x, int y) const { return x >= r_.x0 && x <= r_.x1 && y >= r_.y0 && y <= r_.y1; }
   void finish();
   void splitWire(OutsidePieces &op, std::vector<int> &reg) const;
+  /// Finds the net's crossings of the region's border.
+  void findCrossings(const std::vector<int> &reg, OutsidePieces &op, std::unordered_map<int, int> &comp, NetTerms &nt);
   void addNet(const Net &net, const std::vector<int> &reg, OutsidePieces &op);
   std::vector<int> terminalsOf(const Net &net, OutsidePieces &op, const std::unordered_map<int, int> &comp) const;
 
@@ -338,12 +351,9 @@ std::vector<int> FixedReader::terminalsOf(const Net &net, OutsidePieces &op,
   return t;
 }
 
-// Adds the net as a free net with its outside pieces, or -- with fewer than two terminals -- as background load.
-void FixedReader::addNet(const Net &net, const std::vector<int> &reg, OutsidePieces &op) {
-  NetTerms nt;
-  nt.name = net.name;
-  nt.demand = static_cast<double>(net.minWidth + sp_);
-  std::unordered_map<int, int> comp; // union-find root -> outside node index
+/// Finds where the net crosses the region's border: each border edge with the outside piece it leads to (comp numbers them).
+void FixedReader::findCrossings(const std::vector<int> &reg, OutsidePieces &op, std::unordered_map<int, int> &comp,
+                                NetTerms &nt) {
   for (int e : reg) {
     if (G_.edges[e].a != O_ && G_.edges[e].b != O_) {
       continue;
@@ -357,6 +367,15 @@ void FixedReader::addNet(const Net &net, const std::vector<int> &reg, OutsidePie
     int c = comp.emplace(op.root(op.id(ox, oy)), static_cast<int>(comp.size())).first->second;
     nt.cross.push_back({e, c});
   }
+}
+
+// Adds the net as a free net with its outside pieces, or -- with fewer than two terminals -- as background load.
+void FixedReader::addNet(const Net &net, const std::vector<int> &reg, OutsidePieces &op) {
+  NetTerms nt;
+  nt.name = net.name;
+  nt.demand = static_cast<double>(net.minWidth + sp_);
+  std::unordered_map<int, int> comp; // union-find root -> outside node index
+  findCrossings(reg, op, comp, nt);
   nt.nComp = static_cast<int>(comp.size());
   std::vector<int> t = terminalsOf(net, op, comp);
   if (t.size() < 2) {
@@ -525,6 +544,54 @@ double dreyfusWagner(const Graph &G, const std::vector<double> &len, const std::
   return best;
 }
 
+/// The unjoined terminal nearest to the tree over the edge lengths, its path in s.par; -1 if none can be reached.
+int nearestTerminal(const Graph &G, const std::vector<double> &len, const std::vector<char> &isTerm, Scratch &s) {
+  using QE = std::pair<double, int>;
+  std::fill(s.dist.begin(), s.dist.end(), kInf);
+  std::priority_queue<QE, std::vector<QE>, std::greater<QE>> pq;
+  for (int v = 0; v < G.nNodes; ++v) {
+    if (s.inTree[v]) {
+      s.dist[v] = 0;
+      s.par[v] = -1;
+      pq.push({0.0, v});
+    }
+  }
+  while (!pq.empty()) {
+    auto [dv, v] = pq.top();
+    pq.pop();
+    if (dv > s.dist[v]) {
+      continue;
+    }
+    if (isTerm[v] && !s.inTree[v]) {
+      return v;
+    }
+    for (auto [u, e] : G.adj[v]) {
+      double nd = dv + len[e];
+      if (nd < s.dist[u]) {
+        s.dist[u] = nd;
+        s.par[u] = e;
+        pq.push({nd, u});
+      }
+    }
+  }
+  return -1;
+}
+
+/// Adds the path that ends at node `hit` to the tree; the number of terminals it joins.
+size_t joinPath(const Graph &G, const std::vector<char> &isTerm, int hit, Scratch &s, std::vector<int> &tree) {
+  size_t joined = 0;
+  for (int v = hit; !s.inTree[v];) {
+    int e = s.par[v];
+    tree.push_back(e);
+    s.inTree[v] = 1;
+    if (isTerm[v]) {
+      ++joined;
+    }
+    v = G.edges[e].a == v ? G.edges[e].b : G.edges[e].a;
+  }
+  return joined;
+}
+
 // The shortest-path heuristic: grow a tree from terms[0], each time joining the nearest unjoined terminal by a
 // shortest path from the whole tree. Returns its edges.
 void shortestPathTree(const Graph &G, const std::vector<double> &len, const std::vector<int> &terms, Scratch &s,
@@ -540,52 +607,38 @@ void shortestPathTree(const Graph &G, const std::vector<double> &len, const std:
   }
   s.inTree[terms[0]] = 1;
   size_t joined = 1;
-  using QE = std::pair<double, int>;
   while (joined < terms.size()) {
-    std::fill(s.dist.begin(), s.dist.end(), kInf);
-    std::priority_queue<QE, std::vector<QE>, std::greater<QE>> pq;
-    for (int v = 0; v < n; ++v) {
-      if (s.inTree[v]) {
-        s.dist[v] = 0;
-        s.par[v] = -1;
-        pq.push({0.0, v});
-      }
-    }
-    int hit = -1;
-    while (!pq.empty()) {
-      auto [dv, v] = pq.top();
-      pq.pop();
-      if (dv > s.dist[v]) {
-        continue;
-      }
-      if (isTerm[v] && !s.inTree[v]) {
-        hit = v;
-        break;
-      }
-      for (auto [u, e] : G.adj[v]) {
-        double nd = dv + len[e];
-        if (nd < s.dist[u]) {
-          s.dist[u] = nd;
-          s.par[u] = e;
-          pq.push({nd, u});
-        }
-      }
-    }
+    const int hit = nearestTerminal(G, len, isTerm, s);
     if (hit < 0) {
       break; // disconnected region graph (cannot happen: every node reaches O or a neighbour)
     }
-    for (int v = hit; !s.inTree[v];) {
-      int e = s.par[v];
-      tree.push_back(e);
-      s.inTree[v] = 1;
-      if (isTerm[v]) {
-        ++joined;
-      }
-      v = G.edges[e].a == v ? G.edges[e].b : G.edges[e].a;
-    }
+    joined += joinPath(G, isTerm, hit, s, tree);
   }
   std::sort(tree.begin(), tree.end());
   tree.erase(std::unique(tree.begin(), tree.end()), tree.end());
+}
+
+/// The place in `rest` of the terminal farthest, by tile distance, from its nearest picked one (O aside; the first of equals).
+size_t farthestFrom(const Graph &G, const std::vector<int> &pick, const std::vector<int> &rest) {
+  auto dist = [&](int a, int b) { return std::abs(a % G.w - b % G.w) + std::abs(a / G.w - b / G.w); };
+  size_t bi = 0;
+  int bd = -1;
+  for (size_t i = 0; i < rest.size(); ++i) {
+    int dmin = INT_MAX;
+    for (int p : pick) {
+      if (p != G.nNodes - 1) {
+        dmin = std::min(dmin, dist(p, rest[i]));
+      }
+    }
+    if (dmin == INT_MAX) {
+      dmin = 0;
+    }
+    if (dmin > bd) {
+      bd = dmin;
+      bi = i;
+    }
+  }
+  return bi;
 }
 
 // A subset of `k` terminals for a net's lower bound: O first if present, then farthest-point by tile distance.
@@ -596,31 +649,12 @@ std::vector<int> spreadSubset(const Graph &G, const std::vector<int> &terms, int
   for (int t : terms) {
     (t == O ? pick : rest).push_back(t);
   }
-  auto dist = [&](int a, int b) {
-    return std::abs(a % G.w - b % G.w) + std::abs(a / G.w - b / G.w);
-  };
   if (pick.empty() && !rest.empty()) {
     pick.push_back(rest[0]);
     rest.erase(rest.begin());
   }
   while (static_cast<int>(pick.size()) < k && !rest.empty()) {
-    size_t bi = 0;
-    int bd = -1;
-    for (size_t i = 0; i < rest.size(); ++i) {
-      int dmin = INT_MAX;
-      for (int p : pick) {
-        if (p != O) {
-          dmin = std::min(dmin, dist(p, rest[i]));
-        }
-      }
-      if (dmin == INT_MAX) {
-        dmin = 0;
-      }
-      if (dmin > bd) {
-        bd = dmin;
-        bi = i;
-      }
-    }
+    const size_t bi = farthestFrom(G, pick, rest);
     pick.push_back(rest[bi]);
     rest.erase(rest.begin() + static_cast<long>(bi));
   }

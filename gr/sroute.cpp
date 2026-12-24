@@ -158,17 +158,10 @@ long long totalOverflow(const RoutingGrid &g, const Usage &u) {
 
 bool netOverflowed(const RoutingGrid &g, const Usage &u, const RoutedNet &rn) {
   for (const ChargeRecord &c : rn.charges) {
-    if (c.horizontal) {
-      for (int x = c.a; x < c.b; ++x) {
-        if (u.h[g.hIndex(x, c.cross, c.layer)] > g.hcap[g.hIndex(x, c.cross, c.layer)]) {
-          return true;
-        }
-      }
-    } else {
-      for (int y = c.a; y < c.b; ++y) {
-        if (u.v[g.vIndex(c.cross, y, c.layer)] > g.vcap[g.vIndex(c.cross, y, c.layer)]) {
-          return true;
-        }
+    for (int k = c.a; k < c.b; ++k) {
+      const size_t i = c.horizontal ? g.hIndex(k, c.cross, c.layer) : g.vIndex(c.cross, k, c.layer);
+      if (c.horizontal ? u.h[i] > g.hcap[i] : u.v[i] > g.vcap[i]) {
+        return true;
       }
     }
   }
@@ -365,6 +358,20 @@ std::vector<RoutedNet> buildRoutedNets(const Design &d) {
   return nets;
 }
 
+/// The priority class (bucket) of a score by its rank among the sorted scores.
+int priorityBucket(const std::vector<double> &sortedScores, double score) {
+  constexpr int kNumBuckets = 5;
+  if (sortedScores.empty()) {
+    return kMiddleBucket;
+  }
+  auto it = std::lower_bound(sortedScores.begin(), sortedScores.end(), score);
+  size_t rank = static_cast<size_t>(it - sortedScores.begin());
+  int bucket = static_cast<int>(rank * kNumBuckets / sortedScores.size());
+  // Lowest F_i (rank 0) is most critical -- reverse so bucket 0 there
+  // maps to kPriorityWeights' highest-priority end.
+  return kNumBuckets - 1 - std::min(bucket, kNumBuckets - 1);
+}
+
 // Assigns the priorities: net typing (see this file's header and netDetourFreedomScore's comment):
 // F_i computed once for every non-giant net, bucketed by population
 // percentile (droute/croute's self-normalizing technique -- not a fixed
@@ -391,23 +398,11 @@ void assignPriorities(const RoutingGrid &g, std::vector<RoutedNet> &nets) {
     sortedScores.push_back(scores[i]);
   }
   std::sort(sortedScores.begin(), sortedScores.end());
-  constexpr int kNumBuckets = 5;
-  auto bucketOf = [&](double score) {
-    if (sortedScores.empty()) {
-      return kMiddleBucket;
-    }
-    auto it = std::lower_bound(sortedScores.begin(), sortedScores.end(), score);
-    size_t rank = static_cast<size_t>(it - sortedScores.begin());
-    int bucket = static_cast<int>(rank * kNumBuckets / sortedScores.size());
-    // Lowest F_i (rank 0) is most critical -- reverse so bucket 0 there
-    // maps to kPriorityWeights' highest-priority end.
-    return kNumBuckets - 1 - std::min(bucket, kNumBuckets - 1);
-  };
   for (size_t i = 0; i < nets.size(); ++i) {
     if (nets[i].giant) {
       continue;
     }
-    int bucket = std::abs(slacks[i]) < deadZonePs ? kMiddleBucket : bucketOf(scores[i]);
+    int bucket = std::abs(slacks[i]) < deadZonePs ? kMiddleBucket : priorityBucket(sortedScores, scores[i]);
     nets[i].priorityWeight = kPriorityWeights[bucket];
   }
 }
@@ -544,6 +539,17 @@ void Run::prepare(const Design &d) {
   setAlphaPerTile(g, nets, density, alphaH, alphaV);
 }
 
+/// Keeps this round's routes if they are the best so far; whether they were.
+bool keepIfBest(RunReport &rep, const std::vector<RoutedNet> &nets, long long overflow, int round) {
+  if (overflow >= rep.bestOverflow) {
+    return false;
+  }
+  rep.bestOverflow = overflow;
+  rep.bestRound = round;
+  rep.nets = nets;
+  return true;
+}
+
 // Phase A: nproute's algorithm, unmodified in spirit. True when it reached zero overflow.
 bool Run::fastPhase(int maxFastRounds) {
   int roundsSinceImprovement = 0;
@@ -562,14 +568,7 @@ bool Run::fastPhase(int maxFastRounds) {
     if (trace) {
       std::cerr << "fast round " << round << " overflow " << overflow << "\n";
     }
-    if (overflow < rep.bestOverflow) {
-      rep.bestOverflow = overflow;
-      rep.bestRound = round;
-      rep.nets = nets;
-      roundsSinceImprovement = 0;
-    } else {
-      ++roundsSinceImprovement;
-    }
+    roundsSinceImprovement = keepIfBest(rep, nets, overflow, round) ? 0 : roundsSinceImprovement + 1;
     if (rep.bestOverflow == 0) {
       rep.convergedToZero = true;
       return true;
@@ -734,6 +733,37 @@ void writeSolution(const std::string &path, const RoutingGrid &g,
 
 #include "sroute_selftest.h"
 
+/// Prints the overflow of the nets by priority class and by range.
+void printBreakdown(const RunReport &rep) {
+  std::cerr << "priority class breakdown (0=least critical .. 4=most, count / "
+               "touches-an-overflowed-edge / rate):\n";
+  for (int b = 0; b < 5; ++b) {
+    int n = rep.bucketNetCount[b], of = rep.bucketOverflowedCount[b];
+    std::cerr << "  class " << b << " (weight " << kPriorityWeights[b] << "): " << n << " / " << of
+              << " / " << (n > 0 ? 100.0 * of / n : 0.0) << "%\n";
+  }
+  std::cerr << "nested-capacity breakdown (count / touches-an-overflowed-edge / rate):\n";
+  static const char *kLrLabel[2] = {"local (lambda only)", "long-range (lambda+mu)"};
+  for (int i = 0; i < 2; ++i) {
+    int n = rep.longRangeNetCount[i], of = rep.longRangeOverflowedCount[i];
+    std::cerr << "  " << kLrLabel[i] << ": " << n << " / " << of << " / "
+              << (n > 0 ? 100.0 * of / n : 0.0) << "%\n";
+  }
+}
+
+/// Prints the run's report.
+void printReport(const RunReport &rep) {
+  std::cerr << "routed " << rep.nets.size() << " nets, " << rep.escalatedCount
+            << " escalated to the slow tier\n";
+  std::cerr << "best overflow: " << rep.bestOverflow << " (" << rep.roundsRun
+            << " total rounds run)\n";
+  std::cerr << (rep.convergedToZero ? "converged to zero overflow\n"
+                                     : rep.stalled ? "stalled: no improvement for "
+                                                       "several rounds, stopping\n"
+                                                   : "hit the round cap\n");
+  printBreakdown(rep);
+}
+
 int main(int argc, char **argv) {
   std::ios::sync_with_stdio(false);
 
@@ -765,28 +795,7 @@ int main(int argc, char **argv) {
   writeSolution(argv[2], d.grid, rep.nets);
   auto t1 = std::chrono::steady_clock::now();
 
-  std::cerr << "routed " << rep.nets.size() << " nets, " << rep.escalatedCount
-            << " escalated to the slow tier\n";
-  std::cerr << "best overflow: " << rep.bestOverflow << " (" << rep.roundsRun
-            << " total rounds run)\n";
-  std::cerr << (rep.convergedToZero ? "converged to zero overflow\n"
-                                     : rep.stalled ? "stalled: no improvement for "
-                                                       "several rounds, stopping\n"
-                                                   : "hit the round cap\n");
-  std::cerr << "priority class breakdown (0=least critical .. 4=most, count / "
-               "touches-an-overflowed-edge / rate):\n";
-  for (int b = 0; b < 5; ++b) {
-    int n = rep.bucketNetCount[b], of = rep.bucketOverflowedCount[b];
-    std::cerr << "  class " << b << " (weight " << kPriorityWeights[b] << "): " << n << " / " << of
-              << " / " << (n > 0 ? 100.0 * of / n : 0.0) << "%\n";
-  }
-  std::cerr << "nested-capacity breakdown (count / touches-an-overflowed-edge / rate):\n";
-  static const char *kLrLabel[2] = {"local (lambda only)", "long-range (lambda+mu)"};
-  for (int i = 0; i < 2; ++i) {
-    int n = rep.longRangeNetCount[i], of = rep.longRangeOverflowedCount[i];
-    std::cerr << "  " << kLrLabel[i] << ": " << n << " / " << of << " / "
-              << (n > 0 ? 100.0 * of / n : 0.0) << "%\n";
-  }
+  printReport(rep);
   std::cerr << std::chrono::duration<double>(t1 - t0).count() << "s\n";
   return 0;
 }

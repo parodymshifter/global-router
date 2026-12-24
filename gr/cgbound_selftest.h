@@ -303,6 +303,25 @@ void testStabilized() {
   check(misp, "the instances exercise a mispriced smoothed round");
 }
 
+/// Two nets on one track of a small grid: repair moves one of them over the top (a detour).
+void testRepairDetour() {
+  // corridor: grid 3 x 2, horizontal capacity 2 (one track at demand 2), both nets join (0,0) and (2,0)
+  Design d = parseText("cgbound_selftest_round2.gr",
+                       "grid 3 2 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
+                       "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
+                       "num net 2\na 0 2 1\n5 5 1\n25 5 1\nb 1 2 1\n5 5 1\n25 5 1\n0\n");
+  Region r{0, 0, 2, 1};
+  Graph G = buildGraph(d.grid, r);
+  std::vector<NetTerms> nets = buildNets(d, r, G.nNodes - 1);
+  int h00 = G.gridEdge.at(Graph::key(0, 0, 0)), h10 = G.gridEdge.at(Graph::key(1, 0, 0));
+  Pick p;
+  p.tree = {{h00, h10}, {h00, h10}};
+  std::vector<std::vector<std::vector<int>>> none(2);
+  RepairStats rs = repair(G, nets, none, 7, 100, p);
+  check(rs.before == 4 && rs.after == 0 && rs.moves == 1 && p.tree[0].size() + p.tree[1].size() == 6,
+        "two nets on one track: repair moves one over the top (4 -> 0, one move, a 4-edge detour)");
+}
+
 // Part 233: rounding and repair. On random instances (solved to the fractional optimum) every start's repair never
 // raises the objective, never ends below the fractional optimum (an integral routing cannot), and a sample is the
 // same when drawn twice. On a 3 x 2 grid with two nets piled onto one bottom edge of capacity 1 track, repair moves
@@ -319,42 +338,20 @@ void testRounding() {
     for (int smp = 0; smp <= 4; ++smp) {
       Pick p = sampleMix(res, nets.size(), smp), again = sampleMix(res, nets.size(), smp);
       same = same && p.tree == again.tree;
-      for (size_t k = 0; k < nets.size(); ++k) {
-        sampled = sampled || (smp > 0 && res.trees[k].size() > 1);
-      }
+      sampled = sampled || (smp > 0 && std::any_of(res.trees.begin(), res.trees.end(), [](const auto &t) { return t.size() > 1; }));
       RepairStats rs = repair(G, nets, res.trees, st.exact, 100, p);
       monotone = monotone && rs.after <= rs.before + 1e-9;
       if (res.converged && res.allExact) {
         aboveOpt = aboveOpt && rs.after >= res.master - 1e-6;
       }
-      std::vector<double> load(G.edges.size(), 0.0);
-      for (size_t k = 0; k < nets.size(); ++k) {
-        for (int e : p.tree[k]) {
-          load[e] += nets[k].demand;
-        }
-      }
-      monotone = monotone && std::fabs(regionOverflow(G, load) - rs.after) < 1e-9;
+      monotone = monotone && std::fabs(regionOverflow(G, pickLoad(G, nets, p)) - rs.after) < 1e-9;
     }
   }
   check(monotone, "repair never raises the region overflow, and reports what its trees give");
   check(aboveOpt, "no repaired sample ends below the fractional optimum");
   check(same, "a sample drawn twice is the same");
   check(sampled, "the instances exercise nets with more than one tree in the mix");
-  // corridor: grid 3 x 2, horizontal capacity 2 (one track at demand 2), both nets join (0,0) and (2,0)
-  Design d = parseText("cgbound_selftest_round2.gr",
-                       "grid 3 2 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
-                       "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
-                       "num net 2\na 0 2 1\n5 5 1\n25 5 1\nb 1 2 1\n5 5 1\n25 5 1\n0\n");
-  Region r{0, 0, 2, 1};
-  Graph G = buildGraph(d.grid, r);
-  std::vector<NetTerms> nets = buildNets(d, r, G.nNodes - 1);
-  int h00 = G.gridEdge.at(Graph::key(0, 0, 0)), h10 = G.gridEdge.at(Graph::key(1, 0, 0));
-  Pick p;
-  p.tree = {{h00, h10}, {h00, h10}};
-  std::vector<std::vector<std::vector<int>>> none(2);
-  RepairStats rs = repair(G, nets, none, 7, 100, p);
-  check(rs.before == 4 && rs.after == 0 && rs.moves == 1 && p.tree[0].size() + p.tree[1].size() == 6,
-        "two nets on one track: repair moves one over the top (4 -> 0, one move, a 4-edge detour)");
+  testRepairDetour();
 }
 
 // The next pseudo-random number below m, from 0 (a linear congruential generator, seed advanced in place).
@@ -480,21 +477,9 @@ void testLns() {
     const size_t K = nets.size();
     for (size_t pieceNets : {size_t(3), K}) {
       Pick p = sampleMix(res, K, 0), q = p;
-      std::vector<double> load(G.edges.size(), 0.0);
-      for (size_t k = 0; k < K; ++k) {
-        for (int e : p.tree[k]) {
-          load[e] += nets[k].demand;
-        }
-      }
-      const double start = regionOverflow(G, load);
+      const double start = regionOverflow(G, pickLoad(G, nets, p));
       LnsStats ls = lnsChoose(G, nets, res.pool, st.exact, 60, pieceNets, 30, p, false);
-      std::fill(load.begin(), load.end(), 0.0);
-      for (size_t k = 0; k < K; ++k) {
-        for (int e : p.tree[k]) {
-          load[e] += nets[k].demand;
-        }
-      }
-      monotone = monotone && ls.end <= start + 1e-9 && std::fabs(regionOverflow(G, load) - ls.end) < 1e-9 &&
+      monotone = monotone && ls.end <= start + 1e-9 && std::fabs(regionOverflow(G, pickLoad(G, nets, p)) - ls.end) < 1e-9 &&
                  std::fabs(ls.start - start) < 1e-9;
       gained = gained || ls.end < start - 1e-9;
       if (pieceNets == K) {

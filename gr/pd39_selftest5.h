@@ -318,10 +318,7 @@ inline void testPieceRerouteMovesOnlyTheOverflowedPiece() {
                    "num net 1\nnT 0 3 1\n5 25 1\n105 25 1\n55 45 1\n0\n";
   Design d = parse("pd6route_selftest_tee.gr", gr.c_str());
   const RoutingGrid &g = d.grid;
-  std::vector<RoutedNet> nets(1);
-  nets[0].net = &d.nets[0];
-  nets[0].segs = {{0, 2, 0, 10, 2, 0}, {5, 2, 0, 5, 4, 0}};
-  prepareFor2DRefine(d, nets);
+  std::vector<RoutedNet> nets = oneRoutedNet(d, {{0, 2, 0, 10, 2, 0}, {5, 2, 0, 5, 4, 0}});
   Usage u = usageFromCharges(g, nets);
   size_t hot = g.hIndex(7, 2, 0);
   u.h[hot] += u.capH[hot]; // other nets fill it to capacity; this net's wire pushes it over
@@ -373,7 +370,7 @@ inline void testBoxLimitSignalAndEvidenceRulePart1() {
   }
 }
 
-/// Puts usage at level / 4 of the capacity, and history to match, on every edge within r tiles of a centre.
+/// Raises a hot spot: puts usage at level / 4 of the capacity, and history to match, on every edge within r tiles of a centre.
 inline void raiseHotSpot(const RoutingGrid &g, Usage &u, Prices &pr, int f, Point centre, int r, int level) {
   const int cx = centre.x, cy = centre.y;
   for (int y = std::max(0, cy - r); y <= std::min(g.ny - 1, cy + r); ++y) {

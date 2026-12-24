@@ -81,6 +81,21 @@ long long hpwlOf(const Dist &d, const std::vector<Access> &pts) {
   return d.box(x0, x1, y0, y1);
 }
 
+/// Moves pin i of the net to the access point (AP) that makes the HPWL least; the others stay.
+void moveToBestAP(const Dist &d, const Net &n, size_t i, std::vector<Access> &cur) {
+  long long best = -1;
+  Access bestA = cur[i];
+  for (const Access &a : n.pins[i]) {
+    cur[i] = a;
+    long long h = hpwlOf(d, cur);
+    if (best < 0 || h < best) {
+      best = h;
+      bestA = a;
+    }
+  }
+  cur[i] = bestA;
+}
+
 // The HPWL with the best AP: each pin's access point re-chosen, two greedy passes.
 long long hpwlBestAP(const Dist &d, const Net &n) {
   std::vector<Access> cur;
@@ -89,20 +104,9 @@ long long hpwlBestAP(const Dist &d, const Net &n) {
   }
   for (int pass = 0; pass < 2; ++pass) {
     for (size_t i = 0; i < n.pins.size(); ++i) {
-      if (n.pins[i].size() < 2) {
-        continue;
+      if (n.pins[i].size() >= 2) {
+        moveToBestAP(d, n, i, cur);
       }
-      long long best = -1;
-      Access bestA = cur[i];
-      for (const Access &a : n.pins[i]) {
-        cur[i] = a;
-        long long h = hpwlOf(d, cur);
-        if (best < 0 || h < best) {
-          best = h;
-          bestA = a;
-        }
-      }
-      cur[i] = bestA;
     }
   }
   return hpwlOf(d, cur);
@@ -113,6 +117,21 @@ struct Pt {
   long long x, y; ///< its position, x and y
 };
 
+/// The Manhattan distance between two points.
+long long pointDistance(const Pt &a, const Pt &b) { return std::llabs(a.x - b.x) + std::llabs(a.y - b.y); }
+
+/// The point not yet in the tree that is nearest to it (the first of equals); in.size() if none is left.
+size_t nearestOutside(const std::vector<char> &in, const std::vector<long long> &dist) {
+  size_t best = in.size();
+  for (size_t i = 0; i < in.size(); ++i) {
+    if (!in[i] && (best == in.size() || dist[i] < dist[best])) {
+      best = i;
+    }
+  }
+  return best;
+}
+
+/// The length of the minimum spanning tree (MST) of the points.
 long long mstLength(const std::vector<Pt> &p) {
   size_t n = p.size();
   if (n < 2) {
@@ -123,27 +142,51 @@ long long mstLength(const std::vector<Pt> &p) {
   long long total = 0;
   in[0] = 1;
   for (size_t i = 1; i < n; ++i) {
-    dist[i] = std::llabs(p[i].x - p[0].x) + std::llabs(p[i].y - p[0].y);
+    dist[i] = pointDistance(p[i], p[0]);
   }
   for (size_t k = 1; k < n; ++k) {
-    size_t best = n;
-    for (size_t i = 0; i < n; ++i) {
-      if (!in[i] && (best == n || dist[i] < dist[best])) {
-        best = i;
-      }
-    }
+    const size_t best = nearestOutside(in, dist);
     in[best] = 1;
     total += dist[best];
     for (size_t i = 0; i < n; ++i) {
       if (!in[i]) {
-        long long d = std::llabs(p[i].x - p[best].x) + std::llabs(p[i].y - p[best].y);
-        if (d < dist[i]) {
-          dist[i] = d;
-        }
+        dist[i] = std::min(dist[i], pointDistance(p[i], p[best]));
       }
     }
   }
   return total;
+}
+
+/// Sorts the values and drops the repeats.
+void sortUnique(std::vector<long long> &v) {
+  std::sort(v.begin(), v.end());
+  v.erase(std::unique(v.begin(), v.end()), v.end());
+}
+
+/// Whether a point is among p already.
+bool hasPoint(const std::vector<Pt> &p, long long x, long long y) {
+  return std::any_of(p.begin(), p.end(), [&](const Pt &q) { return q.x == x && q.y == y; });
+}
+
+/// The MST length with the Hanan point (one of xs, one of ys) that shortens it most, that point in bestP; `cur` if none does.
+long long bestHananPoint(std::vector<Pt> &p, const std::vector<long long> &xs, const std::vector<long long> &ys,
+                         long long cur, Pt &bestP) {
+  long long best = cur;
+  for (long long x : xs) {
+    for (long long y : ys) {
+      if (hasPoint(p, x, y)) {
+        continue;
+      }
+      p.push_back({x, y});
+      long long l = mstLength(p);
+      p.pop_back();
+      if (l < best) {
+        best = l;
+        bestP = {x, y};
+      }
+    }
+  }
+  return best;
 }
 
 // Iterated 1-Steiner (single best Hanan point per iteration).
@@ -153,32 +196,12 @@ long long steinerLength(std::vector<Pt> p) {
     xs.push_back(q.x);
     ys.push_back(q.y);
   }
-  std::sort(xs.begin(), xs.end());
-  xs.erase(std::unique(xs.begin(), xs.end()), xs.end());
-  std::sort(ys.begin(), ys.end());
-  ys.erase(std::unique(ys.begin(), ys.end()), ys.end());
+  sortUnique(xs);
+  sortUnique(ys);
   long long cur = mstLength(p);
   for (;;) {
-    long long best = cur;
     Pt bestP{0, 0};
-    for (long long x : xs) {
-      for (long long y : ys) {
-        bool there = false;
-        for (const Pt &q : p) {
-          there = there || (q.x == x && q.y == y);
-        }
-        if (there) {
-          continue;
-        }
-        p.push_back({x, y});
-        long long l = mstLength(p);
-        p.pop_back();
-        if (l < best) {
-          best = l;
-          bestP = {x, y};
-        }
-      }
-    }
+    const long long best = bestHananPoint(p, xs, ys, cur, bestP);
     if (best >= cur) {
       return cur;
     }
@@ -220,6 +243,33 @@ struct NetCost {
   bool seen = false; ///< whether the solution was seen to hold the net
 };
 
+/// Adds one segment line of a solution to its net's wire and vias; false (with err) on a malformed one.
+bool addSegment(const Resources &r, const Dist &d, const std::string &line, NetCost &net, std::string &err) {
+  int xl, yl, zl, xh, yh, zh;
+  if (std::sscanf(line.c_str(), "%d %d %d %d %d %d", &xl, &yl, &zl, &xh, &yh, &zh) != 6) {
+    err = "bad segment '" + line + "'";
+    return false;
+  }
+  if (zl != zh) {
+    net.vias += zh - zl;
+  } else if (r.layers[zl].dir == 0) {
+    net.wl += d.px[xh] - d.px[xl];
+  } else {
+    net.wl += d.py[yh] - d.py[yl];
+  }
+  return true;
+}
+
+/// The index of the net named by a line; -1 (with err) if there is no such net.
+int netNamed(const std::unordered_map<std::string, int> &byName, const std::string &name, std::string &err) {
+  auto it = byName.find(name);
+  if (it == byName.end()) {
+    err = "unknown net '" + name + "'";
+    return -1;
+  }
+  return it->second;
+}
+
 // Reads a solution: per net, its wire length (pitch units) and via count.
 bool readSolution(const Resources &r, const std::vector<Net> &nets, const Dist &d, std::istream &in,
                   std::vector<NetCost> &out, std::string &err) {
@@ -236,33 +286,19 @@ bool readSolution(const Resources &r, const std::vector<Net> &nets, const Dist &
       continue;
     }
     if (cur < 0) {
-      auto it = byName.find(line);
-      if (it == byName.end()) {
-        err = "unknown net '" + line + "'";
+      cur = netNamed(byName, line, err);
+      if (cur < 0) {
         return false;
       }
-      cur = it->second;
       out[cur].seen = true;
       continue;
     }
-    if (line[0] == '(') {
+    if (line[0] == '(' || line[0] == ')') {
+      cur = line[0] == ')' ? -1 : cur;
       continue;
     }
-    if (line[0] == ')') {
-      cur = -1;
-      continue;
-    }
-    int xl, yl, zl, xh, yh, zh;
-    if (std::sscanf(line.c_str(), "%d %d %d %d %d %d", &xl, &yl, &zl, &xh, &yh, &zh) != 6) {
-      err = "bad segment '" + line + "'";
+    if (!addSegment(r, d, line, out[cur], err)) {
       return false;
-    }
-    if (zl != zh) {
-      out[cur].vias += zh - zl;
-    } else if (r.layers[zl].dir == 0) {
-      out[cur].wl += d.px[xh] - d.px[xl];
-    } else {
-      out[cur].wl += d.py[yh] - d.py[yl];
     }
   }
   return true;
@@ -366,6 +402,31 @@ int run() {
 }
 } // namespace selftest
 
+/// Prints one class's row of the table; lengths in cost units (unitLength per pitch unit).
+void printRow(const char *name, const Acc &a, double unitLength) {
+  auto cost = [&](long long v) { return static_cast<double>(v) * unitLength; };
+  std::printf("%-9s %8lld %11.0f %11.0f %11.0f %11.0f %11.0f %7.4f %7.4f %8.4f %9lld %9lld %7.2f\n", name, a.nets,
+              cost(a.ours), cost(a.hpwl), cost(a.best), cost(a.rmst), cost(a.steiner),
+              a.hpwl ? static_cast<double>(a.ours) / a.hpwl : 0.0,
+              a.hpwl ? static_cast<double>(a.best) / a.hpwl : 0.0,
+              a.steiner ? static_cast<double>(a.ours) / a.steiner : 0.0, a.vias, a.viaFloor,
+              a.nets ? static_cast<double>(a.vias) / a.nets : 0.0);
+}
+
+/// Prints the table: a row per class and one for all nets.
+void printTable(const Resources &r, const Acc (&cls)[4], const Acc &tot, int steinerMax) {
+  std::printf("%-9s %8s %11s %11s %11s %11s %11s %7s %7s %8s %9s %9s %7s\n", "class", "nets", "WL ours",
+              "WL hpwl", "hpwl bestAP", "rmst", "steiner", "ours/hp", "best/hp", "ours/st", "vias", "via floor",
+              "vias/n");
+  for (int c = 0; c < 4; ++c) {
+    printRow(kClassName[c], cls[c], r.unitLength);
+  }
+  printRow("all", tot, r.unitLength);
+  std::printf("steiner column: iterated 1-Steiner for nets of <= %d pin GCells, the rmst above that\n", steinerMax);
+  std::printf("via cost ours %.0f, via-floor cost %.0f\n", static_cast<double>(tot.vias) * r.unitVia,
+              static_cast<double>(tot.viaFloor) * r.unitVia);
+}
+
 /// The main program: measures the gap on one design, or runs the self-test.
 int main(int argc, char **argv) {
   if (argc == 2 && std::string(argv[1]) == "--selftest") {
@@ -397,24 +458,6 @@ int main(int argc, char **argv) {
   }
   Acc cls[4], tot;
   tallyNets(nets, d, nc, steinerMax, cls, tot);
-  auto cost = [&](long long v) { return static_cast<double>(v) * r.unitLength; };
-  std::printf("%-9s %8s %11s %11s %11s %11s %11s %7s %7s %8s %9s %9s %7s\n", "class", "nets", "WL ours",
-              "WL hpwl", "hpwl bestAP", "rmst", "steiner", "ours/hp", "best/hp", "ours/st", "vias", "via floor",
-              "vias/n");
-  auto row = [&](const char *name, const Acc &a) {
-    std::printf("%-9s %8lld %11.0f %11.0f %11.0f %11.0f %11.0f %7.4f %7.4f %8.4f %9lld %9lld %7.2f\n", name, a.nets,
-                cost(a.ours), cost(a.hpwl), cost(a.best), cost(a.rmst), cost(a.steiner),
-                a.hpwl ? static_cast<double>(a.ours) / a.hpwl : 0.0,
-                a.hpwl ? static_cast<double>(a.best) / a.hpwl : 0.0,
-                a.steiner ? static_cast<double>(a.ours) / a.steiner : 0.0, a.vias, a.viaFloor,
-                a.nets ? static_cast<double>(a.vias) / a.nets : 0.0);
-  };
-  for (int c = 0; c < 4; ++c) {
-    row(kClassName[c], cls[c]);
-  }
-  row("all", tot);
-  std::printf("steiner column: iterated 1-Steiner for nets of <= %d pin GCells, the rmst above that\n", steinerMax);
-  std::printf("via cost ours %.0f, via-floor cost %.0f\n", static_cast<double>(tot.vias) * r.unitVia,
-              static_cast<double>(tot.viaFloor) * r.unitVia);
+  printTable(r, cls, tot, steinerMax);
   return 0;
 }

@@ -67,6 +67,28 @@ struct RouteNet {
   std::vector<Segment> segs; ///< its segments (segs)
 };
 
+/// Reads a segment line; one that is malformed or leaves the grid stops the run.
+Segment readSegment(const std::string &s, const RoutingGrid &g) {
+  long long x1, y1, l1, x2, y2, l2;
+  if (std::sscanf(s.c_str(), "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6) {
+    fail("malformed route line: " + s);
+  }
+  const Segment seg{g.colOf(x1), g.rowOf(y1), static_cast<int>(l1) - 1, g.colOf(x2), g.rowOf(y2), static_cast<int>(l2) - 1};
+  if (!g.inBounds(seg.x1, seg.y1, seg.l1) || !g.inBounds(seg.x2, seg.y2, seg.l2)) {
+    fail("route line outside the grid: " + s);
+  }
+  return seg;
+}
+
+/// Ends the current net, if one is open: it joins the list.
+void closeNet(bool &open, RouteNet &cur, std::vector<RouteNet> &out) {
+  if (open) {
+    out.push_back(std::move(cur));
+  }
+  cur = RouteNet();
+  open = false;
+}
+
 std::vector<RouteNet> readSolution(std::istream &in, const RoutingGrid &g) {
   std::vector<RouteNet> out;
   std::string line;
@@ -78,34 +100,21 @@ std::vector<RouteNet> readSolution(std::istream &in, const RoutingGrid &g) {
       continue;
     }
     std::string s = line.substr(b, line.find_last_not_of(" \t\r\n") - b + 1);
-    if (s == "!") {
-      if (open) {
-        out.push_back(std::move(cur));
-      }
-      cur = RouteNet();
-      open = false;
-      continue;
-    }
     if (s[0] == '(') {
-      long long x1, y1, l1, x2, y2, l2;
-      if (!open || std::sscanf(s.c_str(), "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6) {
+      if (!open) {
         fail("malformed route line: " + s);
       }
-      cur.segs.push_back({g.colOf(x1), g.rowOf(y1), static_cast<int>(l1) - 1, g.colOf(x2), g.rowOf(y2),
-                          static_cast<int>(l2) - 1});
+      cur.segs.push_back(readSegment(s, g));
       continue;
     }
-    if (open) {
-      out.push_back(std::move(cur));
+    closeNet(open, cur, out);
+    if (s != "!") {
+      std::istringstream hs(s);
+      hs >> cur.name;
+      open = true;
     }
-    cur = RouteNet();
-    std::istringstream hs(s);
-    hs >> cur.name;
-    open = true;
   }
-  if (open) {
-    out.push_back(std::move(cur));
-  }
+  closeNet(open, cur, out);
   return out;
 }
 
@@ -166,23 +175,27 @@ struct Usage {
 };
 
 /** Charges every same-layer wire edge of every routed net to the usage arrays. */
+/// Charges a wire segment's edges; one that is neither horizontal nor vertical, or a point, charges nothing.
+void chargeWire(const RoutingGrid &g, const Segment &s, int amount, Usage &u) {
+  if (s.y1 == s.y2) {
+    for (int x = std::min(s.x1, s.x2); x < std::max(s.x1, s.x2); ++x) {
+      u.hu[g.hIndex(x, s.y1, s.l1)] += amount;
+    }
+  } else if (s.x1 == s.x2) {
+    for (int y = std::min(s.y1, s.y2); y < std::max(s.y1, s.y2); ++y) {
+      u.vu[g.vIndex(s.x1, y, s.l1)] += amount;
+    }
+  }
+}
+
 Usage chargeUsage(const RoutingGrid &g, const std::vector<RouteNet> &sol, const NameIndex &byName) {
   Usage u{std::vector<int>(g.hCount(), 0), std::vector<int>(g.vCount(), 0)};
   for (const RouteNet &rn : sol) {
     auto it = byName.find(rn.name);
     int width = it == byName.end() ? 1 : it->second->minWidth;
     for (const Segment &s : rn.segs) {
-      if (s.l1 != s.l2) {
-        continue;
-      }
-      if (s.y1 == s.y2 && s.x1 != s.x2) {
-        for (int x = std::min(s.x1, s.x2); x < std::max(s.x1, s.x2); ++x) {
-          u.hu[g.hIndex(x, s.y1, s.l1)] += width + g.minSpacing[s.l1];
-        }
-      } else if (s.x1 == s.x2 && s.y1 != s.y2) {
-        for (int y = std::min(s.y1, s.y2); y < std::max(s.y1, s.y2); ++y) {
-          u.vu[g.vIndex(s.x1, y, s.l1)] += width + g.minSpacing[s.l1];
-        }
+      if (s.l1 == s.l2) {
+        chargeWire(g, s, width + g.minSpacing[s.l1], u);
       }
     }
   }
@@ -535,7 +548,8 @@ Result analyze(const Design &d, const std::vector<RouteNet> &sol, int radius) {
   return r;
 }
 
-void print(const Result &r) {
+/// Prints the residue: the overflow and its hotspots.
+void printResidue(const Result &r) {
   std::printf("D1 residue anatomy\n");
   std::printf("  real overflow %lld on %lld edges; 2D-collapsed overflow %lld; real overflow on edges "
               "whose 2D collapse is within capacity (layer assignment's share) %lld\n",
@@ -555,6 +569,10 @@ void print(const Result &r) {
     std::printf("    overflow %6lld  box x %d-%d y %d-%d (%d x %d)  nets %lld\n", c.overflow, c.box.x0, c.box.x1,
                 c.box.y0, c.box.y1, c.box.x1 - c.box.x0 + 1, c.box.y1 - c.box.y0 + 1, c.nets);
   }
+}
+
+/// Prints the neighborhood of each hotspot, ring by ring.
+void printNeighborhoods(const Result &r) {
   std::printf("D3 hotspot neighborhoods (2D; free = sum max(0, cap - use); room = edges with space for one more net)\n");
   for (const Cluster &c : r.clusters) {
     if (!c.hood) {
@@ -573,6 +591,10 @@ void print(const Result &r) {
                   v.edges, 100.0 * v.use / std::max(1LL, v.cap), v.freeUnits, v.roomy);
     }
   }
+}
+
+/// Prints the wirelength: wire, vias and detours.
+void printWirelength(const Result &r) {
   std::printf("D2 wirelength anatomy (%lld routed nets)\n", r.netsScored);
   std::printf("  scored %lld = wire %lld + vias %lld (vias %.1f%%)\n", r.wire + r.vias, r.wire, r.vias,
               100.0 * r.vias / std::max(1LL, r.wire + r.vias));
@@ -585,14 +607,20 @@ void print(const Result &r) {
               r.hotWire, r.hotMst, 100.0 * (r.hotWire - r.hotMst) / std::max(1LL, r.hotMst), r.hotVias);
 }
 
+void print(const Result &r) {
+  printResidue(r);
+  printNeighborhoods(r);
+  printWirelength(r);
+}
+
 } // namespace diag
 
 /// The selftest namespace: the checks --selftest runs.
 namespace selftest {
 #include "selftest_check.h"
 
-int run() {
-  std::cout << "grdiag self test\n";
+/// The self-test's design.
+Design testDesign() {
   // 10 x 3 tiles, 2 layers (layer 1 horizontal cap 2, layer 2 vertical cap
   // 2), width 1 spacing 1: one net per edge fits. Tiles 10 x 10.
   const char *gr = "grid 10 3 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
@@ -608,6 +636,42 @@ int run() {
   }
   Design d = gr_io::readGr(tmp);
   std::remove(tmp);
+  return d;
+}
+
+/// Checks the first hotspot's innermost ring (D3).
+void checkInnerRing(const diag::Result &r) {
+  // D3, ring 0 (tiles x 0-3 of row 0): horizontal edges x 0, 1, 2 (usage
+  // 4, cap 2 each) and x 3 (unused, cap 2): 4 edges, cap 8, use 12, free 2,
+  // one with room for a net (amount 2); the 3 overflowed edges have 2D
+  // capacity 2. Vertical edges touching the box: (x 0-3, y 0-1), unused,
+  // vertical capacity 2 each: 4 edges, cap 8, free 8, all roomy.
+  const diag::Cluster &h0 = r.clusters[0];
+  check(h0.hood && h0.h[0].edges == 4 && h0.h[0].cap == 8 && h0.h[0].use == 12 && h0.h[0].freeUnits == 2 &&
+            h0.h[0].roomy == 1,
+        "D3 ring 0, horizontal: 4 edges, cap 8, use 12, free 2, room 1");
+  check(h0.v[0].edges == 4 && h0.v[0].cap == 8 && h0.v[0].freeUnits == 8 && h0.v[0].roomy == 4,
+        "D3 ring 0, vertical: 4 edges, cap 8, free 8, room 4");
+  check(h0.ovCaps.size() == 3 && h0.ovCaps.front() == 2 && h0.ovCaps.back() == 2,
+        "D3: the 3 overflowed edges have 2D capacity 2");
+}
+
+/// Two hotspots apart: checks at which merge radius they join.
+void checkMergeRadius(const Design &d) {
+  // Overflowed runs on tiles x 0-2 and x 6-8 (4 tiles apart): radius 3
+  // keeps them apart, radius 4 joins them.
+  std::istringstream sol2("a 0\n(5,5,1)-(25,5,1)\n(65,5,1)-(85,5,1)\n!\nb 1\n(5,5,1)-(25,5,1)\n(65,5,1)-"
+                          "(85,5,1)\n!\n");
+  std::vector<diag::RouteNet> n2 = diag::readSolution(sol2, d.grid);
+  diag::Result r3 = diag::analyze(d, n2, 3), r4 = diag::analyze(d, n2, 4);
+  check(r3.clusters.size() == 2 && r4.clusters.size() == 1,
+        "hotspots 4 tiles apart: two at merge radius 3, one at radius 4 (" + std::to_string(r3.clusters.size()) +
+            ", " + std::to_string(r4.clusters.size()) + ")");
+}
+
+int run() {
+  std::cout << "grdiag self test\n";
+  const Design d = testDesign();
   // a and b both along row 0, x 0 -> 3 on layer 1: 3 edges each 2 over
   // (usage 4, cap 2) -> real overflow 6, 2D overflow 6 (layer 2 has no
   // horizontal capacity). c: pin tiles (8,0), (9,0), (9,2): row 0 x 8 -> 9 on
@@ -630,28 +694,8 @@ int run() {
   check(r.wire == 9 && r.vias == 1 && r.viaCorner == 1 && r.corners == 1, "wire 3+3+3, one via at c's corner");
   check(r.mst == 3 + 3 + 3 && r.detourPos == 0 && r.detourNeg == 0, "each net's wire equals its pin-tile MST");
   check(diag::rmst({{0, 0}, {4, 0}, {4, 3}, {0, 3}}) == 10, "RMST of a 4 x 3 rectangle's corners is 10");
-  // D3, ring 0 (tiles x 0-3 of row 0): horizontal edges x 0, 1, 2 (usage
-  // 4, cap 2 each) and x 3 (unused, cap 2): 4 edges, cap 8, use 12, free 2,
-  // one with room for a net (amount 2); the 3 overflowed edges have 2D
-  // capacity 2. Vertical edges touching the box: (x 0-3, y 0-1), unused,
-  // vertical capacity 2 each: 4 edges, cap 8, free 8, all roomy.
-  const diag::Cluster &h0 = r.clusters[0];
-  check(h0.hood && h0.h[0].edges == 4 && h0.h[0].cap == 8 && h0.h[0].use == 12 && h0.h[0].freeUnits == 2 &&
-            h0.h[0].roomy == 1,
-        "D3 ring 0, horizontal: 4 edges, cap 8, use 12, free 2, room 1");
-  check(h0.v[0].edges == 4 && h0.v[0].cap == 8 && h0.v[0].freeUnits == 8 && h0.v[0].roomy == 4,
-        "D3 ring 0, vertical: 4 edges, cap 8, free 8, room 4");
-  check(h0.ovCaps.size() == 3 && h0.ovCaps.front() == 2 && h0.ovCaps.back() == 2,
-        "D3: the 3 overflowed edges have 2D capacity 2");
-  // Overflowed runs on tiles x 0-2 and x 6-8 (4 tiles apart): radius 3
-  // keeps them apart, radius 4 joins them.
-  std::istringstream sol2("a 0\n(5,5,1)-(25,5,1)\n(65,5,1)-(85,5,1)\n!\nb 1\n(5,5,1)-(25,5,1)\n(65,5,1)-"
-                          "(85,5,1)\n!\n");
-  std::vector<diag::RouteNet> n2 = diag::readSolution(sol2, d.grid);
-  diag::Result r3 = diag::analyze(d, n2, 3), r4 = diag::analyze(d, n2, 4);
-  check(r3.clusters.size() == 2 && r4.clusters.size() == 1,
-        "hotspots 4 tiles apart: two at merge radius 3, one at radius 4 (" + std::to_string(r3.clusters.size()) +
-            ", " + std::to_string(r4.clusters.size()) + ")");
+  checkInnerRing(r);
+  checkMergeRadius(d);
   std::cout << "\n" << (failures == 0 ? "SELF TEST PASS" : "SELF TEST FAIL") << "\n";
   return failures == 0 ? 0 : 1;
 }

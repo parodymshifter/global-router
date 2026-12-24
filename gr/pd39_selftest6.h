@@ -216,10 +216,7 @@ inline void checkPatternFirst(bool blockRows) {
                    "num net 1\nnL 0 2 1\n5 15 1\n85 35 1\n0\n";
   Design d = parse("pd10route_selftest_l.gr", gr.c_str());
   const RoutingGrid &g = d.grid;
-  std::vector<RoutedNet> nets(1);
-  nets[0].net = &d.nets[0];
-  nets[0].segs = {{0, 1, 0, 8, 1, 0}, {8, 1, 0, 8, 3, 0}};
-  prepareFor2DRefine(d, nets);
+  std::vector<RoutedNet> nets = oneRoutedNet(d, {{0, 1, 0, 8, 1, 0}, {8, 1, 0, 8, 3, 0}});
   Usage u = usageFromCharges(g, nets);
   size_t hot = g.hIndex(4, 1, 0);
   u.h[hot] += u.capH[hot];

@@ -78,6 +78,18 @@ struct RegionNets {
   int W, H; ///< the region's width W and height H, in tiles
 };
 
+/// A net's pin box and its demand: its width plus the smallest spacing.
+inline NetInfo pinBox(const gr_io::Net &n, int minSp) {
+  NetInfo b{INT_MAX, INT_MAX, INT_MIN, INT_MIN, static_cast<long long>(n.minWidth) + minSp};
+  for (const gr_io::Pin &p : n.pins) {
+    b.bx0 = std::min(b.bx0, p.x);
+    b.by0 = std::min(b.by0, p.y);
+    b.bx1 = std::max(b.bx1, p.x);
+    b.by1 = std::max(b.by1, p.y);
+  }
+  return b;
+}
+
 inline RegionNets collectRegionNets(const gr_io::Design &d, int rx0, int ry0, int rx1, int ry1, int minSp) {
   RegionNets rn;
   rn.W = rx1 - rx0 + 1;
@@ -87,14 +99,8 @@ inline RegionNets collectRegionNets(const gr_io::Design &d, int rx0, int ry0, in
     if (n.pins.size() > 1000 || n.pins.size() < 2) {
       continue;
     }
-    int bx0 = INT_MAX, by0 = INT_MAX, bx1 = INT_MIN, by1 = INT_MIN;
-    for (const gr_io::Pin &p : n.pins) {
-      bx0 = std::min(bx0, p.x);
-      by0 = std::min(by0, p.y);
-      bx1 = std::max(bx1, p.x);
-      by1 = std::max(by1, p.y);
-    }
-    if (bx0 == bx1 && by0 == by1) {
+    const NetInfo box = pinBox(n, minSp);
+    if (box.bx0 == box.bx1 && box.by0 == box.by1) {
       continue; // all pins in one tile
     }
     int id = -1;
@@ -104,7 +110,7 @@ inline RegionNets collectRegionNets(const gr_io::Design &d, int rx0, int ry0, in
       }
       if (id < 0) {
         id = static_cast<int>(rn.info.size());
-        rn.info.push_back({bx0, by0, bx1, by1, static_cast<long long>(n.minWidth) + minSp});
+        rn.info.push_back(box);
       }
       std::vector<int> &v = rn.tileNets[static_cast<size_t>(p.y - ry0) * rn.W + (p.x - rx0)];
       if (v.empty() || v.back() != id) {
@@ -113,6 +119,15 @@ inline RegionNets collectRegionNets(const gr_io::Design &d, int rx0, int ry0, in
     }
   }
   return rn;
+}
+
+/// Counts a net with a pin in rectangle r as crossing its boundary, unless all its pins are inside.
+inline void countCrossing(const NetInfo &ni, Rect &r) {
+  bool inside = ni.bx0 >= r.x0 && ni.bx1 <= r.x1 && ni.by0 >= r.y0 && ni.by1 <= r.y1;
+  if (!inside) {
+    r.demand += ni.dk;
+    ++r.nets;
+  }
 }
 
 // Measures rectangle r: fills its crossing-net count, demand, boundary capacity and bound. stamp / stampId mark nets already counted.
@@ -125,12 +140,7 @@ inline void measureRect(const gr_io::RoutingGrid &g, const RegionNets &rn, int r
           continue;
         }
         stamp[id] = stampId;
-        const NetInfo &ni = rn.info[id];
-        bool inside = ni.bx0 >= r.x0 && ni.bx1 <= r.x1 && ni.by0 >= r.y0 && ni.by1 <= r.y1;
-        if (!inside) {
-          r.demand += ni.dk;
-          ++r.nets;
-        }
+        countCrossing(rn.info[id], r);
       }
     }
   }
@@ -170,6 +180,28 @@ inline void keepTightest(Result &res, const Rect &r) {
   }
 }
 
+/// Calls visit(r) for every rectangle in the region with sides of at most maxSide tiles, the smallest first.
+template <class Visit> void forEachRect(int rx0, int ry0, int rx1, int ry1, int maxSide, Visit visit) {
+  for (int k = 0; k < maxSide * maxSide; ++k) {
+    const int h = k / maxSide + 1, w = k % maxSide + 1;
+    for (int y0 = ry0; y0 + h - 1 <= ry1; ++y0) {
+      for (int x0 = rx0; x0 + w - 1 <= rx1; ++x0) {
+        visit(Rect{x0, y0, x0 + w - 1, y0 + h - 1});
+      }
+    }
+  }
+}
+
+/// Sorts rectangles by bound, largest first; of equal ones the smaller area first.
+inline void sortByBound(std::vector<Rect> &all) {
+  std::sort(all.begin(), all.end(), [](const Rect &a, const Rect &b) {
+    if (a.bound != b.bound) {
+      return a.bound > b.bound;
+    }
+    return (a.x1 - a.x0 + 1) * (a.y1 - a.y0 + 1) < (b.x1 - b.x0 + 1) * (b.y1 - b.y0 + 1);
+  });
+}
+
 inline Result analyze(const gr_io::Design &d, int rx0, int ry0, int rx1, int ry1, int maxSide) {
   const gr_io::RoutingGrid &g = d.grid;
   int minSp = INT_MAX;
@@ -181,27 +213,15 @@ inline Result analyze(const gr_io::Design &d, int rx0, int ry0, int rx1, int ry1
   std::vector<int> stamp(rn.info.size(), -1);
   int stampId = 0;
   std::vector<Rect> all;
-  for (int h = 1; h <= maxSide; ++h) {
-    for (int w = 1; w <= maxSide; ++w) {
-      for (int y0 = ry0; y0 + h - 1 <= ry1; ++y0) {
-        for (int x0 = rx0; x0 + w - 1 <= rx1; ++x0) {
-          Rect r{x0, y0, x0 + w - 1, y0 + h - 1};
-          ++res.rects;
-          measureRect(g, rn, rx0, ry0, stamp, ++stampId, r);
-          if (r.bound > 0) {
-            all.push_back(r);
-          }
-          keepTightest(res, r);
-        }
-      }
+  forEachRect(rx0, ry0, rx1, ry1, maxSide, [&](Rect r) {
+    ++res.rects;
+    measureRect(g, rn, rx0, ry0, stamp, ++stampId, r);
+    if (r.bound > 0) {
+      all.push_back(r);
     }
-  }
-  std::sort(all.begin(), all.end(), [](const Rect &a, const Rect &b) {
-    if (a.bound != b.bound) {
-      return a.bound > b.bound;
-    }
-    return (a.x1 - a.x0 + 1) * (a.y1 - a.y0 + 1) < (b.x1 - b.x0 + 1) * (b.y1 - b.y0 + 1);
+    keepTightest(res, r);
   });
+  sortByBound(all);
   packDisjoint(g, all, res);
   std::sort(res.tightest.begin(), res.tightest.end(),
             [](const Rect &a, const Rect &b) { return a.demand * b.capacity > b.demand * a.capacity; });

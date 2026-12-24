@@ -74,7 +74,16 @@ inline bool sameSegLists(const std::vector<std::vector<Seg>> &a, const std::vect
   });
 }
 
-/// The nets' segments, net by net.
+/// The design's first net as the only routed one, on these segments, ready for the 2D refinement.
+inline std::vector<RoutedNet> oneRoutedNet(const Design &d, const std::vector<Seg> &segs) {
+  std::vector<RoutedNet> nets(1);
+  nets[0].net = &d.nets[0];
+  nets[0].segs = segs;
+  prepareFor2DRefine(d, nets);
+  return nets;
+}
+
+/// The segments (segs) of each net.
 inline std::vector<std::vector<Seg>> segsOf(const std::vector<RoutedNet> &nets) {
   std::vector<std::vector<Seg>> out;
   for (const RoutedNet &rn : nets) {

@@ -96,6 +96,33 @@ struct Map {
 
 using route_charge::chargeLayers;
 
+/// Counts a 2D edge between two tiles (their indices) with its use u and capacity c: its class, its overflow, and its
+/// tiles' worst class and ratio.
+void addEdge(Map &m, size_t tileA, size_t tileB, long long u, long long c) {
+  const Cls k = classify(u, c);
+  ++m.edges[k];
+  m.overflow2D += std::max(0LL, u - c);
+  const float r = c > 0 ? static_cast<float>(static_cast<double>(u) / static_cast<double>(c)) : (u > 0 ? 2.0f : 0.0f);
+  for (size_t t : {tileA, tileB}) {
+    if (rank(k) > rank(m.tile[t])) {
+      m.tile[t] = k;
+    }
+    m.ratio[t] = std::max(m.ratio[t], r);
+  }
+}
+
+/// Adds the 2D edge from tile (x, y) to its right (horizontal) or upper neighbour, summed over the layers.
+void addSummedEdge(const RoutingGrid &g, const std::vector<long long> &use, bool horizontal, int x, int y, Map &m) {
+  long long u = 0, c = 0;
+  for (int l = 0; l < g.nLayers; ++l) {
+    const size_t i = horizontal ? g.hIndex(x, y, l) : g.vIndex(x, y, l);
+    u += use[i];
+    c += (horizontal ? g.hcap : g.vcap)[i];
+  }
+  const size_t t = static_cast<size_t>(y) * g.nx + x;
+  addEdge(m, t, horizontal ? t + 1 : t + g.nx, u, c);
+}
+
 Map build(const Design &d, const std::vector<long long> &hu, const std::vector<long long> &vu) {
   const RoutingGrid &g = d.grid;
   Map m;
@@ -103,47 +130,14 @@ Map build(const Design &d, const std::vector<long long> &hu, const std::vector<l
   m.ny = g.ny;
   m.tile.assign(static_cast<size_t>(g.nx) * g.ny, kBlocked);
   m.ratio.assign(static_cast<size_t>(g.nx) * g.ny, 0.0f);
-  auto ratioMax = [&](int x, int y, long long u, long long c) {
-    float r = c > 0 ? static_cast<float>(static_cast<double>(u) / static_cast<double>(c)) : (u > 0 ? 2.0f : 0.0f);
-    float &t = m.ratio[static_cast<size_t>(y) * g.nx + x];
-    t = std::max(t, r);
-  };
-  auto worst = [&](int x, int y, Cls c) {
-    Cls &t = m.tile[static_cast<size_t>(y) * g.nx + x];
-    if (rank(c) > rank(t)) {
-      t = c;
-    }
-  };
   for (int y = 0; y < g.ny; ++y) {
     for (int x = 0; x + 1 < g.nx; ++x) {
-      long long u = 0, c = 0;
-      for (int l = 0; l < g.nLayers; ++l) {
-        u += hu[g.hIndex(x, y, l)];
-        c += g.hcap[g.hIndex(x, y, l)];
-      }
-      Cls k = classify(u, c);
-      ++m.edges[k];
-      m.overflow2D += std::max(0LL, u - c);
-      worst(x, y, k);
-      worst(x + 1, y, k);
-      ratioMax(x, y, u, c);
-      ratioMax(x + 1, y, u, c);
+      addSummedEdge(g, hu, true, x, y, m);
     }
   }
   for (int y = 0; y + 1 < g.ny; ++y) {
     for (int x = 0; x < g.nx; ++x) {
-      long long u = 0, c = 0;
-      for (int l = 0; l < g.nLayers; ++l) {
-        u += vu[g.vIndex(x, y, l)];
-        c += g.vcap[g.vIndex(x, y, l)];
-      }
-      Cls k = classify(u, c);
-      ++m.edges[k];
-      m.overflow2D += std::max(0LL, u - c);
-      worst(x, y, k);
-      worst(x, y + 1, k);
-      ratioMax(x, y, u, c);
-      ratioMax(x, y + 1, u, c);
+      addSummedEdge(g, vu, false, x, y, m);
     }
   }
   for (Cls t : m.tile) {
@@ -222,8 +216,8 @@ static void check(bool c, const std::string &what) {
     ++failures;
   }
 }
-int run() {
-  std::cout << "grmap self test\n";
+/// Checks which class each share of use falls in.
+void testClasses() {
   // Class boundaries, exactly as stated: 50% is violet, just over is blue,
   // 75% blue, 90% green, 95% yellow, exactly full orange, over red; no
   // capacity: blocked, or red if used.
@@ -237,6 +231,10 @@ int run() {
         "exactly full orange, over red, used with no capacity red, unused with no capacity blocked");
   check(classify(1, 3) == kViolet && classify(2, 3) == kBlue && classify(8, 9) == kGreen,
         "fractions without rounding: 1/3 violet, 2/3 blue, 8/9 (88.9%) green");
+}
+
+/// Checks the map of a small routed design.
+void testMap() {
   // A 4 x 2 grid, horizontal capacity 4 on layer 1 (two nets of width 1 +
   // spacing 1), vertical 4 on layer 2. Net a and b both run along row 0
   // from x 0 to 2: edges (0,0)-(1,0) and (1,0)-(2,0) carry 4 = full
@@ -267,6 +265,12 @@ int run() {
   auto ratioAt = [&](int x, int y) { return m.ratio[static_cast<size_t>(y) * m.nx + x]; };
   check(ratioAt(0, 0) == 1.5f && ratioAt(2, 0) == 1.0f && ratioAt(3, 0) == 0.0f,
         "bar heights: worst edge ratio 6/4 = 1.5 on the overflowed tiles, 1.0 on the full one, 0 untouched");
+}
+
+int run() {
+  std::cout << "grmap self test\n";
+  testClasses();
+  testMap();
   std::cout << "\n" << (failures == 0 ? "SELF TEST PASS" : "SELF TEST FAIL") << "\n";
   return failures == 0 ? 0 : 1;
 }

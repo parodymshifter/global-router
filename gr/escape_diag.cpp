@@ -146,16 +146,16 @@ std::vector<int> tileDistance(const Grid2 &m, const std::vector<char> &src) {
   for (size_t i = 0; i < q.size(); ++i) {
     const size_t t = q[i];
     const int x = static_cast<int>(t % m.nx), y = static_cast<int>(t / m.nx);
-    const int nb[4][2] = {{x - 1, y}, {x + 1, y}, {x, y - 1}, {x, y + 1}};
-    for (auto &p : nb) {
-      if (p[0] >= 0 && p[0] < m.nx && p[1] >= 0 && p[1] < m.ny) {
-        const size_t u = static_cast<size_t>(p[1]) * m.nx + p[0];
-        if (d[u] < 0) {
-          d[u] = d[t] + 1;
-          q.push_back(u);
-        }
+    auto reach = [&](bool inside, size_t u) {
+      if (inside && d[u] < 0) {
+        d[u] = d[t] + 1;
+        q.push_back(u);
       }
-    }
+    };
+    reach(x > 0, t - 1);
+    reach(x + 1 < m.nx, t + 1);
+    reach(y > 0, t - m.nx);
+    reach(y + 1 < m.ny, t + m.nx);
   }
   return d;
 }
@@ -234,10 +234,30 @@ struct RayScan {
   std::vector<size_t> rayEdges;  ///< edges of the short rays
 };
 
+/** Casts one ray from a tile in direction dir: its length to the wall it hits, or -1 if none stands within maxRay tiles;
+ *  the edges it meets go into path. */
+int castRay(const Grid2 &m, const std::vector<char> &wall, std::pair<int, int> from, int dir, int maxRay,
+            std::vector<size_t> &path) {
+  static const int dx[4] = {-1, 1, 0, 0}, dy[4] = {0, 0, -1, 1};
+  int x = from.first, y = from.second;
+  for (int len = 0; len < maxRay; ++len) {
+    const long long e = edgeOf(m, x, y, dir);
+    if (e < 0) { // the grid's edge counts as a wall
+      return len;
+    }
+    path.push_back(static_cast<size_t>(e));
+    if (wall[e]) {
+      return len;
+    }
+    x += dx[dir];
+    y += dy[dir];
+  }
+  return -1;
+}
+
 /** Casts the four rays from tile (x0, y0) until a wall or maxRay tiles; marks the tile's boundary edges. */
 RayScan castRays(const Grid2 &m, const std::vector<char> &wall, int x0, int y0, int maxRay,
                  std::vector<char> &zPinAdj) {
-  static const int dx[4] = {-1, 1, 0, 0}, dy[4] = {0, 0, -1, 1};
   RayScan rs;
   for (int dir = 0; dir < 4; ++dir) {
     const long long e0 = edgeOf(m, x0, y0, dir);
@@ -245,26 +265,10 @@ RayScan castRays(const Grid2 &m, const std::vector<char> &wall, int x0, int y0, 
       rs.bcap += m.cap[e0];
       zPinAdj[e0] = 1;
     }
-    int x = x0, y = y0, len = 0;
-    bool hit = false;
     std::vector<size_t> path;
-    while (len < maxRay) {
-      const long long e = edgeOf(m, x, y, dir);
-      if (e < 0) { // the grid's edge counts as a wall
-        hit = true;
-        break;
-      }
-      path.push_back(static_cast<size_t>(e));
-      if (wall[e]) {
-        hit = true;
-        break;
-      }
-      ++len;
-      x += dx[dir];
-      y += dy[dir];
-    }
-    rs.lens[dir] = hit ? len : maxRay;
-    if (hit && len <= 2) {
+    const int len = castRay(m, wall, {x0, y0}, dir, maxRay, path);
+    rs.lens[dir] = len < 0 ? maxRay : len;
+    if (len >= 0 && len <= 2) {
       ++rs.shortRays;
       rs.rayEdges.insert(rs.rayEdges.end(), path.begin(), path.end());
     }
@@ -429,13 +433,10 @@ void tallyZones(const Grid2 &m, const std::vector<std::vector<char>> &zs, Result
     size_t ze = 0, zo = 0;
     long long zu = 0;
     for (size_t e = 0; e < m.edges(); ++e) {
-      if (z[e]) {
-        ++ze;
-        if (m.use[e] > m.cap[e]) {
-          ++zo;
-          zu += m.use[e] - m.cap[e];
-        }
-      }
+      const bool over = z[e] && m.use[e] > m.cap[e];
+      ze += z[e] != 0;
+      zo += over;
+      zu += over ? m.use[e] - m.cap[e] : 0;
     }
     r.zEdges.push_back(ze);
     r.zOver.push_back(zo);
@@ -499,7 +500,8 @@ const char *kGr = "grid 6 6 2\nvertical capacity 0 20\nhorizontal capacity 20 0\
                   "a 0 2 1\n25 25 1\n55 55 1\nb 1 2 1\n5 5 1\n55 5 1\n"
                   "4\n2 2 1 3 2 1 2\n1 2 1 2 2 1 2\n2 2 2 2 3 2 2\n2 1 2 2 2 2 2\n";
 
-int run() {
+/// The self-test's design, read from its text.
+Design testDesign() {
   const std::string tmp = "escape_diag_selftest.gr";
   {
     std::ofstream f(tmp);
@@ -507,6 +509,11 @@ int run() {
   }
   Design d = gr_io::readGr(tmp);
   std::remove(tmp.c_str());
+  return d;
+}
+
+/// The design's 2D grid with the test route charged, one edge over capacity; checks both.
+esc::Grid2 chargedGrid(const Design &d) {
   std::vector<long long> hu, vu;
   std::istringstream sol("a 0 1\n(25,25,1)-(35,25,1)\n!\nb 1 1\n(5,5,1)-(55,5,1)\n!\n");
   esc::chargeLayers(sol, d, hu, vu);
@@ -518,7 +525,11 @@ int run() {
         "the block's adjustments cut the four edges around (2,2) to 2 units in 2D");
   check(m.use[m.h(2, 2)] == 6 && m.use[m.h(0, 0)] == 2 && m.use[m.h(4, 0)] == 2,
         "usage charged as gr_verify does (width + spacing per net per edge)");
-  esc::Result r = esc::analyse(d, m, 20, 0.5, true);
+  return m;
+}
+
+/// Checks the pin tiles, the walls and the rays (r).
+void checkRays(const esc::Result &r) {
   check(r.pinTiles == 4, "four pin tiles");
   check(r.walls == 4, "the four cut edges are walls (below half the common capacity)");
   // pin tiles in order: (0,0), (5,0), (2,2), (5,5) -- (2,2)'s four rays stop at once
@@ -528,22 +539,32 @@ int run() {
         "rays from a corner tile: the grid's edge stops two at once, the others run to it");
   check(r.walledIn == 1, "only (2,2) is walled in; a corner tile has two short rays, not three");
   check(r.overEdges == 1 && r.overUnits == 4, "one edge over capacity by 4 units");
+}
+
+/// Ten more nets from the walled tile force overflow: checks the local cut bound.
+void checkForced(const Design &d, const esc::Grid2 &m) {
+  // ten more nets from (2,2) to (5,5): need 22 > 8, excess 14 on an even tile -> bound 14
+  Design d2 = d;
+  for (int k = 0; k < 10; ++k) {
+    gr_io::Net n = d2.nets[0];
+    n.name = "x" + std::to_string(k);
+    d2.nets.push_back(n);
+  }
+  esc::Result r2 = esc::analyse(d2, m, 20, 0.5);
+  check(r2.forcedTiles == 1 && r2.excessAll == 14 && r2.excessEven == 14 && r2.bound() == 14,
+        "local cut bound: eleven nets leaving (2,2) need 22 units across 8, 14 forced");
+}
+
+int run() {
+  const Design d = testDesign();
+  const esc::Grid2 m = chargedGrid(d);
+  esc::Result r = esc::analyse(d, m, 20, 0.5, true);
+  checkRays(r);
   // top 1% of 4 pin tiles = 1 tile: the most pressured is (2,2) (need 2 over boundary 8, the others over 40-ish)
   check(r.crowdEdges == std::vector<size_t>({m.h(1, 2), m.h(2, 2), m.v(2, 1), m.v(2, 2)}),
         "the seed edges are the crowded tile's four boundary edges");
   check(r.forcedTiles == 0 && r.bound() == 0, "local cut bound: (2,2) needs 2 units across a boundary of 8, none forced");
-  {
-    // ten more nets from (2,2) to (5,5): need 22 > 8, excess 14 on an even tile -> bound 14
-    Design d2 = d;
-    for (int k = 0; k < 10; ++k) {
-      gr_io::Net n = d2.nets[0];
-      n.name = "x" + std::to_string(k);
-      d2.nets.push_back(n);
-    }
-    esc::Result r2 = esc::analyse(d2, m, 20, 0.5);
-    check(r2.forcedTiles == 1 && r2.excessAll == 14 && r2.excessEven == 14 && r2.bound() == 14,
-          "local cut bound: eleven nets leaving (2,2) need 22 units across 8, 14 forced");
-  }
+  checkForced(d, m);
   // zone 0 (rays of walled-in tiles) contains the overflowed edge; zone 3 (walls) too
   check(r.zOver[0] == 1 && r.zOver[3] == 1 && r.zUnits[3] == 4, "the overflowed edge lies in the ray and wall zones");
   check(r.zEdges[4] == 16 && r.zOver[4] == 1, "distance 0 to a wall: the 16 edges touching the five tiles beside the block");
@@ -552,34 +573,66 @@ int run() {
 }
 } // namespace selftest
 
-/// The main program: diagnoses one route, or runs the self-test.
-int main(int argc, char **argv) {
-  if (argc >= 2 && std::string(argv[1]) == "--selftest") {
-    return selftest::run();
-  }
-  std::string seedOut;
-  double seedPrice = 1;
+/// The command line's options.
+struct Options {
+  std::string seedOut;   ///< --seed-out: the file the price seed goes to (none: empty)
+  double seedPrice = 1;  ///< the seed's price
+  int maxRay = 20;       ///< the longest ray, in tiles
+  double wallFrac = 0.5; ///< an edge below this fraction (frac) of the common capacity is a wall
+};
+
+/// Reads the options; false when the usage must be shown, a stop with a message on a bad value.
+bool readOptions(int argc, char **argv, Options &o) {
   if (argc >= 7 && std::string(argv[5]) == "--seed-out") {
-    seedOut = argv[6];
+    o.seedOut = argv[6];
     if (argc == 8) {
-      seedPrice = std::atof(argv[7]);
+      o.seedPrice = std::atof(argv[7]);
     }
-    if (argc > 8 || !(seedPrice > 0 && seedPrice <= 1e6)) {
+    if (argc > 8 || !(o.seedPrice > 0 && o.seedPrice <= 1e6)) {
       fail("--seed-out <file> [price in (0, 1e6]]");
     }
     argc = 5;
   }
   if (argc < 3 || argc > 5) {
-    std::fprintf(stderr, "usage: escape_diag <benchmark.gr> <solution.route> [max_ray [wall_frac]] | --selftest\n");
-    return 2;
+    return false;
   }
-  const int maxRay = argc >= 4 ? std::atoi(argv[3]) : 20;
-  const double wallFrac = argc == 5 ? std::atof(argv[4]) : 0.5;
-  if (!(wallFrac > 0 && wallFrac <= 1)) {
+  o.maxRay = argc >= 4 ? std::atoi(argv[3]) : o.maxRay;
+  o.wallFrac = argc == 5 ? std::atof(argv[4]) : o.wallFrac;
+  if (!(o.wallFrac > 0 && o.wallFrac <= 1)) {
     fail("wall_frac must be in (0, 1]");
   }
-  if (maxRay < 1 || maxRay > 100000) {
+  if (o.maxRay < 1 || o.maxRay > 100000) {
     fail("max_ray must be 1-100000");
+  }
+  return true;
+}
+
+/// Writes the price seed: the crowded tiles' boundary edges, each at the seed price.
+void writeSeed(const Options &o, const char *design, const esc::Grid2 &m, const esc::Result &r) {
+  std::ofstream f(o.seedOut);
+  f << "# escape_diag: boundary edges of the top 1% of pin tiles by escape pressure (" << design << ")\n";
+  for (size_t e : r.crowdEdges) {
+    if (e < m.nH) {
+      f << "H " << e % (m.nx - 1) << " " << e / (m.nx - 1) << " " << o.seedPrice << "\n";
+    } else {
+      f << "V " << (e - m.nH) % m.nx << " " << (e - m.nH) / m.nx << " " << o.seedPrice << "\n";
+    }
+  }
+  if (!f) {
+    fail("cannot write " + o.seedOut);
+  }
+  std::printf("price seed: %zu edges written to %s at price %g\n", r.crowdEdges.size(), o.seedOut.c_str(), o.seedPrice);
+}
+
+/// The main program: diagnoses one route, or runs the self-test.
+int main(int argc, char **argv) {
+  if (argc >= 2 && std::string(argv[1]) == "--selftest") {
+    return selftest::run();
+  }
+  Options o;
+  if (!readOptions(argc, argv, o)) {
+    std::fprintf(stderr, "usage: escape_diag <benchmark.gr> <solution.route> [max_ray [wall_frac]] | --selftest\n");
+    return 2;
   }
   Design d = gr_io::readGr(argv[1]);
   std::ifstream in(argv[2]);
@@ -589,23 +642,11 @@ int main(int argc, char **argv) {
   std::vector<long long> hu, vu;
   esc::chargeLayers(in, d, hu, vu);
   esc::Grid2 m = esc::collapse(d.grid, hu, vu);
-  esc::Result r = esc::analyse(d, m, maxRay, wallFrac);
-  std::printf("design %s, grid %d x %d, max ray %d, wall below %.2f of the common capacity\n", argv[1], m.nx, m.ny, maxRay, wallFrac);
+  esc::Result r = esc::analyse(d, m, o.maxRay, o.wallFrac);
+  std::printf("design %s, grid %d x %d, max ray %d, wall below %.2f of the common capacity\n", argv[1], m.nx, m.ny, o.maxRay, o.wallFrac);
   esc::print(r, m.edges());
-  if (!seedOut.empty()) {
-    std::ofstream f(seedOut);
-    f << "# escape_diag: boundary edges of the top 1% of pin tiles by escape pressure (" << argv[1] << ")\n";
-    for (size_t e : r.crowdEdges) {
-      if (e < m.nH) {
-        f << "H " << e % (m.nx - 1) << " " << e / (m.nx - 1) << " " << seedPrice << "\n";
-      } else {
-        f << "V " << (e - m.nH) % m.nx << " " << (e - m.nH) / m.nx << " " << seedPrice << "\n";
-      }
-    }
-    if (!f) {
-      fail("cannot write " + seedOut);
-    }
-    std::printf("price seed: %zu edges written to %s at price %g\n", r.crowdEdges.size(), seedOut.c_str(), seedPrice);
+  if (!o.seedOut.empty()) {
+    writeSeed(o, argv[1], m, r);
   }
   return 0;
 }

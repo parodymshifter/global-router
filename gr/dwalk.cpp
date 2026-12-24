@@ -76,6 +76,71 @@ double costOf(const Edge &e, double u) {
   return std::max(std::ceil(d / 2.0), d - e.M);
 }
 
+/// Reads the edge lines; false (with err) on a malformed one.
+bool readEdges(std::istream &in, long nEdges, Problem &p, std::string &err) {
+  std::string tag;
+  p.edges.resize(nEdges);
+  for (long i = 0; i < nEdges; ++i) {
+    if (!(in >> tag >> p.edges[i].T >> p.edges[i].M >> p.edges[i].fixed) || tag != "E") {
+      err = "edge " + std::to_string(i) + ": expected 'E <T> <M> <fixed>'";
+      return false;
+    }
+  }
+  return true;
+}
+
+/// Reads one column line into v: its weight and its edges with their demands; false (with err) on a malformed one.
+bool readColumn(std::istream &in, long nEdges, Var &v, std::string &err) {
+  const std::string where = "net " + std::to_string(v.net) + " column " + std::to_string(v.col);
+  std::string tag;
+  long m = 0;
+  if (!(in >> tag >> v.x >> m) || tag != "C" || m < 0 || !(v.x >= -1e-9 && v.x <= 1 + 1e-9)) {
+    err = where + ": expected 'C <weight in [0,1]> <edges> ...'";
+    return false;
+  }
+  for (long j = 0; j < m; ++j) {
+    long e;
+    double a;
+    if (!(in >> e >> a) || e < 0 || e >= nEdges || a <= 0) {
+      err = where + ": bad edge/demand pair";
+      return false;
+    }
+    v.use.push_back({static_cast<int>(e), a});
+  }
+  v.x = std::min(1.0, std::max(0.0, v.x));
+  return true;
+}
+
+/// Reads net n's lines, its weights scaled to sum to exactly 1; false (with err) on a malformed one.
+bool readNet(std::istream &in, long n, long nEdges, Problem &p, std::string &err) {
+  std::string tag;
+  long k = 0;
+  if (!(in >> tag >> k) || tag != "N" || k < 1) {
+    err = "net " + std::to_string(n) + ": expected 'N <columns>' (at least 1)";
+    return false;
+  }
+  double wsum = 0;
+  for (long c = 0; c < k; ++c) {
+    Var v;
+    v.net = static_cast<int>(n);
+    v.col = static_cast<int>(c);
+    if (!readColumn(in, nEdges, v, err)) {
+      return false;
+    }
+    wsum += v.x;
+    p.netVars[n].push_back(static_cast<int>(p.vars.size()));
+    p.vars.push_back(std::move(v));
+  }
+  if (std::fabs(wsum - 1.0) > 1e-4) {
+    err = "net " + std::to_string(n) + ": weights sum to " + std::to_string(wsum) + ", not 1";
+    return false;
+  }
+  for (int vi : p.netVars[n]) { // exact convexity
+    p.vars[vi].x /= wsum;
+  }
+  return true;
+}
+
 bool readProblem(std::istream &in, Problem &p, std::string &err) {
   std::string tag;
   int version = 0;
@@ -84,50 +149,13 @@ bool readProblem(std::istream &in, Problem &p, std::string &err) {
     err = "expected 'dwalk 1 <nets> <edges>'";
     return false;
   }
-  p.edges.resize(nEdges);
-  for (long i = 0; i < nEdges; ++i) {
-    if (!(in >> tag >> p.edges[i].T >> p.edges[i].M >> p.edges[i].fixed) || tag != "E") {
-      err = "edge " + std::to_string(i) + ": expected 'E <T> <M> <fixed>'";
-      return false;
-    }
+  if (!readEdges(in, nEdges, p, err)) {
+    return false;
   }
   p.netVars.resize(nNets);
   for (long n = 0; n < nNets; ++n) {
-    long k = 0;
-    if (!(in >> tag >> k) || tag != "N" || k < 1) {
-      err = "net " + std::to_string(n) + ": expected 'N <columns>' (at least 1)";
+    if (!readNet(in, n, nEdges, p, err)) {
       return false;
-    }
-    double wsum = 0;
-    for (long c = 0; c < k; ++c) {
-      Var v;
-      v.net = static_cast<int>(n);
-      v.col = static_cast<int>(c);
-      long m = 0;
-      if (!(in >> tag >> v.x >> m) || tag != "C" || m < 0 || !(v.x >= -1e-9 && v.x <= 1 + 1e-9)) {
-        err = "net " + std::to_string(n) + " column " + std::to_string(c) + ": expected 'C <weight in [0,1]> <edges> ...'";
-        return false;
-      }
-      for (long j = 0; j < m; ++j) {
-        long e;
-        double a;
-        if (!(in >> e >> a) || e < 0 || e >= nEdges || a <= 0) {
-          err = "net " + std::to_string(n) + " column " + std::to_string(c) + ": bad edge/demand pair";
-          return false;
-        }
-        v.use.push_back({static_cast<int>(e), a});
-      }
-      v.x = std::min(1.0, std::max(0.0, v.x));
-      wsum += v.x;
-      p.netVars[n].push_back(static_cast<int>(p.vars.size()));
-      p.vars.push_back(std::move(v));
-    }
-    if (std::fabs(wsum - 1.0) > 1e-4) {
-      err = "net " + std::to_string(n) + ": weights sum to " + std::to_string(wsum) + ", not 1";
-      return false;
-    }
-    for (int vi : p.netVars[n]) { // exact convexity
-      p.vars[vi].x /= wsum;
     }
   }
   return true;
@@ -213,6 +241,20 @@ void heldRows(const WalkState &s, const std::vector<int> &av, std::vector<int> &
   }
 }
 
+/// Adds held edge e's row: a triplet per use of the edge by a moving weight.
+void addEdgeRow(const WalkState &s, const std::vector<int> &pos, int e, int row, std::vector<Eigen::Triplet<double>> &tr) {
+  for (int i : s.edgeVars[e]) {
+    if (!s.alive[i]) {
+      continue;
+    }
+    for (auto [f, a] : s.p.vars[i].use) {
+      if (f == e) {
+        tr.emplace_back(pos[i], row, a);
+      }
+    }
+  }
+}
+
 // B: (moving weights) x (held rows), as triplets.
 std::vector<Eigen::Triplet<double>> heldRowTriplets(const WalkState &s, const std::vector<int> &pos,
                                                     const std::vector<int> &rowNet, const std::vector<int> &rowEdge) {
@@ -225,16 +267,7 @@ std::vector<Eigen::Triplet<double>> heldRowTriplets(const WalkState &s, const st
     }
   }
   for (size_t r = 0; r < rowEdge.size(); ++r) {
-    for (int i : s.edgeVars[rowEdge[r]]) {
-      if (!s.alive[i]) {
-        continue;
-      }
-      for (auto [e, a] : s.p.vars[i].use) {
-        if (e == rowEdge[r]) {
-          tr.emplace_back(pos[i], static_cast<int>(rowNet.size() + r), a);
-        }
-      }
-    }
+    addEdgeRow(s, pos, rowEdge[r], static_cast<int>(rowNet.size() + r), tr);
   }
   return tr;
 }
@@ -270,22 +303,28 @@ Eigen::VectorXd moveDirection(const WalkState &s, const std::vector<int> &av, co
   return d;
 }
 
+/// The demand of the moving weights on edge e.
+double movableDemand(const WalkState &s, int e) {
+  double dem = 0;
+  for (int i : s.edgeVars[e]) {
+    if (!s.alive[i]) {
+      continue;
+    }
+    for (auto [f, a] : s.p.vars[i].use) {
+      if (f == e) {
+        dem += a;
+      }
+    }
+  }
+  return dem;
+}
+
 // The held edge with the least movable demand (-1 if there is none).
 int edgeToRelease(const WalkState &s, const std::vector<int> &rowEdge) {
   int best = -1;
   double bestDem = 1e300;
   for (int e : rowEdge) {
-    double dem = 0;
-    for (int i : s.edgeVars[e]) {
-      if (!s.alive[i]) {
-        continue;
-      }
-      for (auto [f, a] : s.p.vars[i].use) {
-        if (f == e) {
-          dem += a;
-        }
-      }
-    }
+    const double dem = movableDemand(s, e);
     if (dem < bestDem) {
       bestDem = dem;
       best = e;
@@ -294,9 +333,8 @@ int edgeToRelease(const WalkState &s, const std::vector<int> &rowEdge) {
   return best;
 }
 
-// The longest step along d that keeps every weight in [0, 1] and every non-held edge at or under its capacity;
-// stopEdge = the edge that stops it (-1 if none).
-double stepLimit(const WalkState &s, const std::vector<int> &av, const Eigen::VectorXd &d, int &stopEdge) {
+/// The longest step along d that keeps every weight in [0, 1].
+double weightLimit(const WalkState &s, const std::vector<int> &av, const Eigen::VectorXd &d) {
   double tmax = 1e300;
   for (size_t k = 0; k < av.size(); ++k) {
     double xi = s.p.vars[av[k]].x;
@@ -306,6 +344,13 @@ double stepLimit(const WalkState &s, const std::vector<int> &av, const Eigen::Ve
       tmax = std::min(tmax, -xi / d[k]);
     }
   }
+  return tmax;
+}
+
+// The longest step along d that keeps every weight in [0, 1] and every non-held edge at or under its capacity;
+// stopEdge = the edge that stops it (-1 if none).
+double stepLimit(const WalkState &s, const std::vector<int> &av, const Eigen::VectorXd &d, int &stopEdge) {
+  double tmax = weightLimit(s, av, d);
   std::vector<double> dl(s.nE, 0.0);
   std::vector<int> touched;
   for (size_t k = 0; k < av.size(); ++k) {
@@ -376,6 +421,52 @@ std::vector<int> roundedChoice(WalkState &s, WalkStats &st) {
   return choice;
 }
 
+/// The weights still moving; pos gets each one's place in the list, -1 for the others.
+std::vector<int> movingWeights(const WalkState &s, std::vector<int> &pos) {
+  std::vector<int> av;
+  pos.assign(s.nV, -1);
+  for (int i = 0; i < s.nV; ++i) {
+    if (s.alive[i]) {
+      pos[i] = static_cast<int>(av.size());
+      av.push_back(i);
+    }
+  }
+  return av;
+}
+
+/// No room to move (or the projection is not trustworthy): releases the held edge with the least movable demand. False
+/// if there is none: only convexity rows and still no direction, so every moving net has one moving weight -- impossible
+/// with exact convexity (a lone moving weight in a net is 1 minus frozen ones, so it is 0 or 1); freeze by rounding.
+bool releaseHeldEdge(WalkState &s, const std::vector<int> &av, const std::vector<int> &rowEdge, WalkStats &st) {
+  const int best = edgeToRelease(s, rowEdge);
+  if (best < 0) {
+    for (int i : av) {
+      s.alive[i] = 0;
+    }
+    return false;
+  }
+  s.held[best] = 0;
+  s.released[best] = 1;
+  ++st.released;
+  return true;
+}
+
+/// Moves the weights along d to the first stop; an edge that stops them becomes held.
+void moveToStop(WalkState &s, const std::vector<int> &av, const Eigen::VectorXd &d) {
+  int stopEdge = -1;
+  const double tmax = stepLimit(s, av, d, stopEdge);
+  takeStep(s, av, d, tmax);
+  if (stopEdge >= 0) {
+    s.held[stopEdge] = 1;
+  }
+}
+
+/// Prints how far the walk is: the weights still moving, the edges held and released, the time since t0.
+void traceStep(const WalkStats &st, size_t moving, size_t held, std::chrono::steady_clock::time_point t0) {
+  std::cerr << "  step " << st.steps << ": " << moving << " weights moving, " << held << " edges held, " << st.released
+            << " released (" << std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() << " s)\n";
+}
+
 // The walk. Returns the chosen column per net.
 std::vector<int> walk(Problem problem, unsigned seed, double tol, WalkStats &st, bool trace) {
   std::mt19937_64 rng(seed);
@@ -383,14 +474,8 @@ std::vector<int> walk(Problem problem, unsigned seed, double tol, WalkStats &st,
   WalkState s = initWalk(std::move(problem), st);
   auto t0 = std::chrono::steady_clock::now();
   for (;;) {
-    std::vector<int> av;
-    std::vector<int> pos(s.nV, -1);
-    for (int i = 0; i < s.nV; ++i) {
-      if (s.alive[i]) {
-        pos[i] = static_cast<int>(av.size());
-        av.push_back(i);
-      }
-    }
+    std::vector<int> pos;
+    const std::vector<int> av = movingWeights(s, pos);
     if (av.empty()) {
       break;
     }
@@ -400,36 +485,16 @@ std::vector<int> walk(Problem problem, unsigned seed, double tol, WalkStats &st,
     double dn = 0, res = 0;
     Eigen::VectorXd d = moveDirection(s, av, pos, rowNet, rowEdge, tol, rng, gauss, dn, res);
     if (dn < 1e-7 * std::sqrt(static_cast<double>(av.size())) || res > 1e-6) {
-      // no room to move (or the projection is not trustworthy): release the held edge with the least movable demand
-      int best = edgeToRelease(s, rowEdge);
-      if (best < 0) {
-        // only convexity rows and still no direction: every moving net has one moving weight -- impossible with
-        // exact convexity (a lone moving weight in a net is 1 minus frozen ones, so it is 0 or 1); freeze by rounding
-        for (int i : av) {
-          s.alive[i] = 0;
-        }
+      if (!releaseHeldEdge(s, av, rowEdge, st)) {
         break;
       }
-      s.held[best] = 0;
-      s.released[best] = 1;
-      ++st.released;
       continue;
     }
     st.maxResidual = std::max(st.maxResidual, res);
-    if (rng() & 1) {
-      d = -d;
-    }
-    int stopEdge = -1;
-    double tmax = stepLimit(s, av, d, stopEdge);
-    takeStep(s, av, d, tmax);
-    if (stopEdge >= 0) {
-      s.held[stopEdge] = 1;
-    }
+    moveToStop(s, av, (rng() & 1) ? Eigen::VectorXd(-d) : d);
     ++st.steps;
     if (trace && st.steps % 500 == 0) {
-      std::cerr << "  step " << st.steps << ": " << av.size() << " weights moving, " << rowEdge.size()
-                << " edges held, " << st.released << " released ("
-                << std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() << " s)\n";
+      traceStep(st, av.size(), rowEdge.size(), t0);
     }
   }
   return roundedChoice(s, st);
@@ -511,6 +576,45 @@ void testForced() {
   check(ok, "forced: three nets over two one-net edges -> overflow exactly 2, an edge released, every seed");
 }
 
+/// Writes a random net: 2 to 4 columns, each over 2 to 6 distinct edges of the nE.
+void addRandomNet(std::mt19937 &rng, int nE, std::ostream &s) {
+  int k = 2 + rng() % 3;
+  std::vector<double> w(k);
+  double tot = 0;
+  for (double &v : w) {
+    tot += (v = 0.1 + (rng() % 100) / 100.0);
+  }
+  s << "N " << k << "\n";
+  for (int c = 0; c < k; ++c) {
+    int m = 2 + rng() % 5;
+    s << "C " << w[c] / tot << " " << m;
+    std::vector<int> es;
+    while (static_cast<int>(es.size()) < m) {
+      int e = rng() % nE;
+      if (std::find(es.begin(), es.end(), e) == es.end()) {
+        es.push_back(e);
+      }
+    }
+    for (int e : es) {
+      s << " " << e << " 2";
+    }
+    s << "\n";
+  }
+}
+
+/// A random instance of nN nets over nE edges, as the program's input text.
+std::string randomInstance(std::mt19937 &rng, int nN, int nE) {
+  std::ostringstream s;
+  s << "dwalk 1 " << nN << " " << nE << "\n";
+  for (int e = 0; e < nE; ++e) {
+    s << "E " << 2 * (2 + rng() % 4) << " 1 " << 0 << "\n";
+  }
+  for (int n = 0; n < nN; ++n) {
+    addRandomNet(rng, nE, s);
+  }
+  return s.str();
+}
+
 // Random instances: the projection keeps the held rows (residual tiny), every net gets exactly one column, and the
 // rounded cost on edges never released stays at or under capacity.
 void testRandom() {
@@ -519,36 +623,7 @@ void testRandom() {
   double worst = 0;
   for (int trial = 0; trial < 20; ++trial) {
     int nE = 30, nN = 25;
-    std::ostringstream s;
-    s << "dwalk 1 " << nN << " " << nE << "\n";
-    for (int e = 0; e < nE; ++e) {
-      s << "E " << 2 * (2 + rng() % 4) << " 1 " << 0 << "\n";
-    }
-    for (int n = 0; n < nN; ++n) {
-      int k = 2 + rng() % 3;
-      std::vector<double> w(k);
-      double tot = 0;
-      for (double &v : w) {
-        tot += (v = 0.1 + (rng() % 100) / 100.0);
-      }
-      s << "N " << k << "\n";
-      for (int c = 0; c < k; ++c) {
-        int m = 2 + rng() % 5;
-        s << "C " << w[c] / tot << " " << m;
-        std::vector<int> es;
-        while (static_cast<int>(es.size()) < m) {
-          int e = rng() % nE;
-          if (std::find(es.begin(), es.end(), e) == es.end()) {
-            es.push_back(e);
-          }
-        }
-        for (int e : es) {
-          s << " " << e << " 2";
-        }
-        s << "\n";
-      }
-    }
-    Problem p = parse(s.str());
+    Problem p = parse(randomInstance(rng, nN, nE));
     WalkStats st;
     std::vector<int> c = walk(p, 100 + trial, 1e-12, st, false);
     ok = ok && static_cast<int>(c.size()) == nN && st.maxResidual < 1e-6;
@@ -578,24 +653,20 @@ void testReaderRefuses() {
 
 } // namespace
 
-/// The main program: rounds one design's mix, or runs the self-test.
-int main(int argc, char **argv) {
-  if (argc == 2 && std::string(argv[1]) == "--selftest") {
-    std::cout << "self test\n";
-    testCoordinated();
-    testChain();
-    testForced();
-    testRandom();
-    testReaderRefuses();
-    std::cout << "\n" << (failures == 0 ? "SELF TEST PASS" : "SELF TEST FAIL") << "\n";
-    return failures == 0 ? 0 : 1;
-  }
-  if (argc < 3) {
-    std::cerr << "usage: " << argv[0] << " <in> <out> [--seed S] [--tol X]\n       " << argv[0] << " --selftest\n";
-    return 2;
-  }
-  unsigned seed = 1;
-  double tol = 1e-10;
+/// Runs every test; the program's exit code.
+int runSelfTest() {
+  std::cout << "self test\n";
+  testCoordinated();
+  testChain();
+  testForced();
+  testRandom();
+  testReaderRefuses();
+  std::cout << "\n" << (failures == 0 ? "SELF TEST PASS" : "SELF TEST FAIL") << "\n";
+  return failures == 0 ? 0 : 1;
+}
+
+/// Reads the options after the two file names; false on an unknown one.
+bool readOptions(int argc, char **argv, unsigned &seed, double &tol) {
   for (int i = 3; i + 1 < argc; i += 2) {
     std::string a = argv[i];
     if (a == "--seed") {
@@ -604,20 +675,29 @@ int main(int argc, char **argv) {
       tol = std::stod(argv[i + 1]);
     } else {
       std::cerr << "unknown option " << a << "\n";
-      return 2;
+      return false;
     }
   }
-  std::ifstream in(argv[1]);
+  return true;
+}
+
+/// Reads the problem file, saying why when it cannot.
+bool loadProblem(const char *path, Problem &p) {
+  std::ifstream in(path);
   if (!in) {
-    std::cerr << "cannot read " << argv[1] << "\n";
-    return 2;
+    std::cerr << "cannot read " << path << "\n";
+    return false;
   }
-  Problem p;
   std::string err;
   if (!readProblem(in, p, err)) {
-    std::cerr << argv[1] << ": " << err << "\n";
-    return 2;
+    std::cerr << path << ": " << err << "\n";
+    return false;
   }
+  return true;
+}
+
+/// Rounds the problem's mix, writes each net's column to a file, and reports both ends.
+void roundProblem(const Problem &p, unsigned seed, double tol, const char *outPath) {
   size_t moving = 0;
   for (const Var &v : p.vars) {
     moving += v.x > 1e-9 && v.x < 1 - 1e-9;
@@ -627,7 +707,7 @@ int main(int argc, char **argv) {
   WalkStats st;
   auto t0 = std::chrono::steady_clock::now();
   std::vector<int> c = walk(p, seed, tol, st, true);
-  std::ofstream out(argv[2]);
+  std::ofstream out(outPath);
   for (int k : c) {
     out << k << "\n";
   }
@@ -635,5 +715,23 @@ int main(int argc, char **argv) {
             << st.steps << " steps, " << st.released << " edges released, at most " << st.heldMax
             << " held, worst residual " << st.maxResidual << " ("
             << std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() << " s)\n";
+}
+
+/// The main program: rounds one design's mix, or runs the self-test.
+int main(int argc, char **argv) {
+  if (argc == 2 && std::string(argv[1]) == "--selftest") {
+    return runSelfTest();
+  }
+  if (argc < 3) {
+    std::cerr << "usage: " << argv[0] << " <in> <out> [--seed S] [--tol X]\n       " << argv[0] << " --selftest\n";
+    return 2;
+  }
+  unsigned seed = 1;
+  double tol = 1e-10;
+  Problem p;
+  if (!readOptions(argc, argv, seed, tol) || !loadProblem(argv[1], p)) {
+    return 2;
+  }
+  roundProblem(p, seed, tol, argv[2]);
   return 0;
 }

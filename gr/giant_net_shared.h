@@ -3,31 +3,24 @@
 // not a standalone header: it uses the types the code before it declares.
 #pragma once
 
+/// Charges a net's straight wire on layer l, from tile a to tile b along row or column `cross`.
+inline void chargeStraight(const RoutingGrid &g, Usage &usage, RoutedNet &rn, bool horizontal, int cross, int a, int b,
+                           int l) {
+  if (a == b) {
+    return;
+  }
+  int amount = rn.net->minWidth + g.minSpacing[l];
+  for (int k = a; k < b; ++k) {
+    (horizontal ? usage.h[g.hIndex(k, cross, l)] : usage.v[g.vIndex(cross, k, l)]) += amount;
+  }
+  rn.charges.push_back({horizontal, cross, a, b, l, amount});
+}
+
 // Giant nets: same fixed-shape, usage-charging exemption as mroute's, using
 // whichever tier's charging convention (the two are identical) since giant
 // nets never search either way.
 inline void routeGiantNet(const RoutingGrid &g, Usage &usage, const LayerPlan &lp, RoutedNet &rn) {
   std::vector<int> nodeLayer(rn.pts.size(), -1);
-  auto chargeH = [&](int y, int a, int b, int l) {
-    if (a == b) {
-      return;
-    }
-    int amount = rn.net->minWidth + g.minSpacing[l];
-    for (int x = a; x < b; ++x) {
-      usage.h[g.hIndex(x, y, l)] += amount;
-    }
-    rn.charges.push_back({true, y, a, b, l, amount});
-  };
-  auto chargeV = [&](int x, int a, int b, int l) {
-    if (a == b) {
-      return;
-    }
-    int amount = rn.net->minWidth + g.minSpacing[l];
-    for (int y = a; y < b; ++y) {
-      usage.v[g.vIndex(x, y, l)] += amount;
-    }
-    rn.charges.push_back({false, x, a, b, l, amount});
-  };
   for (auto &e : rn.mst) {
     Point p1 = rn.pts[e.first], p2 = rn.pts[e.second];
     int hl = lp.hLayers.front(), vl = lp.vLayers.front();
@@ -35,7 +28,7 @@ inline void routeGiantNet(const RoutingGrid &g, Usage &usage, const LayerPlan &l
     int ya = std::min(p1.y, p2.y), yb = std::max(p1.y, p2.y);
     int layerAtP1 = hl, layerAtP2 = vl;
     if (xa != xb) {
-      chargeH(p1.y, xa, xb, hl);
+      chargeStraight(g, usage, rn, true, p1.y, xa, xb, hl);
       rn.segs.push_back({xa, p1.y, hl, xb, p1.y, hl});
     } else {
       layerAtP1 = layerAtP2 = (ya != yb) ? vl : hl;
@@ -44,18 +37,11 @@ inline void routeGiantNet(const RoutingGrid &g, Usage &usage, const LayerPlan &l
       if (xa != xb) {
         rn.segs.push_back({p2.x, p1.y, hl, p2.x, p1.y, vl});
       }
-      chargeV(p2.x, ya, yb, vl);
+      chargeStraight(g, usage, rn, false, p2.x, ya, yb, vl);
       rn.segs.push_back({p2.x, ya, vl, p2.x, yb, vl});
     }
     reconcile(nodeLayer, e.first, layerAtP1, p1, rn.segs);
     reconcile(nodeLayer, e.second, layerAtP2, p2, rn.segs);
   }
-  for (const Pin &p : rn.net->pins) {
-    for (size_t i = 0; i < rn.pts.size(); ++i) {
-      if (rn.pts[i].x == p.x && rn.pts[i].y == p.y) {
-        reconcile(nodeLayer, static_cast<int>(i), p.layer, rn.pts[i], rn.segs);
-        break;
-      }
-    }
-  }
+  reconcilePins(nodeLayer, rn);
 }

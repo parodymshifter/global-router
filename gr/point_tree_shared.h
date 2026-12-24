@@ -8,6 +8,17 @@ struct Point {
   int x, y; ///< its column x and row y
 };
 
+/// The point outside the tree with the least distance to it (the first of equals); -1 if none is left.
+inline int nearestOutside(const std::vector<bool> &inTree, const std::vector<int> &bestDist) {
+  int pick = -1;
+  for (size_t i = 0; i < inTree.size(); ++i) {
+    if (!inTree[i] && (pick < 0 || bestDist[i] < bestDist[pick])) {
+      pick = static_cast<int>(i);
+    }
+  }
+  return pick;
+}
+
 inline std::vector<std::pair<int, int>> mstEdges(const std::vector<Point> &pts) {
   size_t n = pts.size();
   std::vector<std::pair<int, int>> edges;
@@ -23,12 +34,7 @@ inline std::vector<std::pair<int, int>> mstEdges(const std::vector<Point> &pts) 
     bestFrom[i] = 0;
   }
   for (size_t step = 1; step < n; ++step) {
-    int pick = -1;
-    for (size_t i = 0; i < n; ++i) {
-      if (!inTree[i] && (pick < 0 || bestDist[i] < bestDist[pick])) {
-        pick = static_cast<int>(i);
-      }
-    }
+    const int pick = nearestOutside(inTree, bestDist);
     inTree[pick] = true;
     edges.emplace_back(bestFrom[pick], pick);
     for (size_t i = 0; i < n; ++i) {

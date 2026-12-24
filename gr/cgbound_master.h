@@ -78,6 +78,12 @@ class ColumnGen {
   void keepBest(double b, const std::vector<double> &L);
   bool improvesAtMaster() const;
   size_t priceRound(double &bound, bool &atMaster);
+  /// The number of nets for which pricing found a better tree.
+  size_t countBetter() const;
+  /// Makes a column of every better tree; the number added.
+  size_t addBetterColumns();
+  /// Takes the edge duals of a master solution as the lengths.
+  void takeLengths(const HighsSolution &sol);
   size_t treeColumns() const;
   void logRound(int r, const std::string &status, long long ipmIters, double bound, size_t added, size_t agedNow,
                 bool atMaster, double secs) const;
@@ -356,6 +362,31 @@ bool ColumnGen::improvesAtMaster() const {
   return false;
 }
 
+size_t ColumnGen::countBetter() const {
+  size_t n = 0;
+  for (size_t k = 0; k < K; ++k) {
+    n += better[k] != 0;
+  }
+  return n;
+}
+
+size_t ColumnGen::addBetterColumns() {
+  size_t added = 0;
+  for (size_t k = 0; k < K; ++k) {
+    if (better[k]) {
+      addColumn(k, cand[k]);
+      ++added;
+    }
+  }
+  return added;
+}
+
+void ColumnGen::takeLengths(const HighsSolution &sol) {
+  for (size_t e = 0; e < E; ++e) {
+    len[e] = edgeRow[e] >= 0 ? std::min(1.0, std::max(0.0, -sol.row_dual[edgeRow[e]])) : 0.0;
+  }
+}
+
 // One round of pricing: at the master's lengths (or smoothed ones, re-priced at the master's when the smoothed round
 // found no improving tree), then the cheaper trees become columns. Returns the number added; bound is the bound at
 // the lengths finally used, atMaster says they were the master's own.
@@ -371,26 +402,15 @@ size_t ColumnGen::priceRound(double &bound, bool &atMaster) {
   }
   bound = price(*at);
   keepBest(bound, *at);
-  size_t added = 0;
-  for (size_t k = 0; k < K; ++k) {
-    added += better[k] != 0;
-  }
-  const bool improving = smoothed && added > 0 && improvesAtMaster();
+  const bool improving = smoothed && countBetter() > 0 && improvesAtMaster();
   if (smoothed && !improving) { // mispricing: no improving tree at the smoothed lengths -- price at the master's own
     ++res.mispriced;
     bound = price(len);
     keepBest(bound, len);
     at = &len;
   }
-  added = 0;
-  for (size_t k = 0; k < K; ++k) {
-    if (better[k]) {
-      addColumn(k, cand[k]);
-      ++added;
-    }
-  }
   atMaster = at == &len;
-  return added;
+  return addBetterColumns();
 }
 
 // The number of trees in the master.
@@ -428,9 +448,7 @@ Result ColumnGen::run(const std::vector<std::vector<int>> *seed) {
     recordSolution(sol);
     const std::string status = h.modelStatusToString(h.getModelStatus());
     const long long ipmIters = h.getInfo().ipm_iteration_count;
-    for (size_t e = 0; e < E; ++e) {
-      len[e] = edgeRow[e] >= 0 ? std::min(1.0, std::max(0.0, -sol.row_dual[edgeRow[e]])) : 0.0;
-    }
+    takeLengths(sol);
     const size_t agedNow = st.age > 0 ? ageColumns(sol) : 0;
     double bound = 0;
     bool atMaster = false;

@@ -36,6 +36,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <numeric>
 #include <set>
 #include <sstream>
 #include <string>
@@ -86,41 +87,25 @@ int capOf(const Problem &p, size_t e, int l) {
   return e < p.nH ? p.capH[e * p.nl + l] : p.capV[(e - p.nH) * p.nl + l];
 }
 
-// Builds a rooted tree from a net's unit 2D edges and pins; returns false on a cycle or a disconnected net.
-bool buildTree(const Problem &p, const std::vector<std::pair<char, std::pair<int, int>>> &edges,
-               const std::map<std::pair<int, int>, std::pair<int, int>> &pinLayers, NetTree &t) {
-  std::map<std::pair<int, int>, int> id;
-  auto node = [&](int x, int y) {
-    auto it = id.find({x, y});
-    if (it != id.end()) {
-      return it->second;
+/// A net's nodes while its tree is built: their ids by tile, and the links between them.
+struct TreeNodes {
+  std::map<std::pair<int, int>, int> id;                         ///< tile -> node id
+  std::vector<std::vector<std::pair<int, std::pair<int, char>>>> adj; ///< node -> its neighbours (adj): (other, (edge id, horiz))
+  /// The node at tile (x, y), added to the tree if it is new.
+  int node(NetTree &t, int x, int y) {
+    const auto [it, isNew] = id.insert({{x, y}, static_cast<int>(t.nodeX.size())});
+    if (isNew) {
+      t.nodeX.push_back(x);
+      t.nodeY.push_back(y);
+      adj.emplace_back();
     }
-    int k = static_cast<int>(t.nodeX.size());
-    id[{x, y}] = k;
-    t.nodeX.push_back(x);
-    t.nodeY.push_back(y);
-    return k;
-  };
-  std::vector<std::vector<std::pair<int, std::pair<int, char>>>> adj; // node -> (other, (edge id, horiz))
-  for (const auto &e : edges) {
-    const char h = e.first;
-    const int x = e.second.first, y = e.second.second;
-    int a = node(x, y), b = h ? node(x + 1, y) : node(x, y + 1);
-    if (static_cast<int>(adj.size()) <= std::max(a, b)) {
-      adj.resize(std::max(a, b) + 1);
-    }
-    const int eid = static_cast<int>(h ? hEdge(p, x, y) : vEdge(p, x, y));
-    adj[a].push_back({b, {eid, h}});
-    adj[b].push_back({a, {eid, h}});
+    return it->second;
   }
-  for (const auto &kv : pinLayers) {
-    node(kv.first.first, kv.first.second);
-  }
+};
+
+/// Hangs the nodes under node 0, breadth first; false if some cannot be reached.
+bool orientTree(const TreeNodes &nodes, NetTree &t) {
   const int n = static_cast<int>(t.nodeX.size());
-  adj.resize(n);
-  if (static_cast<int>(edges.size()) != n - 1) {
-    return false;
-  }
   t.parent.assign(n, -2);
   t.parentEdge.assign(n, -1);
   t.parentHoriz.assign(n, 0);
@@ -129,7 +114,7 @@ bool buildTree(const Problem &p, const std::vector<std::pair<char, std::pair<int
   t.order = {0};
   for (size_t i = 0; i < t.order.size(); ++i) {
     int u = t.order[i];
-    for (auto &[v, eh] : adj[u]) {
+    for (auto &[v, eh] : nodes.adj[u]) {
       if (t.parent[v] == -2) {
         t.parent[v] = u;
         t.parentEdge[v] = eh.first;
@@ -139,13 +124,32 @@ bool buildTree(const Problem &p, const std::vector<std::pair<char, std::pair<int
       }
     }
   }
-  if (static_cast<int>(t.order.size()) != n) {
+  return static_cast<int>(t.order.size()) == n;
+}
+
+// Builds a rooted tree from a net's unit 2D edges and pins; returns false on a cycle or a disconnected net.
+bool buildTree(const Problem &p, const std::vector<std::pair<char, std::pair<int, int>>> &edges,
+               const std::map<std::pair<int, int>, std::pair<int, int>> &pinLayers, NetTree &t) {
+  TreeNodes nodes;
+  for (const auto &e : edges) {
+    const char h = e.first;
+    const int x = e.second.first, y = e.second.second;
+    const int a = nodes.node(t, x, y), b = h ? nodes.node(t, x + 1, y) : nodes.node(t, x, y + 1);
+    const int eid = static_cast<int>(h ? hEdge(p, x, y) : vEdge(p, x, y));
+    nodes.adj[a].push_back({b, {eid, h}});
+    nodes.adj[b].push_back({a, {eid, h}});
+  }
+  for (const auto &kv : pinLayers) {
+    nodes.node(t, kv.first.first, kv.first.second);
+  }
+  const int n = static_cast<int>(t.nodeX.size());
+  if (static_cast<int>(edges.size()) != n - 1 || !orientTree(nodes, t)) {
     return false;
   }
   t.pinLo.assign(n, -1);
   t.pinHi.assign(n, -1);
   for (const auto &kv : pinLayers) {
-    int k = id[kv.first];
+    int k = nodes.id[kv.first];
     t.pinLo[k] = kv.second.first;
     t.pinHi[k] = kv.second.second;
   }
@@ -158,6 +162,32 @@ struct Scratch {
   std::vector<double> best;      ///< best cost, at node * nl + l
   std::vector<double> kidBest;   ///< per kid, per layer (reused)
 };
+
+/// Kid v's least cost over its direction's layers in [lo, hi] (infinite without one), and that layer in arg.
+double kidBest(const Problem &p, const NetTree &t, const Scratch &s, int v, int lo, int hi, int &arg) {
+  double m = kInf;
+  arg = -1;
+  for (int l : t.parentHoriz[v] ? p.hl : p.vl) {
+    if (l >= lo && l <= hi && s.best[static_cast<size_t>(v) * p.nl + l] < m) {
+      m = s.best[static_cast<size_t>(v) * p.nl + l];
+      arg = l;
+    }
+  }
+  return m;
+}
+
+/// The cost of node u's via range [lo, hi] with its kids' layers inside it; stops once it reaches `limit`.
+double rangeCost(const Problem &p, const NetTree &t, const Scratch &s, int u, int lo, int hi, double limit) {
+  double c = hi - lo;
+  int arg;
+  for (int v : t.kids[u]) {
+    c += kidBest(p, t, s, v, lo, hi, arg);
+    if (c >= limit) {
+      break;
+    }
+  }
+  return c;
+}
 
 // Node range cost: given the layers that must meet at u (parent layer lp or none, pin range), choose [lo, hi] covering
 // them and each kid's layer inside it; kids' layers restricted to their direction's layers. With pick, also records
@@ -179,20 +209,7 @@ double nodeBest(const Problem &p, const NetTree &t, const Scratch &s, int u, int
       if (lo0 != INT_MAX && (lo > lo0 || hi < hi0)) {
         continue;
       }
-      double c = hi - lo;
-      for (int v : t.kids[u]) {
-        const std::vector<int> &cand = t.parentHoriz[v] ? p.hl : p.vl;
-        double m = kInf;
-        for (int l : cand) {
-          if (l >= lo && l <= hi) {
-            m = std::min(m, s.best[static_cast<size_t>(v) * nl + l]);
-          }
-        }
-        c += m;
-        if (c >= bestC) {
-          break;
-        }
-      }
+      const double c = rangeCost(p, t, s, u, lo, hi, bestC);
       if (c < bestC) {
         bestC = c;
         bLo = lo;
@@ -202,16 +219,7 @@ double nodeBest(const Problem &p, const NetTree &t, const Scratch &s, int u, int
   }
   if (pick) {
     for (int v : t.kids[u]) {
-      const std::vector<int> &cand = t.parentHoriz[v] ? p.hl : p.vl;
-      double m = kInf;
-      int arg = -1;
-      for (int l : cand) {
-        if (l >= bLo && l <= bHi && s.best[static_cast<size_t>(v) * nl + l] < m) {
-          m = s.best[static_cast<size_t>(v) * nl + l];
-          arg = l;
-        }
-      }
-      (*pick)[v] = arg;
+      kidBest(p, t, s, v, bLo, bHi, (*pick)[v]);
     }
   }
   return bestC;
@@ -373,27 +381,38 @@ double dualGradient(const Problem &p, const std::vector<double> &mu, const std::
   return g2;
 }
 
-Result bound(Problem &p, int iters, int threads, bool trace) {
-  auto t0 = std::chrono::steady_clock::now();
-  const size_t nE = p.nH + p.nV, nl = p.nl;
-  std::vector<double> mu(nE * nl, 0.0);
-  std::vector<long long> use(nE * nl);
-  Result r;
-  r.upper = p.routeVias > 0 ? p.routeVias : LLONG_MAX;
-  double theta = 1.0;
-  int sinceGain = 0;
-  std::vector<std::vector<int>> choice(p.nets.size());
-  std::vector<double> cost(p.nets.size());
-  for (int it = 0; it < iters; ++it) {
-    solveAllNets(p, mu, threads, cost, choice);
-    double L = 0;
-    for (double c : cost) {
-      L += c;
-    }
-    const long long vias = countUse(p, choice, use);
-    long long over = 0;
-    std::vector<double> grad(nE * nl);
-    const double g2 = dualGradient(p, mu, use, L, grad, over);
+/// Prints one iteration's bound, assignment and step size.
+void traceIteration(int it, double L, const Result &r, long long vias, long long over, double theta,
+                    std::chrono::steady_clock::time_point t0) {
+  std::cerr << "iter " << it << ": bound at these prices " << static_cast<long long>(L) << " (best "
+            << static_cast<long long>(r.lower) << "), assignment vias " << vias << " overflow " << over
+            << ", upper " << r.upper << ", theta " << theta << " ("
+            << std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() << " s)\n";
+}
+
+/// Lowers the upper bound to a feasible value, if it is one (not negative) and smaller.
+void lowerUpper(Result &r, long long vias) {
+  if (vias >= 0 && vias < r.upper) {
+    r.upper = vias;
+  }
+}
+
+/// Moves the prices along the subgradient, a Polyak step toward a target: the best feasible value when one is known,
+/// else an estimate above the bound.
+void priceStep(const Result &r, double L, double theta, double g2, const std::vector<double> &grad, std::vector<double> &mu) {
+  const double target = r.upper != LLONG_MAX ? static_cast<double>(r.upper) : 1.2 * std::max(r.lower, L) + 10.0;
+  const double step = theta * std::max(1e-9, target - L) / g2;
+  for (size_t i = 0; i < mu.size(); ++i) {
+    mu[i] = std::max(0.0, mu[i] + step * grad[i]);
+  }
+}
+
+/// The step's scale: halved after ten iterations in a row without a better bound.
+struct StepScale {
+  double theta = 1.0; ///< the scale (theta)
+  int sinceGain = 0;  ///< iterations since the bound last gained
+  /// Takes one iteration's bound L: keeps it in r when it is better, else counts toward the next halving (update).
+  void update(double L, Result &r) {
     if (L > r.lower + 1e-6) {
       r.lower = L;
       sinceGain = 0;
@@ -401,36 +420,62 @@ Result bound(Problem &p, int iters, int threads, bool trace) {
       theta *= 0.5;
       sinceGain = 0;
     }
-    if (over == 0 && vias < r.upper) {
-      r.upper = vias;
-    }
-    if (it % 10 == 9 || it + 1 == iters) { // a feasible assignment from these prices
-      const long long pv = sequentialPrimal(p, mu);
-      if (pv >= 0 && pv < r.upper) {
-        r.upper = pv;
-      }
-    }
+  }
+};
+
+Result bound(Problem &p, int iters, int threads, bool trace) {
+  auto t0 = std::chrono::steady_clock::now();
+  const size_t nE = p.nH + p.nV, nl = p.nl;
+  std::vector<double> mu(nE * nl, 0.0);
+  std::vector<long long> use(nE * nl);
+  Result r;
+  r.upper = p.routeVias > 0 ? p.routeVias : LLONG_MAX;
+  StepScale scale;
+  std::vector<std::vector<int>> choice(p.nets.size());
+  std::vector<double> cost(p.nets.size());
+  for (int it = 0; it < iters; ++it) {
+    solveAllNets(p, mu, threads, cost, choice);
+    double L = std::accumulate(cost.begin(), cost.end(), 0.0);
+    const long long vias = countUse(p, choice, use);
+    long long over = 0;
+    std::vector<double> grad(nE * nl);
+    const double g2 = dualGradient(p, mu, use, L, grad, over);
+    scale.update(L, r);
+    lowerUpper(r, over == 0 ? vias : -1);
+    lowerUpper(r, it % 10 == 9 || it + 1 == iters ? sequentialPrimal(p, mu) : -1); // a feasible assignment from these prices
     r.iters = it + 1;
     if (trace) {
-      std::cerr << "iter " << it << ": bound at these prices " << static_cast<long long>(L) << " (best "
-                << static_cast<long long>(r.lower) << "), assignment vias " << vias << " overflow " << over
-                << ", upper " << r.upper << ", theta " << theta << " ("
-                << std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() << " s)\n";
+      traceIteration(it, L, r, vias, over, scale.theta, t0);
     }
     if (g2 <= 0 || r.upper - r.lower < 1) {
       break;
     }
-    // Polyak step toward a target: the best feasible value when one is known, else an estimate above the bound
-    const double target = r.upper != LLONG_MAX ? static_cast<double>(r.upper) : 1.2 * std::max(r.lower, L) + 10.0;
-    const double step = theta * std::max(1e-9, target - L) / g2;
-    for (size_t i = 0; i < mu.size(); ++i) {
-      mu[i] = std::max(0.0, mu[i] + step * grad[i]);
-    }
+    priceStep(r, L, scale.theta, g2, grad, mu);
   }
   return r;
 }
 
 using EdgeSet = std::set<std::pair<char, std::pair<int, int>>>;
+
+/// Copies the grid's capacities, per edge and layer.
+void loadCapacities(const RoutingGrid &g, Problem &p) {
+  p.nH = static_cast<size_t>(g.ny) * (g.nx - 1);
+  p.nV = static_cast<size_t>(g.ny - 1) * g.nx;
+  p.capH.assign(p.nH * p.nl, 0);
+  p.capV.assign(p.nV * p.nl, 0);
+  for (int l = 0; l < g.nLayers; ++l) {
+    for (int y = 0; y < g.ny; ++y) {
+      for (int x = 0; x + 1 < g.nx; ++x) {
+        p.capH[hEdge(p, x, y) * p.nl + l] = g.hcap[g.hIndex(x, y, l)];
+      }
+    }
+    for (int y = 0; y + 1 < g.ny; ++y) {
+      for (int x = 0; x < g.nx; ++x) {
+        p.capV[(vEdge(p, x, y) - p.nH) * p.nl + l] = g.vcap[g.vIndex(x, y, l)];
+      }
+    }
+  }
+}
 
 // Layer lists and the per-layer capacities of the grid; false (with err) if the layers differ in minimum spacing.
 bool loadGrid(const Design &d, Problem &p, std::string &err) {
@@ -452,22 +497,7 @@ bool loadGrid(const Design &d, Problem &p, std::string &err) {
       p.vl.push_back(l);
     }
   }
-  p.nH = static_cast<size_t>(g.ny) * (g.nx - 1);
-  p.nV = static_cast<size_t>(g.ny - 1) * g.nx;
-  p.capH.assign(p.nH * p.nl, 0);
-  p.capV.assign(p.nV * p.nl, 0);
-  for (int l = 0; l < g.nLayers; ++l) {
-    for (int y = 0; y < g.ny; ++y) {
-      for (int x = 0; x + 1 < g.nx; ++x) {
-        p.capH[hEdge(p, x, y) * p.nl + l] = g.hcap[g.hIndex(x, y, l)];
-      }
-    }
-    for (int y = 0; y + 1 < g.ny; ++y) {
-      for (int x = 0; x < g.nx; ++x) {
-        p.capV[(vEdge(p, x, y) - p.nH) * p.nl + l] = g.vcap[g.vIndex(x, y, l)];
-      }
-    }
-  }
+  loadCapacities(g, p);
   return true;
 }
 
@@ -522,20 +552,11 @@ void readSegment(const RoutingGrid &g, const std::string &line, Problem &p, Edge
   }
 }
 
-// Loads the design and the route (projected to 2D); nets above 1000 pins and nets without wire are left out.
-bool load(const std::string &grPath, const std::string &routePath, Problem &p, std::string &err) {
-  Design d = readGr(grPath);
-  if (!loadGrid(d, p, err)) {
-    return false;
-  }
+/// Reads a route file's nets into the problem; the number left out because their 2D wire is not a tree.
+long long readRoute(std::istream &in, const Design &d, Problem &p) {
   std::unordered_map<std::string, int> byName;
   for (size_t i = 0; i < d.nets.size(); ++i) {
     byName[d.nets[i].name] = static_cast<int>(i);
-  }
-  std::ifstream in(routePath);
-  if (!in) {
-    err = "cannot read " + routePath;
-    return false;
   }
   std::string line;
   int cur = -1;
@@ -562,6 +583,21 @@ bool load(const std::string &grPath, const std::string &routePath, Problem &p, s
     cur = it == byName.end() ? -1 : it->second;
   }
   finishNet(d, p, cur, edges, cycles);
+  return cycles;
+}
+
+// Loads the design and the route (projected to 2D); nets above 1000 pins and nets without wire are left out.
+bool load(const std::string &grPath, const std::string &routePath, Problem &p, std::string &err) {
+  Design d = readGr(grPath);
+  if (!loadGrid(d, p, err)) {
+    return false;
+  }
+  std::ifstream in(routePath);
+  if (!in) {
+    err = "cannot read " + routePath;
+    return false;
+  }
+  const long long cycles = readRoute(in, d, p);
   if (cycles) {
     std::cerr << "load: " << cycles << " nets left out (their 2D wire is not a tree)\n";
   }
@@ -650,22 +686,18 @@ void testPartwaySwitch() {
 
 } // namespace
 
-/// The main program: the bound for one route, or the self-test.
-int main(int argc, char **argv) {
-  if (argc == 2 && std::string(argv[1]) == "--selftest") {
-    std::cout << "self test\n";
-    testUncapacitated();
-    testForcedUp();
-    testPartwaySwitch();
-    std::cout << "\n" << (failures == 0 ? "SELF TEST PASS" : "SELF TEST FAIL") << "\n";
-    return failures == 0 ? 0 : 1;
-  }
-  if (argc < 3) {
-    std::cerr << "usage: " << argv[0] << " <design.gr> <route> [--iters N] [--threads T]\n       " << argv[0]
-              << " --selftest\n";
-    return 2;
-  }
-  int iters = 200, threads = 8;
+/// Runs every test; the program's exit code.
+int runSelfTest() {
+  std::cout << "self test\n";
+  testUncapacitated();
+  testForcedUp();
+  testPartwaySwitch();
+  std::cout << "\n" << (failures == 0 ? "SELF TEST PASS" : "SELF TEST FAIL") << "\n";
+  return failures == 0 ? 0 : 1;
+}
+
+/// Reads the options after the two file names; false on an unknown one.
+bool readOptions(int argc, char **argv, int &iters, int &threads) {
   for (int i = 3; i + 1 < argc; i += 2) {
     std::string a = argv[i];
     if (a == "--iters") {
@@ -674,8 +706,25 @@ int main(int argc, char **argv) {
       threads = std::atoi(argv[i + 1]);
     } else {
       std::cerr << "unknown option " << a << "\n";
-      return 2;
+      return false;
     }
+  }
+  return true;
+}
+
+/// The main program: the bound for one route, or the self-test.
+int main(int argc, char **argv) {
+  if (argc == 2 && std::string(argv[1]) == "--selftest") {
+    return runSelfTest();
+  }
+  if (argc < 3) {
+    std::cerr << "usage: " << argv[0] << " <design.gr> <route> [--iters N] [--threads T]\n       " << argv[0]
+              << " --selftest\n";
+    return 2;
+  }
+  int iters = 200, threads = 8;
+  if (!readOptions(argc, argv, iters, threads)) {
+    return 2;
   }
   Problem p;
   std::string err;

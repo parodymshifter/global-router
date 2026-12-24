@@ -82,6 +82,35 @@ struct Result {
   long long overflowedEdges = 0, overflow = 0; ///< the number of overflowed edges and their overflow
 };
 
+/// The distance from position i to the nearest one with a unit to spare (nearest room); INT_MAX if there is none.
+int nearestRoom(const std::vector<long long> &spare, int i, long long unit) {
+  const int n = static_cast<int>(spare.size());
+  for (int d = 1; d < n; ++d) {
+    if ((i - d >= 0 && spare[i - d] >= unit) || (i + d < n && spare[i + d] >= unit)) {
+      return d;
+    }
+  }
+  return INT_MAX;
+}
+
+/// The smallest distance d at which the window i - d .. i + d has room for its own overflow; INT_MAX if none has.
+int windowWithRoom(const std::vector<long long> &spare, int i) {
+  const int n = static_cast<int>(spare.size());
+  long long sum = spare[i];
+  for (int d = 1; d < n && (i - d >= 0 || i + d < n); ++d) {
+    if (i - d >= 0) {
+      sum += spare[i - d];
+    }
+    if (i + d < n) {
+      sum += spare[i + d];
+    }
+    if (sum >= 0) {
+      return d;
+    }
+  }
+  return INT_MAX;
+}
+
 // One line: spare[i] = cap - use along it; returns, for each overflowed
 // position, the nearest distance and the window distance.
 void scanLine(const std::vector<long long> &spare, long long unit, Result &r) {
@@ -96,33 +125,8 @@ void scanLine(const std::vector<long long> &spare, long long unit, Result &r) {
     }
     ++r.overflowedEdges;
     r.overflow += -spare[i];
-    int nearest = INT_MAX;
-    for (int d = 1; d < n && nearest == INT_MAX; ++d) {
-      if ((i - d >= 0 && spare[i - d] >= unit) || (i + d < n && spare[i + d] >= unit)) {
-        nearest = d;
-      }
-    }
-    int window = INT_MAX;
-    if (total >= 0) {
-      long long sum = spare[i];
-      for (int d = 1; d < n; ++d) {
-        if (i - d >= 0) {
-          sum += spare[i - d];
-        }
-        if (i + d < n) {
-          sum += spare[i + d];
-        }
-        if (sum >= 0) {
-          window = d;
-          break;
-        }
-        if (i - d < 0 && i + d >= n) {
-          break;
-        }
-      }
-    }
-    r.nearest.push_back(nearest);
-    r.window.push_back(window);
+    r.nearest.push_back(nearestRoom(spare, i, unit));
+    r.window.push_back(total >= 0 ? windowWithRoom(spare, i) : INT_MAX);
   }
 }
 

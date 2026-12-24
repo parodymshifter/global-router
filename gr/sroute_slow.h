@@ -244,14 +244,7 @@ inline void routeNetSlow(const RoutingGrid &g, Prices &prices, Usage &usage, con
     reconcile(nodeLayer, e.second, r.path.back().l, p2, rn.segs);
   }
 
-  for (const Pin &p : rn.net->pins) {
-    for (size_t i = 0; i < rn.pts.size(); ++i) {
-      if (rn.pts[i].x == p.x && rn.pts[i].y == p.y) {
-        reconcile(nodeLayer, static_cast<int>(i), p.layer, rn.pts[i], rn.segs);
-        break;
-      }
-    }
-  }
+  reconcilePins(nodeLayer, rn);
 }
 
 #include "giant_net_shared.h"

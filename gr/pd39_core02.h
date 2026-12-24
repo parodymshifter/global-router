@@ -695,14 +695,7 @@ size_t cheapestCandidate(const RoutingGrid &g, const Prices &prices, const Layer
 
 /// Stacks vias from each pin's layer to its node's wire; nodeLayer holds the layer each node has.
 inline void stackPinLayers(RoutedNet &rn, std::vector<int> &nodeLayer) {
-  for (const Pin &p : rn.net->pins) {
-    for (size_t i = 0; i < rn.pts.size(); ++i) {
-      if (rn.pts[i].x == p.x && rn.pts[i].y == p.y) {
-        reconcile(nodeLayer, static_cast<int>(i), p.layer, rn.pts[i], rn.segs);
-        break;
-      }
-    }
-  }
+  reconcilePins(nodeLayer, rn);
 }
 
 // Routes one net with the fast tier: same shape as nproute's routeNet.

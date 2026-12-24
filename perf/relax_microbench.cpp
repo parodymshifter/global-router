@@ -58,18 +58,48 @@ inline uint64_t splitmix(uint64_t &s) {
   return z ^ (z >> 31);
 }
 
-// Runs `phases` phases of F edges each on T threads; returns seconds per phase.
-double timePhases(int T, int W, int H, long F, int phases) {
-  const int N = W * H;
-  std::vector<std::atomic<uint64_t>> dist(N);
-  for (auto &d : dist) {
-    d.store(bitsOf(1e30), std::memory_order_relaxed);
+/// The shared state of one timing run.
+struct RelaxRun {
+  const int T, W, H;                        ///< the threads (T) and the grid's size, W by H
+  const long F;                             ///< edges per phase (F)
+  const int phases;                         ///< phases to run
+  std::vector<std::atomic<uint64_t>> dist;  ///< each node's distance, as bits
+  Barrier bar;                              ///< the barrier (bar) between phases
+  std::atomic<bool> go{false};              ///< set when every thread is there (go)
+  std::vector<std::vector<int>> bucket;     ///< each thread's bucket of nodes it improved
+
+  /// A run (relax run) with every distance far.
+  RelaxRun(int threads, int w, int h, long f, int n)
+      : T(threads), W(w), H(h), F(f), phases(n), dist(static_cast<size_t>(w) * h), bar(threads), bucket(threads) {
+    for (auto &d : dist) {
+      d.store(bitsOf(1e30), std::memory_order_relaxed);
+    }
   }
-  Barrier bar(T);
-  std::atomic<bool> go{false};
-  std::vector<std::vector<int>> bucket(T);
-  double result = 0;
-  auto body = [&](int t) {
+  /// The neighbour of node v in direction dir, or the opposite one at the grid's border.
+  int neighbour(int v, int dir) const {
+    int x = v % W, y = v / W;
+    return dir == 0 ? (x + 1 < W ? v + 1 : v - 1)
+         : dir == 1 ? (x > 0 ? v - 1 : v + 1)
+         : dir == 2 ? (y + 1 < H ? v + W : v - W)
+                    : (y > 0 ? v - W : v + W);
+  }
+  /// Relaxes n random edges into thread t's bucket.
+  void relax(int t, long n, uint64_t &seed) {
+    const int N = W * H;
+    for (long e = 0; e < n; ++e) {
+      uint64_t r = splitmix(seed);
+      int u = neighbour(int(r % uint64_t(N)), int((r >> 40) & 3));
+      double nd = 1.0 + double((r >> 44) & 0xfffff) * (1.0 / 1024);
+      uint64_t nb = bitsOf(nd), old = dist[u].load(std::memory_order_relaxed);
+      while (nb < old && !dist[u].compare_exchange_weak(old, nb, std::memory_order_relaxed)) {
+      }
+      if (nb < old) {
+        bucket[t].push_back(u);
+      }
+    }
+  }
+  /// Thread t's part of every phase; returns seconds per phase.
+  double work(int t) {
     uint64_t seed = 0x1234 + 977 * t;
     int local = 0;
     const long lo = F * t / T, hi = F * (t + 1) / T;
@@ -80,41 +110,28 @@ double timePhases(int T, int W, int H, long F, int phases) {
     auto t0 = std::chrono::steady_clock::now();
     for (int p = 0; p < phases; ++p) {
       if (p % 64 == 0) {
-        for (int i = t; i < N; i += T) {
+        for (int i = t; i < W * H; i += T) {
           dist[i].store(bitsOf(1e30), std::memory_order_relaxed);
         }
         bar.wait(local);
       }
       bucket[t].clear();
-      for (long e = lo; e < hi; ++e) {
-        uint64_t r = splitmix(seed);
-        int v = int(r % uint64_t(N));
-        int x = v % W, y = v / W;
-        int dir = int((r >> 40) & 3);
-        int u = dir == 0 ? (x + 1 < W ? v + 1 : v - 1)
-              : dir == 1 ? (x > 0 ? v - 1 : v + 1)
-              : dir == 2 ? (y + 1 < H ? v + W : v - W)
-                         : (y > 0 ? v - W : v + W);
-        double nd = 1.0 + double((r >> 44) & 0xfffff) * (1.0 / 1024);
-        uint64_t nb = bitsOf(nd), old = dist[u].load(std::memory_order_relaxed);
-        while (nb < old && !dist[u].compare_exchange_weak(old, nb, std::memory_order_relaxed)) {
-        }
-        if (nb < old) {
-          bucket[t].push_back(u);
-        }
-      }
+      relax(t, hi - lo, seed);
       bar.wait(local);
     }
-    if (t == 0) {
-      result = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() / phases;
-    }
-  };
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() / phases;
+  }
+};
+
+// Runs `phases` phases of F edges each on T threads; returns seconds per phase.
+double timePhases(int T, int W, int H, long F, int phases) {
+  RelaxRun run(T, W, H, F, phases);
   std::vector<std::thread> pool;
   for (int t = 1; t < T; ++t) {
-    pool.emplace_back(body, t);
+    pool.emplace_back([&run, t] { run.work(t); });
   }
-  go.store(true, std::memory_order_release);
-  body(0);
+  run.go.store(true, std::memory_order_release);
+  const double result = run.work(0);
   for (auto &th : pool) {
     th.join();
   }

@@ -38,35 +38,25 @@ inline std::vector<Candidate> generateCandidates(Point p1, Point p2) {
   int xa = std::min(p1.x, p2.x), xb = std::max(p1.x, p2.x);
   int ya = std::min(p1.y, p2.y), yb = std::max(p1.y, p2.y);
   bool dx = xa != xb, dy = ya != yb;
-
-  if (!dx && !dy) {
+  if (!dx || !dy) {
+    if (dx) {
+      out.push_back({{true, p1.y, xa, xb, p1.x}});
+    } else if (dy) {
+      out.push_back({{false, p1.x, ya, yb, p1.y}});
+    }
     return out;
   }
-  if (!dy) {
-    out.push_back({{true, p1.y, xa, xb, p1.x}});
-    return out;
-  }
-  if (!dx) {
-    out.push_back({{false, p1.x, ya, yb, p1.y}});
-    return out;
-  }
-
   out.push_back({{true, p1.y, xa, xb, p1.x}, {false, p2.x, ya, yb, p1.y}});
   out.push_back({{false, p1.x, ya, yb, p1.y}, {true, p2.y, xa, xb, p1.x}});
-
   for (int mid : jogPositions(xa, xb)) {
-    Candidate c;
-    c.push_back({true, p1.y, std::min(p1.x, mid), std::max(p1.x, mid), p1.x});
-    c.push_back({false, mid, ya, yb, p1.y});
-    c.push_back({true, p2.y, std::min(mid, p2.x), std::max(mid, p2.x), mid});
-    out.push_back(std::move(c));
+    out.push_back({{true, p1.y, std::min(p1.x, mid), std::max(p1.x, mid), p1.x},
+                   {false, mid, ya, yb, p1.y},
+                   {true, p2.y, std::min(mid, p2.x), std::max(mid, p2.x), mid}});
   }
   for (int mid : jogPositions(ya, yb)) {
-    Candidate c;
-    c.push_back({false, p1.x, std::min(p1.y, mid), std::max(p1.y, mid), p1.y});
-    c.push_back({true, mid, xa, xb, p1.x});
-    c.push_back({false, p2.x, std::min(mid, p2.y), std::max(mid, p2.y), mid});
-    out.push_back(std::move(c));
+    out.push_back({{false, p1.x, std::min(p1.y, mid), std::max(p1.y, mid), p1.y},
+                   {true, mid, xa, xb, p1.x},
+                   {false, p2.x, std::min(mid, p2.y), std::max(mid, p2.y), mid}});
   }
   return out;
 }
@@ -121,4 +111,16 @@ EdgeResult layCandidate(const Candidate &cand, const std::vector<int> &legLayer,
     }
   }
   return {cand.empty() ? -1 : legLayer[0], curLayer};
+}
+
+/// Reconciles every pin's own layer with the layer its tile was reached on (the pins).
+inline void reconcilePins(std::vector<int> &nodeLayer, RoutedNet &rn) {
+  for (const Pin &p : rn.net->pins) {
+    for (size_t i = 0; i < rn.pts.size(); ++i) {
+      if (rn.pts[i].x == p.x && rn.pts[i].y == p.y) {
+        reconcile(nodeLayer, static_cast<int>(i), p.layer, rn.pts[i], rn.segs);
+        break;
+      }
+    }
+  }
 }

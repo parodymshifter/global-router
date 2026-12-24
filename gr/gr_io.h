@@ -536,6 +536,27 @@ struct SeenAdjustments {
   std::unordered_map<long long, int> h, v; ///< the capacity each horizontal (h) and vertical (v) edge was given, by edge index
 };
 
+/// Notes an edge adjusted before (a repeat): a different value is an error, the same value a warning.
+template <class Seen> void noteRepeat(GrReadState &st, int al, Seen &seen, long long e, int cap) {
+  auto [it, fresh] = seen.emplace(e, cap);
+  if (!fresh) {
+    if (it->second != cap) {
+      st.note(al, "capacity adjustment sets an edge already adjusted to " + std::to_string(it->second) + " to " +
+                      std::to_string(cap));
+    }
+    st.warn(al, "the same capacity adjustment appears twice");
+  }
+}
+
+/// Notes an adjustment above the layer's default capacity (def), which the format does not allow (raised).
+inline void noteRaised(GrReadState &st, int al, bool horizontal, int layer, int cap, int def) {
+  if (cap > def) {
+    st.note(al, "capacity adjustment raises a " + std::string(horizontal ? "horizontal" : "vertical") + " edge on layer " +
+                    std::to_string(layer + 1) + " to " + std::to_string(cap) + ", above the layer's default " +
+                    std::to_string(def) + " (the format reduces capacity)");
+  }
+}
+
 /** Reads one capacity adjustment (col row layer col row layer capacity) and applies it, or notes why not. */
 inline void readGrAdjustment(GrReadState &st, int a, int numAdj, SeenAdjustments &seenAll) {
   const long long kIntMax = std::numeric_limits<int>::max();
@@ -551,9 +572,8 @@ inline void readGrAdjustment(GrReadState &st, int a, int numAdj, SeenAdjustments
   int l2 = tk.nextIntIn(1, kIntMax, "adjustment layer") - 1;
   int cap = tk.nextIntIn(0, kIntMax, "adjusted capacity");
   if (!g.inBounds(c1, r1, l1) || !g.inBounds(c2, r2, l2)) {
-    st.note(al, "capacity adjustment refers to a tile outside the grid (tile indices, not real coordinates, "
-                "are expected here)");
-    return; // no edge to adjust
+    return st.note(al, "capacity adjustment refers to a tile outside the grid (tile indices, not real coordinates, "
+                       "are expected here)"); // no edge to adjust
   }
   if (l1 != l2) {
     st.note(al, "capacity adjustment joins layers " + std::to_string(l1 + 1) + " and " + std::to_string(l2 + 1) +
@@ -562,25 +582,11 @@ inline void readGrAdjustment(GrReadState &st, int a, int numAdj, SeenAdjustments
   }
   const bool h = r1 == r2 && std::abs(c1 - c2) == 1, v = c1 == c2 && std::abs(r1 - r2) == 1;
   if (!h && !v) {
-    st.note(al, "capacity adjustment joins tiles that are not neighbours");
-    return;
+    return st.note(al, "capacity adjustment joins tiles that are not neighbours");
   }
-  const int def = h ? g.hCapLayer[l1] : g.vCapLayer[l1];
-  if (cap > def) {
-    st.note(al, "capacity adjustment raises a " + std::string(h ? "horizontal" : "vertical") + " edge on layer " +
-                    std::to_string(l1 + 1) + " to " + std::to_string(cap) + ", above the layer's default " +
-                    std::to_string(def) + " (the format reduces capacity)");
-  }
+  noteRaised(st, al, h, l1, cap, h ? g.hCapLayer[l1] : g.vCapLayer[l1]);
   const size_t e = h ? g.hIndex(std::min(c1, c2), r1, l1) : g.vIndex(c1, std::min(r1, r2), l1);
-  auto &seen = h ? seenAll.h : seenAll.v;
-  auto [it, fresh] = seen.emplace(static_cast<long long>(e), cap);
-  if (!fresh) {
-    if (it->second != cap) {
-      st.note(al, "capacity adjustment sets an edge already adjusted to " + std::to_string(it->second) + " to " +
-                      std::to_string(cap));
-    }
-    st.warn(al, "the same capacity adjustment appears twice");
-  }
+  noteRepeat(st, al, h ? seenAll.h : seenAll.v, static_cast<long long>(e), cap);
   (h ? g.hcap : g.vcap)[e] = cap;
 }
 

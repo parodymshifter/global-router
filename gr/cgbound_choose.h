@@ -147,6 +147,27 @@ RepairStats repair(const Graph &G, const std::vector<NetTerms> &nets, const std:
   return rs;
 }
 
+/// The place a draw u in [0, 1) falls at among the weights.
+size_t drawByWeight(const std::vector<double> &w, double u) {
+  double tot = 0;
+  for (double x : w) {
+    tot += x;
+  }
+  double r = u * tot;
+  size_t j = 0;
+  for (; j + 1 < w.size() && r >= w[j]; ++j) {
+    r -= w[j];
+  }
+  return j;
+}
+
+/// Adds a tree's demand to the load of each of its edges.
+void addTreeLoad(const std::vector<int> &tree, double demand, std::vector<double> &load) {
+  for (int e : tree) {
+    load[e] += demand;
+  }
+}
+
 // Sample s (1, 2, ...): one tree per net drawn by weight, its own generator, so a sample is the same at any thread
 // count. Sample 0 is each net's heaviest tree.
 Pick sampleMix(const Result &res, size_t K, int s) {
@@ -159,23 +180,7 @@ Pick sampleMix(const Result &res, size_t K, int s) {
     if (w.empty()) {
       continue;
     }
-    size_t j = 0;
-    if (s == 0) {
-      for (size_t i = 1; i < w.size(); ++i) {
-        if (w[i] > w[j]) {
-          j = i;
-        }
-      }
-    } else {
-      double tot = 0;
-      for (double x : w) {
-        tot += x;
-      }
-      double r = u(rng) * tot;
-      for (j = 0; j + 1 < w.size() && r >= w[j]; ++j) {
-        r -= w[j];
-      }
-    }
+    const size_t j = s == 0 ? std::max_element(w.begin(), w.end()) - w.begin() : drawByWeight(w, u(rng));
     p.tree[k] = res.trees[k][j];
   }
   return p;
@@ -249,13 +254,9 @@ MipLoads mipLoads(const Graph &G, const std::vector<NetTerms> &nets, const TreeS
     if (c[k].empty()) {
       continue;
     }
-    for (int e : c[k][0]) {
-      ld.startLoad[e] += nets[k].demand;
-    }
+    addTreeLoad(c[k][0], nets[k].demand, ld.startLoad);
     if (c[k].size() == 1) {
-      for (int e : c[k][0]) {
-        ld.fixedLoad[e] += nets[k].demand;
-      }
+      addTreeLoad(c[k][0], nets[k].demand, ld.fixedLoad);
     } else {
       ++ld.freeNets;
       for (const auto &t : c[k]) {
@@ -311,6 +312,33 @@ void mipRows(const Graph &G, const TreeSets &c, const MipLoads &ld, MipModel &m)
   m.lp.offset_ = constant;
 }
 
+/// A tree's column: chosen or not, its cost a sliver of wire, its entries the net's row and its edges' rows.
+void addTreeColumn(const std::vector<int> &tree, double demand, HighsInt netRow, MipModel &m) {
+  HighsLp &lp = m.lp;
+  lp.col_cost_.push_back(kWire * static_cast<double>(tree.size()));
+  lp.col_lower_.push_back(0.0);
+  lp.col_upper_.push_back(1.0);
+  lp.integrality_.push_back(HighsVarType::kInteger);
+  lp.a_matrix_.index_.push_back(netRow);
+  lp.a_matrix_.value_.push_back(1.0);
+  for (int e : tree) {
+    lp.a_matrix_.index_.push_back(m.edgeRow[e]);
+    lp.a_matrix_.value_.push_back(demand);
+  }
+  lp.a_matrix_.start_.push_back(static_cast<HighsInt>(lp.a_matrix_.index_.size()));
+}
+
+/// An edge's overflow column: any amount, cost 1 a unit, taken off the edge's row.
+void addOverflowColumn(HighsInt edgeRow, HighsLp &lp) {
+  lp.col_cost_.push_back(1.0);
+  lp.col_lower_.push_back(0.0);
+  lp.col_upper_.push_back(kHighsInf);
+  lp.integrality_.push_back(HighsVarType::kContinuous);
+  lp.a_matrix_.index_.push_back(edgeRow);
+  lp.a_matrix_.value_.push_back(-1.0);
+  lp.a_matrix_.start_.push_back(static_cast<HighsInt>(lp.a_matrix_.index_.size()));
+}
+
 // The columns: x_kj (integer 0..1, cost kWire x wire) for each candidate of each net with a choice, then o_e (cost 1).
 // The start solution picks every net's first candidate.
 void mipColumns(const Graph &G, const std::vector<NetTerms> &nets, const TreeSets &c, const MipLoads &ld, MipModel &m) {
@@ -322,17 +350,7 @@ void mipColumns(const Graph &G, const std::vector<NetTerms> &nets, const TreeSet
       continue;
     }
     for (size_t j = 0; j < c[k].size(); ++j) {
-      lp.col_cost_.push_back(kWire * static_cast<double>(c[k][j].size()));
-      lp.col_lower_.push_back(0.0);
-      lp.col_upper_.push_back(1.0);
-      lp.integrality_.push_back(HighsVarType::kInteger);
-      lp.a_matrix_.index_.push_back(m.netRow[k]);
-      lp.a_matrix_.value_.push_back(1.0);
-      for (int e : c[k][j]) {
-        lp.a_matrix_.index_.push_back(m.edgeRow[e]);
-        lp.a_matrix_.value_.push_back(nets[k].demand);
-      }
-      lp.a_matrix_.start_.push_back(static_cast<HighsInt>(lp.a_matrix_.index_.size()));
+      addTreeColumn(c[k][j], nets[k].demand, m.netRow[k], m);
       m.start.col_value.push_back(j == 0 ? 1.0 : 0.0);
       m.colOf.emplace_back(k, static_cast<int>(j));
     }
@@ -341,13 +359,7 @@ void mipColumns(const Graph &G, const std::vector<NetTerms> &nets, const TreeSet
     if (m.edgeRow[e] < 0) {
       continue;
     }
-    lp.col_cost_.push_back(1.0);
-    lp.col_lower_.push_back(0.0);
-    lp.col_upper_.push_back(kHighsInf);
-    lp.integrality_.push_back(HighsVarType::kContinuous);
-    lp.a_matrix_.index_.push_back(m.edgeRow[e]);
-    lp.a_matrix_.value_.push_back(-1.0);
-    lp.a_matrix_.start_.push_back(static_cast<HighsInt>(lp.a_matrix_.index_.size()));
+    addOverflowColumn(m.edgeRow[e], lp);
     m.start.col_value.push_back(std::max(0.0, ld.startLoad[e] - G.edges[e].cap));
   }
   lp.num_col_ = static_cast<HighsInt>(lp.col_cost_.size());
@@ -355,10 +367,20 @@ void mipColumns(const Graph &G, const std::vector<NetTerms> &nets, const TreeSet
   lp.a_matrix_.num_row_ = m.nRows;
 }
 
-// Solves the model by branch and bound from its start; the chosen trees go into out. False when HiGHS refuses it.
-bool solveMip(MipModel &m, const TreeSets &c, double timeLimit, const std::string &logPath, MipStats &ms, Pick &out) {
-  const size_t nx = m.colOf.size();
-  Highs h;
+/// Takes each net's tree with the highest value in the solution.
+void takeChosenTrees(const std::vector<double> &value, const MipModel &m, const TreeSets &c, Pick &out) {
+  std::vector<double> best(out.tree.size(), -1.0);
+  for (size_t i = 0; i < m.colOf.size(); ++i) {
+    auto [k, j] = m.colOf[i];
+    if (value[i] > best[k]) {
+      best[k] = value[i];
+      out.tree[k] = c[k][static_cast<size_t>(j)];
+    }
+  }
+}
+
+/// Sets the solver's options: its log, the time limit and how exact the answer must be.
+void setMipOptions(Highs &h, double timeLimit, const std::string &logPath) {
   h.setOptionValue("output_flag", !logPath.empty());
   if (!logPath.empty()) {
     h.setOptionValue("log_to_console", false);
@@ -367,6 +389,13 @@ bool solveMip(MipModel &m, const TreeSets &c, double timeLimit, const std::strin
   h.setOptionValue("time_limit", timeLimit);
   h.setOptionValue("mip_rel_gap", 0.0);
   h.setOptionValue("mip_abs_gap", kWire / 2);
+}
+
+// Solves the model by branch and bound from its start; the chosen trees go into out. False when HiGHS refuses it.
+bool solveMip(MipModel &m, const TreeSets &c, double timeLimit, const std::string &logPath, MipStats &ms, Pick &out) {
+  const size_t nx = m.colOf.size();
+  Highs h;
+  setMipOptions(h, timeLimit, logPath);
   if (h.passModel(std::move(m.lp)) == HighsStatus::kError) {
     std::cerr << "mip: HiGHS refused the model\n";
     ms.status = "model refused";
@@ -379,23 +408,24 @@ bool solveMip(MipModel &m, const TreeSets &c, double timeLimit, const std::strin
   ms.bound = h.getInfo().mip_dual_bound;
   const HighsSolution &sol = h.getSolution();
   if (sol.value_valid && sol.col_value.size() >= nx) {
-    std::vector<double> best(out.tree.size(), -1.0);
-    for (size_t i = 0; i < nx; ++i) {
-      auto [k, j] = m.colOf[i];
-      if (sol.col_value[i] > best[k]) {
-        best[k] = sol.col_value[i];
-        out.tree[k] = c[k][static_cast<size_t>(j)];
-      }
-    }
+    takeChosenTrees(sol.col_value, m, c, out);
   }
   return true;
+}
+
+/// Every edge's load under a choice of trees.
+std::vector<double> pickLoad(const Graph &G, const std::vector<NetTerms> &nets, const Pick &p) {
+  std::vector<double> load(G.edges.size(), 0.0);
+  for (size_t k = 0; k < nets.size(); ++k) {
+    addTreeLoad(p.tree[k], nets[k].demand, load);
+  }
+  return load;
 }
 
 MipStats mipChoose(const Graph &G, const std::vector<NetTerms> &nets,
                    const std::vector<std::vector<std::vector<int>>> &cand, double timeLimit, const std::string &logPath,
                    Pick &p) {
   auto t0 = std::chrono::steady_clock::now();
-  const size_t E = G.edges.size(), K = nets.size();
   TreeSets c = mipCandidates(cand, p);
   MipLoads ld = mipLoads(G, nets, c);
   MipStats ms;
@@ -414,13 +444,7 @@ MipStats mipChoose(const Graph &G, const std::vector<NetTerms> &nets,
   } else {
     ms.status = "no free net";
   }
-  std::vector<double> load(E, 0.0);
-  for (size_t k = 0; k < K; ++k) {
-    for (int e : out.tree[k]) {
-      load[e] += nets[k].demand;
-    }
-  }
-  ms.overflow = regionOverflow(G, load);
+  ms.overflow = regionOverflow(G, pickLoad(G, nets, out));
   if (ms.overflow <= ms.start + 1e-9) { // the incumbent guards this already; never hand back a worse choice
     p = std::move(out);
   } else {
@@ -500,16 +524,22 @@ std::vector<int> Lns::overCapacityEdges() const {
   return seeds;
 }
 
-// The nets of the piece around seedEdge, breadth first: the nets whose tree crosses the edge, then the full or
-// over-capacity edges those trees use, and so on, up to pieceNets nets.
-std::vector<int> Lns::gatherPiece(int seedEdge) const {
-  const size_t E = G.edges.size(), K = nets.size();
-  std::vector<std::vector<int>> onEdge(E);
-  for (size_t k = 0; k < K; ++k) {
+/// The nets whose tree uses each edge.
+std::vector<std::vector<int>> netsByEdge(const Pick &p, size_t nEdges) {
+  std::vector<std::vector<int>> onEdge(nEdges);
+  for (size_t k = 0; k < p.tree.size(); ++k) {
     for (int e : p.tree[k]) {
       onEdge[e].push_back(static_cast<int>(k));
     }
   }
+  return onEdge;
+}
+
+// The nets of the piece around seedEdge, breadth first: the nets whose tree crosses the edge, then the full or
+// over-capacity edges those trees use, and so on, up to pieceNets nets.
+std::vector<int> Lns::gatherPiece(int seedEdge) const {
+  const size_t E = G.edges.size(), K = nets.size();
+  const std::vector<std::vector<int>> onEdge = netsByEdge(p, E);
   std::vector<char> seenE(E, 0), inPiece(K, 0);
   std::vector<int> piece, queue{seedEdge};
   seenE[seedEdge] = 1;

@@ -43,12 +43,29 @@ using gr_io::RoutingGrid;
 #include "cut_bound.h"
 
 
+/// Whether a region is a proper box inside the grid (a tile outside it has no capacity to read).
+bool insideGrid(const gr_io::RoutingGrid &g, int x0, int y0, int x1, int y1) {
+  return x0 >= 0 && y0 >= 0 && x0 <= x1 && y0 <= y1 && x1 < g.nx && y1 < g.ny;
+}
+
 /// The selftest namespace: the checks --selftest runs.
 namespace selftest {
 #include "selftest_check.h"
 
-int run() {
-  std::cout << "cutbound self test\n";
+/// Reads a design from its text.
+Design designFrom(const char *text) {
+  const char *tmp = "cutbound_selftest.gr";
+  {
+    std::ofstream f(tmp);
+    f << text;
+  }
+  Design d = gr_io::readGr(tmp);
+  std::remove(tmp);
+  return d;
+}
+
+/// Five nets must leave the centre tile, whose boundary holds four: checks the bound.
+void testCentre() {
   // 3 x 3 tiles, 2 layers: horizontal capacity 2 on layer 1, vertical 2 on
   // layer 2, width 1, spacing 1 -> d = 2, one net per edge. Five nets, each
   // with a pin in the centre tile (1,1) and one in a corner: the centre's 4
@@ -63,13 +80,7 @@ int run() {
                    "d 3 2 1\n15 15 1\n25 25 1\n"
                    "e 4 2 1\n15 15 1\n5 5 1\n"
                    "f 5 2 1\n12 12 1\n18 18 1\n0\n";
-  const char *tmp = "cutbound_selftest.gr";
-  {
-    std::ofstream f(tmp);
-    f << gr;
-  }
-  Design d = gr_io::readGr(tmp);
-  std::remove(tmp);
+  const Design d = designFrom(gr);
   cut::Result r = cut::analyze(d, 0, 0, 2, 2, 3);
   bool centre = false;
   for (const cut::Rect &x : r.best) {
@@ -86,18 +97,26 @@ int run() {
     wholePositive = wholePositive || (x.x0 == 0 && x.x1 == 2 && x.y0 == 0 && x.y1 == 2);
   }
   check(!wholePositive, "the whole grid forces nothing");
+}
+
+/// Enough capacity around the centre tile: checks that nothing is forced (uncongested).
+void testUncongested() {
   // Raise the vertical capacity to 6: the centre boundary holds 2+2+6+6 = 16 >= 10 -> no bound.
   const char *gr2 = "grid 3 3 2\nvertical capacity 0 6\nhorizontal capacity 2 0\n"
                     "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                     "num net 1\na 0 2 1\n15 15 1\n5 5 1\n0\n";
-  {
-    std::ofstream f(tmp);
-    f << gr2;
-  }
-  Design d2 = gr_io::readGr(tmp);
-  std::remove(tmp);
+  const Design d2 = designFrom(gr2);
   cut::Result r2 = cut::analyze(d2, 0, 0, 2, 2, 3);
   check(r2.best.empty() && r2.packed == 0, "uncongested: no positive bound");
+  check(insideGrid(d2.grid, 0, 0, 2, 2) && !insideGrid(d2.grid, 0, 0, 3, 2) && !insideGrid(d2.grid, 0, 0, 2, 3) &&
+            !insideGrid(d2.grid, -1, 0, 2, 2) && !insideGrid(d2.grid, 2, 0, 1, 2),
+        "a region outside the grid, or one whose corners are swapped, is refused");
+}
+
+int run() {
+  std::cout << "cutbound self test\n";
+  testCentre();
+  testUncongested();
   std::cout << "\n" << (failures == 0 ? "SELF TEST PASS" : "SELF TEST FAIL") << "\n";
   return failures == 0 ? 0 : 1;
 }
@@ -114,8 +133,13 @@ int main(int argc, char **argv) {
   }
   int maxSide = argc == 7 ? std::atoi(argv[6]) : 8;
   Design d = gr_io::readGr(argv[1]);
-  cut::Result r = cut::analyze(d, std::atoi(argv[2]), std::atoi(argv[3]), std::atoi(argv[4]), std::atoi(argv[5]),
-                               maxSide);
+  const int x0 = std::atoi(argv[2]), y0 = std::atoi(argv[3]), x1 = std::atoi(argv[4]), y1 = std::atoi(argv[5]);
+  if (maxSide < 1 || !insideGrid(d.grid, x0, y0, x1, y1)) {
+    std::cerr << "cutbound: the region must be x0 <= x1, y0 <= y1 inside the " << d.grid.nx << " x " << d.grid.ny
+              << " grid, and maxSide at least 1\n";
+    return 2;
+  }
+  cut::Result r = cut::analyze(d, x0, y0, x1, y1, maxSide);
   cut::print(r, maxSide);
   return 0;
 }

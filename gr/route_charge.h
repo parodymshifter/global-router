@@ -32,13 +32,17 @@ inline bool nextLine(std::istream &in, std::string &text) {
   return false;
 }
 
-/// A segment line as a wire; stops the run when it is malformed or stands outside a net (open is false).
+/// A segment line as a wire; stops the run when it is malformed, leaves the grid, or stands outside a net (open is false).
 inline Wire parseWire(const std::string &s, bool open, const gr_io::RoutingGrid &g) {
   long long x1, y1, l1, x2, y2, l2;
   if (!open || std::sscanf(s.c_str(), "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6) {
     gr_io::fail("malformed route line: " + s);
   }
-  return {g.colOf(x1), g.rowOf(y1), static_cast<int>(l1) - 1, g.colOf(x2), g.rowOf(y2), static_cast<int>(l2) - 1};
+  const Wire w{g.colOf(x1), g.rowOf(y1), static_cast<int>(l1) - 1, g.colOf(x2), g.rowOf(y2), static_cast<int>(l2) - 1};
+  if (!g.inBounds(w.x1, w.y1, w.l1) || !g.inBounds(w.x2, w.y2, w.l2)) {
+    gr_io::fail("route line outside the grid: " + s);
+  }
+  return w;
 }
 
 /// Calls addH(x, y, layer) or addV(x, y, layer) for every tile edge of a wire on one layer; a via has none.

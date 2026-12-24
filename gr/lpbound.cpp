@@ -123,14 +123,41 @@ struct BoundWork {
 
 const double kBoundInf = std::numeric_limits<double>::infinity();
 
+/// The queue of a shortest-path search: (distance, node), nearest first.
+using NodeQueue = std::priority_queue<std::pair<double, int>, std::vector<std::pair<double, int>>, std::greater<std::pair<double, int>>>;
+
+/// Settles the terminals of net n at node v, dv away; the number newly settled.
+size_t settleTerminals(const NetTerms &n, int v, double dv, std::vector<char> &isTerm, std::vector<double> &row) {
+  size_t settled = 0;
+  for (size_t t = 0; t < n.terms.size(); ++t) {
+    if (!isTerm[t] && n.terms[t] == v) {
+      isTerm[t] = 1;
+      ++settled;
+      row[t] = dv;
+    }
+  }
+  return settled;
+}
+
+/// Relaxes the edges out of node v, dv away: every neighbour reached sooner is queued.
+void relaxNeighbours(const Graph &G, int v, double dv, BoundWork &w, NodeQueue &q) {
+  for (auto [u, e] : G.adj[v]) {
+    double nd = dv + w.len[e];
+    if (nd < (w.seen[u] == w.stamp ? w.dist[u] : kBoundInf)) {
+      w.dist[u] = nd;
+      w.par[u] = e;
+      w.seen[u] = w.stamp;
+      q.push({nd, u});
+    }
+  }
+}
+
 // Shortest paths from terminal s of net n over the current edge lengths, stopping once every terminal of the net is
 // settled; the distances to the terminals go into dm[s].
 void settleFrom(const Graph &G, const NetTerms &n, size_t s, BoundWork &w, std::vector<std::vector<double>> &dm) {
   const size_t k = n.terms.size();
   ++w.stamp;
-  using QE = std::pair<double, int>;
-  std::priority_queue<QE, std::vector<QE>, std::greater<QE>> q;
-  auto get = [&](int v) { return w.seen[v] == w.stamp ? w.dist[v] : kBoundInf; };
+  NodeQueue q;
   w.dist[n.terms[s]] = 0;
   w.par[n.terms[s]] = -1;
   w.seen[n.terms[s]] = w.stamp;
@@ -140,25 +167,11 @@ void settleFrom(const Graph &G, const NetTerms &n, size_t s, BoundWork &w, std::
   while (!q.empty() && settled < k) {
     auto [dv, v] = q.top();
     q.pop();
-    if (dv > get(v)) {
+    if (dv > w.dist[v]) { // every queued node was seen in this search
       continue;
     }
-    for (size_t t = 0; t < k; ++t) {
-      if (!isTerm[t] && n.terms[t] == v) {
-        isTerm[t] = 1;
-        ++settled;
-        dm[s][t] = dv;
-      }
-    }
-    for (auto [u, e] : G.adj[v]) {
-      double nd = dv + w.len[e];
-      if (nd < get(u)) {
-        w.dist[u] = nd;
-        w.par[u] = e;
-        w.seen[u] = w.stamp;
-        q.push({nd, u});
-      }
-    }
+    settled += settleTerminals(n, v, dv, isTerm, dm[s]);
+    relaxNeighbours(G, v, dv, w, q);
   }
 }
 
@@ -182,6 +195,29 @@ void cachePathsFrom(const Graph &G, const NetTerms &n, size_t s, const std::vect
   }
 }
 
+/// The largest finite distance between two terminals (the farthest pair).
+double farthestPair(const std::vector<std::vector<double>> &dm) {
+  double maxPair = 0;
+  for (const std::vector<double> &row : dm) {
+    for (double d : row) {
+      if (d < kBoundInf) {
+        maxPair = std::max(maxPair, d);
+      }
+    }
+  }
+  return maxPair;
+}
+
+/// Adds the demand to the path's edges that the current net does not use yet.
+void usePath(const std::vector<int> &path, double demand, BoundWork &w) {
+  for (int e : path) {
+    if (w.mark[e] != w.netStamp) {
+      w.mark[e] = w.netStamp;
+      w.use[e] += demand;
+    }
+  }
+}
+
 // MST (Prim) on the metric closure of the net's terminals: adds the net's primal routing to use[] (each edge once) and
 // returns the Steiner lower bound.
 double routePrimalAndBound(const NetTerms &n, const std::vector<std::vector<double>> &dm, BoundWork &w) {
@@ -190,14 +226,7 @@ double routePrimalAndBound(const NetTerms &n, const std::vector<std::vector<doub
   std::vector<double> key(k, kBoundInf);
   std::vector<int> from(k, -1);
   key[0] = 0;
-  double mst = 0, maxPair = 0;
-  for (size_t a = 0; a < k; ++a) {
-    for (size_t b = 0; b < k; ++b) {
-      if (dm[a][b] < kBoundInf) {
-        maxPair = std::max(maxPair, dm[a][b]);
-      }
-    }
-  }
+  double mst = 0;
   ++w.netStamp;
   for (size_t step = 0; step < k; ++step) {
     int u = -1;
@@ -209,12 +238,7 @@ double routePrimalAndBound(const NetTerms &n, const std::vector<std::vector<doub
     in[u] = 1;
     mst += key[u];
     if (from[u] >= 0) {
-      for (int e : w.pathCache[from[u]][u]) {
-        if (w.mark[e] != w.netStamp) {
-          w.mark[e] = w.netStamp;
-          w.use[e] += n.demand;
-        }
-      }
+      usePath(w.pathCache[from[u]][u], n.demand, w);
     }
     for (size_t v = 0; v < k; ++v) {
       if (!in[v] && dm[u][v] < key[v]) {
@@ -223,51 +247,66 @@ double routePrimalAndBound(const NetTerms &n, const std::vector<std::vector<doub
       }
     }
   }
-  return k == 2 ? dm[0][1] : std::max(maxPair, mst / 2.0);
+  return k == 2 ? dm[0][1] : std::max(farthestPair(dm), mst / 2.0);
+}
+
+/// Routes all nets at the current lengths, their use in w.use; the dual value, a lower bound on the overflow.
+double routeAll(const Graph &G, const std::vector<NetTerms> &nets, BoundWork &w) {
+  std::fill(w.use.begin(), w.use.end(), 0.0);
+  double dual = 0;
+  for (const NetTerms &n : nets) {
+    size_t k = n.terms.size();
+    std::vector<std::vector<double>> dm(k, std::vector<double>(k, kBoundInf));
+    for (size_t s = 0; s < k; ++s) {
+      settleFrom(G, n, s, w, dm);
+      cachePathsFrom(G, n, s, dm, w);
+    }
+    if (k > 0) {
+      dual += n.demand * routePrimalAndBound(n, dm, w);
+    }
+  }
+  for (size_t e = 0; e < G.edges.size(); ++e) {
+    dual -= G.edges[e].cap * w.len[e];
+  }
+  return dual;
+}
+
+/// Moves the averaged use a step gamma toward the latest use; the averaged routing's overflow.
+double averageUse(const Graph &G, double gamma, BoundWork &w) {
+  double over = 0;
+  for (size_t e = 0; e < G.edges.size(); ++e) {
+    w.avg[e] += gamma * (w.use[e] - w.avg[e]);
+    over += std::max(0.0, w.avg[e] - G.edges[e].cap);
+  }
+  return over;
+}
+
+/// Sets the lengths to the gradient of Phi at the averaged usage; a zero-capacity edge counts as fully saturated
+/// (length 1). The 1e-9 floor only breaks ties.
+void setLengths(const Graph &G, double beta, BoundWork &w) {
+  for (size_t e = 0; e < G.edges.size(); ++e) {
+    double c = G.edges[e].cap;
+    double z = c <= 0 ? 50.0 : beta * (w.avg[e] / c - 1.0);
+    w.len[e] = std::max(1e-9, 1.0 / (1.0 + std::exp(-std::min(50.0, std::max(-50.0, z)))));
+  }
 }
 
 Result bound(const Graph &G, const std::vector<NetTerms> &nets, int iters, double beta, bool trace) {
   BoundWork w(G);
   Result res;
   for (int it = 0; it < iters; ++it) {
-    std::fill(w.use.begin(), w.use.end(), 0.0);
-    double dual = 0;
-    for (const NetTerms &n : nets) {
-      size_t k = n.terms.size();
-      std::vector<std::vector<double>> dm(k, std::vector<double>(k, kBoundInf));
-      for (size_t s = 0; s < k; ++s) {
-        settleFrom(G, n, s, w, dm);
-        cachePathsFrom(G, n, s, dm, w);
-        if (s + 1 == k) {
-          dual += n.demand * routePrimalAndBound(n, dm, w);
-        }
-      }
-    }
-    for (size_t e = 0; e < G.edges.size(); ++e) {
-      dual -= G.edges[e].cap * w.len[e];
-    }
+    const double dual = routeAll(G, nets, w);
     if (dual > res.bestLower) {
       res.bestLower = dual;
       res.bestIter = it;
     }
-    double over = 0;
-    double gamma = 2.0 / (it + 2.0);
-    for (size_t e = 0; e < G.edges.size(); ++e) {
-      w.avg[e] += gamma * (w.use[e] - w.avg[e]);
-      over += std::max(0.0, w.avg[e] - G.edges[e].cap);
-    }
+    const double over = averageUse(G, 2.0 / (it + 2.0), w);
     res.fracUpper = over;
     if (trace && (it < 5 || it % 10 == 9 || it + 1 == iters)) {
       std::cerr << "iter " << it << ": lower bound " << dual << " (best " << res.bestLower
                 << "), averaged-routing overflow " << over << "\n";
     }
-    // Gradient of Phi at the averaged usage; a zero-capacity edge counts as
-    // fully saturated (length 1). The 1e-9 floor only breaks ties.
-    for (size_t e = 0; e < G.edges.size(); ++e) {
-      double c = G.edges[e].cap;
-      double z = c <= 0 ? 50.0 : beta * (w.avg[e] / c - 1.0);
-      w.len[e] = std::max(1e-9, 1.0 / (1.0 + std::exp(-std::min(50.0, std::max(-50.0, z)))));
-    }
+    setLengths(G, beta, w);
   }
   return res;
 }

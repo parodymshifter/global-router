@@ -19,6 +19,26 @@ IPatternBackend *makeMetalPatternBackend(std::string &err);
 IPatternBackend *makeCudaPatternBackend(std::string &err);
 #endif
 
+/// The CUDA backend; null, with why, when this binary or machine has none.
+static IPatternBackend *tryCuda(std::string &why) {
+#ifdef GR_HAVE_CUDA
+  return makeCudaPatternBackend(why);
+#else
+  why = "not compiled into this binary";
+  return nullptr;
+#endif
+}
+
+/// The Metal backend; null, with why, when this binary or machine has none.
+static IPatternBackend *tryMetal(std::string &why) {
+#ifdef GR_HAVE_METAL
+  return makeMetalPatternBackend(why);
+#else
+  why = "not compiled into this binary";
+  return nullptr;
+#endif
+}
+
 IPatternBackend *selectPatternBackend(std::string &chosen, std::string &err) {
   static CpuPatternBackend cpu;
   const char *env = std::getenv("GR_GPU");
@@ -27,46 +47,21 @@ IPatternBackend *selectPatternBackend(std::string &chosen, std::string &err) {
     err = "GR_GPU must be auto, cpu, metal or cuda (got '" + want + "')";
     return nullptr;
   }
-  auto tryCuda = [&](std::string &why) -> IPatternBackend * {
-#ifdef GR_HAVE_CUDA
-    return makeCudaPatternBackend(why);
-#else
-    why = "not compiled into this binary";
-    return nullptr;
-#endif
-  };
-  auto tryMetal = [&](std::string &why) -> IPatternBackend * {
-#ifdef GR_HAVE_METAL
-    return makeMetalPatternBackend(why);
-#else
-    why = "not compiled into this binary";
-    return nullptr;
-#endif
-  };
   std::string why;
   IPatternBackend *b = nullptr;
-  if (want == "cpu") {
+  if (want == "cuda" || want == "auto") {
+    b = tryCuda(why);
+  }
+  if (!b && (want == "metal" || want == "auto")) {
+    b = tryMetal(why);
+  }
+  if (!b && (want == "cpu" || want == "auto")) {
     b = &cpu;
-  } else if (want == "cuda") {
-    if (!(b = tryCuda(why))) {
-      err = "GR_GPU=cuda requested but CUDA is unavailable: " + why;
-    }
-  } else if (want == "metal") {
-    if (!(b = tryMetal(why))) {
-      err = "GR_GPU=metal requested but Metal is unavailable: " + why;
-    }
-  } else {
-    std::string w1, w2;
-    b = tryCuda(w1);
-    if (!b) {
-      b = tryMetal(w2);
-    }
-    if (!b) {
-      b = &cpu;
-    }
   }
   if (b) {
     chosen = b->name();
+  } else {
+    err = "GR_GPU=" + want + " requested but " + (want == "cuda" ? "CUDA" : "Metal") + " is unavailable: " + why;
   }
   return b;
 }

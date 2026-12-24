@@ -318,7 +318,7 @@ inline void testLambdaModeIsTheInheritedCostExactly() {
   check(heuristicScale(pr) == 1.0, "kLambda: A* heuristic scale is exactly 1 (the inherited heuristic)");
 }
 
-/// The tiles beside (x, y), each by its index with the wire cost of the edge to it.
+/// The neighbours of tile (x, y), priced: each one's index with the wire cost of the edge to it.
 inline std::vector<std::pair<int, double>> pricedNeighbours(const RoutingGrid &g, const Prices &pr, int x, int y) {
   std::vector<std::pair<int, double>> out;
   const int i = y * g.nx + x;
@@ -613,7 +613,7 @@ inline void testSlowTierBestStateIsKept() {
             "), the pattern stage's alone carry none");
 }
 
-/// The present-demand cost against its reference by std::pow: the difference, relative.
+/// The relative error of the present-demand (pd) power against std::pow, its reference.
 inline double pdPowerError(int demand, int cap, int iter, int hist) {
   const double f = pdFactorForIter(iter);
   const double cong = static_cast<double>(demand + 2) / (static_cast<double>(cap) * pdShrink(hist, iter, f));

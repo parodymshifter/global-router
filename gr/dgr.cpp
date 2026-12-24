@@ -92,42 +92,40 @@ struct Sub {
   int first, count; ///< candidates [first, first + count)
 };
 
+/// Calls fn(true, x, y) for each horizontal unit edge between columns a and b of row y.
+template <class F> void walkH(int y, int a, int b, F &fn) {
+  for (int x = std::min(a, b); x < std::max(a, b); ++x) {
+    fn(true, x, y);
+  }
+}
+
+/// Calls fn(false, x, y) for each vertical unit edge between rows a and b of column x.
+template <class F> void walkV(int x, int a, int b, F &fn) {
+  for (int y = std::min(a, b); y < std::max(a, b); ++y) {
+    fn(false, x, y);
+  }
+}
+
 // Calls fn(isH, x, y) for every unit edge of a candidate; a degenerate leg contributes nothing.
 template <class F> void walk(const Sub &s, const Cand &c, F &&fn) {
-  auto hseg = [&](int y, int a, int b) {
-    if (a > b) {
-      std::swap(a, b);
-    }
-    for (int x = a; x < b; ++x) {
-      fn(true, x, y);
-    }
-  };
-  auto vseg = [&](int x, int a, int b) {
-    if (a > b) {
-      std::swap(a, b);
-    }
-    for (int y = a; y < b; ++y) {
-      fn(false, x, y);
-    }
-  };
   switch (c.kind) {
   case 0:
-    hseg(s.y1, s.x1, s.x2);
-    vseg(s.x2, s.y1, s.y2);
+    walkH(s.y1, s.x1, s.x2, fn);
+    walkV(s.x2, s.y1, s.y2, fn);
     break;
   case 1:
-    vseg(s.x1, s.y1, s.y2);
-    hseg(s.y2, s.x1, s.x2);
+    walkV(s.x1, s.y1, s.y2, fn);
+    walkH(s.y2, s.x1, s.x2, fn);
     break;
   case 2:
-    hseg(s.y1, s.x1, c.m);
-    vseg(c.m, s.y1, s.y2);
-    hseg(s.y2, c.m, s.x2);
+    walkH(s.y1, s.x1, c.m, fn);
+    walkV(c.m, s.y1, s.y2, fn);
+    walkH(s.y2, c.m, s.x2, fn);
     break;
   default:
-    vseg(s.x1, s.y1, c.m);
-    hseg(c.m, s.x1, s.x2);
-    vseg(s.x2, c.m, s.y2);
+    walkV(s.x1, s.y1, c.m, fn);
+    walkH(c.m, s.x1, s.x2, fn);
+    walkV(s.x2, c.m, s.y2, fn);
     break;
   }
 }
@@ -154,6 +152,24 @@ struct Problem {
   int zPerOrient = 0; ///< Z candidates per orientation (z per orient)
 };
 
+/// The Manhattan distance between two tiles.
+int tileDistance(const std::pair<int, int> &a, const std::pair<int, int> &b) {
+  return std::abs(a.first - b.first) + std::abs(a.second - b.second);
+}
+
+/// The point not yet in the tree with the least distance to it (the first such; 0 if none is left).
+size_t nearestOutside(const std::vector<char> &in, const std::vector<int> &best) {
+  size_t u = 0;
+  int bu = std::numeric_limits<int>::max();
+  for (size_t i = 0; i < in.size(); ++i) {
+    if (!in[i] && best[i] < bu) {
+      bu = best[i];
+      u = i;
+    }
+  }
+  return u;
+}
+
 // The rectilinear minimum spanning tree, RMST (Prim, Manhattan) over a net's distinct pin tiles; returns its edges.
 std::vector<std::pair<int, int>> rmst(const std::vector<std::pair<int, int>> &p) {
   size_t n = p.size();
@@ -165,26 +181,16 @@ std::vector<std::pair<int, int>> rmst(const std::vector<std::pair<int, int>> &p)
   std::vector<char> in(n, 0);
   in[0] = 1;
   for (size_t i = 1; i < n; ++i) {
-    best[i] = std::abs(p[i].first - p[0].first) + std::abs(p[i].second - p[0].second);
+    best[i] = tileDistance(p[i], p[0]);
   }
   for (size_t k = 1; k < n; ++k) {
-    size_t u = 0;
-    int bu = std::numeric_limits<int>::max();
-    for (size_t i = 0; i < n; ++i) {
-      if (!in[i] && best[i] < bu) {
-        bu = best[i];
-        u = i;
-      }
-    }
+    const size_t u = nearestOutside(in, best);
     in[u] = 1;
     e.push_back({from[u], static_cast<int>(u)});
     for (size_t i = 0; i < n; ++i) {
-      if (!in[i]) {
-        int d = std::abs(p[i].first - p[u].first) + std::abs(p[i].second - p[u].second);
-        if (d < best[i]) {
-          best[i] = d;
-          from[i] = static_cast<int>(u);
-        }
+      if (!in[i] && tileDistance(p[i], p[u]) < best[i]) {
+        best[i] = tileDistance(p[i], p[u]);
+        from[i] = static_cast<int>(u);
       }
     }
   }
@@ -224,22 +230,13 @@ void addCands(Problem &P, Sub &s) {
   s.count = static_cast<int>(P.cands.size()) - s.first;
 }
 
-Problem build(const Design &d, int zPerOrient) {
-  Problem P;
-  P.zPerOrient = zPerOrient;
-  const RoutingGrid &G = d.grid;
+/// Sums the grid's capacities over its layers, per 2D edge.
+void loadCapacities(const RoutingGrid &G, Problem &P) {
   P.g.nx = G.nx;
   P.g.ny = G.ny;
   P.g.capH.assign(static_cast<size_t>(G.ny) * std::max(G.nx - 1, 0), 0.0);
   P.g.capV.assign(static_cast<size_t>(std::max(G.ny - 1, 0)) * G.nx, 0.0);
-  int spH = std::numeric_limits<int>::max(), spV = spH;
   for (int l = 0; l < G.nLayers; ++l) {
-    if (G.hCapLayer[l] > 0) {
-      spH = std::min(spH, G.minSpacing[l]);
-    }
-    if (G.vCapLayer[l] > 0) {
-      spV = std::min(spV, G.minSpacing[l]);
-    }
     for (int y = 0; y < G.ny; ++y) {
       for (int x = 0; x + 1 < G.nx; ++x) {
         P.g.capH[P.g.h(x, y)] += std::max(0, G.hcap[G.hIndex(x, y, l)]);
@@ -251,6 +248,44 @@ Problem build(const Design &d, int zPerOrient) {
       }
     }
   }
+}
+
+/// Adds a net: its demand (width and spacing), its tiles, and its two-pin sub-nets unless it is exempt or local.
+void addNet(Problem &P, const Net &n, int spacing) {
+  int ni = static_cast<int>(P.amount.size());
+  P.amount.push_back(n.minWidth + spacing);
+  P.netId.push_back(n.id);
+  P.netName.push_back(n.name);
+  std::set<std::pair<int, int>> t;
+  for (const Pin &p : n.pins) {
+    t.insert({p.x, p.y});
+  }
+  std::vector<std::pair<int, int>> tiles(t.begin(), t.end());
+  P.netTiles.push_back(tiles);
+  if (n.pins.size() > 1000 || tiles.size() < 2) {
+    return; // exempt (ISPD 2008) or local
+  }
+  for (auto [a, b] : rmst(tiles)) {
+    Sub s{ni, tiles[a].first, tiles[a].second, tiles[b].first, tiles[b].second, 0, 0};
+    addCands(P, s);
+    P.subs.push_back(s);
+  }
+}
+
+Problem build(const Design &d, int zPerOrient) {
+  Problem P;
+  P.zPerOrient = zPerOrient;
+  const RoutingGrid &G = d.grid;
+  loadCapacities(G, P);
+  int spH = std::numeric_limits<int>::max(), spV = spH;
+  for (int l = 0; l < G.nLayers; ++l) {
+    if (G.hCapLayer[l] > 0) {
+      spH = std::min(spH, G.minSpacing[l]);
+    }
+    if (G.vCapLayer[l] > 0) {
+      spV = std::min(spV, G.minSpacing[l]);
+    }
+  }
   if (spH == std::numeric_limits<int>::max()) {
     spH = 0;
   }
@@ -260,24 +295,7 @@ Problem build(const Design &d, int zPerOrient) {
   // Track use: width + spacing (the format's rule); one value per net (H and V spacings are equal on every ISPD 2008
   // design; the larger is used if not, which overstates demand on the other direction a little).
   for (const Net &n : d.nets) {
-    int ni = static_cast<int>(P.amount.size());
-    P.amount.push_back(n.minWidth + std::max(spH, spV));
-    P.netId.push_back(n.id);
-    P.netName.push_back(n.name);
-    std::set<std::pair<int, int>> t;
-    for (const Pin &p : n.pins) {
-      t.insert({p.x, p.y});
-    }
-    std::vector<std::pair<int, int>> tiles(t.begin(), t.end());
-    P.netTiles.push_back(tiles);
-    if (n.pins.size() > 1000 || tiles.size() < 2) {
-      continue; // exempt (ISPD 2008) or local
-    }
-    for (auto [a, b] : rmst(tiles)) {
-      Sub s{ni, tiles[a].first, tiles[a].second, tiles[b].first, tiles[b].second, 0, 0};
-      addCands(P, s);
-      P.subs.push_back(s);
-    }
+    addNet(P, n, std::max(spH, spV));
   }
   return P;
 }
@@ -383,73 +401,82 @@ struct Engine {
       x.join();
     }
   }
+  /// The Gumbel-softmax of one sub-net's candidates, into prob.
+  void softmax(const Sub &s, const std::vector<double> &theta, const std::vector<double> &gum, double tau) {
+    double mx = -1e300;
+    for (int k = 0; k < s.count; ++k) {
+      mx = std::max(mx, (theta[s.first + k] + gum[s.first + k]) / tau);
+    }
+    double z = 0;
+    for (int k = 0; k < s.count; ++k) {
+      double e = std::exp((theta[s.first + k] + gum[s.first + k]) / tau - mx);
+      prob[s.first + k] = e;
+      z += e;
+    }
+    for (int k = 0; k < s.count; ++k) {
+      prob[s.first + k] /= z;
+    }
+  }
+  /// The expected demand of sub-nets a to b, into thread t's own arrays.
+  void expectedDemand(int t, size_t a, size_t b) {
+    std::fill(dh[t].begin(), dh[t].end(), 0.0);
+    std::fill(dv[t].begin(), dv[t].end(), 0.0);
+    for (size_t i = a; i < b; ++i) {
+      const Sub &s = P.subs[i];
+      double am = P.amount[s.net];
+      for (int k = 0; k < s.count; ++k) {
+        double w = prob[s.first + k] * am;
+        walk(s, P.cands[s.first + k], [&](bool h, int x, int y) { (h ? dh[t][P.g.h(x, y)] : dv[t][P.g.v(x, y)]) += w; });
+      }
+    }
+  }
+  /// Adds one direction's overflow term to the loss, its gradient per edge into G.
+  void overflowTerm(const std::vector<double> &cap, const std::vector<std::vector<double>> &dd, std::vector<double> &G, double &loss) {
+    for (size_t e = 0; e < cap.size(); ++e) {
+      double d = 0;
+      for (int t = 0; t < T; ++t) {
+        d += dd[t][e];
+      }
+      double fv, fd;
+      fval(S.f, (d - cap[e]) / (track * S.scale), fv, fd);
+      loss += S.wOf * fv;
+      G[e] = S.wOf * fd / (track * S.scale);
+    }
+  }
+  /// One sub-net's gradient: dLoss/dprob, then through the softmax into gtheta; adds its wire and bend terms to `part`.
+  void subGradient(const Sub &s, double tau, double &part, std::vector<double> &gtheta) {
+    double am = P.amount[s.net], avg = 0;
+    for (int k = 0; k < s.count; ++k) {
+      size_t c = s.first + k;
+      double g = 0;
+      walk(s, P.cands[c], [&](bool h, int x, int y) { g += (h ? GH[P.g.h(x, y)] : GV[P.g.v(x, y)]); });
+      double lin = S.wBend * candBend[c] + S.wWl * candLen[c];
+      part += prob[c] * lin;
+      grad[c] = g * am + lin;
+      avg += prob[c] * grad[c];
+    }
+    for (int k = 0; k < s.count; ++k) {
+      size_t c = s.first + k;
+      gtheta[c] = prob[c] * (grad[c] - avg) / tau;
+    }
+  }
   /// Returns the loss; fills gtheta (dLoss/dtheta) and prob.
   double lossGrad(const std::vector<double> &theta, const std::vector<double> &gum, double tau,
                   std::vector<double> &gtheta) {
     const size_t ns = P.subs.size();
-    par(ns, [&](int, size_t a, size_t b) { // Gumbel-softmax per sub-net
+    par(ns, [&](int, size_t a, size_t b) {
       for (size_t i = a; i < b; ++i) {
-        const Sub &s = P.subs[i];
-        double mx = -1e300;
-        for (int k = 0; k < s.count; ++k) {
-          mx = std::max(mx, (theta[s.first + k] + gum[s.first + k]) / tau);
-        }
-        double z = 0;
-        for (int k = 0; k < s.count; ++k) {
-          double e = std::exp((theta[s.first + k] + gum[s.first + k]) / tau - mx);
-          prob[s.first + k] = e;
-          z += e;
-        }
-        for (int k = 0; k < s.count; ++k) {
-          prob[s.first + k] /= z;
-        }
+        softmax(P.subs[i], theta, gum, tau);
       }
     });
-    par(ns, [&](int t, size_t a, size_t b) { // expected demand, per thread
-      std::fill(dh[t].begin(), dh[t].end(), 0.0);
-      std::fill(dv[t].begin(), dv[t].end(), 0.0);
-      for (size_t i = a; i < b; ++i) {
-        const Sub &s = P.subs[i];
-        double am = P.amount[s.net];
-        for (int k = 0; k < s.count; ++k) {
-          double w = prob[s.first + k] * am;
-          walk(s, P.cands[s.first + k], [&](bool h, int x, int y) { (h ? dh[t][P.g.h(x, y)] : dv[t][P.g.v(x, y)]) += w; });
-        }
-      }
-    });
+    par(ns, [&](int t, size_t a, size_t b) { expectedDemand(t, a, b); });
     double loss = 0;
-    auto edges = [&](const std::vector<double> &cap, std::vector<std::vector<double>> &dd, std::vector<double> &G) {
-      for (size_t e = 0; e < cap.size(); ++e) {
-        double d = 0;
-        for (int t = 0; t < T; ++t) {
-          d += dd[t][e];
-        }
-        double fv, fd;
-        fval(S.f, (d - cap[e]) / (track * S.scale), fv, fd);
-        loss += S.wOf * fv;
-        G[e] = S.wOf * fd / (track * S.scale);
-      }
-    };
-    edges(P.g.capH, dh, GH);
-    edges(P.g.capV, dv, GV);
+    overflowTerm(P.g.capH, dh, GH, loss);
+    overflowTerm(P.g.capV, dv, GV, loss);
     std::vector<double> part(T, 0.0);
-    par(ns, [&](int t, size_t a, size_t b) { // dLoss/dprob, then through the softmax
+    par(ns, [&](int t, size_t a, size_t b) {
       for (size_t i = a; i < b; ++i) {
-        const Sub &s = P.subs[i];
-        double am = P.amount[s.net], avg = 0;
-        for (int k = 0; k < s.count; ++k) {
-          size_t c = s.first + k;
-          double g = 0;
-          walk(s, P.cands[c], [&](bool h, int x, int y) { g += (h ? GH[P.g.h(x, y)] : GV[P.g.v(x, y)]); });
-          double lin = S.wBend * candBend[c] + S.wWl * candLen[c];
-          part[t] += prob[c] * lin;
-          grad[c] = g * am + lin;
-          avg += prob[c] * grad[c];
-        }
-        for (int k = 0; k < s.count; ++k) {
-          size_t c = s.first + k;
-          gtheta[c] = prob[c] * (grad[c] - avg) / tau;
-        }
+        subGradient(P.subs[i], tau, part[t], gtheta);
       }
     });
     for (double x : part) {
@@ -474,6 +501,18 @@ std::vector<int> argmaxChoice(const Problem &P, const std::vector<double> &theta
   return ch;
 }
 
+/// One Adam step (iteration it) of the logits theta along the gradient gt; m and v are its running moments.
+void adamStep(int it, double lr, const std::vector<double> &gt, std::vector<double> &m, std::vector<double> &v,
+              std::vector<double> &theta) {
+  const double b1 = 0.9, b2 = 0.999, eps = 1e-8;
+  const double c1 = 1 - std::pow(b1, it), c2 = 1 - std::pow(b2, it);
+  for (size_t c = 0; c < theta.size(); ++c) {
+    m[c] = b1 * m[c] + (1 - b1) * gt[c];
+    v[c] = b2 * v[c] + (1 - b2) * gt[c] * gt[c];
+    theta[c] -= lr * (m[c] / c1) / (std::sqrt(v[c] / c2) + eps);
+  }
+}
+
 // The optimizer (Adam on the logits, Gumbel noise redrawn each iteration). Returns the argmax choice per sub-net.
 std::vector<int> optimize(const Problem &P, const Settings &S, bool quiet = false) {
   const size_t nc = P.cands.size();
@@ -484,7 +523,6 @@ std::vector<int> optimize(const Problem &P, const Settings &S, bool quiet = fals
     t = 0.01 * (uni(rng) - 0.5); // the paper: random initialisation
   }
   Engine E(P, S);
-  const double b1 = 0.9, b2 = 0.999, eps = 1e-8;
   double tau = 1.0;
   for (int it = 1; it <= S.iters; ++it) {
     if (it > 1 && (it - 1) % S.tauEvery == 0) {
@@ -494,12 +532,7 @@ std::vector<int> optimize(const Problem &P, const Settings &S, bool quiet = fals
       gum[k] = -std::log(-std::log(uni(rng)));
     }
     double loss = E.lossGrad(theta, gum, tau, gt);
-    const double c1 = 1 - std::pow(b1, it), c2 = 1 - std::pow(b2, it);
-    for (size_t c = 0; c < nc; ++c) {
-      m[c] = b1 * m[c] + (1 - b1) * gt[c];
-      v[c] = b2 * v[c] + (1 - b2) * gt[c] * gt[c];
-      theta[c] -= S.lr * (m[c] / c1) / (std::sqrt(v[c] / c2) + eps);
-    }
+    adamStep(it, S.lr, gt, m, v, theta);
     if (!quiet && S.report > 0 && (it % S.report == 0 || it == 1 || it == S.iters)) {
       Discrete r = evaluate(P, argmaxChoice(P, theta));
       std::fprintf(stderr, "dgr: iter %d tau %.3f loss %.1f | argmax: overflow %.0f max %.0f wire %lld bends %lld\n", it,
@@ -507,6 +540,51 @@ std::vector<int> optimize(const Problem &P, const Settings &S, bool quiet = fals
     }
   }
   return argmaxChoice(P, theta);
+}
+
+/// A straight run of wire along one row or column.
+struct Run {
+  int line, from, to; ///< its row or column (line), and where it starts (from) and ends (to)
+};
+
+/// The maximal straight runs of a set of unit edges keyed (line, position), in order.
+std::vector<Run> straightRuns(const std::set<std::pair<int, int>> &edges) {
+  std::vector<Run> runs;
+  for (const auto &[line, at] : edges) {
+    if (!runs.empty() && runs.back().line == line && runs.back().to == at) {
+      ++runs.back().to;
+    } else {
+      runs.push_back({line, at, at + 1});
+    }
+  }
+  return runs;
+}
+
+/// A segment's line in the route file: its two tiles' centers on one layer.
+std::string segmentText(const RoutingGrid &G, std::pair<int, int> a, std::pair<int, int> b, int layer) {
+  auto point = [&](const std::pair<int, int> &t) {
+    return "(" + std::to_string(G.llx + static_cast<long long>(t.first) * G.tileW + G.tileW / 2) + "," +
+           std::to_string(G.lly + static_cast<long long>(t.second) * G.tileH + G.tileH / 2) + "," + std::to_string(layer) + ")";
+  };
+  return point(a) + "-" + point(b);
+}
+
+/// The segment lines of one net: the chosen candidates of its sub-nets (subs) as maximal straight wires.
+std::vector<std::string> netSegments(const RoutingGrid &G, const Problem &P, const std::vector<size_t> &subs,
+                                     const std::vector<int> &choice) {
+  std::set<std::pair<int, int>> hs, vs; // unit edges, keyed (y, x) for H and (x, y) for V
+  for (size_t i : subs) {
+    walk(P.subs[i], P.cands[P.subs[i].first + choice[i]],
+         [&](bool h, int x, int y) { (h ? hs : vs).insert(h ? std::pair<int, int>{y, x} : std::pair<int, int>{x, y}); });
+  }
+  std::vector<std::string> segs;
+  for (const Run &r : straightRuns(hs)) {
+    segs.push_back(segmentText(G, {r.from, r.line}, {r.to, r.line}, 1));
+  }
+  for (const Run &r : straightRuns(vs)) {
+    segs.push_back(segmentText(G, {r.line, r.from}, {r.line, r.to}, 2));
+  }
+  return segs;
 }
 
 // Writes the chosen paths: per net the union of its unit edges, merged into maximal straight runs.
@@ -520,44 +598,12 @@ void writeRoute(const Design &d, const Problem &P, const std::vector<int> &choic
   if (!out) {
     throw std::runtime_error("cannot write " + path);
   }
-  auto cx = [&](int x) { return G.llx + static_cast<long long>(x) * G.tileW + G.tileW / 2; };
-  auto cy = [&](int y) { return G.lly + static_cast<long long>(y) * G.tileH + G.tileH / 2; };
   for (size_t n = 0; n < P.amount.size(); ++n) {
     if (d.nets[n].pins.size() > 1000 || P.netTiles[n].size() < 2) {
       continue; // exempt, or all pins in one tile: left out of the file, as pd39route's own output does (gr_verify
     }
                 // counts a listed net with no segments as unrouted; Part 246 D2's first two runs, 43078 such nets)
-    std::set<std::pair<int, int>> hs, vs; // unit edges, keyed (y, x) for H and (x, y) for V
-    for (size_t i : byNet[n]) {
-      walk(P.subs[i], P.cands[P.subs[i].first + choice[i]], [&](bool h, int x, int y) {
-        if (h) {
-          hs.insert({y, x});
-        } else {
-          vs.insert({x, y});
-        }
-      });
-    }
-    std::vector<std::string> segs;
-    for (auto it = hs.begin(); it != hs.end();) {
-      int y = it->first, x0 = it->second, x1 = x0 + 1;
-      ++it;
-      while (it != hs.end() && it->first == y && it->second == x1) {
-        ++x1;
-        ++it;
-      }
-      segs.push_back("(" + std::to_string(cx(x0)) + "," + std::to_string(cy(y)) + ",1)-(" + std::to_string(cx(x1)) +
-                     "," + std::to_string(cy(y)) + ",1)");
-    }
-    for (auto it = vs.begin(); it != vs.end();) {
-      int x = it->first, y0 = it->second, y1 = y0 + 1;
-      ++it;
-      while (it != vs.end() && it->first == x && it->second == y1) {
-        ++y1;
-        ++it;
-      }
-      segs.push_back("(" + std::to_string(cx(x)) + "," + std::to_string(cy(y0)) + ",2)-(" + std::to_string(cx(x)) +
-                     "," + std::to_string(cy(y1)) + ",2)");
-    }
+    const std::vector<std::string> segs = netSegments(G, P, byNet[n], choice);
     out << P.netName[n] << " " << P.netId[n] << " " << segs.size() << "\n";
     for (const std::string &s : segs) {
       out << s << "\n";
@@ -633,6 +679,35 @@ void testDerivative(SelfCheck &check) {
   check(fd, "f' agrees with a finite difference for every f");
 }
 
+/// Whether the gradient agrees with a central finite difference on every logit, for one overflow function f.
+bool gradientMatches(const Problem &P4, const char *f) {
+  bool gok = true;
+  Settings S4;
+  S4.f = f;
+  S4.threads = 2;
+  S4.wBend = 3;
+  S4.wWl = 0.7;
+  Engine E(P4, S4);
+  size_t nc = P4.cands.size();
+  std::mt19937_64 r(7);
+  std::uniform_real_distribution<double> u(-1, 1);
+  std::vector<double> th(nc), gm(nc), g(nc), g2(nc);
+  for (size_t k = 0; k < nc; ++k) {
+    th[k] = u(r);
+    gm[k] = 0.3 * u(r);
+  }
+  E.lossGrad(th, gm, 0.7, g);
+  for (size_t k = 0; k < nc; ++k) {
+    std::vector<double> tp = th, tm = th;
+    tp[k] += 1e-6;
+    tm[k] -= 1e-6;
+    double lp = E.lossGrad(tp, gm, 0.7, g2), lm = E.lossGrad(tm, gm, 0.7, g2);
+    double num = (lp - lm) / 2e-6;
+    gok &= std::fabs(num - g[k]) < 1e-4 * std::max(1.0, std::fabs(g[k]));
+  }
+  return gok;
+}
+
 // 4b. The whole gradient (overflow through the edges, bends, wire, the Gumbel-softmax at tau 0.7) agrees with a
 // central finite difference of the loss, on a problem with Z candidates and contention, for sigmoid and softplus.
 void testFullGradient(SelfCheck &check) {
@@ -643,29 +718,7 @@ void testFullGradient(SelfCheck &check) {
   Problem P4 = build(d4, 1);
   bool gok = true;
   for (const char *f : {"sigmoid", "softplus"}) {
-    Settings S4;
-    S4.f = f;
-    S4.threads = 2;
-    S4.wBend = 3;
-    S4.wWl = 0.7;
-    Engine E(P4, S4);
-    size_t nc = P4.cands.size();
-    std::mt19937_64 r(7);
-    std::uniform_real_distribution<double> u(-1, 1);
-    std::vector<double> th(nc), gm(nc), g(nc), g2(nc);
-    for (size_t k = 0; k < nc; ++k) {
-      th[k] = u(r);
-      gm[k] = 0.3 * u(r);
-    }
-    E.lossGrad(th, gm, 0.7, g);
-    for (size_t k = 0; k < nc; ++k) {
-      std::vector<double> tp = th, tm = th;
-      tp[k] += 1e-6;
-      tm[k] -= 1e-6;
-      double lp = E.lossGrad(tp, gm, 0.7, g2), lm = E.lossGrad(tm, gm, 0.7, g2);
-      double num = (lp - lm) / 2e-6;
-      gok &= std::fabs(num - g[k]) < 1e-4 * std::max(1.0, std::fabs(g[k]));
-    }
+    gok &= gradientMatches(P4, f);
   }
   check(gok && P4.cands.size() > 6, "the full gradient agrees with a finite difference (sigmoid, softplus)");
 }

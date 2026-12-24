@@ -72,6 +72,7 @@
 #include <functional>
 #include <iostream>
 #include <limits>
+#include <mutex>
 #include <queue>
 #include <random>
 #include <string>
@@ -125,41 +126,50 @@ struct Options {
   bool fixOutside = false; ///< whether --fix-outside is set
 };
 
+/// Where a whole-number option's value goes; null if `a` is not one.
+int *intOption(const std::string &a, Options &o) {
+  const std::pair<const char *, int *> table[] = {
+      {"--rounds", &o.st.rounds}, {"--exact", &o.st.exact},   {"--threads", &o.st.threads},           {"--age", &o.st.age},
+      {"--sample", &o.samples},   {"--lns-nets", &o.lnsNets}, {"--repair-passes", &o.repairPasses}};
+  for (const auto &[name, to] : table) {
+    if (a == name) {
+      return to;
+    }
+  }
+  return nullptr;
+}
+
+/// Where a decimal (real) option's value goes; null if `a` is not one.
+double *realOption(const std::string &a, Options &o) {
+  const std::pair<const char *, double *> table[] = {{"--time", &o.st.timeLimit},
+                                                     {"--smooth", &o.st.smooth},
+                                                     {"--mip", &o.mipTime},
+                                                     {"--lns", &o.lnsTime},
+                                                     {"--lns-piece-time", &o.lnsPieceTime}};
+  for (const auto &[name, to] : table) {
+    if (a == name) {
+      return to;
+    }
+  }
+  return nullptr;
+}
+
 // Applies option a with value v. Returns 0 when applied, 1 when a number option's value is not a number, 2 when the
 // option is unknown (or its choice value is not one of the allowed words).
 int applyOption(const std::string &a, const char *v, Options &o) {
-  bool ok = true;
+  if (int *n = intOption(a, o)) {
+    return parseInt(v, *n) ? 0 : 1;
+  }
+  if (double *x = realOption(a, o)) {
+    return parseReal(v, *x) ? 0 : 1;
+  }
   const std::string sv = v;
-  if (a == "--rounds") {
-    ok = parseInt(v, o.st.rounds);
-  } else if (a == "--time") {
-    ok = parseReal(v, o.st.timeLimit);
-  } else if (a == "--exact") {
-    ok = parseInt(v, o.st.exact);
-  } else if (a == "--threads") {
-    ok = parseInt(v, o.st.threads);
-  } else if (a == "--seed") {
+  if (a == "--seed") {
     o.seedPath = v;
   } else if (a == "--export") {
     o.exportPath = v;
-  } else if (a == "--smooth") {
-    ok = parseReal(v, o.st.smooth);
-  } else if (a == "--age") {
-    ok = parseInt(v, o.st.age);
-  } else if (a == "--sample") {
-    ok = parseInt(v, o.samples);
   } else if (a == "--sample-out") {
     o.sampleOut = v;
-  } else if (a == "--repair-passes") {
-    ok = parseInt(v, o.repairPasses);
-  } else if (a == "--mip") {
-    ok = parseReal(v, o.mipTime);
-  } else if (a == "--lns") {
-    ok = parseReal(v, o.lnsTime);
-  } else if (a == "--lns-nets") {
-    ok = parseInt(v, o.lnsNets);
-  } else if (a == "--lns-piece-time") {
-    ok = parseReal(v, o.lnsPieceTime);
   } else if (a == "--mip-pool" && (sv == "mix" || sv == "all")) {
     o.mipAll = sv == "all";
   } else if (a == "--fix-outside" && (sv == "0" || sv == "1")) {
@@ -169,7 +179,7 @@ int applyOption(const std::string &a, const char *v, Options &o) {
   } else {
     return 2;
   }
-  return ok ? 0 : 1;
+  return 0;
 }
 
 // Reads the options after the window; 0 when all are well-formed, else the exit status (2) after a message.
@@ -345,10 +355,12 @@ std::vector<Job> makeJobs(const Window &w, const Result &res, int samples) {
 void repairJobs(const Options &o, const Window &w, const Result &res, std::vector<Job> &jobs) {
   std::atomic<size_t> next{0};
   auto t0 = std::chrono::steady_clock::now();
+  std::mutex printing; // one progress line at a time
   runThreads(o.st.threads, [&]() {
     for (size_t i; (i = next++) < jobs.size();) {
       jobs[i].rs = repair(w.G, w.nets, res.trees, o.st.exact, o.repairPasses, jobs[i].p);
       double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+      const std::lock_guard<std::mutex> lock(printing);
       std::cerr << jobs[i].name << ": " << jobs[i].rs.before << " -> " << jobs[i].rs.after << " (" << jobs[i].rs.passes
                 << " passes, " << jobs[i].rs.moves << " moves, wire " << jobs[i].rs.wire << ") at " << secs << " s\n";
     }
@@ -371,19 +383,45 @@ size_t reportJobs(const std::vector<Job> &jobs) {
   return best;
 }
 
-// Part 233: the exact choice among the trees -- the mix (or with --mip-pool all, the whole last master) plus every
-// start's repaired tree -- from the best start as the incumbent, then repaired once more (a fresh tree can still beat
-// the pool); PREFIX.mip.
-void exactChoice(const Options &o, const Window &w, const Result &res, const std::vector<Job> &jobs, size_t best) {
-  const std::vector<NetTerms> &nets = w.nets;
-  std::vector<std::vector<std::vector<int>>> cand = o.mipAll ? res.pool : res.trees;
+/// The trees to choose among: the mix or the whole pool, plus every start's repaired trees (the choice's candidates).
+TreeSets choiceCandidates(const Options &o, const Result &res, const std::vector<Job> &jobs) {
+  TreeSets cand = o.mipAll ? res.pool : res.trees;
   for (const Job &j : jobs) {
-    for (size_t k = 0; k < nets.size(); ++k) {
+    for (size_t k = 0; k < cand.size(); ++k) {
       if (!j.p.tree[k].empty()) {
         cand[k].push_back(j.p.tree[k]);
       }
     }
   }
+  return cand;
+}
+
+/// Runs the exact choice (--mip) on pick p and prints it; what it did, for the output file's header.
+std::string runMip(const Options &o, const Window &w, const TreeSets &cand, const std::string &from, Pick &p) {
+  MipStats ms = mipChoose(w.G, w.nets, cand, o.mipTime, o.sampleOut + ".mip.log", p);
+  std::cout << "mip (" << (o.mipAll ? "all" : "mix") << " pool, from " << from << "): " << ms.freeNets
+            << " nets with a choice, " << ms.cols << " trees, " << ms.rows << " rows; start " << ms.start
+            << ", chosen " << ms.overflow << ", dual bound over the pool " << ms.bound << ", " << ms.status << ", "
+            << ms.secs << " s\n";
+  return ", exact choice " + std::to_string(ms.start) + " -> " + std::to_string(ms.overflow);
+}
+
+/// Runs the piecewise choice (--lns) on pick p and prints it; what it did, for the output file's header.
+std::string runLns(const Options &o, const Window &w, const TreeSets &cand, Pick &p) {
+  LnsStats ls =
+      lnsChoose(w.G, w.nets, cand, o.st.exact, o.lnsTime, static_cast<size_t>(o.lnsNets), o.lnsPieceTime, p, true);
+  std::cout << "lns (" << (o.mipAll ? "all" : "mix") << " pool, " << o.lnsNets << " nets per piece, "
+            << o.lnsPieceTime << " s each): " << ls.start << " -> " << ls.end << ", " << ls.pieces << " pieces ("
+            << ls.improved << " improved), " << ls.passes << " passes, " << ls.secs << " s\n";
+  return ", piecewise " + std::to_string(ls.start) + " -> " + std::to_string(ls.end);
+}
+
+// Part 233: the exact choice among the trees -- the mix (or with --mip-pool all, the whole last master) plus every
+// start's repaired tree -- from the best start as the incumbent, then repaired once more (a fresh tree can still beat
+// the pool); PREFIX.mip.
+void exactChoice(const Options &o, const Window &w, const Result &res, const std::vector<Job> &jobs, size_t best) {
+  const std::vector<NetTerms> &nets = w.nets;
+  const TreeSets cand = choiceCandidates(o, res, jobs);
   size_t from = best;
   if (!w.seed.empty() && jobs[0].rs.after < jobs[best].rs.after - 1e-9) {
     from = 0;
@@ -391,20 +429,10 @@ void exactChoice(const Options &o, const Window &w, const Result &res, const std
   Pick p = jobs[from].p;
   std::string what = "Part 233 from " + jobs[from].name;
   if (o.mipTime >= 0) {
-    MipStats ms = mipChoose(w.G, nets, cand, o.mipTime, o.sampleOut + ".mip.log", p);
-    std::cout << "mip (" << (o.mipAll ? "all" : "mix") << " pool, from " << jobs[from].name << "): " << ms.freeNets
-              << " nets with a choice, " << ms.cols << " trees, " << ms.rows << " rows; start " << ms.start
-              << ", chosen " << ms.overflow << ", dual bound over the pool " << ms.bound << ", " << ms.status << ", "
-              << ms.secs << " s\n";
-    what += ", exact choice " + std::to_string(ms.start) + " -> " + std::to_string(ms.overflow);
+    what += runMip(o, w, cand, jobs[from].name, p);
   }
   if (o.lnsTime >= 0) {
-    LnsStats ls =
-        lnsChoose(w.G, nets, cand, o.st.exact, o.lnsTime, static_cast<size_t>(o.lnsNets), o.lnsPieceTime, p, true);
-    std::cout << "lns (" << (o.mipAll ? "all" : "mix") << " pool, " << o.lnsNets << " nets per piece, "
-              << o.lnsPieceTime << " s each): " << ls.start << " -> " << ls.end << ", " << ls.pieces << " pieces ("
-              << ls.improved << " improved), " << ls.passes << " passes, " << ls.secs << " s\n";
-    what += ", piecewise " + std::to_string(ls.start) + " -> " + std::to_string(ls.end);
+    what += runLns(o, w, cand, p);
   }
   RepairStats rs = repair(w.G, nets, res.trees, o.st.exact, o.repairPasses, p);
   std::cout << "repaired " << rs.after << " (" << rs.moves << " moves, wire " << rs.wire << ")\n";
@@ -449,13 +477,25 @@ int runSelfTest() {
   return failures == 0 ? 0 : 1;
 }
 
+/// Loads the inputs: the window's nets and graph, then the seed; 0, or the exit code of the first failure.
+int loadInputs(char **argv, const Options &o, Window &w) {
+  const int rc = loadWindow(argv, o, w);
+  return rc ? rc : loadSeed(o, w);
+}
+
+/// Prints the bound's result.
+void printResult(const Result &res) {
+  std::cout << "certified lower bound on total overflow: " << res.lower << "\nfractional routing overflow (master): "
+            << res.master << "\nrounds " << res.rounds << (res.converged ? ", converged" : ", not converged")
+            << (res.allExact ? ", every net exact" : "") << "\n";
+}
+
 int main(int argc, char **argv) {
   if (argc == 2 && std::string(argv[1]) == "--selftest") {
     return runSelfTest();
   }
   if (argc < 6) {
-    std::cerr << "usage: " << argv[0]
-              << " <benchmark.gr> <x0> <y0> <x1> <y1> [--rounds N] [--time S] [--exact K] [--threads T] [--solver ipm|simplex] [--seed ROUTE] [--export FILE] [--smooth A] [--age N] [--sample N --sample-out PREFIX] [--repair-passes P] [--fix-outside 0|1] [--mip S [--mip-pool mix|all]] [--lns S [--lns-nets N] [--lns-piece-time S]]\n"
+    std::cerr << "usage: " << argv[0] << " <benchmark.gr> <x0> <y0> <x1> <y1> [--rounds N] [--time S] [--exact K] [--threads T] [--solver ipm|simplex] [--seed ROUTE] [--export FILE] [--smooth A] [--age N] [--sample N --sample-out PREFIX] [--repair-passes P] [--fix-outside 0|1] [--mip S [--mip-pool mix|all]] [--lns S [--lns-nets N] [--lns-piece-time S]]\n"
               << "       " << argv[0] << " --selftest\n";
     return 2;
   }
@@ -467,16 +507,11 @@ int main(int argc, char **argv) {
     return rc;
   }
   Window w;
-  if (int rc = loadWindow(argv, o, w)) {
-    return rc;
-  }
-  if (int rc = loadSeed(o, w)) {
+  if (int rc = loadInputs(argv, o, w)) {
     return rc;
   }
   Result res = solve(w.G, w.nets, o.st, o.seedPath.empty() ? nullptr : &w.seed);
-  std::cout << "certified lower bound on total overflow: " << res.lower << "\nfractional routing overflow (master): "
-            << res.master << "\nrounds " << res.rounds << (res.converged ? ", converged" : ", not converged")
-            << (res.allExact ? ", every net exact" : "") << "\n";
+  printResult(res);
   if (!o.exportPath.empty()) {
     exportHeaviest(o, w, res);
   }

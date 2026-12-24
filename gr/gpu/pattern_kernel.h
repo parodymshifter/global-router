@@ -87,53 +87,47 @@ inline int64_t candidateCount(int dx, int dy) {
   return 2 + (dx - 1) + (dy - 1);
 }
 
+/// Calls f(true, x, y) for each horizontal edge of row y between columns a and c.
+template <class F> inline void rowRun(int y, int a, int c, F &f) {
+  for (int x = a < c ? a : c; x < (a < c ? c : a); ++x) {
+    f(true, x, y);
+  }
+}
+
+/// Calls f(false, x, y) for each vertical edge of column x (col) between rows a and c.
+template <class F> inline void colRun(int x, int a, int c, F &f) {
+  for (int y = a < c ? a : c; y < (a < c ? c : a); ++y) {
+    f(false, x, y);
+  }
+}
+
 // Calls f(horizontal, x, y) for every tile edge of candidate k of the piece
 // (x1,y1)->(x2,y2), in the canonical order above (horizontal edge (x,y) is
 // (x,y)-(x+1,y); vertical is (x,y)-(x,y+1)). Out-of-range k emits nothing.
 // This is how a chosen index is committed; its edges' costs sum to exactly
 // the cost the backend reported (pattern_selftest checks it).
 template <class F> inline void forEachCandidateEdge(int x1, int y1, int x2, int y2, int64_t k, F f) {
-  auto rowRun = [&](int y, int a, int c) {
-    for (int x = a < c ? a : c; x < (a < c ? c : a); ++x) {
-      f(true, x, y);
-    }
-  };
-  auto colRun = [&](int x, int a, int c) {
-    for (int y = a < c ? a : c; y < (a < c ? c : a); ++y) {
-      f(false, x, y);
-    }
-  };
-  if (k < 0 || (x1 == x2 && y1 == y2)) {
+  if (k < 0 || (x1 == x2 && y1 == y2) || ((x1 == x2 || y1 == y2) && k > 0)) {
     return;
   }
-  if (x1 == x2 || y1 == y2) {
-    if (k == 0) {
-      if (y1 == y2) {
-        rowRun(y1, x1, x2);
-      } else {
-        colRun(x1, y1, y2);
-      }
-    }
-    return;
-  }
-  int adx = x1 < x2 ? x2 - x1 : x1 - x2, ady = y1 < y2 ? y2 - y1 : y1 - y2;
-  int sx = x2 > x1 ? 1 : -1, sy = y2 > y1 ? 1 : -1;
-  if (k == 0) {
-    rowRun(y1, x1, x2);
-    colRun(x2, y1, y2);
+  const int adx = x1 < x2 ? x2 - x1 : x1 - x2, ady = y1 < y2 ? y2 - y1 : y1 - y2;
+  const int sx = x2 > x1 ? 1 : -1, sy = y2 > y1 ? 1 : -1;
+  if (k == 0) { // L, horizontal first; on a straight piece one of the two runs is empty
+    rowRun(y1, x1, x2, f);
+    colRun(x2, y1, y2, f);
   } else if (k == 1) {
-    colRun(x1, y1, y2);
-    rowRun(y2, x1, x2);
+    colRun(x1, y1, y2, f);
+    rowRun(y2, x1, x2, f);
   } else if (k < 2 + (adx - 1)) {
     int m = x1 + sx * static_cast<int>(k - 1);
-    rowRun(y1, x1, m);
-    colRun(m, y1, y2);
-    rowRun(y2, m, x2);
+    rowRun(y1, x1, m, f);
+    colRun(m, y1, y2, f);
+    rowRun(y2, m, x2, f);
   } else if (k < 2 + (adx - 1) + (ady - 1)) {
     int m = y1 + sy * static_cast<int>(k - 1 - (adx - 1));
-    colRun(x1, y1, m);
-    rowRun(m, x1, x2);
-    colRun(x2, m, y2);
+    colRun(x1, y1, m, f);
+    rowRun(m, x1, x2, f);
+    colRun(x2, m, y2, f);
   }
 }
 
@@ -148,18 +142,12 @@ public:
   virtual void solve(const PatternGrid &g, const PatternBatch &b, PatternResult &r) = 0;
 };
 
-/// The CPU reference: exactly the algorithm every GPU backend implements --
-/// per-row and per-column prefix sums, then per piece an ascending scan of
-/// its candidates keeping the first strict minimum.
-class CpuPatternBackend : public IPatternBackend {
+/// Prefix sums of the edge costs along every row and column: any straight run's cost in one subtraction.
+class RunCosts {
 public:
-  /// The backend's name.
-  std::string name() const override { return "cpu"; }
-  /// Solves every piece of batch b on grid g into r.
-  void solve(const PatternGrid &g, const PatternBatch &b, PatternResult &r) override {
-    int nx = g.nx, ny = g.ny;
-    // rowP[y*nx + x] = sum of h edges (0..x-1, y); colP[x*ny + y] = sum of v edges (x, 0..y-1)
-    std::vector<int64_t> rowP(static_cast<size_t>(nx) * ny, 0), colP(static_cast<size_t>(nx) * ny, 0);
+  /// Sums the costs (run costs) of grid g.
+  explicit RunCosts(const PatternGrid &g)
+      : nx(g.nx), ny(g.ny), rowP(static_cast<size_t>(g.nx) * g.ny, 0), colP(static_cast<size_t>(g.nx) * g.ny, 0) {
     for (int y = 0; y < ny; ++y) {
       for (int x = 1; x < nx; ++x) {
         rowP[y * nx + x] = rowP[y * nx + x - 1] + g.h[static_cast<size_t>(y) * (nx - 1) + (x - 1)];
@@ -170,14 +158,33 @@ public:
         colP[static_cast<size_t>(x) * ny + y] = colP[static_cast<size_t>(x) * ny + y - 1] + g.v[static_cast<size_t>(y - 1) * nx + x];
       }
     }
-    auto row = [&](int y, int a, int c) { // |run| along row y between columns a and c
-      int lo = a < c ? a : c, hi = a < c ? c : a;
-      return rowP[static_cast<size_t>(y) * nx + hi] - rowP[static_cast<size_t>(y) * nx + lo];
-    };
-    auto col = [&](int x, int a, int c) {
-      int lo = a < c ? a : c, hi = a < c ? c : a;
-      return colP[static_cast<size_t>(x) * ny + hi] - colP[static_cast<size_t>(x) * ny + lo];
-    };
+  }
+  /// The cost of the run along row y between columns a and c.
+  int64_t row(int y, int a, int c) const {
+    int lo = a < c ? a : c, hi = a < c ? c : a;
+    return rowP[static_cast<size_t>(y) * nx + hi] - rowP[static_cast<size_t>(y) * nx + lo];
+  }
+  /// The cost of the run along column x (col) between rows a and c.
+  int64_t col(int x, int a, int c) const {
+    int lo = a < c ? a : c, hi = a < c ? c : a;
+    return colP[static_cast<size_t>(x) * ny + hi] - colP[static_cast<size_t>(x) * ny + lo];
+  }
+
+private:
+  int nx, ny;                      ///< the grid's size, nx and ny
+  std::vector<int64_t> rowP, colP; ///< rowP[y*nx + x] = sum of h edges (0..x-1, y); colP[x*ny + y] = sum of v edges (x, 0..y-1)
+};
+
+/// The CPU reference: exactly the algorithm every GPU backend implements --
+/// per-row and per-column prefix sums, then per piece an ascending scan of
+/// its candidates keeping the first strict minimum.
+class CpuPatternBackend : public IPatternBackend {
+public:
+  /// The backend's name.
+  std::string name() const override { return "cpu"; }
+  /// Solves every piece of batch b on grid g into r.
+  void solve(const PatternGrid &g, const PatternBatch &b, PatternResult &r) override {
+    const RunCosts costs(g);
     size_t n = b.size();
     r.best.assign(n, -1);
     r.cost.assign(n, 0);
@@ -188,35 +195,42 @@ public:
       }
       if (x1 == x2 || y1 == y2) {
         r.best[i] = 0;
-        r.cost[i] = y1 == y2 ? row(y1, x1, x2) : col(x1, y1, y2);
+        r.cost[i] = y1 == y2 ? costs.row(y1, x1, x2) : costs.col(x1, y1, y2);
         continue;
       }
-      int64_t best = row(y1, x1, x2) + col(x2, y1, y2);
-      int32_t bi = 0;
-      int64_t c = col(x1, y1, y2) + row(y2, x1, x2);
-      if (c < best) {
-        best = c;
-        bi = 1;
-      }
-      int32_t k = 2;
-      int sx = x2 > x1 ? 1 : -1, sy = y2 > y1 ? 1 : -1;
-      for (int m = x1 + sx; m != x2; m += sx, ++k) {
-        c = row(y1, x1, m) + col(m, y1, y2) + row(y2, m, x2);
-        if (c < best) {
-          best = c;
-          bi = k;
-        }
-      }
-      for (int m = y1 + sy; m != y2; m += sy, ++k) {
-        c = col(x1, y1, m) + row(m, x1, x2) + col(x2, m, y2);
-        if (c < best) {
-          best = c;
-          bi = k;
-        }
-      }
-      r.best[i] = bi;
-      r.cost[i] = best;
+      const Choice c = solveBent(costs, x1, y1, x2, y2);
+      r.best[i] = c.index;
+      r.cost[i] = c.cost;
     }
+  }
+
+private:
+  /// A piece's best candidate so far (choice).
+  struct Choice {
+    int64_t cost;  ///< its cost
+    int32_t index; ///< its index
+    /// Takes candidate k instead if it costs strictly less.
+    void offer(int64_t c, int32_t k) {
+      if (c < cost) {
+        cost = c;
+        index = k;
+      }
+    }
+  };
+
+  /// One piece with a bend: its candidates in the canonical order, the first strict minimum kept.
+  static Choice solveBent(const RunCosts &costs, int x1, int y1, int x2, int y2) {
+    Choice best{costs.row(y1, x1, x2) + costs.col(x2, y1, y2), 0};
+    best.offer(costs.col(x1, y1, y2) + costs.row(y2, x1, x2), 1);
+    int32_t k = 2;
+    int sx = x2 > x1 ? 1 : -1, sy = y2 > y1 ? 1 : -1;
+    for (int m = x1 + sx; m != x2; m += sx, ++k) {
+      best.offer(costs.row(y1, x1, m) + costs.col(m, y1, y2) + costs.row(y2, m, x2), k);
+    }
+    for (int m = y1 + sy; m != y2; m += sy, ++k) {
+      best.offer(costs.col(x1, y1, m) + costs.row(m, x1, x2) + costs.col(x2, m, y2), k);
+    }
+    return best;
   }
 };
 

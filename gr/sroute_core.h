@@ -113,25 +113,30 @@ inline int hpwlOf(const std::vector<Point> &pts) {
   return (maxX - minX) + (maxY - minY);
 }
 
+/// Adds one net's wire density over its pin box to the difference array (`at` reads one entry).
+template <class At> void addNetDensity(const std::vector<Point> &pts, int width, At &at) {
+  int minX = pts[0].x, maxX = minX, minY = pts[0].y, maxY = minY;
+  for (const Point &p : pts) {
+    minX = std::min(minX, p.x);
+    maxX = std::max(maxX, p.x);
+    minY = std::min(minY, p.y);
+    maxY = std::max(maxY, p.y);
+  }
+  int hpwl = (maxX - minX) + (maxY - minY);
+  double area = static_cast<double>(maxX - minX + 1) * (maxY - minY + 1);
+  double contribution = width * hpwl / area;
+  at(minX, minY) += contribution;
+  at(maxX + 1, minY) -= contribution;
+  at(minX, maxY + 1) -= contribution;
+  at(maxX + 1, maxY + 1) += contribution;
+}
+
 inline std::vector<double> computeRudyDensity(const RoutingGrid &g,
                                         const std::vector<std::pair<std::vector<Point>, int>> &netPtsAndWidth) {
   std::vector<double> diff(static_cast<size_t>(g.nx + 1) * (g.ny + 1), 0.0);
   auto at = [&](int x, int y) -> double & { return diff[static_cast<size_t>(y) * (g.nx + 1) + x]; };
   for (const auto &[pts, width] : netPtsAndWidth) {
-    int minX = pts[0].x, maxX = minX, minY = pts[0].y, maxY = minY;
-    for (const Point &p : pts) {
-      minX = std::min(minX, p.x);
-      maxX = std::max(maxX, p.x);
-      minY = std::min(minY, p.y);
-      maxY = std::max(maxY, p.y);
-    }
-    int hpwl = (maxX - minX) + (maxY - minY);
-    double area = static_cast<double>(maxX - minX + 1) * (maxY - minY + 1);
-    double contribution = width * hpwl / area;
-    at(minX, minY) += contribution;
-    at(maxX + 1, minY) -= contribution;
-    at(minX, maxY + 1) -= contribution;
-    at(maxX + 1, maxY + 1) += contribution;
+    addNetDensity(pts, width, at);
   }
   std::vector<double> density(static_cast<size_t>(g.nx) * g.ny, 0.0);
   for (int y = 0; y <= g.ny; ++y) {
@@ -153,25 +158,30 @@ inline std::vector<double> computeRudyDensity(const RoutingGrid &g,
   return density;
 }
 
+/// The capacity of the edges around tile (x, y) on layer l, summed.
+inline double tileCapacity(const RoutingGrid &g, int x, int y, int l) {
+  double c = 0.0;
+  if (x > 0) {
+    c += std::max(0, g.hcap[g.hIndex(x - 1, y, l)]);
+  }
+  if (x + 1 < g.nx) {
+    c += std::max(0, g.hcap[g.hIndex(x, y, l)]);
+  }
+  if (y > 0) {
+    c += std::max(0, g.vcap[g.vIndex(x, y - 1, l)]);
+  }
+  if (y + 1 < g.ny) {
+    c += std::max(0, g.vcap[g.vIndex(x, y, l)]);
+  }
+  return c;
+}
+
 inline std::vector<double> computeLocalCapacity(const RoutingGrid &g) {
   std::vector<double> cap(static_cast<size_t>(g.nx) * g.ny, 0.0);
   for (int l = 0; l < g.nLayers; ++l) {
     for (int y = 0; y < g.ny; ++y) {
       for (int x = 0; x < g.nx; ++x) {
-        double c = 0.0;
-        if (x > 0) {
-          c += std::max(0, g.hcap[g.hIndex(x - 1, y, l)]);
-        }
-        if (x + 1 < g.nx) {
-          c += std::max(0, g.hcap[g.hIndex(x, y, l)]);
-        }
-        if (y > 0) {
-          c += std::max(0, g.vcap[g.vIndex(x, y - 1, l)]);
-        }
-        if (y + 1 < g.ny) {
-          c += std::max(0, g.vcap[g.vIndex(x, y, l)]);
-        }
-        cap[static_cast<size_t>(y) * g.nx + x] += c;
+        cap[static_cast<size_t>(y) * g.nx + x] += tileCapacity(g, x, y, l);
       }
     }
   }
@@ -399,56 +409,53 @@ inline EdgeResult commitCandidate(const Candidate &cand, const std::vector<int> 
   });
 }
 
+// A price raised for its edge's use against its capacity. Clamped at kForbiddenPrice, the same finite deterrent a
+// hard-blocked edge already gets: ported from mroute.cpp, where an edge under sustained deep overflow for enough rounds
+// was found to compound std::exp(...) past DBL_MAX to literal infinity. inf is never "<" a search's own infinity
+// sentinel, so the slow tier's Dijkstra can't relax that edge at all -- and if every alternative is in the same state,
+// the search reports no path on a grid that is in fact still connected. See mroute.cpp's negotiateWire comment and
+// testPriceClampPreventsInfinity for the full story; the bug is in the shared price-update pattern, not anything
+// mroute-specific, so it applies here too even though the fast tier's own routeNetFast doesn't route by real search.
+inline double raisedPrice(double price, double use, double cap, double epsilon, double threshold) {
+  return std::min(kForbiddenPrice, price * std::exp(epsilon * priceExponentTerm(use, cap, threshold)));
+}
+
 inline void negotiateWire(const RoutingGrid &g, Prices &pr, const Usage &u, const ChargeRecord &c,
                     double epsilon, double threshold, const std::vector<double> &alphaH,
                     const std::vector<double> &alphaV) {
-  if (c.horizontal) {
-    for (int x = c.a; x < c.b; ++x) {
-      size_t i = g.hIndex(x, c.cross, c.layer);
-      if (g.hcap[i] <= 0) {
-        pr.h[i] = kForbiddenPrice;
-      } else {
-        // Clamped at kForbiddenPrice, the same finite deterrent a
-        // hard-blocked edge already gets: ported from mroute.cpp, where an
-        // edge under sustained deep overflow for enough rounds was found to
-        // compound std::exp(...) past DBL_MAX to literal infinity. inf is
-        // never "<" a search's own infinity sentinel, so the slow tier's
-        // Dijkstra can't relax that edge at all -- and if every alternative
-        // is in the same state, the search reports no path on a grid that
-        // is in fact still connected. See mroute.cpp's negotiateWire
-        // comment and testPriceClampPreventsInfinity for the full story;
-        // the bug is in the shared price-update pattern, not anything
-        // mroute-specific, so it applies here too even though the fast
-        // tier's own routeNetFast doesn't route by real search.
-        pr.h[i] = std::min(kForbiddenPrice, pr.h[i] * std::exp(epsilon * priceExponentTerm(u.h[i], g.hcap[i], threshold)));
-      }
-      // mu, the nested sub-budget price: only long-range usage feeds this,
-      // negotiated against alpha*cap regardless of which net triggered this
-      // negotiation (any commit on this edge can move u.longRangeH, but
-      // only a long-range net's own commit ever does).
-      if (c.longRange && g.hcap[i] > 0) {
-        double subCap = alphaH[i] * g.hcap[i];
-        pr.muH[i] = std::min(
-            kForbiddenPrice, pr.muH[i] * std::exp(epsilon * priceExponentTerm(u.longRangeH[i],
-                                                                               subCap, threshold)));
-      }
+  // One edge: its price lambda, and mu, the nested sub-budget price: only long-range usage feeds that one, negotiated
+  // against alpha*cap regardless of which net triggered this negotiation (any commit on this edge can move the
+  // long-range usage, but only a long-range net's own commit ever does).
+  auto negotiate = [&](int cap, double use, double longUse, double alpha, double &price, double &mu) {
+    price = cap <= 0 ? kForbiddenPrice : raisedPrice(price, use, cap, epsilon, threshold);
+    if (c.longRange && cap > 0) {
+      mu = raisedPrice(mu, longUse, alpha * cap, epsilon, threshold);
     }
-  } else {
-    for (int y = c.a; y < c.b; ++y) {
-      size_t i = g.vIndex(c.cross, y, c.layer);
-      if (g.vcap[i] <= 0) {
-        pr.v[i] = kForbiddenPrice;
-      } else {
-        pr.v[i] = std::min(kForbiddenPrice, pr.v[i] * std::exp(epsilon * priceExponentTerm(u.v[i], g.vcap[i], threshold)));
-      }
-      if (c.longRange && g.vcap[i] > 0) {
-        double subCap = alphaV[i] * g.vcap[i];
-        pr.muV[i] = std::min(
-            kForbiddenPrice, pr.muV[i] * std::exp(epsilon * priceExponentTerm(u.longRangeV[i],
-                                                                               subCap, threshold)));
-      }
+  };
+  for (int k = c.a; k < c.b; ++k) {
+    if (c.horizontal) {
+      const size_t i = g.hIndex(k, c.cross, c.layer);
+      negotiate(g.hcap[i], u.h[i], u.longRangeH[i], alphaH[i], pr.h[i], pr.muH[i]);
+    } else {
+      const size_t i = g.vIndex(c.cross, k, c.layer);
+      negotiate(g.vcap[i], u.v[i], u.longRangeV[i], alphaV[i], pr.v[i], pr.muV[i]);
     }
   }
+}
+
+/// The index of the cheapest candidate for a piece of net rn (the first of equals), its layers and cost in best.
+inline size_t cheapestCandidate(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp,
+                                const std::vector<Candidate> &candidates, const RoutedNet &rn, Priced &best) {
+  size_t bestIdx = 0;
+  best = priceCandidate(g, prices, lp, candidates[0], rn.net->minWidth, rn.longRange, rn.priorityWeight);
+  for (size_t i = 1; i < candidates.size(); ++i) {
+    Priced pr = priceCandidate(g, prices, lp, candidates[i], rn.net->minWidth, rn.longRange, rn.priorityWeight);
+    if (pr.cost < best.cost) {
+      best = std::move(pr);
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
 }
 
 // Routes one net with the fast tier: same shape as nproute's routeNet.
@@ -466,17 +473,8 @@ inline void routeNetFast(const RoutingGrid &g, Prices &prices, Usage &usage, con
     Point p1 = rn.pts[e.first], p2 = rn.pts[e.second];
     auto candidates = generateCandidates(p1, p2);
 
-    size_t bestIdx = 0;
-    Priced bestPriced = priceCandidate(g, prices, lp, candidates[0], rn.net->minWidth,
-                                        rn.longRange, rn.priorityWeight);
-    for (size_t i = 1; i < candidates.size(); ++i) {
-      Priced pr = priceCandidate(g, prices, lp, candidates[i], rn.net->minWidth, rn.longRange,
-                                  rn.priorityWeight);
-      if (pr.cost < bestPriced.cost) {
-        bestPriced = std::move(pr);
-        bestIdx = i;
-      }
-    }
+    Priced bestPriced;
+    const size_t bestIdx = cheapestCandidate(g, prices, lp, candidates, rn, bestPriced);
 
     size_t chargesBefore = rn.charges.size();
     EdgeResult r = commitCandidate(candidates[bestIdx], bestPriced.legLayer, g, usage,
@@ -489,13 +487,6 @@ inline void routeNetFast(const RoutingGrid &g, Prices &prices, Usage &usage, con
     reconcile(nodeLayer, e.second, r.layerAtP2, p2, rn.segs);
   }
 
-  for (const Pin &p : rn.net->pins) {
-    for (size_t i = 0; i < rn.pts.size(); ++i) {
-      if (rn.pts[i].x == p.x && rn.pts[i].y == p.y) {
-        reconcile(nodeLayer, static_cast<int>(i), p.layer, rn.pts[i], rn.segs);
-        break;
-      }
-    }
-  }
+  reconcilePins(nodeLayer, rn);
 }
 

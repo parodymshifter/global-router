@@ -131,19 +131,8 @@ static double seconds(std::chrono::steady_clock::time_point a) {
   return std::chrono::duration<double>(std::chrono::steady_clock::now() - a).count();
 }
 
-int main() {
-  std::cout << "pattern kernel self test\n";
-  testHandFixtures();
-
-  std::string chosen, err;
-  IPatternBackend *be = selectPatternBackend(chosen, err);
-  check(be != nullptr, "backend selected: " + (be ? chosen : err));
-  if (!be) {
-    std::cout << "\nSELF TEST FAIL\n";
-    return 1;
-  }
-  CpuPatternBackend cpu;
-
+/// Checks a backend against the CPU reference on random batches: the results must be identical to the bit.
+static void testIdentity(IPatternBackend *be, const std::string &chosen, CpuPatternBackend &cpu) {
   /// Bit-identity: many shapes of grid and batch, including tiny/degenerate.
   struct Case {
     int nx, ny; ///< the grid's size, nx and ny
@@ -167,43 +156,61 @@ int main() {
   }
   check(identical == total, chosen + " vs cpu: bit-identical best index and cost on " + std::to_string(identical) + "/" +
                                 std::to_string(total) + " random batches (2x2 up to 399x399, up to 100000 pieces)");
+}
 
-  // Decoding: every chosen index's edges sum to exactly the reported cost.
-  {
-    PatternGrid g;
-    PatternBatch b;
-    randomCase(99, 150, 120, 20000, 50, g, b);
-    PatternResult r;
-    cpu.solve(g, b, r);
-    size_t okCount = 0;
-    for (size_t i = 0; i < b.size(); ++i) {
-      int64_t sum = 0;
-      forEachCandidateEdge(b.x1[i], b.y1[i], b.x2[i], b.y2[i], r.best[i], [&](bool h, int x, int y) {
-        sum += h ? g.h[static_cast<size_t>(y) * (g.nx - 1) + x] : g.v[static_cast<size_t>(y) * g.nx + x];
-      });
-      okCount += sum == r.cost[i];
-    }
-    check(okCount == b.size(), "decoded edges of the chosen candidate sum to the reported cost on " +
-                                   std::to_string(okCount) + "/" + std::to_string(b.size()) + " pieces");
+/// Decoding: every chosen index's edges sum to exactly the reported cost.
+static void testDecoding(CpuPatternBackend &cpu) {
+  PatternGrid g;
+  PatternBatch b;
+  randomCase(99, 150, 120, 20000, 50, g, b);
+  PatternResult r;
+  cpu.solve(g, b, r);
+  size_t okCount = 0;
+  for (size_t i = 0; i < b.size(); ++i) {
+    int64_t sum = 0;
+    forEachCandidateEdge(b.x1[i], b.y1[i], b.x2[i], b.y2[i], r.best[i], [&](bool h, int x, int y) {
+      sum += h ? g.h[static_cast<size_t>(y) * (g.nx - 1) + x] : g.v[static_cast<size_t>(y) * g.nx + x];
+    });
+    okCount += sum == r.cost[i];
   }
+  check(okCount == b.size(), "decoded edges of the chosen candidate sum to the reported cost on " +
+                                 std::to_string(okCount) + "/" + std::to_string(b.size()) + " pieces");
+}
 
-  // Timing on a large batch (the scale the GPU is for).
-  {
-    PatternGrid g;
-    PatternBatch b;
-    randomCase(7, 399, 399, 1000000, 40, g, b);
-    PatternResult rc, rg;
-    auto t0 = std::chrono::steady_clock::now();
-    cpu.solve(g, b, rc);
-    double tc = seconds(t0);
-    be->solve(g, b, rg); // warm-up (pipeline, buffers)
-    t0 = std::chrono::steady_clock::now();
-    be->solve(g, b, rg);
-    double tg = seconds(t0);
-    check(rc.best == rg.best && rc.cost == rg.cost, "1,000,000-piece batch: bit-identical");
-    std::printf("  time  1,000,000 pieces on 399x399: cpu %.3fs, %s %.3fs (%.1fx)\n", tc, chosen.c_str(), tg,
-                tc / (tg > 0 ? tg : 1e-9));
+/// Timing on a large batch (the scale the GPU is for).
+static void testLargeBatch(IPatternBackend *be, const std::string &chosen, CpuPatternBackend &cpu) {
+  PatternGrid g;
+  PatternBatch b;
+  randomCase(7, 399, 399, 1000000, 40, g, b);
+  PatternResult rc, rg;
+  auto t0 = std::chrono::steady_clock::now();
+  cpu.solve(g, b, rc);
+  double tc = seconds(t0);
+  be->solve(g, b, rg); // warm-up (pipeline, buffers)
+  t0 = std::chrono::steady_clock::now();
+  be->solve(g, b, rg);
+  double tg = seconds(t0);
+  check(rc.best == rg.best && rc.cost == rg.cost, "1,000,000-piece batch: bit-identical");
+  std::printf("  time  1,000,000 pieces on 399x399: cpu %.3fs, %s %.3fs (%.1fx)\n", tc, chosen.c_str(), tg,
+              tc / (tg > 0 ? tg : 1e-9));
+}
+
+int main() {
+  std::cout << "pattern kernel self test\n";
+  testHandFixtures();
+
+  std::string chosen, err;
+  IPatternBackend *be = selectPatternBackend(chosen, err);
+  check(be != nullptr, "backend selected: " + (be ? chosen : err));
+  if (!be) {
+    std::cout << "\nSELF TEST FAIL\n";
+    return 1;
   }
+  CpuPatternBackend cpu;
+
+  testIdentity(be, chosen, cpu);
+  testDecoding(cpu);
+  testLargeBatch(be, chosen, cpu);
   std::cout << "\n" << (failures == 0 ? "SELF TEST PASS" : "SELF TEST FAIL") << "\n";
   return failures == 0 ? 0 : 1;
 }

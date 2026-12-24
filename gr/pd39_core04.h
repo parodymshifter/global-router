@@ -42,18 +42,6 @@ inline void clearRoute(const RoutingGrid &g, Usage &usage, RoutedNet &rn) {
   rn.charges.clear();
 }
 
-/// Reconciles every pin's own layer with the layer its tile was reached on (the pins).
-inline void reconcilePins(std::vector<int> &nodeLayer, RoutedNet &rn) {
-  for (const Pin &p : rn.net->pins) {
-    for (size_t i = 0; i < rn.pts.size(); ++i) {
-      if (rn.pts[i].x == p.x && rn.pts[i].y == p.y) {
-        reconcile(nodeLayer, static_cast<int>(i), p.layer, rn.pts[i], rn.segs);
-        break;
-      }
-    }
-  }
-}
-
 /// Reconciles the layer of every point at `end`, where a path attached to the tree.
 inline void reconcileEnd(std::vector<int> &nodeLayer, const PathNode &end, RoutedNet &rn) {
   for (size_t i = 0; i < rn.pts.size(); ++i) {

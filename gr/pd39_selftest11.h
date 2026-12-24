@@ -173,7 +173,7 @@ struct BiasRow {
 inline BiasRow biasRowOf(int id) {
   Net n;
   n.id = id;
-  LayerBiasScope s(&n);
+  [[maybe_unused]] const LayerBiasScope scope(&n);
   return {tLayerBias ? tLayerBias[0] : -1, tLayerBias ? tLayerBias[1] : -1, tLayerBiasMax};
 }
 
@@ -181,7 +181,7 @@ inline BiasRow biasRowOf(int id) {
 inline bool usesClassRow(int id, int cls) {
   Net n;
   n.id = id;
-  LayerBiasScope s(&n);
+  [[maybe_unused]] const LayerBiasScope scope(&n);
   return tLayerBias == gTiming.bias[cls].data();
 }
 

@@ -47,20 +47,25 @@ double edgeCap2D(const gr_io::RoutingGrid &g, int x, int y, int dir) {
   return c;
 }
 
-/// Calls visit(x, y, dir, a, b) for every tile edge with an end in the region, dir 0 first; an outside end is node O.
-template <class Visit> void forEachRegionEdge(const gr_io::RoutingGrid &g, const Region &r, int O, Visit visit) {
-  for (int dir = 0; dir < 2; ++dir) {
-    const int dx = dir == 0 ? 1 : 0, dy = 1 - dx;
-    const int yEnd = std::min(g.ny - 1 - dy, r.y1 + dx), xEnd = std::min(g.nx - 1 - dx, r.x1 + dy);
-    for (int y = std::max(0, r.y0 - 1); y <= yEnd; ++y) {
-      for (int x = std::max(0, r.x0 - 1); x <= xEnd; ++x) {
-        const int a = nodeOf(r, x, y, O), b = nodeOf(r, x + dx, y + dy, O);
-        if (a != O || b != O) {
-          visit(x, y, dir, a, b);
-        }
+/// Calls visit(x, y, dir, a, b) for every tile edge of one direction (dir 0 horizontal, 1 vertical) with an end in the
+/// region; an outside end is node O.
+template <class Visit> void forEachEdgeOfDir(const gr_io::RoutingGrid &g, const Region &r, int O, int dir, Visit &visit) {
+  const int dx = dir == 0 ? 1 : 0, dy = 1 - dx;
+  const int yEnd = std::min(g.ny - 1 - dy, r.y1 + dx), xEnd = std::min(g.nx - 1 - dx, r.x1 + dy);
+  for (int y = std::max(0, r.y0 - 1); y <= yEnd; ++y) {
+    for (int x = std::max(0, r.x0 - 1); x <= xEnd; ++x) {
+      const int a = nodeOf(r, x, y, O), b = nodeOf(r, x + dx, y + dy, O);
+      if (a != O || b != O) {
+        visit(x, y, dir, a, b);
       }
     }
   }
+}
+
+/// Calls visit(x, y, dir, a, b) for every tile edge with an end in the region, dir 0 first; an outside end is node O.
+template <class Visit> void forEachRegionEdge(const gr_io::RoutingGrid &g, const Region &r, int O, Visit visit) {
+  forEachEdgeOfDir(g, r, O, 0, visit);
+  forEachEdgeOfDir(g, r, O, 1, visit);
 }
 
 /// A net's terminals in the region: the distinct nodes of its pins, sorted; empty for a net that costs nothing here (all its pins on one node) and
