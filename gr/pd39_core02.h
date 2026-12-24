@@ -190,8 +190,8 @@ void solveSteinerSets(SteinerTables t, const std::vector<Point> &pts, const std:
 
 /// Rebuilds the cheapest tree from the program's tables; a vertex becomes a point of the result when an edge first needs it.
 struct SteinerRebuild {
-  const std::vector<Point> &pts;   ///< the terminals (points)
-  const std::vector<Point> &verts; ///< the meeting vertices
+  const std::vector<Point> &pts;   ///< pts: the terminals
+  const std::vector<Point> &verts; ///< verts: the meeting vertices
   const SteinerTables &t;          ///< the tables (t)
   SteinerResult result = {};       ///< the result
 

@@ -86,7 +86,8 @@ inline void RouterRun::classifyTiming() {
   scaleTimingStrength(worst);
   std::cerr << "ISPD 2025 timing layers: " << (gTiming.refQ < 0 ? "worst" : "reference") << " slack " << worst
             << " s; classes 1/2/3: " << gTiming.counts[1] << " / " << gTiming.counts[2] << " / " << gTiming.counts[3]
-            << " nets, k " << gTiming.k[1] << " / " << gTiming.k[2] << " / " << gTiming.k[3] << ", kp " << gTiming.kp << (gTiming.gate ? ", gated (no bias on a full edge)" : "") << "\n";
+            << " nets, k " << gTiming.k[1] << " / " << gTiming.k[2] << " / " << gTiming.k[3] << ", kp " << gTiming.kp
+             << (gTiming.gate ? ", gated (no bias on a full edge)" : "") << "\n";
 }
 
 // PD39ROUTE_TIMING_SCALE: the strength of the timing term, as given or scaled by the design's weights; worst is the worst slack.

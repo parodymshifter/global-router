@@ -7,7 +7,7 @@
 
 /// A list schedule of a dependency graph, simulated on measured task times.
 struct DagSimulation {
-  using Ev = std::pair<double, uint32_t>; ///< an event (ev): a task's finish time and its position
+  using Ev = std::pair<double, uint32_t>; ///< Ev: an event, a task's finish time and its position
   const CommutingDagPlan &plan;           ///< the graph's plan
   std::priority_queue<uint32_t, std::vector<uint32_t>, DagReadyOrder> ready; ///< the positions ready to run
   std::vector<uint32_t> waiting = {plan.indeg.begin(), plan.indeg.end()};    ///< per position: the predecessors it is waiting for
@@ -69,7 +69,7 @@ struct DagPredecessors {
   std::vector<uint32_t> start; ///< per position: the start of its predecessors
   std::vector<uint32_t> pred;  ///< the predecessors (pred), each position's sorted
 
-  /// Finds them: for every cell a position uses, the last position before it that used the cell.
+  /// Finds the DAG predecessors: for every cell a position uses, the last position before it that used the cell.
   DagPredecessors(size_t n, size_t nCells, const CellsOfFn &cellsOf) : start(n + 1, 0) {
     std::vector<int64_t> last(nCells, -1);
     std::vector<uint32_t> mine, cellsK;

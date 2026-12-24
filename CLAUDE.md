@@ -548,6 +548,7 @@ yellow thresholds from the start, and a function or file that an extension touch
 - **Nothing runs until everything is checked** (2026-11-24, the user; Part 216). `pd39route` is `RouterRun`
   (`gr/pd39_run.h`): `commandLine()`, `readSettings()`, `readInputs()`, then `work()`. A new setting's parse goes in
   its own `step()` of one of the nine `readSettingsGroup1()` ... `readSettingsGroup9()` that `readSettings()` runs in order
+  (since Part 299 the parsing itself sits in named readers, `gr/pd39_read_*.h`, that the groups call)
   (the group of its topic, R4, 2026-12-17; never between stages), its name in `gr/pd39_settings.h`. A new input check
   goes in `readInputs()`. Both report through `fail()`, which throws while validating, so every problem is listed in
   one report and no work starts. The flow scripts do the same through `gr/flowcheck.py`: an unknown option, a bad value

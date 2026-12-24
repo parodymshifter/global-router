@@ -22282,3 +22282,42 @@ Evidence: `GlobalRouterRuns/p298_parameter_lists/`.
 library brings it in through another header, so no check here saw it, while GitHub's quality checks and CodeQL failed on f2baede. 3efd82e was pushed all the same, because the push script waited for
 the checks to end and not for them to pass. Fixed by including `<utility>`, and `<numeric>` and `<iterator>`, which the code also used without including them. The Mac's build is byte-identical
 with and without the fix. Built with GNU's compiler (g++-16, Apple's tracing header switched off): no warnings, all 907 self-test lines, the recorded 2024 and 2025 routes.
+
+## Part 299: the router's remaining long or deeply nested functions split (2026-12-23)
+
+The user, 2026-12-23: do the small fixes, the start-up code and the rest of the router's long or deeply nested functions, each step pushed once its routes are identical and its
+speed unchanged. The router's algorithm, settings and messages are untouched. Other tools and the router's self-tests were left out on purpose.
+
+**What changed**
+- Steps 1 and 2 (ecdad38): small style fixes. The code that reads settings and checks inputs is now short named readers, in `gr/pd39_read_slow.h`, `pd39_read_refine.h`,
+  `pd39_read_region.h` and `pd39_read_g24.h`, with the timing inputs and the score model in `pd39_run_timing_inputs.h` and `pd39_run_score_model.h`. `gr/settings_doc.py` now reads
+  every `pd39_*.h`: it had listed the files it scans for rules by name, so rules moved to a new file would have dropped out of `SETTINGS.md`.
+- Step 3 (b8826d3): the tree builders, box growth, search heap, portfolio variants, A1 replay, dependency graph, timing files, layer assignment, 3D pattern stage and the 2024
+  input reader. The timing tree's file reader is in `gr/pd39_timing_tree_file.h`.
+- After it: comments Teamscale called unrelated, and one block shared by the tree builder and its reference copy. The compiled router is
+  byte-identical to b8826d3's.
+
+**Checks** against the build of 24277c3
+- No compiler warnings (Mac, and GNU g++-16), 907 self-test lines passed, no sanitizer reports, `e2e_settings.py` 74 of 74, Python type check clean.
+- Routes identical: 123 small cases, the 85 end-to-end routes, the recorded 2024 and 2025 routes, newblue1, and adaptec1 with three slow rounds.
+- 11,061 settings and command-line cases and 108 broken or unusual input cases (timing rows, timing trees, 2024 netlists, portfolio variants, box growth) print the same. Price
+  seeds, 16 files on a 2008 design: same messages and routes. Their closing count of seeded reads is kept per thread in blocks of 1024, and differs between two runs of the old
+  build on many threads; on one thread it is equal.
+- 8462 3D pattern instances identical but for their times.
+
+**Speed** (seconds; averages of two runs, old and new alternating, steps 1 to 3 together)
+
+| run | old | new |
+|---|---:|---:|
+| newblue1 | 110.5 | 106.7 |
+| adaptec1, three slow-tier rounds | 223.3 | 229.6 |
+| 2024 test design | 2.51 | 2.10 |
+| 2025 test design | 2.75 | 2.36 |
+
+The first old runs of newblue1 and of the two small designs were slow (a busier machine), so those rows show no gain. adaptec1's 2.8% is mostly the machine: over the same runs the
+new build retired 0.1% more instructions and took 0.9% more cycles, at 3.63-3.72 GHz against 3.75-3.84. The code's own cost is therefore at most about 1% on the slow tier. A first
+set of speed runs, of steps 1 and 2 alone, was discarded: a wait looked for the wrong process name, and builds ran beside them.
+
+**Teamscale:** 923 -> 818 after b8826d3, none red: long methods 248 -> 180, deep nesting 124 -> 90, clones 6 -> 2. None of either is left in the router outside its self-tests.
+
+Evidence: `GlobalRouterRuns/p299_router_functions/`.

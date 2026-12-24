@@ -487,7 +487,7 @@ struct SeedLine {
   float price = 0;         ///< its price
 };
 
-/// Reads 'H|V <x> <y> <price in [0, 1e6]>' on the grid; false on any other text.
+/// Reads (parses) a seed line, 'H|V <x> <y> <price in [0, 1e6]>', on the grid; false on any other text.
 inline bool parseSeedLine(const std::string &line, const RoutingGrid &g, SeedLine &out) {
   std::istringstream ls(line);
   std::string dir, extra;

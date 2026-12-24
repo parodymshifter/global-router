@@ -223,7 +223,7 @@ inline std::vector<size_t> spreadByTile(const RoutingGrid &g, const std::vector<
 /// The A1 replay of one region round (Part 157, trace only): the round's nets and the counters to put back.
 struct RegionA1Replay {
   const RegionRoundJob &job;           ///< the round's job
-  std::vector<RoutedNet> sub = {};     ///< copies of the round's nets (the subset)
+  std::vector<RoutedNet> sub = {};     ///< sub: copies of the round's nets, the subset replayed
   const long long popsSaved = gSearchPops; ///< the search pops before the replay
   const long long before = totalOverflow(job.g, job.usage); ///< the overflow before the round
 
@@ -240,7 +240,7 @@ struct RegionA1Replay {
     }
     gA1Dry = false;
   }
-  /// Replays the round in batches of B nets in the given order, and reports it.
+  /// The run: replays the round in batches of B nets in the given order, and reports it.
   void run(size_t B, const std::vector<size_t> &order, const char *orderName) const {
     std::vector<RoutedNet> work = sub;
     Usage live = job.usage;

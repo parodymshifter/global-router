@@ -510,6 +510,15 @@ template <class T0> void buildNetTreePart8(T0 &t) {
   }
 }
 
+/// The tree of a net without legs, a single tile: its one node (none when the net has no segments); always true.
+template <class NodeFor> bool singleTileTree(const std::vector<Seg> &segs, NetTree &t, const NodeFor &nodeFor) {
+  if (!segs.empty()) {
+    nodeFor(segs.front().x1, segs.front().y1);
+  }
+  t.adj.clear(); // a single-tile tree has no adjacency
+  return true;   // nothing to split or assign
+}
+
 inline bool buildNetTree(const std::vector<Seg> &segs, NetTree &t, bool dropCycles = false,
                   const std::vector<Point> *pinTiles = nullptr) {
   buildNetTreePart1(t);
@@ -521,11 +530,7 @@ inline bool buildNetTree(const std::vector<Seg> &segs, NetTree &t, bool dropCycl
   std::vector<const Seg *> &legs = sc.legs;
   buildNetTreePart3(segs, legs);
   if (legs.empty()) {
-    if (!segs.empty()) {
-      nodeFor(segs.front().x1, segs.front().y1);
-    }
-    t.adj.clear(); // as before: a single-tile tree has no adjacency
-    return true; // a single-tile net -- nothing to split or assign
+    return singleTileTree(segs, t, nodeFor);
   }
   listNodeSightings(sc, pinTiles, keyOf);
   numberTreeNodes(t, sc);
@@ -685,11 +690,7 @@ inline bool buildNetTreeReference(const std::vector<Seg> &segs, NetTree &t, bool
   std::vector<const Seg *> &legs = sc.legs;
   buildNetTreeReferencePart3(segs, legs);
   if (legs.empty()) {
-    if (!segs.empty()) {
-      nodeFor(segs.front().x1, segs.front().y1);
-    }
-    t.adj.clear(); // as before: a single-tile tree has no adjacency
-    return true; // a single-tile net -- nothing to split or assign
+    return singleTileTree(segs, t, nodeFor);
   }
   buildNetTreeReferencePart4(t, pinTiles, sc, nodeFor, legs);
   std::vector<int> &uf = sc.uf;

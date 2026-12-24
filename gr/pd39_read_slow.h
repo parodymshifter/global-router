@@ -1,5 +1,6 @@
-// pd39_read_slow.h -- the readers of the 2D cost, the slow tier, the reclaim passes, the rebuild and the price seed (Part 299): each parses the settings it names and
-// reports a bad value through fail(), which the calling step() records. Included once, by pd39_run.h, before RouterRun; not a standalone header.
+// pd39_read_slow.h -- the readers of the 2D cost, the slow tier, the reclaim passes, the rebuild and the price seed (Part 299): each parses the settings
+// it names and reports a bad value through fail(), which the calling step() records. Included once, by pd39_run.h, before RouterRun; not a
+// standalone header.
 #pragma once
 
 /// Reads the slow tier's searches per batch, K[,below] (PD39ROUTE_SLOW_SEARCHES).

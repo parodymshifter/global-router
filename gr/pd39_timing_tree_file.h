@@ -6,8 +6,8 @@
 struct TimingTreeReader {
   const std::string &path;             ///< the file's path
   const size_t nNets;                  ///< the design's number of nets
-  TimingTree &tt;                      ///< what is filled in (the timing tree)
-  std::string &err;                    ///< the problem (error)
+  TimingTree &tt;                      ///< tt: the timing tree filled in
+  std::string &err;                    ///< err: the problem found
   const std::vector<size_t> *pinCount; ///< per net: its number (count) of pins, or null
   std::string line = {};               ///< the line being read
   size_t lineNo = 0;                   ///< its number (no)
