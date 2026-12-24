@@ -482,25 +482,3 @@ void runOnThreads(int T, const std::function<void(size_t)> &f); // pd39route (Pa
 struct RunSlowBatchedDelta {
   std::vector<ChargeRecord> oldC, newC; ///< the net's old and new charges
 };
-
-// runSlowBatched, part 1: the next statements of the test
-template <class Out, class Task, class Save, class T0, class T1> void runSlowBatchedPart1(T0 &order, T1 &outs) {
-  outs.assign(order.size(), Out{});
-}
-
-// runSlowBatched, part 2: the next statements of the test
-template <class T0> void runSlowBatchedPart2(T0 &B) {
-  B = std::max<size_t>(1, B);
-}
-
-// runSlowBatched, part 3: the next statements of the test
-template <class T0, class T1, class T2> void runSlowBatchedPart3(T0 &live, T1 &T, T2 &rep) {
-  for (int t = 0; t < T; ++t) {
-    rep.push_back(std::make_unique<Usage>(live));
-  }
-}
-
-// runSlowBatchedPart4Case, part 1: the next statements of the test
-template <class T0> void runSlowBatchedPart4CasePart1(T0 &carried) {
-  carried.clear();
-}

@@ -57,7 +57,7 @@ void slowRerouteNet(const SlowReroute &s, Usage &u, SearchRegion &reg, RoutedNet
   PieceStats ps;
   ps.ok = false;
   if (s.slowPieces && s.useMSMV) {
-    ps = rerouteNetPieces(s.g, u, s.prices, s.lp, reg, rn, rn.boxMargin >= 1 ? rn.boxMargin : 6, s.accept, nullptr);
+    ps = rerouteNetPieces({s.g, u, s.prices, s.lp, reg}, rn, rn.boxMargin >= 1 ? rn.boxMargin : 6, s.accept, nullptr);
   }
   if (ps.ok) {
     o.accepted += ps.pieces - ps.reverted;

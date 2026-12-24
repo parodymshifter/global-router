@@ -131,29 +131,35 @@ inline std::vector<UnitEdge> candidateEdges(const Candidate &cand) {
   return edges;
 }
 
-/// The cost of a piece's new edges; infinity when one has no room or meets the rest of the net (`tiles`) between the ends.
-template <class Tiles>
-double patternPieceCost(const RoutingGrid &g, const Usage &usage, const Prices &prices, int amount, long long endA, long long endB,
-                        const Tiles &tiles, const std::vector<UnitEdge> &edges) {
-  auto onNet = [&](long long k) { return k != endA && k != endB && tiles.count(k); };
-  double cost = 0;
-  for (const UnitEdge &u : edges) {
-    const size_t i = u.h ? g.hIndex(u.x, u.y, 0) : g.vIndex(u.x, u.y, 0);
-    const long long room = u.h ? usage.capH[i] - usage.h[i] : usage.capV[i] - usage.v[i];
-    const auto [ka, kb] = endKeys(u);
-    if (room < amount || onNet(ka) || onNet(kb)) {
-      return std::numeric_limits<double>::infinity();
+/// Prices the pattern routes of a piece: between its ends, on edges with room, off the rest of the net.
+struct PiecePricer {
+  const RoutingGrid &g;       ///< the grid
+  const Usage &usage;         ///< the usage
+  const Prices &prices;       ///< the prices
+  const int amount;           ///< the net's amount of usage per edge
+  const long long endA, endB; ///< the keys of the piece's two ends, endA and endB
+  const TileList &tiles;      ///< the tiles of the rest of the net
+
+  /// The cost of a piece's new edges; infinity when one has no room or meets the rest of the net between the ends.
+  double cost(const std::vector<UnitEdge> &edges) const {
+    auto onNet = [&](long long k) { return k != endA && k != endB && tiles.count(k); };
+    double sum = 0;
+    for (const UnitEdge &u : edges) {
+      const size_t i = u.h ? g.hIndex(u.x, u.y, 0) : g.vIndex(u.x, u.y, 0);
+      const long long room = u.h ? usage.capH[i] - usage.h[i] : usage.capV[i] - usage.v[i];
+      const auto [ka, kb] = endKeys(u);
+      if (room < amount || onNet(ka) || onNet(kb)) {
+        return std::numeric_limits<double>::infinity();
+      }
+      sum += u.h ? wireCostH(prices, i, amount) : wireCostV(prices, i, amount);
     }
-    cost += u.h ? wireCostH(prices, i, amount) : wireCostV(prices, i, amount);
+    return sum;
   }
-  return cost;
-}
+};
 
 /// The cheapest L or Z route between a piece's ends that fits; empty when none does.
-template <class Tiles>
-std::vector<UnitEdge> bestPatternPiece(const RoutingGrid &g, const Usage &usage, const Prices &prices, int amount, long long endA,
-                                       long long endB, const Tiles &tiles) {
-  const Point pa = tileOf(endA), pb = tileOf(endB);
+inline std::vector<UnitEdge> bestPatternPiece(const PiecePricer &pricer) {
+  const Point pa = tileOf(pricer.endA), pb = tileOf(pricer.endB);
   if (gReadTiles) {
     noteReadBox(pa, pb);
   }
@@ -161,60 +167,13 @@ std::vector<UnitEdge> bestPatternPiece(const RoutingGrid &g, const Usage &usage,
   std::vector<UnitEdge> best;
   for (const Candidate &cand : generateCandidates(pa, pb)) {
     std::vector<UnitEdge> edges = candidateEdges(cand);
-    const double cost = patternPieceCost(g, usage, prices, amount, endA, endB, tiles, edges);
+    const double cost = pricer.cost(edges);
     if (cost < bestCost) {
       bestCost = cost;
       best = std::move(edges);
     }
   }
   return best;
-}
-
-// rerouteNetPiecesPart6CaseStep: one statement of rerouteNetPiecesPart6Case that may end its run; true (or a value) when it did.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16> std::optional<bool> rerouteNetPiecesPart6CaseStep(T0 &g, T1 &usage, T2 &prices, T3 &lp, T4 &region, T5 &rn, T6 &margin, T7 &amount, T8 &apply, T9 &endA, T10 &endB, T11 &sources, T12 &sinks, T13 &seenT, T14 &oldCh, T15 &fresh, T16 &patterned) {
-if (!patterned) {
-  const bool probe = detourProbeSample(std::min(endA, endB), std::max(endA, endB)); // Part 235, trace only
-  const auto tm0 = std::chrono::steady_clock::now();
-  MSMVResult r = routeStepMSMV(g, prices, lp, region, sources, sinks, rn.net->minWidth, margin, true);
-  if (!r.found) {
-    for (const ChargeRecord &c : oldCh) {
-      apply(c, +1);
-    }
-    return std::optional<bool>(false);
-  }
-  for (size_t k = 1; k < r.path.size(); ++k) {
-    const PathNode &p = r.path[k - 1], &q = r.path[k];
-    fresh.push_back(p.y == q.y ? UnitEdge{true, std::min(p.x, q.x), p.y} : UnitEdge{false, p.x, std::min(p.y, q.y)});
-  }
-  if (probe) {
-    const long long ns =
-        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - tm0).count();
-    std::vector<std::array<int, 3>> me;
-    for (const UnitEdge &u : fresh) {
-      me.push_back({u.h ? 1 : 0, u.x, u.y});
-    }
-    Point pa = tileOf(endA);
-    Point pb = tileOf(endB);
-    detourProbe(g, usage, prices, amount, pa, pb, margin, seenT, me, ns);
-  }
-}
-  return std::nullopt;
-}
-
-// rerouteNetPiecesPart6Case, part 10: the next statements of the test
-inline void rerouteNetPiecesPart6CasePart10() {
-  if (!gA1Dry) {
-    ++piecesTotal;
-  }
-}
-
-// rerouteNetPiecesPart6Case, part 11: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4> void rerouteNetPiecesPart6CasePart11(T0 &st, T1 &charge, T2 &apply, T3 &fresh, T4 &newCh) {
-  for (const UnitEdge &u : fresh) {
-    newCh.push_back(charge(u));
-    apply(newCh.back(), +1);
-  }
-  ++st.pieces;
 }
 
 /// Which pieces a net's reroute takes: those that touch the box, or with no box those with an overflowed edge.
@@ -239,102 +198,7 @@ struct PieceWanted {
   }
 };
 
-/// rerouteNetPieces, one piece: takes the next wanted piece out and routes it again. True when no piece is left.
-template <class Apply>
-bool rerouteNextPiece(const RoutingGrid &g, Usage &usage, const Prices &prices, const LayerPlan &lp, SearchRegion &region,
-                      RoutedNet &rn, int margin, AcceptMode accept, const TileBox *box, PieceStats &st,
-                      std::vector<UnitEdge> &ue, int amount, Apply &apply, const std::set<long long> &pins,
-                      std::set<std::pair<long long, long long>> &tried) {
-  const Piece piece = PieceFinder(ue, pins).next(tried, PieceWanted{g, usage, ue, box});
-  if (piece.edges.empty()) {
-    return true;
-  }
-  tried.insert(std::minmax(piece.endA, piece.endB));
-  PieceCut cut(ue, piece);
-  if (cut.rootA == cut.rootB) {
-    return false; // not a tree after all -- leave this piece alone
-  }
-  std::vector<PathNode> sources;
-  std::vector<Point> sinks;
-  cut.eachTile([&](const Point &t, bool inA) {
-    if (inA) {
-      sources.push_back({t.x, t.y, 0});
-    } else {
-      sinks.push_back(t);
-    }
-  });
-  auto charge = [&](const UnitEdge &u) { return unitCharge(u, amount); };
-  std::vector<ChargeRecord> oldCh, newCh;
-  for (int e : piece.edges) {
-    oldCh.push_back(charge(ue[e]));
-  }
-  const long long before = overflowOverUnion(g, usage, oldCh, oldCh);
-  for (const ChargeRecord &c : oldCh) {
-    apply(c, -1);
-  }
-  std::vector<UnitEdge> fresh;
-  if (patternFirst) {
-    fresh = bestPatternPiece(g, usage, prices, amount, piece.endA, piece.endB, cut.tiles);
-  }
-  bool patterned = !fresh.empty();
-  if (patterned) {
-    ++st.patterned;
-    patternedTotal += gA1Dry ? 0 : 1;
-  }
-  if (auto optPart = rerouteNetPiecesPart6CaseStep(g, usage, prices, lp, region, rn, margin, amount, apply, piece.endA, piece.endB, sources, sinks, cut.tiles, oldCh, fresh, patterned)) {
-    return *optPart;
-  }
-  rerouteNetPiecesPart6CasePart10();
-  rerouteNetPiecesPart6CasePart11(st, charge, apply, fresh, newCh);
-  const long long after = overflowOverUnion(g, usage, oldCh, newCh);
-  if (revertReroute(accept, before, after)) {
-    for (const ChargeRecord &c : newCh) {
-      apply(c, -1);
-    }
-    for (const ChargeRecord &c : oldCh) {
-      apply(c, +1);
-    }
-    ++st.reverted;
-    return false;
-  }
-  ue = cut.joined(ue, fresh);
-  return false;
-}
-
-inline PieceStats rerouteNetPieces(const RoutingGrid &g, Usage &usage, const Prices &prices, const LayerPlan &lp,
-                            SearchRegion &region, RoutedNet &rn, int margin, AcceptMode accept,
-                            const TileBox *box) {
-  NetClock netClock(rn.net, kNtMaze); // Part 131
-  PieceStats st;
-  std::vector<UnitEdge> ue;
-  std::set<long long> pins;
-  if (!netUnitEdges(rn, ue, pins)) {
-    st.ok = false;
-    return st;
-  }
-  const int amount = rn.net->minWidth + g.minSpacing[0];
-  auto apply = [&](const ChargeRecord &c, int sign) {
-    if (c.horizontal) {
-      usage.h[g.hIndex(c.a, c.cross, 0)] += sign * c.amount;
-    } else {
-      usage.v[g.vIndex(c.cross, c.a, 0)] += sign * c.amount;
-    }
-  };
-  for (const ChargeRecord &c : rn.charges) {
-    undoCharge(g, usage, c);
-  }
-  for (const UnitEdge &u : ue) {
-    apply(unitCharge(u, amount), +1);
-  }
-  std::set<std::pair<long long, long long>> tried; // piece endpoint pairs attempted this call
-  for (int guard = 0; guard < 100000; ++guard) {
-    if (rerouteNextPiece(g, usage, prices, lp, region, rn, margin, accept, box, st, ue, amount, apply, pins, tried)) {
-      break;
-    }
-  }
-  storeUnitEdges(rn, ue, amount);
-  return st;
-}
+#include "pd39_piece_reroute.h"
 
 // ---------------------------------------------------------------------------
 // pd7route's own mechanism: overflow-safe wirelength and bend recovery.

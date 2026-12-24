@@ -121,9 +121,10 @@ struct SlowRound {
     const std::function<bool(size_t)> needs = [&](size_t i) { return needsSearch(s.usage, s.nets[i]); };
     gSlowTaskRound = round; // Part 192 trace
     tally.batches = runSlowBatched(
-        s.g, s.nets, cand, s.usage, gThreads, static_cast<size_t>(gSlowBatch), outs,
+        {s.g, s.nets, cand, s.usage},
+        {gThreads, static_cast<size_t>(gSlowBatch), gSlowBatchLpt ? &wt : nullptr, nullptr, quotaOn ? &needs : nullptr}, outs,
         [&](Usage &u, SearchRegion &reg, RoutedNet &rn, SlowOut &o) { rerouteInBatch(u, reg, rn, o); },
-        [&](size_t i) { s.saveBest(i); }, gSlowBatchLpt ? &wt : nullptr, nullptr, quotaOn ? &needs : nullptr);
+        [&](size_t i) { s.saveBest(i); });
     gSlowTaskRound = -1; // Part 192 trace
     if (gSlowTaskDump) {
       std::fflush(gSlowTaskDump);

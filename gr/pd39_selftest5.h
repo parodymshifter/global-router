@@ -292,7 +292,7 @@ inline void testPieceRerouteMovesOnlyTheOverflowedPiece() {
   pr.live = &u;
   LayerPlan lp(g);
   SearchRegion region;
-  PieceStats ps = rerouteNetPieces(g, u, pr, lp, region, nets[0], 10, AcceptMode::kKeep, nullptr);
+  PieceStats ps = rerouteNetPieces({g, u, pr, lp, region}, nets[0], 10, AcceptMode::kKeep, nullptr);
   check(ps.ok && ps.pieces == 1, "exactly one piece rerouted (" + std::to_string(ps.pieces) + ")");
   check(totalOverflow(g, u) == 0, "zero overflow after");
   bool leftKept = true;
@@ -325,7 +325,7 @@ inline void testPieceRerouteMovesOnlyTheOverflowedPiece() {
   prepareFor2DRefine(d, loose);
   Usage u2 = usageFromCharges(g, loose);
   Usage u2copy = u2;
-  PieceStats bad = rerouteNetPieces(g, u2, pr, lp, region, loose[0], 10, AcceptMode::kKeep, nullptr);
+  PieceStats bad = rerouteNetPieces({g, u2, pr, lp, region}, loose[0], 10, AcceptMode::kKeep, nullptr);
   check(!bad.ok && u2.h == u2copy.h, "wiring that is not a tree: not ok, usage untouched (caller falls back)");
 }
 

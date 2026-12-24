@@ -247,7 +247,7 @@ struct RegionRound {
   /// Returns how many reroutes that was.
   int reroute(RoutedNet &rn, int m) {
     if (s.rs.pieces) {
-      const PieceStats ps = rerouteNetPieces(s.g, s.usage, s.prices, s.lp, s.region, rn, m, AcceptMode::kKeep, box());
+      const PieceStats ps = rerouteNetPieces({s.g, s.usage, s.prices, s.lp, s.region}, rn, m, AcceptMode::kKeep, box());
       if (ps.ok) {
         return ps.pieces;
       }

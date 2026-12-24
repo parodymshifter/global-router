@@ -456,7 +456,7 @@ template <class T0, class T1, class T2, class T3> void testEvictChainsPart1(T0 &
     Usage u2 = usageFromCharges(d.grid, nets);
     pr.live = &u2;
     const long long w0 = wire(nets);
-    const EvictOutcome eo = evictChains(d.grid, u2, pr, lp, region, nets, 10, 1, 8);
+    const EvictOutcome eo = evictChains({d.grid, u2, pr, lp, region}, nets, {10, 1, 8});
     const Usage again = usageFromCharges(d.grid, nets);
     bool rowL2 = false;
     for (const Seg &sg : nets[2].segs) {
@@ -485,7 +485,7 @@ template <class T0, class T1, class T2> void testEvictChainsPart2(T0 &gr, T1 &se
     pr.live = &u;
     LayerPlan lp(d.grid);
     SearchRegion region;
-    const EvictOutcome eo = evictChains(d.grid, u, pr, lp, region, nets, 10, 1, 8);
+    const EvictOutcome eo = evictChains({d.grid, u, pr, lp, region}, nets, {10, 1, 8});
     bool same = u.h == u0.h && u.v == u0.v;
     for (size_t i = 0; i < nets.size(); ++i) {
       same = same && sameSegs(nets[i].segs, start[i].segs) && sameCharges2D(nets[i].charges, start[i].charges);
@@ -496,7 +496,7 @@ template <class T0, class T1, class T2> void testEvictChainsPart2(T0 &gr, T1 &se
     std::vector<RoutedNet> legal = {nets[0], nets[2]};
     Usage u3 = usageFromCharges(d.grid, legal);
     pr.live = &u3;
-    const EvictOutcome e3 = evictChains(d.grid, u3, pr, lp, region, legal, 10, 1, 8);
+    const EvictOutcome e3 = evictChains({d.grid, u3, pr, lp, region}, legal, {10, 1, 8});
     check(e3.tried == 0 && e3.kept == 0 && e3.after == 0, "eviction chains: no overflow, nothing tried");
   }
 }

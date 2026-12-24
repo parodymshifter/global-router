@@ -223,7 +223,7 @@ inline void testPatternFirstPieceReroute() {
     LayerPlan lp(g);
     SearchRegion region;
     patternFirst = true;
-    PieceStats ps = rerouteNetPieces(g, u, pr, lp, region, nets[0], 10, AcceptMode::kKeep, nullptr);
+    PieceStats ps = rerouteNetPieces({g, u, pr, lp, region}, nets[0], 10, AcceptMode::kKeep, nullptr);
     patternFirst = false;
     bool usesHot = false;
     for (const Seg &sg : nets[0].segs) {
