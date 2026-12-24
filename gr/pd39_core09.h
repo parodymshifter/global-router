@@ -42,6 +42,63 @@ inline long long totalWire2D(const std::vector<RoutedNet> &nets) {
   return w;
 }
 
+/// A whole-number key of a portfolio variant: the region setting it overrides and its range.
+struct RegionIntKey {
+  const char *name;            ///< the key's name
+  int RegionSettings::*field;  ///< the setting's field
+  int lo, hi;                  ///< its range, lo to hi
+};
+
+/// The portfolio's whole-number keys (Part 138: evidence; Part 144: cool; Part 150: wall).
+inline constexpr RegionIntKey kRegionIntKeys[] = {
+    {"vcap", &RegionSettings::vcapTracks, 0, 1000},     {"vcapr", &RegionSettings::vcapRadius, 0, 1000},
+    {"boxinit", &RegionSettings::boxInit, 1, 100000},   {"boxgrow", &RegionSettings::boxGrow, 0, 100000},
+    {"boxcap", &RegionSettings::boxCap, 0, 100000},     {"rounds", &RegionSettings::rounds, 1, 1000000},
+    {"evidence", &RegionSettings::evidenceStep, 0, 100000}, {"cool", &RegionSettings::cooldown, 0, 1000},
+    {"wall", &RegionSettings::wallB, 0, 100000},        {"expand", &RegionSettings::expand, 0, 100000}};
+
+/// Sets one key of a portfolio variant to x (at least 0); returns what is wrong with it, or "".
+inline std::string setRegionKey(const std::string &k, double x, RegionSettings &rs) {
+  for (const RegionIntKey &key : kRegionIntKeys) {
+    if (k == key.name) {
+      if (x != std::floor(x) || x < key.lo || x > key.hi) {
+        return k + " must be an integer " + std::to_string(key.lo) + "-" + std::to_string(key.hi);
+      }
+      rs.*key.field = static_cast<int>(x);
+      return "";
+    }
+  }
+  if (k == "wlfloor") { // Part 138
+    rs.wlFloor = x;
+  } else if (k == "damp" && x > 1) { // Part 144
+    return "damp must be 0-1";
+  } else if (k == "damp") {
+    rs.damp = x;
+  } else if (k == "lagr") {
+    rs.lagrange = x;
+  } else if (k == "over") { // Part 179
+    rs.overSlack = x;
+  } else {
+    return "unknown key '" + k + "'";
+  }
+  return "";
+}
+
+/// Applies one key=value of a portfolio variant; returns what is wrong with it, or "".
+inline std::string applyRegionKey(const std::string &kv, RegionSettings &rs) {
+  const size_t eq = kv.find('=');
+  if (eq == std::string::npos) {
+    return "expected key=value, got '" + kv + "'";
+  }
+  const std::string k = kv.substr(0, eq), v = kv.substr(eq + 1);
+  char *end = nullptr;
+  const double x = std::strtod(v.c_str(), &end);
+  if (v.empty() || *end != '\0' || !std::isfinite(x) || x < 0) {
+    return k + " needs a number >= 0 (got '" + v + "')";
+  }
+  return setRegionKey(k, x, rs);
+}
+
 // pd39route (Part 135): the late-stage portfolio (PD39ROUTE_PORTFOLIO). A 2008 run keeps ~1-2 of 14
 // cores busy in its region stage, so path A (region stage + refinement) runs as several variants at once,
 // each on its own thread and its own copy of the routes, and the best is kept: least overflow, then least
@@ -56,65 +113,8 @@ inline bool applyRegionVariant(const std::string &spec, RegionSettings &rs, std:
     if (kv.empty()) {
       continue;
     }
-    const size_t eq = kv.find('=');
-    if (eq == std::string::npos) {
-      err = "portfolio variant '" + spec + "': expected key=value, got '" + kv + "'";
-      return false;
-    }
-    const std::string k = kv.substr(0, eq), v = kv.substr(eq + 1);
-    char *end = nullptr;
-    const double x = std::strtod(v.c_str(), &end);
-    if (v.empty() || *end != '\0' || !std::isfinite(x) || x < 0) {
-      err = "portfolio variant '" + spec + "': " + k + " needs a number >= 0 (got '" + v + "')";
-      return false;
-    }
-    auto asInt = [&](int &dst, int lo, int hi) {
-      if (x != std::floor(x) || x < lo || x > hi) {
-        err = "portfolio variant '" + spec + "': " + k + " must be an integer " + std::to_string(lo) + "-" +
-              std::to_string(hi);
-        return false;
-      }
-      dst = static_cast<int>(x);
-      return true;
-    };
-    bool ok = true;
-    if (k == "vcap") {
-      ok = asInt(rs.vcapTracks, 0, 1000);
-    } else if (k == "vcapr") {
-      ok = asInt(rs.vcapRadius, 0, 1000);
-    } else if (k == "boxinit") {
-      ok = asInt(rs.boxInit, 1, 100000);
-    } else if (k == "boxgrow") {
-      ok = asInt(rs.boxGrow, 0, 100000);
-    } else if (k == "boxcap") {
-      ok = asInt(rs.boxCap, 0, 100000);
-    } else if (k == "rounds") {
-      ok = asInt(rs.rounds, 1, 1000000);
-    } else if (k == "evidence") { // Part 138
-      ok = asInt(rs.evidenceStep, 0, 100000);
-    } else if (k == "wlfloor") { // Part 138
-      rs.wlFloor = x;
-    } else if (k == "damp") { // Part 144
-      if (x > 1) {
-        err = "portfolio variant '" + spec + "': damp must be 0-1";
-        return false;
-      }
-      rs.damp = x;
-    } else if (k == "cool") { // Part 144
-      ok = asInt(rs.cooldown, 0, 1000);
-    } else if (k == "wall") { // Part 150
-      ok = asInt(rs.wallB, 0, 100000);
-    } else if (k == "expand") {
-      ok = asInt(rs.expand, 0, 100000);
-    } else if (k == "lagr") {
-      rs.lagrange = x;
-    } else if (k == "over") { // Part 179
-      rs.overSlack = x;
-    } else {
-      err = "portfolio variant '" + spec + "': unknown key '" + k + "'";
-      return false;
-    }
-    if (!ok) {
+    if (const std::string why = applyRegionKey(kv, rs); !why.empty()) {
+      err = "portfolio variant '" + spec + "': " + why;
       return false;
     }
   }

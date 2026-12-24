@@ -135,6 +135,57 @@ static inline bool treeRowsOrder(const NetTree &t, int root, std::vector<int> &o
   return order.size() == N;
 }
 
+/// Finds a tree's node by its tile.
+struct TileNodes {
+  std::vector<std::pair<long long, int>> byTile; ///< (tile, node), sorted by tile
+
+  /// A tile's key.
+  static long long keyOf(int x, int y) { return (static_cast<long long>(y) << 32) | static_cast<unsigned>(x); }
+  /// Lists the nodes of tree t.
+  void list(const NetTree &t) {
+    byTile.resize(t.nodes.size());
+    for (size_t v = 0; v < t.nodes.size(); ++v) {
+      byTile[v] = {keyOf(t.nodes[v].x, t.nodes[v].y), static_cast<int>(v)};
+    }
+    std::sort(byTile.begin(), byTile.end());
+  }
+  /// The node at a pin's tile, or -1.
+  int nodeAt(const Pin &p) const {
+    const long long k = keyOf(p.x, p.y);
+    const auto it = std::lower_bound(byTile.begin(), byTile.end(), std::make_pair(k, INT_MIN));
+    return it != byTile.end() && it->first == k ? it->second : -1;
+  }
+};
+
+/// Adds each sink of entry e to its node's cap and crit; false when a sink of net n is not on a node.
+inline bool addSinkLoads(const Net &n, const TimingTree::Entry &e, const TileNodes &nodes, std::vector<double> &cap, std::vector<double> &crit) {
+  for (uint32_t k = e.s0; k < e.s1; ++k) {
+    const TimingTree::Sink &sk = gTimingTree.sinks[k];
+    const int v = static_cast<size_t>(sk.pin) < n.pins.size() ? nodes.nodeAt(n.pins[static_cast<size_t>(sk.pin)]) : -1;
+    if (v < 0) {
+      return false;
+    }
+    cap[static_cast<size_t>(v)] += sk.cap;
+    crit[static_cast<size_t>(v)] += sk.crit;
+  }
+  return true;
+}
+
+/// Copies each node's row, and its largest value, to the edge above the node (viaEdge, -1 at the root): the rows by edge.
+inline void rowsByEdge(size_t edges, const std::vector<int> &viaEdge, const std::vector<double> &nodeRows, const std::vector<double> &nodeMax,
+                       std::vector<double> &rows, std::vector<double> &rmax) {
+  const size_t L = nodeRows.size() / viaEdge.size();
+  rows.assign(edges * L, 0.0);
+  rmax.assign(edges, 0.0);
+  for (size_t v = 0; v < viaEdge.size(); ++v) {
+    if (viaEdge[v] >= 0) {
+      const size_t ei = static_cast<size_t>(viaEdge[v]);
+      std::copy_n(nodeRows.begin() + static_cast<long>(v * L), L, rows.begin() + static_cast<long>(ei * L));
+      rmax[ei] = nodeMax[v];
+    }
+  }
+}
+
 /// Roots a layer-assignment NetTree at the driver and sets tEdgeRows for its edges, when PD39ROUTE_TIMING_TREE lists
 /// the net and it is biased (tLayerBias set). Fallback (driver or a sink not a node): leaves tEdgeRows null.
 struct TreeRowsScope {
@@ -146,56 +197,19 @@ struct TreeRowsScope {
       return;
     }
     const size_t N = t.nodes.size();
-    static thread_local std::vector<std::pair<long long, int>> byTile; // (tile, node), sorted
-    byTile.resize(N);
-    for (size_t v = 0; v < N; ++v) {
-      byTile[v] = {(static_cast<long long>(t.nodes[v].y) << 32) | static_cast<unsigned>(t.nodes[v].x),
-                   static_cast<int>(v)};
-    }
-    std::sort(byTile.begin(), byTile.end());
-    auto nodeAt = [&](int x, int y) -> int {
-      const long long k = (static_cast<long long>(y) << 32) | static_cast<unsigned>(x);
-      auto it = std::lower_bound(byTile.begin(), byTile.end(), std::make_pair(k, INT_MIN));
-      return it != byTile.end() && it->first == k ? it->second : -1;
-    };
+    static thread_local TileNodes nodes;
+    nodes.list(t);
     static thread_local std::vector<int> order, parent, len, viaEdge;
     static thread_local std::vector<double> cap, crit, nodeRows, nodeMax, rows, rmax;
-    const int root = n->pins.empty() ? -1 : nodeAt(n->pins[0].x, n->pins[0].y);
+    const int root = n->pins.empty() ? -1 : nodes.nodeAt(n->pins[0]);
     cap.assign(N, 0.0);
     crit.assign(N, 0.0);
-    bool ok = root >= 0;
-    for (uint32_t k = e->s0; ok && k < e->s1; ++k) {
-      const TimingTree::Sink &sk = gTimingTree.sinks[k];
-      const int v = static_cast<size_t>(sk.pin) < n->pins.size()
-                        ? nodeAt(n->pins[static_cast<size_t>(sk.pin)].x, n->pins[static_cast<size_t>(sk.pin)].y)
-                        : -1;
-      if (v < 0) {
-        ok = false;
-        break;
-      }
-      cap[static_cast<size_t>(v)] += sk.cap;
-      crit[static_cast<size_t>(v)] += sk.crit;
-    }
-    if (!ok) {
-      gTimingTree.fellBack.fetch_add(1, std::memory_order_relaxed);
-      return;
-    }
-    if (!treeRowsOrder(t, root, order, parent, len, viaEdge)) { // not one tree: keep the row
-      gTimingTree.fellBack.fetch_add(1, std::memory_order_relaxed);
+    if (root < 0 || !addSinkLoads(*n, *e, nodes, cap, crit) || !treeRowsOrder(t, root, order, parent, len, viaEdge)) {
+      gTimingTree.fellBack.fetch_add(1, std::memory_order_relaxed); // a pin off the tree, or not one tree: keep the row
       return;
     }
     gTimingTree.edgeRows(*e, {order, parent, len, cap, crit}, nodeRows, nodeMax);
-    rows.assign(t.edges.size() * static_cast<size_t>(L), 0.0);
-    rmax.assign(t.edges.size(), 0.0);
-    for (size_t v = 0; v < N; ++v) {
-      if (viaEdge[v] >= 0) {
-        const size_t ei = static_cast<size_t>(viaEdge[v]);
-        std::copy(nodeRows.begin() + static_cast<long>(v * static_cast<size_t>(L)),
-                  nodeRows.begin() + static_cast<long>((v + 1) * static_cast<size_t>(L)),
-                  rows.begin() + static_cast<long>(ei * static_cast<size_t>(L)));
-        rmax[ei] = nodeMax[v];
-      }
-    }
+    rowsByEdge(t.edges.size(), viaEdge, nodeRows, nodeMax, rows, rmax);
     tEdgeRows = rows.data();
     tEdgeRowMax = rmax.data();
     gTimingTree.used.fetch_add(1, std::memory_order_relaxed);
@@ -578,6 +592,12 @@ template <class T0, class T1> void buildNetTreeReferencePart3(T0 &segs, T1 &legs
   }
 }
 
+/// Whether point p lies on leg s: it covers the point.
+inline bool legCovers(const Seg &s, const Point &p) {
+  return (s.y1 == s.y2 && p.y == s.y1 && p.x >= std::min(s.x1, s.x2) && p.x <= std::max(s.x1, s.x2)) ||
+         (s.x1 == s.x2 && p.x == s.x1 && p.y >= std::min(s.y1, s.y2) && p.y <= std::max(s.y1, s.y2));
+}
+
 // buildNetTreeReference, part 4: nodes by row and by column, in index order within each (as the
 template <class T0, class T1, class T2, class T3, class T4> void buildNetTreeReferencePart4(T0 &t, T1 &pinTiles, T2 &sc, T3 &nodeFor, T4 &legs) {
   for (const Seg *s : legs) {
@@ -586,12 +606,8 @@ template <class T0, class T1, class T2, class T3, class T4> void buildNetTreeRef
   }
   if (pinTiles) {
     for (const Point &p : *pinTiles) {
-      for (const Seg *s : legs) {
-        if ((s->y1 == s->y2 && p.y == s->y1 && p.x >= std::min(s->x1, s->x2) && p.x <= std::max(s->x1, s->x2)) ||
-            (s->x1 == s->x2 && p.x == s->x1 && p.y >= std::min(s->y1, s->y2) && p.y <= std::max(s->y1, s->y2))) {
-          nodeFor(p.x, p.y);
-          break;
-        }
+      if (std::any_of(legs.begin(), legs.end(), [&](const Seg *s) { return legCovers(*s, p); })) {
+        nodeFor(p.x, p.y);
       }
     }
   }

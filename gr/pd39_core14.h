@@ -33,48 +33,53 @@ void forViaDemandEdges(const RoutingGrid &g, int x, int y, int z, F f) {
   }
 }
 
-// Charges a net's via demand (its final segments: wires, vias, pin access)
-// into ru, logging every entry in `charge` for undo.
-inline void chargeViaDemand(const RoutingGrid &g, RealUsage &ru, const std::vector<Seg> &segs, NetCharge *charge) {
-  if (!gViaDemand.on) {
-    return;
+/// Adds `amount` to the real usage of edge idx, horizontal (h) or vertical, and logs it in `charge` when there is one.
+inline void addRealUse(RealUsage &ru, bool h, size_t idx, int amount, NetCharge *charge) {
+  (h ? ru.h : ru.v)[idx] += amount;
+  if (charge) {
+    (h ? charge->ruH : charge->ruV).push_back({static_cast<uint32_t>(idx), static_cast<int32_t>(amount)});
   }
-  auto key = [&](int x, int y, int z) {
-    return (static_cast<long long>(z) * g.ny + y) * static_cast<long long>(g.nx) + x;
-  };
-  std::unordered_set<long long> covered, charged;
+}
+
+/// A GCell's key: its place among those of all layers.
+inline long long gcellKey(const RoutingGrid &g, int x, int y, int z) {
+  return (static_cast<long long>(z) * g.ny + y) * static_cast<long long>(g.nx) + x;
+}
+
+/// The keys of the GCells that the segments' wire covers.
+inline std::unordered_set<long long> coveredGcells(const RoutingGrid &g, const std::vector<Seg> &segs) {
+  std::unordered_set<long long> covered;
   for (const Seg &s : segs) {
     if (s.l1 != s.l2) {
       continue;
     }
     for (int x = std::min(s.x1, s.x2); x <= std::max(s.x1, s.x2); ++x) {
       for (int y = std::min(s.y1, s.y2); y <= std::max(s.y1, s.y2); ++y) {
-        covered.insert(key(x, y, s.l1));
+        covered.insert(gcellKey(g, x, y, s.l1));
       }
     }
   }
+  return covered;
+}
+
+// Charges a net's via demand (its final segments: wires, vias, pin access)
+// into ru, logging every entry in `charge` for undo.
+inline void chargeViaDemand(const RoutingGrid &g, RealUsage &ru, const std::vector<Seg> &segs, NetCharge *charge) {
+  if (!gViaDemand.on) {
+    return;
+  }
+  const std::unordered_set<long long> covered = coveredGcells(g, segs);
+  std::unordered_set<long long> charged;
   for (const Seg &s : segs) {
     if (s.l1 == s.l2 || s.x1 != s.x2 || s.y1 != s.y2) {
       continue;
     }
     for (int z = std::min(s.l1, s.l2); z < std::max(s.l1, s.l2); ++z) {
-      long long k = key(s.x1, s.y1, z);
+      const long long k = gcellKey(g, s.x1, s.y1, z);
       if (z < 1 || covered.count(k) || !charged.insert(k).second) {
         continue;
       }
-      forViaDemandEdges(g, s.x1, s.y1, z, [&](bool h, size_t idx, int amount) {
-        if (h) {
-          ru.h[idx] += amount;
-          if (charge) {
-            charge->ruH.push_back({static_cast<uint32_t>(idx), static_cast<int32_t>(amount)});
-          }
-        } else {
-          ru.v[idx] += amount;
-          if (charge) {
-            charge->ruV.push_back({static_cast<uint32_t>(idx), static_cast<int32_t>(amount)});
-          }
-        }
-      });
+      forViaDemandEdges(g, s.x1, s.y1, z, [&](bool h, size_t idx, int amount) { addRealUse(ru, h, idx, amount, charge); });
     }
   }
 }
@@ -299,9 +304,8 @@ struct TimingLayerModel {
     }
     return rowMax[cls[static_cast<size_t>(n->id)]];
   }
-  /// classes from slack (the thresholds above); returns the reference slack
-  /// (the worst, or the refQ-quantile of the negative slacks)
-  double classify() {
+  /// Sets the worst slack, and returns the reference slack: the worst, or the refQ-quantile of the negative ones.
+  double referenceSlack() {
     double worst = 0;
     std::vector<float> neg;
     for (float v : slack) {
@@ -316,35 +320,47 @@ struct TimingLayerModel {
       std::nth_element(neg.begin(), neg.begin() + static_cast<std::ptrdiff_t>(at), neg.end());
       worst = neg[at];
     }
+    return worst;
+  }
+  /// The class of slack v against the reference `worst` (the thresholds above).
+  static uint8_t classOf(float v, double worst) {
+    if (!(worst < 0 && v == v && v < 0)) {
+      return 0;
+    }
+    const double r = std::min(1.0, v / worst);
+    return r >= 0.7 ? 3 : r >= 0.4 ? 2 : r >= 0.1 ? 1 : 0;
+  }
+  /// Sets class c's bias row over L layers, whether it is on and its largest value.
+  void setBiasRow(int c, size_t L) {
+    rowOn[c] = false;
+    rowMax[c] = 0;
+    for (size_t l = 0; l < L; ++l) {
+      if (c > 0 && l < relR.size()) {
+        bias[c][l] += k[c] * relR[l];
+      }
+      if (l < relC.size()) {
+        bias[c][l] += kp * relC[l];
+      }
+      rowOn[c] = rowOn[c] || bias[c][l] != 0.0;
+      rowMax[c] = std::max(rowMax[c], bias[c][l]);
+    }
+  }
+  /// classes from slack (the thresholds above); returns the reference slack
+  /// (the worst, or the refQ-quantile of the negative slacks)
+  double classify() {
+    const double worst = referenceSlack();
     cls.assign(slack.size(), 0);
     for (size_t c = 0; c < 4; ++c) {
       counts[c] = 0;
     }
     for (size_t i = 0; i < slack.size(); ++i) {
-      const float v = slack[i];
-      uint8_t c = 0;
-      if (worst < 0 && v == v && v < 0) {
-        const double r = std::min(1.0, v / worst);
-        c = r >= 0.7 ? 3 : r >= 0.4 ? 2 : r >= 0.1 ? 1 : 0;
-      }
-      cls[i] = c;
-      ++counts[c];
+      cls[i] = classOf(slack[i], worst);
+      ++counts[cls[i]];
     }
     const size_t L = std::max(relR.size(), relC.size());
     bias.assign(4, std::vector<double>(L, 0.0));
     for (int c = 0; c < 4; ++c) {
-      rowOn[c] = false;
-      rowMax[c] = 0;
-      for (size_t l = 0; l < L; ++l) {
-        if (c > 0 && l < relR.size()) {
-          bias[c][l] += k[c] * relR[l];
-        }
-        if (l < relC.size()) {
-          bias[c][l] += kp * relC[l];
-        }
-        rowOn[c] = rowOn[c] || bias[c][l] != 0.0;
-        rowMax[c] = std::max(rowMax[c], bias[c][l]);
-      }
+      setBiasRow(c, L);
     }
     return worst;
   }
@@ -391,6 +407,23 @@ inline bool loadSlackOverride(const std::string &path, size_t nNets, std::vector
   return readNetValues(path, nNets, "slack", [](double) { return true; },
                        [&](size_t i, double v) { slack[i] = static_cast<float>(v); }, err);
 }
+/// Reads a timing row's line: the net's index idx, below nNets, and its values v, each in [0, 1e6]; false on any other text.
+inline bool parseTimingRow(const std::string &line, size_t nNets, long long &idx, std::vector<double> &v) {
+  std::istringstream ls(line);
+  if (!(ls >> idx) || idx < 0 || static_cast<size_t>(idx) >= nNets) {
+    return false;
+  }
+  for (std::string tok; ls >> tok;) {
+    char *end = nullptr;
+    const double x = std::strtod(tok.c_str(), &end);
+    if (!end || *end || !std::isfinite(x) || x < 0 || x > 1e6) {
+      return false;
+    }
+    v.push_back(x);
+  }
+  return true;
+}
+
 // pd39route (Part 215): PD39ROUTE_TIMING_ROWS=<file> -- one line per listed net: "<net index> <v_1> ... <v_L>",
 // one value per layer, each finite and in [0, 1e6]; '#' lines are comments. Fails on a malformed line, a wrong
 // number of values, an index out of range or listed twice.
@@ -411,21 +444,9 @@ inline bool loadTimingRows(const std::string &path, size_t nNets, size_t L, std:
     if (line.empty() || line[0] == '#') {
       continue;
     }
-    std::istringstream ls(line);
     long long idx = -1;
     std::vector<double> v;
-    std::string tok;
-    bool ok = static_cast<bool>(ls >> idx) && idx >= 0 && static_cast<size_t>(idx) < nNets;
-    while (ok && ls >> tok) {
-      char *end = nullptr;
-      const double x = std::strtod(tok.c_str(), &end);
-      if (!end || *end || !std::isfinite(x) || x < 0 || x > 1e6) {
-        ok = false;
-      } else {
-        v.push_back(x);
-      }
-    }
-    if (!ok || v.size() != L || rowOf[static_cast<size_t>(idx)] >= 0) {
+    if (!parseTimingRow(line, nNets, idx, v) || v.size() != L || rowOf[static_cast<size_t>(idx)] >= 0) {
       err = path + ":" + std::to_string(lineNo) + ": expected '<net index 0.." + std::to_string(nNets - 1) + "> " +
             "followed by " + std::to_string(L) + " values in [0, 1e6]', each net once, got '" + line + "'";
       return false;
@@ -461,6 +482,21 @@ struct LayerBiasScope {
   const double *prev; ///< prev, the bias row in force before
   double prevMax; ///< the previous row's largest value (prev max)
   double row[16]; ///< Part 205: this net's own row when the benefit weighting scales its timing term
+  /// Scales one term of the row in force, strength x rel per layer, by m: the result goes into this scope's own row (which
+  /// may be the one in force, updated in place).
+  void scaleTerm(double m, size_t L, double strength, const std::vector<double> &rel) {
+    if (m == 1.0 || L > 16) {
+      return;
+    }
+    const double *src = tLayerBias;
+    double mx = 0;
+    for (size_t l = 0; l < L; ++l) {
+      row[l] = src[l] + (m - 1.0) * (l < rel.size() ? strength * rel[l] : 0.0);
+      mx = std::max(mx, row[l]);
+    }
+    tLayerBias = row;
+    tLayerBiasMax = mx;
+  }
   /// Puts net n's layer bias in force.
   explicit LayerBiasScope(const Net *n) : prev(tLayerBias), prevMax(tLayerBiasMax) {
     tLayerBias = gTiming.biasFor(n);
@@ -468,32 +504,13 @@ struct LayerBiasScope {
     if (tLayerBias && !gTiming.mult.empty()) {
       const size_t i = static_cast<size_t>(n->id);
       const uint8_t c = gTiming.cls[i];
-      const size_t L = gTiming.bias[c].size();
-      const double m = gTiming.mult[i];
-      if (c > 0 && m != 1.0 && L <= 16) {
-        double mx = 0;
-        for (size_t l = 0; l < L; ++l) {
-          row[l] = gTiming.bias[c][l] + (m - 1.0) * (l < gTiming.relR.size() ? gTiming.k[c] * gTiming.relR[l] : 0.0);
-          mx = std::max(mx, row[l]);
-        }
-        tLayerBias = row;
-        tLayerBiasMax = mx;
+      if (c > 0) {
+        scaleTerm(gTiming.mult[i], gTiming.bias[c].size(), gTiming.k[c], gTiming.relR);
       }
     }
     if (tLayerBias && !gTiming.pmult.empty() && gTiming.kp > 0) { // Part 245: the power term per net
       const size_t i = static_cast<size_t>(n->id);
-      const size_t L = gTiming.bias[gTiming.cls[i]].size();
-      const double m = gTiming.pmult[i];
-      if (m != 1.0 && L <= 16) {
-        const double *src = tLayerBias; // the class row, or this scope's own row (row[], updated in place)
-        double mx = 0;
-        for (size_t l = 0; l < L; ++l) {
-          row[l] = src[l] + (m - 1.0) * (l < gTiming.relC.size() ? gTiming.kp * gTiming.relC[l] : 0.0);
-          mx = std::max(mx, row[l]);
-        }
-        tLayerBias = row;
-        tLayerBiasMax = mx;
-      }
+      scaleTerm(gTiming.pmult[i], gTiming.bias[gTiming.cls[i]].size(), gTiming.kp, gTiming.relC);
     }
     if (n && !gTiming.rowOf.empty() && n->id >= 0 && static_cast<size_t>(n->id) < gTiming.rowOf.size() &&
         gTiming.rowOf[static_cast<size_t>(n->id)] >= 0) { // Part 215: the net's own row, outright
@@ -667,87 +684,7 @@ static inline bool timingTreeIndex(std::istringstream &ls, int &v) {
   return true;
 }
 
-// loadTimingTree, part 1: the next statements of the test
-template <class T0, class T1> void loadTimingTreeXPart1(T0 &nNets, T1 &tt) {
-  loadTimingTreePart1(nNets, tt);
-}
-
-inline bool loadTimingTree(const std::string &path, size_t nNets, TimingTree &tt, std::string &err,
-                    const std::vector<size_t> *pinCount = nullptr) {
-  std::ifstream in(path);
-  if (!in) {
-    err = "cannot open " + path;
-    return false;
-  }
-  loadTimingTreeXPart1(nNets, tt);
-  std::string line;
-  size_t lineNo = 0;
-  bool header = false;
-  auto bad = [&](const std::string &what) {
-    err = path + ":" + std::to_string(lineNo) + ": " + what + ", got '" + line + "'";
-    return false;
-  };
-  auto num = [](std::istringstream &ls, double &x) { return timingTreeNumber(ls, x); };
-  auto index = [](std::istringstream &ls, int &v) { return timingTreeIndex(ls, v); };
-  while (std::getline(in, line)) {
-    ++lineNo;
-    if (line.empty() || line[0] == '#') {
-      continue;
-    }
-    std::istringstream ls(line);
-    std::string extra;
-    if (!header) {
-      std::string w;
-      if (!(ls >> w) || w != "tree" || !num(ls, tt.um) || !num(ls, tt.kp) || (ls >> extra) || !(tt.um > 0) ||
-          tt.kp < 0) {
-        return bad("expected the header 'tree <GCell width in um, > 0> <kp >= 0>'");
-      }
-      header = true;
-      continue;
-    }
-    long long idx = -1;
-    TimingTree::Entry e;
-    double m = -1;
-    if (!(ls >> idx) || idx < 0 || static_cast<size_t>(idx) >= nNets || !num(ls, e.knet) || !(e.knet > 0) ||
-        !num(ls, e.rdrv) || e.rdrv < 0 || !num(ls, m) || m < 1 || m != std::floor(m) || m > 1e6) {
-      return bad("expected '<net index 0.." + std::to_string(nNets - 1) +
-                 "> <knet > 0> <R_drv >= 0> <sinks >= 1>' and the sinks");
-    }
-    if (tt.of[static_cast<size_t>(idx)] >= 0) {
-      return bad("net " + std::to_string(idx) + " listed twice");
-    }
-    e.s0 = static_cast<uint32_t>(tt.sinks.size());
-    double critSum = 0;
-    for (long long k = 0; k < static_cast<long long>(m); ++k) {
-      TimingTree::Sink sk{};
-      if (!index(ls, sk.pin) || sk.pin < 1 || !num(ls, sk.cap) || !num(ls, sk.crit) || sk.cap < 0 || sk.crit < 0) {
-        return bad("sink " + std::to_string(k + 1) + " of " + std::to_string(static_cast<long long>(m)) +
-                   ": expected '<pin >= 1> <cap >= 0> <crit >= 0>'");
-      }
-      if (pinCount && static_cast<size_t>(sk.pin) >= (*pinCount)[static_cast<size_t>(idx)]) {
-        return bad("sink pin " + std::to_string(sk.pin) + " of net " + std::to_string(idx) + ", which has " +
-                   std::to_string((*pinCount)[static_cast<size_t>(idx)]) + " pins");
-      }
-      critSum += sk.crit;
-      tt.sinks.push_back(sk);
-    }
-    if (ls >> extra) {
-      return bad("text after the last sink");
-    }
-    if (std::fabs(critSum - 1.0) > 1e-3) {
-      return bad("the sinks' crit sums to " + std::to_string(critSum) + ", not 1");
-    }
-    e.s1 = static_cast<uint32_t>(tt.sinks.size());
-    tt.of[static_cast<size_t>(idx)] = static_cast<int32_t>(tt.entries.size());
-    tt.entries.push_back(e);
-  }
-  if (!header) {
-    lineNo = 0;
-    line = "";
-    return bad("no 'tree <um> <kp>' header");
-  }
-  return true;
-}
+#include "pd39_timing_tree_file.h"
 
 // Part 227: the rows of a layer-assignment tree's edges for the net being placed (set by TreeRowsScope around
 // layerAssignDP; nullptr: the net's row, tLayerBias, as before). Indexed by the edge: rows[e * L + l], rmax[e].

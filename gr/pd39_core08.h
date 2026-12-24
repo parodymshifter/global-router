@@ -187,6 +187,25 @@ struct RunReport {
   int slowOverRound = -1;     ///< Part 186: the first slow round PD39ROUTE_SLOW_OVER priced (-1: none)
 };
 
+/// The cleanup of one net: reroutes it on the fast tier and puts it back when its edges end with more overflow.
+inline void cleanupNet(const RoutingGrid &g, Prices &prices, Usage &usage, const LayerPlan &lp, double epsilon, double threshold, RoutedNet &rn) {
+  const std::vector<ChargeRecord> oldCharges = rn.charges;
+  const std::vector<Seg> oldSegs = rn.segs;
+  const long long localBefore = overflowOverUnion(g, usage, oldCharges, oldCharges);
+  routeNetFast(g, prices, usage, lp, epsilon, threshold, rn);
+  if (overflowOverUnion(g, usage, oldCharges, rn.charges) <= localBefore) {
+    return;
+  }
+  for (const ChargeRecord &ch : rn.charges) {
+    undoCharge(g, usage, ch);
+  }
+  rn.charges = oldCharges;
+  rn.segs = oldSegs;
+  for (const ChargeRecord &ch : rn.charges) {
+    addCharge2D(g, usage, ch);
+  }
+}
+
 // nproute's post-convergence cleanup pass, unmodified: one supervised sweep
 // per net under a far more relaxed threshold than normal routing uses,
 // reverting on the spot (checked locally via overflowOverUnion, not by
@@ -200,10 +219,7 @@ inline void relaxedCleanup(const RoutingGrid &g, Prices &prices, Usage &usage, c
     const char *t = settings::get("VROUTE_CLEANUP_THRESHOLD");
     return t ? settings::realValue("VROUTE_CLEANUP_THRESHOLD", t) : 0.5;
   }();
-  int passes = [] {
-    const char *p = settings::get("VROUTE_CLEANUP_PASSES");
-    return p ? settings::intValue("VROUTE_CLEANUP_PASSES", p) : 30;
-  }();
+  const int passes = settings::intOr("VROUTE_CLEANUP_PASSES", 30);
   bool trace = settings::get("VROUTE_TRACE") != nullptr;
   long long before = rep.bestOverflow;
 
@@ -212,23 +228,7 @@ inline void relaxedCleanup(const RoutingGrid &g, Prices &prices, Usage &usage, c
       if (rn.giant) {
         continue;
       }
-      std::vector<ChargeRecord> oldCharges = rn.charges;
-      std::vector<Seg> oldSegs = rn.segs;
-      long long localBefore = overflowOverUnion(g, usage, oldCharges, oldCharges);
-
-      routeNetFast(g, prices, usage, lp, epsilon, relaxedThreshold, rn);
-
-      long long localAfter = overflowOverUnion(g, usage, oldCharges, rn.charges);
-      if (localAfter > localBefore) {
-        for (const ChargeRecord &c : rn.charges) {
-          undoCharge(g, usage, c);
-        }
-        rn.charges = oldCharges;
-        rn.segs = oldSegs;
-        for (const ChargeRecord &c : rn.charges) {
-          addCharge2D(g, usage, c);
-        }
-      }
+      cleanupNet(g, prices, usage, lp, epsilon, relaxedThreshold, rn);
     }
   }
 
@@ -374,6 +374,17 @@ struct StageRow {
   double objective = std::numeric_limits<double>::quiet_NaN(); ///< the objective after it (NaN: not measured)
   std::string work; ///< a note on the work it did
 };
+/// Adds the segments' lengths: tiles of wire and layers crossed by vias.
+inline void addLengths(const std::vector<Seg> &segs, long long &wire, long long &vias) {
+  for (const Seg &sg : segs) {
+    if (sg.l1 != sg.l2) {
+      vias += std::abs(sg.l2 - sg.l1);
+    } else {
+      wire += std::abs(sg.x2 - sg.x1) + std::abs(sg.y2 - sg.y1);
+    }
+  }
+}
+
 /// The stage log: one row per stage, printed as a table at the end.
 struct StageLog {
   bool on = false; ///< whether the log is on
@@ -407,18 +418,27 @@ struct StageLog {
       r.wire = 0;
       r.vias = 0;
       for (const RoutedNet &rn : *nets) {
-        for (const Seg &sg : rn.segs) {
-          if (sg.l1 != sg.l2) {
-            r.vias += std::abs(sg.l2 - sg.l1);
-          } else {
-            r.wire += std::abs(sg.x2 - sg.x1) + std::abs(sg.y2 - sg.y1);
-          }
-        }
+        addLengths(rn.segs, r.wire, r.vias);
       }
     }
     rows.push_back(r);
     last = std::chrono::steady_clock::now();
     grprof::stageBegin(); // Part 126: the next stage's interval
+  }
+  /// A value as fixed text, without decimals.
+  static std::string fixedText(double v) {
+    char buf[512];
+    std::snprintf(buf, sizeof buf, "%.0f", v);
+    return buf;
+  }
+  /// The change from the previous objective to this one as text, absolute and in percent; "-" when either is missing.
+  static std::string changeText(double prev, double now) {
+    if (std::isnan(prev) || std::isnan(now)) {
+      return "-";
+    }
+    char buf[512];
+    std::snprintf(buf, sizeof buf, "%+.0f (%+.3f%%)", now - prev, prev != 0 ? 100.0 * (now - prev) / prev : 0.0);
+    return buf;
   }
   /// Prints the table.
   void print(std::ostream &out) const {
@@ -437,17 +457,8 @@ struct StageLog {
       std::string ov = r.overflow2D >= 0 ? std::to_string(r.overflow2D) : "-";
       std::string wi = r.wire >= 0 ? std::to_string(r.wire) : "-";
       std::string vi = r.vias >= 0 ? std::to_string(r.vias) : "-";
-      std::string ob = "-", ch = "-";
-      if (!std::isnan(r.objective)) {
-        std::snprintf(buf, sizeof buf, "%.0f", r.objective);
-        ob = buf;
-        if (!std::isnan(prev)) {
-          std::snprintf(buf, sizeof buf, "%+.0f (%+.3f%%)", r.objective - prev,
-                        prev != 0 ? 100.0 * (r.objective - prev) / prev : 0.0);
-          ch = buf;
-        }
-        prev = r.objective;
-      }
+      const std::string ob = std::isnan(r.objective) ? "-" : fixedText(r.objective), ch = changeText(prev, r.objective);
+      prev = std::isnan(r.objective) ? prev : r.objective;
       std::snprintf(buf, sizeof buf, "stage report: %s | %.1f | %.1f%% | %lld | %s | %s | %s | %s | %s | %s\n",
                     r.name.c_str(), r.secs, total > 0 ? 100.0 * r.secs / total : 0.0, r.footprintMB, ov.c_str(),
                     wi.c_str(), vi.c_str(), ob.c_str(), ch.c_str(), r.work.c_str());
@@ -653,30 +664,7 @@ template <class T0, class T1> void reclaimDetoursPart3(T0 &nets, T1 &mst) {
 // reclaimDetours, part 4: the next statements of the test
 template <class T0, class T1, class T2, class T3> void reclaimDetoursPart4(T0 &rs, T1 &g, T2 &usage, T3 &nearOverflow) {
   if (rs.avoid >= 0) {
-    nearOverflow.assign(static_cast<size_t>(g.nx) * g.ny, 0);
-    auto markAround = [&](int x0, int y0, int x1, int y1) {
-      for (int y = std::max(0, y0 - rs.avoid); y <= std::min(g.ny - 1, y1 + rs.avoid); ++y) {
-        for (int x = std::max(0, x0 - rs.avoid); x <= std::min(g.nx - 1, x1 + rs.avoid); ++x) {
-          nearOverflow[static_cast<size_t>(y) * g.nx + x] = 1;
-        }
-      }
-    };
-    for (int y = 0; y < g.ny; ++y) {
-      for (int x = 0; x + 1 < g.nx; ++x) {
-        size_t i = g.hIndex(x, y, 0);
-        if (usage.h[i] > usage.capH[i]) {
-          markAround(x, y, x + 1, y);
-        }
-      }
-    }
-    for (int y = 0; y + 1 < g.ny; ++y) {
-      for (int x = 0; x < g.nx; ++x) {
-        size_t i = g.vIndex(x, y, 0);
-        if (usage.v[i] > usage.capV[i]) {
-          markAround(x, y, x, y + 1);
-        }
-      }
-    }
+    nearOverflow = tilesNearOverflow(g, usage, rs.avoid);
   }
 }
 

@@ -110,6 +110,19 @@ struct SearchHeap {
     }
     place(i, e);
   }
+  /// The best (least) of the up to four children from c on, in a heap of n.
+  size_t bestChild(size_t c, size_t n) const {
+    if (c + 4 <= n) {
+      const size_t b01 = less(at(c + 1), at(c)) ? c + 1 : c;
+      const size_t b23 = less(at(c + 3), at(c + 2)) ? c + 3 : c + 2;
+      return less(at(b23), at(b01)) ? b23 : b01;
+    }
+    size_t best = c;
+    for (size_t k = c + 1; k < n; ++k) {
+      best = less(at(k), at(best)) ? k : best;
+    }
+    return best;
+  }
   /// Pops the top item.
   void pop() {
     if (!at(0).ghost) {
@@ -126,17 +139,7 @@ struct SearchHeap {
       if (c >= n) {
         break;
       }
-      size_t best;
-      if (c + 4 <= n) {
-        const size_t b01 = less(at(c + 1), at(c)) ? c + 1 : c;
-        const size_t b23 = less(at(c + 3), at(c + 2)) ? c + 3 : c + 2;
-        best = less(at(b23), at(b01)) ? b23 : b01;
-      } else {
-        best = c;
-        for (size_t k = c + 1; k < n; ++k) {
-          best = less(at(k), at(best)) ? k : best;
-        }
-      }
+      const size_t best = bestChild(c, n);
       if (!less(at(best), last)) {
         break;
       }
@@ -462,6 +465,14 @@ inline void wallBuild(WallBound &wb, const RoutingGrid &g, const Prices &pr) {
   ++wb.builds;
 }
 
+/// Lowers a block's least cost m to v, when v is less.
+inline void lowerBlock(WallBound &wb, double &m, double v) {
+  if (v < m) {
+    m = v;
+    ++wb.lowered;
+  }
+}
+
 // Lowers the blocks holding `charges`' edges to those edges' cost with the charges' own usage removed (what they
 // will cost once the net is ripped up). `usage` is the live usage the prices read; restored before returning.
 inline void wallLower(WallBound &wb, const RoutingGrid &g, const Prices &pr, Usage &usage,
@@ -473,21 +484,13 @@ inline void wallLower(WallBound &wb, const RoutingGrid &g, const Prices &pr, Usa
         usage.h[e] -= c.amount;
         const double v = wireCostH(pr, e, wb.amount);
         usage.h[e] += c.amount;
-        double &m = wb.minH[static_cast<size_t>(t) * wb.nby + c.cross / wb.B];
-        if (v < m) {
-          m = v;
-          ++wb.lowered;
-        }
+        lowerBlock(wb, wb.minH[static_cast<size_t>(t) * wb.nby + c.cross / wb.B], v);
       } else {
         const size_t e = g.vIndex(c.cross, t, 0);
         usage.v[e] -= c.amount;
         const double v = wireCostV(pr, e, wb.amount);
         usage.v[e] += c.amount;
-        double &m = wb.minV[static_cast<size_t>(t) * wb.nbx + c.cross / wb.B];
-        if (v < m) {
-          m = v;
-          ++wb.lowered;
-        }
+        lowerBlock(wb, wb.minV[static_cast<size_t>(t) * wb.nbx + c.cross / wb.B], v);
       }
     }
   }

@@ -360,6 +360,19 @@ struct RegionReport {
   double evMeanMargin = 0;                               ///< Part 138: members' mean margin at the end
 };
 
+/// The tiles within `margin` tiles of an overflowed edge's ends, marked 1 (near overflow).
+inline std::vector<char> tilesNearOverflow(const RoutingGrid &g, const Usage &u, int margin) {
+  std::vector<char> tiles(static_cast<size_t>(g.nx) * g.ny, 0);
+  forEachOverflowedEdge2D(g, u, [&](int x0, int y0, int x1, int y1) {
+    for (int y = std::max(0, y0 - margin); y <= std::min(g.ny - 1, y1 + margin); ++y) {
+      for (int x = std::max(0, x0 - margin); x <= std::min(g.nx - 1, x1 + margin); ++x) {
+        tiles[static_cast<size_t>(y) * g.nx + x] = 1;
+      }
+    }
+  });
+  return tiles;
+}
+
 // pd22route: the virtual-capacity zone. Every 2D edge with an end tile
 // within `radius` tiles (x and y) of a tile of an edge overflowed in `u`
 // gets reduction `reduction`; every other edge 0. Returns the number of
@@ -371,18 +384,7 @@ inline long long virtualCapZone(const RoutingGrid &g, const Usage &u, int reduct
   if (reduction <= 0) {
     return 0;
   }
-  std::vector<char> hot(static_cast<size_t>(g.nx) * g.ny, 0);
-  auto mark = [&](int x, int y) {
-    for (int yy = std::max(0, y - radius); yy <= std::min(g.ny - 1, y + radius); ++yy) {
-      for (int xx = std::max(0, x - radius); xx <= std::min(g.nx - 1, x + radius); ++xx) {
-        hot[static_cast<size_t>(yy) * g.nx + xx] = 1;
-      }
-    }
-  };
-  forEachOverflowedEdge2D(g, u, [&](int x, int y, int x2, int y2) {
-    mark(x, y);
-    mark(x2, y2);
-  });
+  const std::vector<char> hot = tilesNearOverflow(g, u, radius);
   auto isHot = [&](int x, int y) { return hot[static_cast<size_t>(y) * g.nx + x] != 0; };
   long long n = 0;
   for (int y = 0; y < g.ny; ++y) {

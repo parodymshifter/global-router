@@ -5,83 +5,99 @@
 
 #pragma once
 
+/// A list schedule of a dependency graph, simulated on measured task times.
+struct DagSimulation {
+  using Ev = std::pair<double, uint32_t>; ///< an event (ev): a task's finish time and its position
+  const CommutingDagPlan &plan;           ///< the graph's plan
+  std::priority_queue<uint32_t, std::vector<uint32_t>, DagReadyOrder> ready; ///< the positions ready to run
+  std::vector<uint32_t> waiting = {plan.indeg.begin(), plan.indeg.end()};    ///< per position: the predecessors it is waiting for
+  std::priority_queue<Ev, std::vector<Ev>, std::greater<Ev>> running = {};   ///< the running tasks, the first to finish on top
+
+  /// Makes ready every position that waits for nothing at the start.
+  void readyFirst() {
+    for (size_t k = 0; k < plan.n; ++k) {
+      if (waiting[k] == 0) {
+        ready.push(static_cast<uint32_t>(k));
+      }
+    }
+  }
+  /// Releases the successors of a finished position.
+  void release(uint32_t k) {
+    for (uint32_t e = plan.succStart[k]; e < plan.succStart[k + 1]; ++e) {
+      if (--waiting[plan.succ[e]] == 0) {
+        ready.push(plan.succ[e]);
+      }
+    }
+  }
+};
+
 // pd39route (Part 132), PD37ROUTE_BATCH_TRACE only: list scheduling replayed
 // on measured task times -- `threads` workers, each idle one taking the best
 // ready position under `order` -- so schedules can be compared free of the
 // machine's other load. Returns the simulated finish time.
 inline double simulateDagSchedule(const CommutingDagPlan &plan, const std::vector<float> &taskTime, int threads,
                            const DagReadyOrder &order, std::vector<double> *busyTime = nullptr) {
-  const size_t n = plan.n;
-  std::vector<uint32_t> waiting(plan.indeg.begin(), plan.indeg.end());
-  std::priority_queue<uint32_t, std::vector<uint32_t>, DagReadyOrder> ready(order);
-  for (size_t k = 0; k < n; ++k) {
-    if (waiting[k] == 0) {
-      ready.push(static_cast<uint32_t>(k));
-    }
-  }
-  using Ev = std::pair<double, uint32_t>; // (finish time, position)
-  std::priority_queue<Ev, std::vector<Ev>, std::greater<Ev>> running;
+  DagSimulation sim{plan, std::priority_queue<uint32_t, std::vector<uint32_t>, DagReadyOrder>(order)};
+  sim.readyFirst();
   double now = 0;
   int idle = std::max(1, threads);
-  size_t done = 0;
-  while (done < n) {
-    while (idle > 0 && !ready.empty()) {
-      uint32_t k = ready.top();
-      ready.pop();
-      running.push({now + taskTime[k], k});
+  for (size_t done = 0; done < plan.n; ++done) {
+    while (idle > 0 && !sim.ready.empty()) {
+      const uint32_t k = sim.ready.top();
+      sim.ready.pop();
+      sim.running.push({now + taskTime[k], k});
       --idle;
     }
-    if (running.empty()) {
+    if (sim.running.empty()) {
       break; // unreachable for a valid graph
     }
-    Ev ev = running.top();
-    running.pop();
+    const DagSimulation::Ev ev = sim.running.top();
+    sim.running.pop();
     if (busyTime) { // time spent with each number of busy workers
       busyTime->resize(static_cast<size_t>(std::max(1, threads)) + 1, 0.0);
-      (*busyTime)[running.size() + 1] += ev.first - now;
+      (*busyTime)[sim.running.size() + 1] += ev.first - now;
     }
     now = ev.first;
     ++idle;
-    ++done;
-    for (uint32_t e = plan.succStart[ev.second]; e < plan.succStart[ev.second + 1]; ++e) {
-      if (--waiting[plan.succ[e]] == 0) {
-        ready.push(plan.succ[e]);
-      }
-    }
+    sim.release(ev.second);
   }
   return now;
 }
 
-inline CommutingDagPlan buildCommutingDag(size_t n, size_t nCells, const CellsOfFn &cellsOf) {
-  const auto tBuild0 = std::chrono::steady_clock::now(); // pd38route: PD37ROUTE_BATCH_TRACE timing
-  std::vector<int64_t> last(nCells, -1);
-  std::vector<uint32_t> predStart(n + 1, 0);
-  std::vector<uint32_t> pred;
-  std::vector<uint32_t> mine, cellsK;
-  for (size_t k = 0; k < n; ++k) {
-    mine.clear();
-    cellsK.clear();
-    cellsOf(k, cellsK);
-    for (uint32_t c : cellsK) {
-      int64_t &l = last[c];
-      if (l >= 0 && static_cast<size_t>(l) != k) {
-        mine.push_back(static_cast<uint32_t>(l));
+/// A dependency graph's predecessors in compressed form: position k's are pred[start[k]] to pred[start[k + 1]].
+struct DagPredecessors {
+  std::vector<uint32_t> start; ///< per position: the start of its predecessors
+  std::vector<uint32_t> pred;  ///< the predecessors (pred), each position's sorted
+
+  /// Finds them: for every cell a position uses, the last position before it that used the cell.
+  DagPredecessors(size_t n, size_t nCells, const CellsOfFn &cellsOf) : start(n + 1, 0) {
+    std::vector<int64_t> last(nCells, -1);
+    std::vector<uint32_t> mine, cellsK;
+    for (size_t k = 0; k < n; ++k) {
+      mine.clear();
+      cellsK.clear();
+      cellsOf(k, cellsK);
+      for (uint32_t c : cellsK) {
+        int64_t &l = last[c];
+        if (l >= 0 && static_cast<size_t>(l) != k) {
+          mine.push_back(static_cast<uint32_t>(l));
+        }
+        l = static_cast<int64_t>(k);
       }
-      l = static_cast<int64_t>(k);
+      std::sort(mine.begin(), mine.end());
+      mine.erase(std::unique(mine.begin(), mine.end()), mine.end());
+      pred.insert(pred.end(), mine.begin(), mine.end());
+      start[k + 1] = static_cast<uint32_t>(pred.size());
     }
-    std::sort(mine.begin(), mine.end());
-    mine.erase(std::unique(mine.begin(), mine.end()), mine.end());
-    pred.insert(pred.end(), mine.begin(), mine.end());
-    predStart[k + 1] = static_cast<uint32_t>(pred.size());
   }
-  std::vector<int64_t>().swap(last);
-  // PD37ROUTE_BATCH_TRACE=1: the longest dependency chain (positions) --
-  // the speedup's ceiling is n / chain at equal work. Diagnostics only.
-  if (settings::get("PD37ROUTE_BATCH_TRACE")) {
+  /// PD37ROUTE_BATCH_TRACE=1: reports the longest dependency chain (positions) --
+  /// the speedup's ceiling is n / chain at equal work. Diagnostics only.
+  void reportChain() const {
+    const size_t n = start.size() - 1;
     std::vector<uint32_t> depth(n, 1);
     uint32_t longest = n ? 1 : 0;
     for (size_t k = 0; k < n; ++k) {
-      for (uint32_t e = predStart[k]; e < predStart[k + 1]; ++e) {
+      for (uint32_t e = start[k]; e < start[k + 1]; ++e) {
         depth[k] = std::max(depth[k], depth[pred[e]] + 1);
       }
       longest = std::max(longest, depth[k]);
@@ -89,32 +105,42 @@ inline CommutingDagPlan buildCommutingDag(size_t n, size_t nCells, const CellsOf
     std::cerr << "dependency graph: " << n << " positions, " << pred.size() << " edges, longest chain " << longest
               << " (n / chain " << (longest ? static_cast<double>(n) / longest : 0.0) << ")\n";
   }
-  // successors (CSR) and remaining-dependency counts
-  std::vector<uint32_t> succStart(n + 1, 0), succ(pred.size());
-  for (uint32_t p : pred) {
-    ++succStart[p + 1];
+};
+
+/// Turns the predecessors round: fills the plan's successors (compressed) from them.
+inline void fillDagSuccessors(const DagPredecessors &p, CommutingDagPlan &plan) {
+  plan.succStart.assign(plan.n + 1, 0);
+  plan.succ.resize(p.pred.size());
+  for (uint32_t q : p.pred) {
+    ++plan.succStart[q + 1];
   }
-  for (size_t k = 0; k < n; ++k) {
-    succStart[k + 1] += succStart[k];
+  for (size_t k = 0; k < plan.n; ++k) {
+    plan.succStart[k + 1] += plan.succStart[k];
   }
-  {
-    std::vector<uint32_t> fill(succStart.begin(), succStart.end() - 1);
-    for (size_t k = 0; k < n; ++k) {
-      for (uint32_t e = predStart[k]; e < predStart[k + 1]; ++e) {
-        succ[fill[pred[e]]++] = static_cast<uint32_t>(k);
-      }
+  std::vector<uint32_t> fill(plan.succStart.begin(), plan.succStart.end() - 1);
+  for (size_t k = 0; k < plan.n; ++k) {
+    for (uint32_t e = p.start[k]; e < p.start[k + 1]; ++e) {
+      plan.succ[fill[p.pred[e]]++] = static_cast<uint32_t>(k);
     }
+  }
+}
+
+inline CommutingDagPlan buildCommutingDag(size_t n, size_t nCells, const CellsOfFn &cellsOf) {
+  const auto tBuild0 = std::chrono::steady_clock::now(); // pd38route: PD37ROUTE_BATCH_TRACE timing
+  const DagPredecessors p(n, nCells, cellsOf);
+  const bool trace = settings::get("PD37ROUTE_BATCH_TRACE") != nullptr;
+  if (trace) {
+    p.reportChain();
   }
   CommutingDagPlan plan;
   plan.n = n;
-  plan.edges = pred.size();
-  plan.indeg.resize(n);
+  plan.edges = p.pred.size();
+  plan.indeg.resize(n); // the remaining-dependency counts
   for (size_t k = 0; k < n; ++k) {
-    plan.indeg[k] = predStart[k + 1] - predStart[k];
+    plan.indeg[k] = p.start[k + 1] - p.start[k];
   }
-  plan.succStart = std::move(succStart);
-  plan.succ = std::move(succ);
-  if (settings::get("PD37ROUTE_BATCH_TRACE")) {
+  fillDagSuccessors(p, plan);
+  if (trace) {
     std::cerr << "dependency graph: build "
               << std::chrono::duration<double>(std::chrono::steady_clock::now() - tBuild0).count() << " s\n";
   }
@@ -132,6 +158,18 @@ inline CommutingDagPlan buildCommutingDag(size_t n, size_t nCells, const CellsOf
 struct PatternCellBox {
   int cx0, cy0, cx1, cy1; ///< its corners in cells, both included: (cx0, cy0) and (cx1, cy1)
 };
+/// Whether box b is free in the occupied cells occ of a batch, cw cells to a row.
+inline bool boxFree(const std::vector<char> &occ, const PatternCellBox &b, int cw) {
+  for (int cy = b.cy0; cy <= b.cy1; ++cy) {
+    for (int cx = b.cx0; cx <= b.cx1; ++cx) {
+      if (occ[static_cast<size_t>(cy) * cw + cx]) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 inline std::vector<std::vector<int>> patternColorFirstFit(const std::vector<PatternCellBox> &bx, int cw, int ch) {
   std::vector<std::vector<int>> batches;
   std::vector<std::vector<char>> occ;
@@ -139,13 +177,7 @@ inline std::vector<std::vector<int>> patternColorFirstFit(const std::vector<Patt
     const PatternCellBox &b = bx[j];
     size_t chosen = batches.size();
     for (size_t bi = 0; bi < batches.size() && chosen == batches.size(); ++bi) {
-      bool free = true;
-      for (int cy = b.cy0; cy <= b.cy1 && free; ++cy) {
-        for (int cx = b.cx0; cx <= b.cx1 && free; ++cx) {
-          free = !occ[bi][static_cast<size_t>(cy) * cw + cx];
-        }
-      }
-      if (free) {
+      if (boxFree(occ[bi], b, cw)) {
         chosen = bi;
       }
     }
@@ -312,10 +344,10 @@ struct FrameDumper {
         if (layer[gi] >= 0) {
           ls[o] += layer[gi];
           ++lc[o];
-          if (!first && prevLayer[gi] >= 0) {
-            sh[o] += std::fabs(layer[gi] - prevLayer[gi]);
-            ++sc[o];
-          }
+        }
+        if (layer[gi] >= 0 && !first && prevLayer[gi] >= 0) {
+          sh[o] += std::fabs(layer[gi] - prevLayer[gi]);
+          ++sc[o];
         }
         prevLayer[gi] = layer[gi];
       }

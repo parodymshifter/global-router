@@ -23,6 +23,25 @@ struct SteinerResult {
   std::vector<std::pair<int, int>> edges; ///< the tree's edges, as pairs of indices into pts
 };
 
+/// Finds the Steiner point s, the median of a node and its two neighbours; false when joining all three there is no shorter.
+inline bool shorterThroughMedian(const Point &p, const Point &a, const Point &b, Point &s) {
+  s = Point{median3(p.x, a.x, b.x), median3(p.y, a.y, b.y)};
+  if (s.x == p.x && s.y == p.y) {
+    return false; // the median coincides with the node itself -- nothing to gain
+  }
+  return manhattan(p, s) + manhattan(a, s) + manhattan(b, s) < manhattan(p, a) + manhattan(p, b);
+}
+
+/// Per node of a tree: its neighbours, each with the edge's index (the adjacency).
+inline std::vector<std::vector<std::pair<int, int>>> adjacencyOf(size_t n, const std::vector<std::pair<int, int>> &tree) {
+  std::vector<std::vector<std::pair<int, int>>> adj(n);
+  for (size_t e = 0; e < tree.size(); ++e) {
+    adj[tree[e].first].push_back({tree[e].second, static_cast<int>(e)});
+    adj[tree[e].second].push_back({tree[e].first, static_cast<int>(e)});
+  }
+  return adj;
+}
+
 // For every degree-2 node i (tree-neighbors a, b): compute the median
 // Steiner point S. If S is a genuinely new point and connecting all
 // three of {i, a, b} through S has strictly less total Manhattan span
@@ -38,54 +57,30 @@ inline SteinerResult steinerizeTree(const std::vector<Point> &pts,
                               const std::vector<std::pair<int, int>> &mst) {
   SteinerResult result;
   result.pts = pts;
-  size_t n = pts.size();
-
-  std::vector<std::vector<std::pair<int, int>>> adj(n); // node -> (neighbor, edge index)
-  for (size_t e = 0; e < mst.size(); ++e) {
-    int a = mst[e].first, b = mst[e].second;
-    adj[a].push_back({b, static_cast<int>(e)});
-    adj[b].push_back({a, static_cast<int>(e)});
-  }
-
+  const auto adj = adjacencyOf(pts.size(), mst);
   std::vector<bool> edgeConsumed(mst.size(), false);
-  std::vector<std::pair<int, int>> outEdges;
-
-  for (size_t i = 0; i < n; ++i) {
+  for (size_t i = 0; i < pts.size(); ++i) {
     if (adj[i].size() != 2) {
       continue; // only degree-2 nodes qualify -- see the function's own header
     }
-    int e0 = adj[i][0].second, e1 = adj[i][1].second;
-    if (edgeConsumed[e0] || edgeConsumed[e1]) {
-      continue; // an earlier node's transformation already claimed one of these edges
+    const auto [a, e0] = adj[i][0];
+    const auto [b, e1] = adj[i][1];
+    Point s;
+    if (edgeConsumed[e0] || edgeConsumed[e1] || !shorterThroughMedian(pts[i], pts[a], pts[b], s)) {
+      continue; // an earlier node claimed one of these edges, or not strictly better: leave the plain MST edges alone
     }
-    int a = adj[i][0].first, b = adj[i][1].first;
-    Point pi = pts[i], pa = pts[a], pb = pts[b];
-    Point s{median3(pi.x, pa.x, pb.x), median3(pi.y, pa.y, pb.y)};
-    if (s.x == pi.x && s.y == pi.y) {
-      continue; // the median coincides with the node itself -- nothing to gain
-    }
-    int before = manhattan(pi, pa) + manhattan(pi, pb);
-    int after = manhattan(pi, s) + manhattan(pa, s) + manhattan(pb, s);
-    if (after >= before) {
-      continue; // not strictly better -- leave the plain MST edges alone
-    }
-
-    edgeConsumed[e0] = true;
-    edgeConsumed[e1] = true;
-    int sIdx = static_cast<int>(result.pts.size());
+    edgeConsumed[e0] = edgeConsumed[e1] = true;
+    const int sIdx = static_cast<int>(result.pts.size());
     result.pts.push_back(s);
-    outEdges.push_back({static_cast<int>(i), sIdx});
-    outEdges.push_back({a, sIdx});
-    outEdges.push_back({b, sIdx});
+    for (const int v : {static_cast<int>(i), a, b}) {
+      result.edges.push_back({v, sIdx});
+    }
   }
-
   for (size_t e = 0; e < mst.size(); ++e) {
     if (!edgeConsumed[e]) {
-      outEdges.push_back(mst[e]);
+      result.edges.push_back(mst[e]);
     }
   }
-
-  result.edges = std::move(outEdges);
   return result;
 }
 
@@ -193,26 +188,51 @@ void solveSteinerSets(SteinerTables t, const std::vector<Point> &pts, const std:
   }
 }
 
-// exactSteinerTree, part 3: the next statements of the test
-template <class T0, class T1, class T2, class T3> void exactSteinerTreePart3(T0 &V, T1 &dp, T2 &fullMask, T3 &bestV) {
-  for (int v = 1; v < V; ++v) {
-    if (dp[fullMask][v] < dp[fullMask][bestV]) {
-      bestV = v;
+/// Rebuilds the cheapest tree from the program's tables; a vertex becomes a point of the result when an edge first needs it.
+struct SteinerRebuild {
+  const std::vector<Point> &pts;   ///< the terminals (points)
+  const std::vector<Point> &verts; ///< the meeting vertices
+  const SteinerTables &t;          ///< the tables (t)
+  SteinerResult result = {};       ///< the result
+
+  /// The index of point p in the result, where it is added when new.
+  int pointIndexOf(const Point &p) {
+    for (size_t i = 0; i < result.pts.size(); ++i) {
+      if (result.pts[i].x == p.x && result.pts[i].y == p.y) {
+        return static_cast<int>(i);
+      }
+    }
+    result.pts.push_back(p);
+    return static_cast<int>(result.pts.size()) - 1;
+  }
+  /// Joins two points, unless they are one.
+  void join(int from, int to) {
+    if (from != to) {
+      result.edges.push_back({from, to});
     }
   }
-}
-
-// exactSteinerTree, part 4: the next statements of the test
-template <class T0, class T1> void exactSteinerTreePart4(T0 &pts, T1 &result) {
-  result.pts = pts;
-}
-
-// exactSteinerTree, part 5: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4> void exactSteinerTreePart5(T0 &fullMask, T1 &bestV, T2 &result, T3 &edges, T4 &build) {
-  build(fullMask, bestV);
-
-  result.edges = std::move(edges);
-}
+  /// Builds the tree that joins mask's terminals at vertex v.
+  void build(int mask, int v) {
+    if (const int u = t.relayFrom[mask][v]; u >= 0) {
+      const int vi = pointIndexOf(verts[v]);
+      join(pointIndexOf(verts[u]), vi);
+      build(mask, u);
+      return;
+    }
+    if ((mask & (mask - 1)) == 0) {
+      int i = 0;
+      while (!((mask >> i) & 1)) {
+        ++i;
+      }
+      const int ti = pointIndexOf(pts[i]);
+      join(ti, pointIndexOf(verts[v]));
+      return;
+    }
+    const int part = t.parentSub[mask][v];
+    build(part, v);
+    build(mask ^ part, v);
+  }
+};
 
 inline SteinerResult exactSteinerTree(const std::vector<Point> &pts) {
   int k = static_cast<int>(pts.size());
@@ -227,51 +247,14 @@ inline SteinerResult exactSteinerTree(const std::vector<Point> &pts) {
   std::vector<std::vector<long long>> dp(numMasks, std::vector<long long>(V, kInf));
   std::vector<std::vector<int>> parentSub(numMasks, std::vector<int>(V, -1));
   std::vector<std::vector<int>> relayFrom(numMasks, std::vector<int>(V, -1));
-  solveSteinerSets(SteinerTables{dp, parentSub, relayFrom}, pts, verts, dist, kInf);
-  int fullMask = numMasks - 1;
-  int bestV = 0;
-  exactSteinerTreePart3(V, dp, fullMask, bestV);
-  SteinerResult result;
-  exactSteinerTreePart4(pts, result);
-  std::vector<std::pair<int, int>> edges;
-  auto pointIndexOf = [&](const Point &p) -> int {
-    for (size_t i = 0; i < result.pts.size(); ++i) {
-      if (result.pts[i].x == p.x && result.pts[i].y == p.y) {
-        return static_cast<int>(i);
-      }
-    }
-    result.pts.push_back(p);
-    return static_cast<int>(result.pts.size()) - 1;
-  };
-  std::function<void(int, int)> build = [&](int mask, int v) {
-    if (relayFrom[mask][v] >= 0) {
-      int u = relayFrom[mask][v];
-      int vi = pointIndexOf(verts[v]);
-      int ui = pointIndexOf(verts[u]);
-      if (vi != ui) {
-        edges.push_back({ui, vi});
-      }
-      build(mask, u);
-      return;
-    }
-    if ((mask & (mask - 1)) == 0) {
-      int i = 0;
-      while (!((mask >> i) & 1)) {
-        ++i;
-      }
-      int ti = pointIndexOf(pts[i]);
-      int vi = pointIndexOf(verts[v]);
-      if (ti != vi) {
-        edges.push_back({ti, vi});
-      }
-      return;
-    }
-    int sub = parentSub[mask][v];
-    build(sub, v);
-    build(mask ^ sub, v);
-  };
-  exactSteinerTreePart5(fullMask, bestV, result, edges, build);
-  return result;
+  const SteinerTables tables{dp, parentSub, relayFrom};
+  solveSteinerSets(tables, pts, verts, dist, kInf);
+  const std::vector<long long> &full = dp[numMasks - 1]; // every terminal joined
+  const int bestV = static_cast<int>(std::min_element(full.begin(), full.end()) - full.begin());
+  SteinerRebuild rebuild{pts, verts, tables};
+  rebuild.result.pts = pts;
+  rebuild.build(numMasks - 1, bestV);
+  return std::move(rebuild.result);
 }
 
 /// pd35route (memory, Part 113): 16-bit fields (were int). A route keeps a
@@ -505,6 +488,37 @@ inline void growBoxMarginIfStillOverflowed(const BoxGrowth &box, bool stillOverf
   }
 }
 
+/// Reads the box growth's mode, fixed, round or pernet; an unset one keeps the default.
+inline bool parseBoxMode(const char *mode, BoxMode &out, std::string &err) {
+  const std::string m(mode ? mode : "");
+  if (m == "fixed") {
+    out = BoxMode::Fixed;
+  } else if (m == "round") {
+    out = BoxMode::Round;
+  } else if (m == "pernet") {
+    out = BoxMode::PerNet;
+  } else if (mode) {
+    err = "NV11ROUTE_BOX_MODE must be fixed, round, or pernet (got '" + m + "')";
+    return false;
+  }
+  return true;
+}
+
+/// Reads one whole number of the box growth's settings; an unset one keeps v.
+inline bool parseBoxInt(const char *s, const char *name, int &v, std::string &err) {
+  if (!s) {
+    return true;
+  }
+  char *end = nullptr;
+  long x = std::strtol(s, &end, 10);
+  if (end == s || *end != '\0' || x < INT_MIN || x > INT_MAX) {
+    err = std::string(name) + " must be an integer (got '" + s + "')";
+    return false;
+  }
+  v = static_cast<int>(x);
+  return true;
+}
+
 // Parses NV11ROUTE_BOX_{MODE,INIT,GROW,CAP} (any may be null = default).
 // Returns false with a message in *err on invalid input rather than
 // silently clamping: an unintended margin quietly changes routing quality
@@ -514,34 +528,8 @@ inline void growBoxMarginIfStillOverflowed(const BoxGrowth &box, bool stillOverf
 inline bool parseBoxGrowth(const char *mode, const char *init, const char *grow, const char *cap,
                     BoxGrowth &out, std::string &err) {
   BoxGrowth b;
-  if (mode) {
-    std::string m(mode);
-    if (m == "fixed") {
-      b.mode = BoxMode::Fixed;
-    } else if (m == "round") {
-      b.mode = BoxMode::Round;
-    } else if (m == "pernet") {
-      b.mode = BoxMode::PerNet;
-    } else {
-      err = "NV11ROUTE_BOX_MODE must be fixed, round, or pernet (got '" + m + "')";
-      return false;
-    }
-  }
-  auto parseInt = [&](const char *s, const char *name, int &v) {
-    if (!s) {
-      return true;
-    }
-    char *end = nullptr;
-    long x = std::strtol(s, &end, 10);
-    if (end == s || *end != '\0' || x < INT_MIN || x > INT_MAX) {
-      err = std::string(name) + " must be an integer (got '" + s + "')";
-      return false;
-    }
-    v = static_cast<int>(x);
-    return true;
-  };
-  if (!parseInt(init, "NV11ROUTE_BOX_INIT", b.init) || !parseInt(grow, "NV11ROUTE_BOX_GROW", b.grow) ||
-      !parseInt(cap, "NV11ROUTE_BOX_CAP", b.cap)) {
+  if (!parseBoxMode(mode, b.mode, err) || !parseBoxInt(init, "NV11ROUTE_BOX_INIT", b.init, err) ||
+      !parseBoxInt(grow, "NV11ROUTE_BOX_GROW", b.grow, err) || !parseBoxInt(cap, "NV11ROUTE_BOX_CAP", b.cap, err)) {
     return false;
   }
   if (b.init < 1) {
@@ -690,6 +678,33 @@ inline void negotiateWire(const RoutingGrid &g, Prices &pr, const Usage &u, cons
   }
 }
 
+/// The cheapest of the candidate paths, the first of equals; best gets its price.
+template <class Candidates>
+size_t cheapestCandidate(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp, const Candidates &candidates, int width, Priced &best) {
+  size_t bestIdx = 0;
+  best = priceCandidate(g, prices, lp, candidates[0], width);
+  for (size_t i = 1; i < candidates.size(); ++i) {
+    Priced pr = priceCandidate(g, prices, lp, candidates[i], width);
+    if (pr.cost < best.cost) {
+      best = std::move(pr);
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
+/// Stacks vias from each pin's layer to its node's wire; nodeLayer holds the layer each node has.
+inline void stackPinLayers(RoutedNet &rn, std::vector<int> &nodeLayer) {
+  for (const Pin &p : rn.net->pins) {
+    for (size_t i = 0; i < rn.pts.size(); ++i) {
+      if (rn.pts[i].x == p.x && rn.pts[i].y == p.y) {
+        reconcile(nodeLayer, static_cast<int>(i), p.layer, rn.pts[i], rn.segs);
+        break;
+      }
+    }
+  }
+}
+
 // Routes one net with the fast tier: same shape as nproute's routeNet.
 inline void routeNetFast(const RoutingGrid &g, Prices &prices, Usage &usage, const LayerPlan &lp,
                    double epsilon, double threshold, RoutedNet &rn) {
@@ -699,40 +714,21 @@ inline void routeNetFast(const RoutingGrid &g, Prices &prices, Usage &usage, con
   rn.segs.clear();
   rn.charges.clear();
   std::vector<int> nodeLayer(rn.pts.size(), -1);
-
   for (auto &e : rn.mst) {
     Point p1 = rn.pts[e.first], p2 = rn.pts[e.second];
     auto candidates = generateCandidates(p1, p2);
-
-    size_t bestIdx = 0;
-    Priced bestPriced = priceCandidate(g, prices, lp, candidates[0], rn.net->minWidth);
-    for (size_t i = 1; i < candidates.size(); ++i) {
-      Priced pr = priceCandidate(g, prices, lp, candidates[i], rn.net->minWidth);
-      if (pr.cost < bestPriced.cost) {
-        bestPriced = std::move(pr);
-        bestIdx = i;
-      }
-    }
-
+    Priced bestPriced;
+    const size_t bestIdx = cheapestCandidate(g, prices, lp, candidates, rn.net->minWidth, bestPriced);
     size_t chargesBefore = rn.charges.size();
     EdgeResult r = commitCandidate(candidates[bestIdx], bestPriced.legLayer, g, usage,
                                     rn.net->minWidth, rn.segs, rn.charges);
     for (size_t i = chargesBefore; i < rn.charges.size(); ++i) {
       negotiateWire(g, prices, usage, rn.charges[i], epsilon, threshold);
     }
-
     reconcile(nodeLayer, e.first, r.layerAtP1, p1, rn.segs);
     reconcile(nodeLayer, e.second, r.layerAtP2, p2, rn.segs);
   }
-
-  for (const Pin &p : rn.net->pins) {
-    for (size_t i = 0; i < rn.pts.size(); ++i) {
-      if (rn.pts[i].x == p.x && rn.pts[i].y == p.y) {
-        reconcile(nodeLayer, static_cast<int>(i), p.layer, rn.pts[i], rn.segs);
-        break;
-      }
-    }
-  }
+  stackPinLayers(rn, nodeLayer);
 }
 
 // ---------------------------------------------------------------------------

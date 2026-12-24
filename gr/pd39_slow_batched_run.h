@@ -148,6 +148,19 @@ template <class Out, class Task, class Save> struct SlowBatchedRun {
     gSearchPops += b.pops[k];
   }
 
+  /// Adds the charges to the live usage.
+  void addLive(const std::vector<ChargeRecord> &charges) {
+    for (const ChargeRecord &c : charges) {
+      addCharge2D(job.g, job.live, c);
+    }
+  }
+  /// Takes the charges off the live usage: undoes them.
+  void undoLive(const std::vector<ChargeRecord> &charges) {
+    for (const ChargeRecord &c : charges) {
+      undoCharge(job.g, job.live, c);
+    }
+  }
+
   /// Commits net k of batch b, or carries it when an earlier commit of the batch got in its way.
   void commit(SlowBatch<Out> &b, size_t k) {
     const size_t pos = b.pending[k];
@@ -163,22 +176,16 @@ template <class Out, class Task, class Save> struct SlowBatchedRun {
       b.outcome[k] = 'u';
       return;
     }
-    for (const ChargeRecord &c : rn.charges) {
-      undoCharge(job.g, job.live, c);
-    }
+    undoLive(rn.charges);
     if (gSlowConflict &&
         std::any_of(fresh.begin(), fresh.end(), [&](const ChargeRecord &c) { return dirt.conflicts(job.live, c); })) {
-      for (const ChargeRecord &c : rn.charges) {
-        addCharge2D(job.g, job.live, c);
-      }
+      addLive(rn.charges);
       carry(b, k);
       return;
     }
     RunSlowBatchedDelta dl;
     dl.oldC = rn.charges;
-    for (const ChargeRecord &c : fresh) {
-      addCharge2D(job.g, job.live, c);
-    }
+    addLive(fresh);
     accept(b, k);
     ++br.committed;
     dl.newC = rn.charges;

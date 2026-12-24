@@ -18,6 +18,38 @@ inline bool placePins(const RoutedNet &rn, Pattern3DNetScratch &sc) {
   return true;
 }
 
+/// Whether the walk from the root reached every pin of the N nodes.
+inline bool allPinsReached(const Pattern3DNetScratch &sc, int N) {
+  for (int v = 0; v < N; ++v) {
+    if (sc.isPin(v) && sc.parent[v] < 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// Finishes the key nodes: the piece above each, and their timing rows.
+inline void finishKeys(const RoutedNet &rn, Pattern3DNetScratch &sc) {
+  sc.K = static_cast<int>(sc.keys.size());
+  sc.parentPiece.assign(sc.K, -1);
+  for (size_t p = 0; p < sc.P; ++p) {
+    sc.parentPiece[sc.pieceChild[p]] = static_cast<int>(p);
+  }
+  sc.keyRows.clear();
+  sc.tte = gTimingTree.on() && tLayerBias && !mode2008() ? gTimingTree.entryFor(rn.net) : nullptr;
+  fillKeyRows(rn, sc);
+}
+
+/// Lists the pieces between key nodes, each with its alternative corner lists.
+inline void listPieces(Pattern3DNetScratch &sc, int root) {
+  listPiecesAndShapes(sc, sc.xOf, sc.yOf, [&](int v) { return v == root || sc.isPin(v) || sc.nkids[v] != 1; }, sc.pieceLen,
+                      [&](const Point *c, size_t n) {
+                        sc.corners.insert(sc.corners.end(), c, c + n);
+                        sc.cornerBegin.push_back(static_cast<int>(sc.corners.size()));
+                      });
+  sc.P = sc.pieceParent.size();
+}
+
 /// pattern3DNet, phase 1: the net's route as a tree of key nodes with its pieces' alternative corner lists, and the timing rows of its
 /// keys; false when the net is left alone (no route, a pin off the tree, more than 2000 pieces).
 inline bool shapeNet(const RoutedNet &rn, Pattern3DNetScratch &sc) {
@@ -33,32 +65,18 @@ inline bool shapeNet(const RoutedNet &rn, Pattern3DNetScratch &sc) {
   }
   const int root = sc.nodeOf(key2(rn.net->pins[0].x, rn.net->pins[0].y));
   pattern3DNetPart4(sc, N, root);
-  for (int v = 0; v < N; ++v) {
-    if (sc.isPin(v) && sc.parent[v] < 0) {
-      return false; // disconnected: leave it
-    }
+  if (!allPinsReached(sc, N)) {
+    return false; // disconnected: leave it
   }
   pattern3DNetPart5(sc, N, root);
   pattern3DNetPart6(sc, root);
   pattern3DNetPart7(sc, N, root, sc.keyNode);
   pattern3DNetPart8(sc, sc.pieceLen);
-  listPiecesAndShapes(sc, sc.xOf, sc.yOf, [&](int v) { return v == root || sc.isPin(v) || sc.nkids[v] != 1; }, sc.pieceLen,
-                      [&](const Point *c, size_t n) {
-                        sc.corners.insert(sc.corners.end(), c, c + n);
-                        sc.cornerBegin.push_back(static_cast<int>(sc.corners.size()));
-                      });
-  sc.P = sc.pieceParent.size();
+  listPieces(sc, root);
   if (sc.P > 2000) {
     return false;
   }
-  sc.K = static_cast<int>(sc.keys.size());
-  sc.parentPiece.assign(sc.K, -1);
-  for (size_t p = 0; p < sc.P; ++p) {
-    sc.parentPiece[sc.pieceChild[p]] = static_cast<int>(p);
-  }
-  sc.keyRows.clear();
-  sc.tte = gTimingTree.on() && tLayerBias && !mode2008() ? gTimingTree.entryFor(rn.net) : nullptr;
-  fillKeyRows(rn, sc);
+  finishKeys(rn, sc);
   return true;
 }
 
@@ -89,6 +107,36 @@ inline bool pattern3DNet(const Pattern3DState &s, RoutedNet &rn, NetCharge &char
 
 #include "pd39_p3d_pass.h"
 
+/// Adds the wire's part of the score to total: a straight segment's, edge by edge.
+inline void addWireScore(const Seg &sg, double &total) {
+  if (sg.y1 == sg.y2) {
+    for (int x = std::min(sg.x1, sg.x2); x < std::max(sg.x1, sg.x2); ++x) {
+      total += p3d::wlEdge(true, x, sg.y1);
+    }
+  } else {
+    for (int y = std::min(sg.y1, sg.y2); y < std::max(sg.y1, sg.y2); ++y) {
+      total += p3d::wlEdge(false, sg.x1, y);
+    }
+  }
+}
+
+/// The overflow loss of layer l, unweighted; planeH and planeV: the edges of each direction on a layer.
+inline double layerLoss(const RealUsage &ru, int l, size_t planeH, size_t planeV) {
+  double layerSum = 0;
+  const int dir = l < static_cast<int>(gViaDemand.dir.size()) ? gViaDemand.dir[l] : -1;
+  if (dir != 1) {
+    for (size_t i = l * planeH; i < (l + 1) * planeH; ++i) {
+      layerSum += edgeLoss(true, i, ru.h[i]);
+    }
+  }
+  if (dir != 0) {
+    for (size_t i = l * planeV; i < (l + 1) * planeV; ++i) {
+      layerSum += edgeLoss(false, i, ru.v[i]);
+    }
+  }
+  return layerSum;
+}
+
 // pd36route: the router's own ISPD 2024 score for the stage report --
 // every edge's w_z loss(usage, capacity) over the live 3D usage (via demand
 // included), plus unitLength x pitch per wire GCell and unitVia per via of
@@ -103,33 +151,15 @@ inline double routerScore(const RoutingGrid &g, const RealUsage &ru, const std::
   const size_t planeH = static_cast<size_t>(g.ny) * static_cast<size_t>(g.nx - 1);
   const size_t planeV = static_cast<size_t>(g.ny - 1) * static_cast<size_t>(g.nx);
   for (int l = 0; l < g.nLayers; ++l) {
-    double layerSum = 0;
-    const int dir = l < static_cast<int>(gViaDemand.dir.size()) ? gViaDemand.dir[l] : -1;
-    if (dir != 1) {
-      for (size_t i = l * planeH; i < (l + 1) * planeH; ++i) {
-        layerSum += edgeLoss(true, i, ru.h[i]);
-      }
-    }
-    if (dir != 0) {
-      for (size_t i = l * planeV; i < (l + 1) * planeV; ++i) {
-        layerSum += edgeLoss(false, i, ru.v[i]);
-      }
-    }
-    total += gScore.w[l] * layerSum;
+    total += gScore.w[l] * layerLoss(ru, l, planeH, planeV);
   }
   long long vias = 0;
   for (const RoutedNet &rn : nets) {
     for (const Seg &sg : rn.segs) {
       if (sg.l1 != sg.l2) {
         vias += std::abs(sg.l2 - sg.l1);
-      } else if (sg.y1 == sg.y2) {
-        for (int x = std::min(sg.x1, sg.x2); x < std::max(sg.x1, sg.x2); ++x) {
-          total += p3d::wlEdge(true, x, sg.y1);
-        }
       } else {
-        for (int y = std::min(sg.y1, sg.y2); y < std::max(sg.y1, sg.y2); ++y) {
-          total += p3d::wlEdge(false, sg.x1, y);
-        }
+        addWireScore(sg, total);
       }
     }
   }
@@ -174,6 +204,39 @@ template <class T0, class T1, class T2, class T3> auto negotiateViaAssignmentLam
   }
 }
 
+/// Per pin tile, sorted: x, y, and the lowest and highest layer of its pins (at).
+inline void listPinRanges(const std::vector<Pin> &pins, std::vector<std::array<int, 4>> &at) {
+  at.clear();
+  for (const Pin &pn : pins) {
+    at.push_back({pn.x, pn.y, pn.layer, pn.layer});
+  }
+  std::sort(at.begin(), at.end());
+  size_t w = 0;
+  for (size_t r = 0; r < at.size(); ++r) {
+    if (w > 0 && at[w - 1][0] == at[r][0] && at[w - 1][1] == at[r][1]) {
+      at[w - 1][2] = std::min(at[w - 1][2], at[r][2]);
+      at[w - 1][3] = std::max(at[w - 1][3], at[r][3]);
+    } else {
+      at[w++] = at[r];
+    }
+  }
+  at.resize(w);
+}
+
+/// Sets each node's pin layer range pr, or (-1, -1) where the net has no pin.
+inline void setPinRanges(const std::vector<Pin> &pins, const NetTree &t, std::vector<std::pair<int, int>> &pr) {
+  static thread_local std::vector<std::array<int, 4>> at; // (x, y, lowest, highest)
+  listPinRanges(pins, at);
+  pr.assign(t.nodes.size(), {-1, -1});
+  for (size_t u = 0; u < t.nodes.size(); ++u) {
+    const std::array<int, 4> k{t.nodes[u].x, t.nodes[u].y, INT_MIN, INT_MIN};
+    const auto it = std::lower_bound(at.begin(), at.end(), k);
+    if (it != at.end() && (*it)[0] == t.nodes[u].x && (*it)[1] == t.nodes[u].y) {
+      pr[u] = {(*it)[2], (*it)[3]};
+    }
+  }
+}
+
 // negotiateViaAssignmentLambdaBuildLaTree: the body of the helper buildLaTree of negotiateViaAssignment.
 template <class T0, class T1, class T2> auto negotiateViaAssignmentLambdaBuildLaTree(T0 &nets, T1 &laPins, T2 &segs2DOf, size_t i, NetTree &t, std::vector<std::pair<int, int>> &pr) -> bool {
   // pd37route: per-thread scratch, reused across nets (t is rebuilt in
@@ -191,30 +254,7 @@ template <class T0, class T1, class T2> auto negotiateViaAssignmentLambdaBuildLa
   }
   splitToUnitEdges(legs, t);
   if (laPins) {
-    static thread_local std::vector<std::array<int, 4>> at; // (x, y, lowest, highest)
-    at.clear();
-    for (const Pin &pn : nets[i].net->pins) {
-      at.push_back({pn.x, pn.y, pn.layer, pn.layer});
-    }
-    std::sort(at.begin(), at.end());
-    size_t w = 0;
-    for (size_t r = 0; r < at.size(); ++r) {
-      if (w > 0 && at[w - 1][0] == at[r][0] && at[w - 1][1] == at[r][1]) {
-        at[w - 1][2] = std::min(at[w - 1][2], at[r][2]);
-        at[w - 1][3] = std::max(at[w - 1][3], at[r][3]);
-      } else {
-        at[w++] = at[r];
-      }
-    }
-    at.resize(w);
-    pr.assign(t.nodes.size(), {-1, -1});
-    for (size_t u = 0; u < t.nodes.size(); ++u) {
-      std::array<int, 4> k{t.nodes[u].x, t.nodes[u].y, INT_MIN, INT_MIN};
-      auto it = std::lower_bound(at.begin(), at.end(), k);
-      if (it != at.end() && (*it)[0] == t.nodes[u].x && (*it)[1] == t.nodes[u].y) {
-        pr[u] = {(*it)[2], (*it)[3]};
-      }
-    }
+    setPinRanges(nets[i].net->pins, t, pr);
   }
   return true;
 }
@@ -231,11 +271,8 @@ template <class T0, class T1, class T2, class T3, class T4> void negotiateViaAss
       dropDegenerateSegs(nets[i]);
       keepSegs2D(i);
       pins[i] = nets[i].net->pins.size();
-      for (const Seg &sg : nets[i].segs) {
-        if (sg.l1 == sg.l2) {
-          tileEdges[i] += std::abs(sg.x2 - sg.x1) + std::abs(sg.y2 - sg.y1);
-        }
-      }
+      long long vias = 0; // not needed here
+      addLengths(nets[i].segs, tileEdges[i], vias);
     }
     order = laNetOrder(pins, tileEdges);
     if (!gLaFirstRank.empty()) { // Part 279
@@ -318,50 +355,57 @@ std::string runLayerRound0(const RoutingGrid &g, const std::vector<RoutedNet> &n
   return ", " + std::to_string(gThreads) + " threads, " + std::to_string(edges) + " dependencies";
 }
 
+/// Whether the segments hold any wire.
+inline bool hasWire(const std::vector<Seg> &segs) {
+  return std::any_of(segs.begin(), segs.end(), [](const Seg &sg) { return sg.l1 == sg.l2 && (sg.x1 != sg.x2 || sg.y1 != sg.y2); });
+}
+
+/// Part 213: reports the nets whose tree or DP failed: they take the greedy per-segment path and are never revisited.
+inline void reportGreedyNets(const std::vector<RoutedNet> &nets, const std::vector<char> &usesTreeDP, long long failTree, long long failDp,
+                             const std::vector<std::string> &names) {
+  size_t greedy = 0, greedyWire = 0;
+  for (size_t i = 0; i < nets.size(); ++i) {
+    if (!usesTreeDP[i] && nets[i].net && nets[i].net->pins.size() >= 2) {
+      greedy += 1;
+      greedyWire += hasWire(nets[i].segs);
+    }
+  }
+  std::cerr << "layer assignment round 0: " << greedyWire << " nets with wire took the greedy per-segment path ("
+            << greedy << " without a tree DP in all; tree build failed " << failTree << ", DP failed "
+            << failDp << ")";
+  for (const std::string &nm : names) {
+    std::cerr << (&nm == &names.front() ? ": " : ", ") << nm;
+  }
+  std::cerr << "\n";
+}
+
+/// Part 132: reports where round 0's per-net time goes, all nets and nets >= 10 ms; laPhase holds each net's phase times.
+inline void reportLaPhases(const std::vector<std::array<float, 3>> &laPhase) {
+  double all[3] = {0, 0, 0}, big[3] = {0, 0, 0};
+  size_t nBig = 0;
+  for (const auto &ph : laPhase) {
+    const double tot = ph[0] + ph[1] + ph[2];
+    const bool isBig = tot >= 1e-2;
+    nBig += isBig;
+    for (int k = 0; k < 3; ++k) {
+      all[k] += ph[k];
+      big[k] += isBig ? ph[k] : 0.0f;
+    }
+  }
+  std::cerr << "layer assignment timing: round 0 per net -- tree " << all[0] << " s, dynamic program " << all[1]
+            << " s, commit " << all[2] << " s; nets >= 10 ms (" << nBig << "): tree " << big[0] << " s, dynamic program "
+            << big[1] << " s, commit " << big[2] << " s\n";
+}
+
 // negotiateViaAssignment, part 6: the next statements of the test
 template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void negotiateViaAssignmentPart6(T0 &nets, T1 &laTrace, T2 &usesTreeDP, T3 &laFailTree, T4 &laFailDp, T5 &laFailNames, T6 &laPhase) {
-  { // Part 213: nets whose tree or DP failed take the greedy per-segment path and are never revisited -- count them
-    size_t greedy = 0, greedyWire = 0;
-    for (size_t i = 0; i < nets.size(); ++i) {
-      if (!usesTreeDP[i] && nets[i].net && nets[i].net->pins.size() >= 2) {
-        bool wire = false;
-        for (const Seg &sg : nets[i].segs) {
-          wire = wire || (sg.l1 == sg.l2 && (sg.x1 != sg.x2 || sg.y1 != sg.y2));
-        }
-        greedy += 1;
-        greedyWire += wire;
-      }
-    }
-    std::cerr << "layer assignment round 0: " << greedyWire << " nets with wire took the greedy per-segment path ("
-              << greedy << " without a tree DP in all; tree build failed " << laFailTree.load() << ", DP failed "
-              << laFailDp.load() << ")";
-    for (const std::string &nm : laFailNames) {
-      std::cerr << (&nm == &laFailNames.front() ? ": " : ", ") << nm;
-    }
-    std::cerr << "\n";
-  }
+  reportGreedyNets(nets, usesTreeDP, laFailTree.load(), laFailDp.load(), laFailNames);
   if (gTimingTree.on()) { // Part 227 (e2e_settings.py reads this line)
     std::cerr << "layer assignment round 0: path-aware timing rows on " << gTimingTree.used.load() << " net trees, "
               << gTimingTree.fellBack.load() << " fell back to the net's row (driver or a sink off the tree)\n";
   }
-  if (laTrace) { // Part 132: where round 0's per-net time goes, all nets and nets >= 10 ms
-    double all[3] = {0, 0, 0}, big[3] = {0, 0, 0};
-    size_t nBig = 0;
-    for (const auto &ph : laPhase) {
-      const double tot = ph[0] + ph[1] + ph[2];
-      for (int k = 0; k < 3; ++k) {
-        all[k] += ph[k];
-      }
-      if (tot >= 1e-2) {
-        ++nBig;
-        for (int k = 0; k < 3; ++k) {
-          big[k] += ph[k];
-        }
-      }
-    }
-    std::cerr << "layer assignment timing: round 0 per net -- tree " << all[0] << " s, dynamic program " << all[1]
-              << " s, commit " << all[2] << " s; nets >= 10 ms (" << nBig << "): tree " << big[0] << " s, dynamic program "
-              << big[1] << " s, commit " << big[2] << " s\n";
+  if (laTrace) {
+    reportLaPhases(laPhase);
   }
 }
 

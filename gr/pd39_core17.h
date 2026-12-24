@@ -71,17 +71,7 @@ inline void splitToUnitEdges(const NetTree &in, NetTree &out) {
     int lo = std::min(endCoord - step, endCoord);
     out.edges.push_back({prev, e.b, e.horizontal, e.cross, lo, lo + 1});
   }
-  if (out.adj.size() > out.nodes.size()) {
-    out.adj.resize(out.nodes.size());
-  }
-  for (std::vector<int> &a : out.adj) {
-    a.clear();
-  }
-  out.adj.resize(out.nodes.size());
-  for (int ei = 0; ei < static_cast<int>(out.edges.size()); ++ei) {
-    out.adj[out.edges[ei].a].push_back(ei);
-    out.adj[out.edges[ei].b].push_back(ei);
-  }
+  buildNetTreePart8(out); // the adjacency
 }
 
 // ---------------------------------------------------------------------------

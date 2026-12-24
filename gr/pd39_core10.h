@@ -220,6 +220,47 @@ inline std::vector<size_t> spreadByTile(const RoutingGrid &g, const std::vector<
   return out;
 }
 
+/// The A1 replay of one region round (Part 157, trace only): the round's nets and the counters to put back.
+struct RegionA1Replay {
+  const RegionRoundJob &job;           ///< the round's job
+  std::vector<RoutedNet> sub = {};     ///< copies of the round's nets (the subset)
+  const long long popsSaved = gSearchPops; ///< the search pops before the replay
+  const long long before = totalOverflow(job.g, job.usage); ///< the overflow before the round
+
+  /// Reroutes one copy as the round would.
+  void reroute(Usage &u, SearchRegion &reg, RoutedNet &rn) const {
+    gA1Dry = true;
+    bool done = false;
+    if (job.pieces) {
+      done = rerouteNetPieces({job.g, u, job.prices, job.lp, reg}, rn, job.margin, AcceptMode::kKeep, job.box).ok;
+    }
+    if (!done) {
+      rn.boxMargin = job.margin;
+      routeNetSlowMSMV(job.g, job.prices, u, job.lp, reg, 0.0, rn);
+    }
+    gA1Dry = false;
+  }
+  /// Replays the round in batches of B nets in the given order, and reports it.
+  void run(size_t B, const std::vector<size_t> &order, const char *orderName) const {
+    std::vector<RoutedNet> work = sub;
+    Usage live = job.usage;
+    std::vector<int> outs; // the replay needs no result per net
+    const auto t0 = std::chrono::steady_clock::now();
+    const SlowBatchReport br = runSlowBatched({job.g, work, order, live}, {gThreads, B}, outs,
+                                              [&](Usage &u, SearchRegion &reg, RoutedNet &rn, int &) { reroute(u, reg, rn); }, [](size_t) {});
+    const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    const long long wasted = br.popsAll - (gSearchPops - popsSaved);
+    gSearchPops = popsSaved;
+    std::cerr << "region A1 round " << job.round << " batched B " << B << " " << orderName << ": "
+              << sub.size() << " nets, " << br.batches << " batches, committed " << br.committed << ", unchanged "
+              << br.unchanged << ", carried " << br.carried << " ("
+              << 100.0 * double(br.carried) / double(sub.size()) << "% of nets), search pops " << br.popsAll
+              << " (thrown away on carried searches " << 100.0 * double(wasted) / double(std::max(1LL, br.popsAll))
+              << "%), " << secs << " s on " << gThreads << " threads, overflow " << before << " -> "
+              << totalOverflow(job.g, live) << "\n";
+  }
+};
+
 // Part 157 (trace only): one region round replayed through runSlowBatched on copies of the round's start (the
 // round's nets and the usage), for batches of 64 and 256 in net order and spread over 64 x 64 tiles (the
 // slow tier's fast08 settings). Reports the share carried as conflicts, the search work thrown away on them, the
@@ -227,64 +268,22 @@ inline std::vector<size_t> spreadByTile(const RoutingGrid &g, const std::vector<
 // sequential round's own line (printed after it) compares. The calling thread's search counters and trace are
 // restored, so the stage's work-gated stops see exactly the sequential work.
 inline void regionA1Replay(const RegionRoundJob &job) {
-  const RoutingGrid &g = job.g;
-  const std::vector<size_t> &list = job.list;
-  const int margin = job.margin;
-  if (list.empty()) {
+  if (job.list.empty()) {
     return;
   }
-  std::vector<RoutedNet> sub;
-  sub.reserve(list.size());
-  for (size_t i : list) {
-    sub.push_back(job.nets[i]);
-  }
-  std::vector<size_t> netOrder(sub.size());
-  for (size_t k = 0; k < sub.size(); ++k) {
-    netOrder[k] = k;
-  }
-  const std::vector<size_t> spread = spreadByTile(g, sub, netOrder, 64);
-  const long long popsSaved = gSearchPops;
   const SearchTraceStats traceSaved = gSearchTrace;
-  const long long before = totalOverflow(g, job.usage);
-  /// One replayed reroute's result (A1 out).
-  struct A1Out {
-    int ok = 0; ///< 1 if the net's reroute was made (ok), else 0
-  };
-  for (size_t B : {size_t(64), size_t(256)}) {
-    for (int sp = 0; sp < 2; ++sp) {
-      std::vector<RoutedNet> work = sub;
-      Usage live = job.usage;
-      std::vector<A1Out> outs;
-      const auto t0 = std::chrono::steady_clock::now();
-      SlowBatchReport br = runSlowBatched(
-          {g, work, sp ? spread : netOrder, live}, {gThreads, B}, outs,
-          [&](Usage &u, SearchRegion &reg, RoutedNet &rn, A1Out &o) {
-            gA1Dry = true;
-            bool done = false;
-            if (job.pieces) {
-              done = rerouteNetPieces({g, u, job.prices, job.lp, reg}, rn, margin, AcceptMode::kKeep, job.box).ok;
-            }
-            if (!done) {
-              rn.boxMargin = margin;
-              routeNetSlowMSMV(g, job.prices, u, job.lp, reg, 0.0, rn);
-            }
-            gA1Dry = false;
-            o.ok = 1;
-          },
-          [](size_t) {});
-      const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-      const long long wasted = br.popsAll - (gSearchPops - popsSaved);
-      gSearchPops = popsSaved;
-      std::cerr << "region A1 round " << job.round << " batched B " << B << (sp ? " spread 64" : " net order") << ": "
-                << sub.size() << " nets, " << br.batches << " batches, committed " << br.committed << ", unchanged "
-                << br.unchanged << ", carried " << br.carried << " ("
-                << 100.0 * double(br.carried) / double(sub.size()) << "% of nets), search pops " << br.popsAll
-                << " (thrown away on carried searches " << 100.0 * double(wasted) / double(std::max(1LL, br.popsAll))
-                << "%), " << secs << " s on " << gThreads << " threads, overflow " << before << " -> "
-                << totalOverflow(g, live) << "\n";
-    }
+  RegionA1Replay replay{job};
+  for (size_t i : job.list) {
+    replay.sub.push_back(job.nets[i]);
   }
-  gSearchPops = popsSaved;
+  std::vector<size_t> netOrder(replay.sub.size());
+  std::iota(netOrder.begin(), netOrder.end(), size_t(0));
+  const std::vector<size_t> spread = spreadByTile(job.g, replay.sub, netOrder, 64);
+  for (size_t B : {size_t(64), size_t(256)}) {
+    replay.run(B, netOrder, "net order");
+    replay.run(B, spread, "spread 64");
+  }
+  gSearchPops = replay.popsSaved;
   gSearchTrace = traceSaved;
 }
 
@@ -318,6 +317,19 @@ inline NetBox regionReadBox(const RoutingGrid &g, const RoutedNet &rn, int margi
                 std::min(g.ny - 1, b.y1 + margin)};
 }
 
+/// Copies the batches' counts and times from their report to the round's statistics.
+inline void copyBatchReport(const SlowBatchReport &br, RegionBatchStats &st) {
+  st.batches = br.batches;
+  st.committed = br.committed;
+  st.unchanged = br.unchanged;
+  st.carried = br.carried;
+  st.searchS = br.searchS;
+  st.commitS = br.commitS;
+  st.syncS = br.syncS;
+  st.taskS = br.taskS;
+  st.longestS = br.longestS;
+}
+
 inline RegionBatchStats regionBatchedRound(const RegionRoundJob &job, const RegionBatching &batching) {
   RegionBatchStats st;
   if (job.list.empty()) {
@@ -340,15 +352,7 @@ inline RegionBatchStats regionBatchedRound(const RegionRoundJob &job, const Regi
       {st.threads, static_cast<size_t>(batching.B), gSlowBatchLpt ? &weight : nullptr, batching.boxRule ? &readBox : nullptr}, outs,
       [&](Usage &u, SearchRegion &reg, RoutedNet &rn, int &out) { out = rerouteBatchedNet(job, u, reg, rn); }, [](size_t) {});
   st.rerouted = std::accumulate(outs.begin(), outs.end(), 0LL);
-  st.batches = br.batches;
-  st.committed = br.committed;
-  st.unchanged = br.unchanged;
-  st.carried = br.carried;
-  st.searchS = br.searchS;
-  st.commitS = br.commitS;
-  st.syncS = br.syncS;
-  st.taskS = br.taskS;
-  st.longestS = br.longestS;
+  copyBatchReport(br, st);
   return st;
 }
 

@@ -97,6 +97,15 @@ struct MultiSearch {
     result.path = tracePath(in.region, foundIdx);
   }
 
+  /// Opens every source inside the box.
+  void openSources(const NeighbourRelaxer<SinkHeuristic> &relaxer) const {
+    for (const PathNode &s : ends.sources) {
+      if (in.region.inRegion(s.x, s.y)) {
+        relaxer.open(s.x, s.y);
+      }
+    }
+  }
+
   /// Pops nodes until one is a sink; returns it, or -1. minEdgeF gets the smallest f = g + h of any popped node on a box edge that
   /// could grow (an edge on the grid's border cannot).
   int popUntilSink(double &minEdgeF) {
@@ -104,11 +113,7 @@ struct MultiSearch {
     SearchHeap &pq = region.heap;
     pq.start(region.heapPos.data());
     const NeighbourRelaxer<SinkHeuristic> relaxer{in, pq, heuristic};
-    for (const PathNode &s : ends.sources) {
-      if (region.inRegion(s.x, s.y)) {
-        relaxer.open(s.x, s.y);
-      }
-    }
+    openSources(relaxer);
     const bool growX0 = box.x0 > 0, growX1 = box.x1 < in.g.nx - 1, growY0 = box.y0 > 0, growY1 = box.y1 < in.g.ny - 1;
     const int amount = width + in.g.minSpacing[0];
     while (!pq.empty()) {

@@ -95,3 +95,15 @@ inline std::vector<double> timingBenefit(const char *bv) {
 inline int pattern3DPasses(const char *v) {
   return static_cast<int>(wholeNumber("PD35ROUTE_PATTERN3D", v, 0, 100, "a pass count 0..100"));
 }
+
+/// Reads the 3D pattern reroute passes of an ISPD 2008 run (PD35ROUTE_PATTERN3D).
+inline void readPattern3D2008() {
+  if (const char *v = settings::get("PD35ROUTE_PATTERN3D"); v) {
+    const int k = pattern3DPasses(v);
+    gPattern3D.passes = k;
+    gPattern3D.mode2008 = k > 0;
+    if (k > 0) {
+      std::cerr << "3D pattern reroute passes (ISPD 2008 cost): " << k << "\n";
+    }
+  }
+}

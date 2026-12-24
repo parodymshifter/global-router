@@ -49,6 +49,25 @@ struct PieceReroute {
     storeUnitEdges(rn, ue, amount);
   }
 
+  /// Puts the fresh route in the piece's place, unless the accept rule puts the old one (its charges oldCh) back: whether it stays.
+  /// before: the overflow on the old route's edges.
+  bool keepFresh(const std::vector<UnitEdge> &fresh, const std::vector<ChargeRecord> &oldCh, long long before) {
+    piecesTotal += gA1Dry ? 0 : 1;
+    ++st.pieces;
+    std::vector<ChargeRecord> newCh;
+    for (const UnitEdge &u : fresh) {
+      newCh.push_back(unitCharge(u, amount));
+    }
+    applyAll(newCh, +1);
+    if (!revertReroute(accept, before, overflowOverUnion(c.g, c.usage, oldCh, newCh))) {
+      return true;
+    }
+    applyAll(newCh, -1);
+    applyAll(oldCh, +1);
+    ++st.reverted;
+    return false;
+  }
+
   /// Takes the next wanted piece out and routes it again. True when no piece is left.
   bool next() {
     const Piece piece = PieceFinder(ue, pins).next(tried, PieceWanted{c.g, c.usage, ue, box});
@@ -60,7 +79,7 @@ struct PieceReroute {
     if (cut.rootA == cut.rootB) {
       return false; // not a tree after all -- leave this piece alone
     }
-    std::vector<ChargeRecord> oldCh, newCh;
+    std::vector<ChargeRecord> oldCh;
     for (int e : piece.edges) {
       oldCh.push_back(unitCharge(ue[e], amount));
     }
@@ -71,19 +90,9 @@ struct PieceReroute {
       applyAll(oldCh, +1);
       return false;
     }
-    piecesTotal += gA1Dry ? 0 : 1;
-    ++st.pieces;
-    for (const UnitEdge &u : fresh) {
-      newCh.push_back(unitCharge(u, amount));
+    if (keepFresh(fresh, oldCh, before)) {
+      ue = cut.joined(ue, fresh);
     }
-    applyAll(newCh, +1);
-    if (revertReroute(accept, before, overflowOverUnion(c.g, c.usage, oldCh, newCh))) {
-      applyAll(newCh, -1);
-      applyAll(oldCh, +1);
-      ++st.reverted;
-      return false;
-    }
-    ue = cut.joined(ue, fresh);
     return false;
   }
 

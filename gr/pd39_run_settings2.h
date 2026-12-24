@@ -41,13 +41,7 @@ inline void RouterRun::readSettingsGroup4b() {
   });
   step([&] {
     if (g24Mode) {
-      if (const char *v = settings::get("PD33ROUTE_VIA_DEMAND"); v) {
-        std::string sv(v);
-        if (sv != "0" && sv != "1") {
-          fail("PD33ROUTE_VIA_DEMAND must be 0 or 1 (got '" + sv + "')");
-        }
-        gViaDemand.on = sv == "1";
-      }
+      readFlag("PD33ROUTE_VIA_DEMAND", gViaDemand.on);
     }
   });
   step([&] {
@@ -66,13 +60,7 @@ inline void RouterRun::readSettingsGroup4c() {
   });
   step([&] {
     if (g24Mode) {
-      if (const char *v = settings::get("PD34ROUTE_2D_HIST"); v) {
-        std::string sv(v);
-        if (sv != "0" && sv != "1") {
-          fail("PD34ROUTE_2D_HIST must be 0 or 1 (got '" + sv + "')");
-        }
-        gScore2D.hist = sv == "1";
-      }
+      readFlag("PD34ROUTE_2D_HIST", gScore2D.hist);
     }
   });
   step([&] {
@@ -120,14 +108,7 @@ inline void RouterRun::readSettingsGroup4d() {
   });
   step([&] {
     if (!g24Mode) {
-      if (const char *v = settings::get("PD35ROUTE_PATTERN3D"); v) {
-        const int k = pattern3DPasses(v);
-        gPattern3D.passes = k;
-        gPattern3D.mode2008 = k > 0;
-        if (k > 0) {
-          std::cerr << "3D pattern reroute passes (ISPD 2008 cost): " << k << "\n";
-        }
-      }
+      readPattern3D2008();
     }
   });
 }

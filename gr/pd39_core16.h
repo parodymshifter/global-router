@@ -75,6 +75,22 @@ inline bool layerAssignDP(const LayerAssignInput &in, const LayerAssignResult &o
   return true;
 }
 
+/// Charges each node's via stack, one via per layer crossed, and adds its segments to segs.
+inline void chargeStacks(const RealCharges &to, const NetTree &t, const std::vector<std::pair<int, int>> &nodeStackRange,
+                         std::vector<Seg> &segs, NetCharge *charge) {
+  for (size_t u = 0; u < t.nodes.size(); ++u) {
+    const int x = t.nodes[u].x, y = t.nodes[u].y;
+    for (int l = nodeStackRange[u].first; l < nodeStackRange[u].second; ++l) { // none when every edge at the node agrees
+      const size_t idx = viaIndex(to.g, x, y, l);
+      to.rvu.usage[idx] += 1;
+      if (charge) {
+        charge->rvuIdx.push_back(static_cast<uint32_t>(idx)); // < 2^32: RealViaUsage checks
+      }
+      segs.push_back({x, y, l, x, y, l + 1});
+    }
+  }
+}
+
 // Commits the DP's own chosen layers: rebuilds rn.segs entirely from the
 // reconstructed tree (replacing whatever it held going in), charges real
 // wire usage for every edge, and emits + charges exactly one via chain
@@ -88,28 +104,12 @@ inline bool layerAssignDP(const LayerAssignInput &in, const LayerAssignResult &o
 inline void commitNetTree(const RealCharges &to, int width, const NetTree &t, const TreeLayers &chosen, RoutedNet &rn,
                           NetCharge *charge = nullptr) {
   const RoutingGrid &g = to.g;
-  RealUsage &ru = to.ru;
-  RealViaUsage &rvu = to.rvu;
-  const std::vector<int> &edgeLayer = chosen.edgeLayer;
-  const std::vector<std::pair<int, int>> &nodeStackRange = chosen.nodeStackRange;
   std::vector<Seg> segs;
   for (size_t ei = 0; ei < t.edges.size(); ++ei) {
     const NetTree::Edge &e = t.edges[ei];
-    int l = edgeLayer[ei];
-    int amount = width + g.minSpacing[l];
+    const int l = chosen.edgeLayer[ei], amount = width + g.minSpacing[l];
     for (int c = e.lo; c < e.hi; ++c) {
-      size_t idx = e.horizontal ? g.hIndex(c, e.cross, l) : g.vIndex(e.cross, c, l);
-      if (e.horizontal) {
-        ru.h[idx] += amount;
-        if (charge) {
-          charge->ruH.push_back({static_cast<uint32_t>(idx), static_cast<int32_t>(amount)});
-        }
-      } else {
-        ru.v[idx] += amount;
-        if (charge) {
-          charge->ruV.push_back({static_cast<uint32_t>(idx), static_cast<int32_t>(amount)});
-        }
-      }
+      addRealUse(to.ru, e.horizontal, e.horizontal ? g.hIndex(c, e.cross, l) : g.vIndex(e.cross, c, l), amount, charge);
     }
     if (e.horizontal) {
       segs.push_back({e.lo, e.cross, l, e.hi, e.cross, l});
@@ -117,24 +117,19 @@ inline void commitNetTree(const RealCharges &to, int width, const NetTree &t, co
       segs.push_back({e.cross, e.lo, l, e.cross, e.hi, l});
     }
   }
-
-  for (size_t u = 0; u < t.nodes.size(); ++u) {
-    int lo = nodeStackRange[u].first, hi = nodeStackRange[u].second;
-    if (lo >= hi) {
-      continue; // every edge at this node already agrees -- no stack needed
-    }
-    int x = t.nodes[u].x, y = t.nodes[u].y;
-    for (int l = lo; l < hi; ++l) {
-      size_t idx = viaIndex(g, x, y, l);
-      rvu.usage[idx] += 1;
-      if (charge) {
-        charge->rvuIdx.push_back(static_cast<uint32_t>(idx)); // < 2^32: RealViaUsage checks
-      }
-      segs.push_back({x, y, l, x, y, l + 1});
-    }
-  }
-
+  chargeStacks(to, t, chosen.nodeStackRange, segs, charge);
   rn.segs = std::move(segs);
+}
+
+/// How full layer l would be along a leg with `amount` more on each of its edges: usage over capacity.
+inline double legFill(const RoutingGrid &g, const RealUsage &ru, const LegSpan &s, int l, int amount) {
+  long long usage = 0, cap = 0;
+  for (int t = s.lo; t < s.hi; ++t) {
+    const size_t idx = s.horizontal ? g.hIndex(t, s.cross, l) : g.vIndex(s.cross, t, l);
+    usage += (s.horizontal ? ru.h[idx] : ru.v[idx]) + amount;
+    cap += std::max(1, s.horizontal ? g.hcap[idx] : g.vcap[idx]);
+  }
+  return static_cast<double>(usage) / static_cast<double>(cap);
 }
 
 // Assigns one real layer to an already-merged straight-leg Seg (every wire
@@ -153,37 +148,20 @@ inline void commitNetTree(const RealCharges &to, int width, const NetTree &t, co
 // negotiation loop is out of scope for this generation.
 inline void assignSegmentLayer(const RoutingGrid &g, RealUsage &ru, const RealLayerPlan &lp,
                          int width, Seg &s) {
-  bool horizontal = s.y1 == s.y2;
-  const std::vector<int> &candidates = horizontal ? lp.hLayers : lp.vLayers;
-  int a = horizontal ? std::min(s.x1, s.x2) : std::min(s.y1, s.y2);
-  int b = horizontal ? std::max(s.x1, s.x2) : std::max(s.y1, s.y2);
-  int cross = horizontal ? s.y1 : s.x1;
-
+  const bool h = s.y1 == s.y2;
+  const std::vector<int> &candidates = h ? lp.hLayers : lp.vLayers;
+  const LegSpan leg{h, h ? std::min(s.x1, s.x2) : std::min(s.y1, s.y2), h ? std::max(s.x1, s.x2) : std::max(s.y1, s.y2), h ? s.y1 : s.x1};
   int best = candidates.front();
   double bestCost = std::numeric_limits<double>::max();
   for (int l : candidates) {
-    int amount = width + g.minSpacing[l];
-    long long usage = 0, cap = 0;
-    for (int t = a; t < b; ++t) {
-      size_t idx = horizontal ? g.hIndex(t, cross, l) : g.vIndex(cross, t, l);
-      usage += (horizontal ? ru.h[idx] : ru.v[idx]) + amount;
-      cap += std::max(1, horizontal ? g.hcap[idx] : g.vcap[idx]);
-    }
-    double cost = static_cast<double>(usage) / static_cast<double>(cap);
+    const double cost = legFill(g, ru, leg, l, width + g.minSpacing[l]);
     if (cost < bestCost) {
       bestCost = cost;
       best = l;
     }
   }
-
-  int amount = width + g.minSpacing[best];
-  for (int t = a; t < b; ++t) {
-    size_t idx = horizontal ? g.hIndex(t, cross, best) : g.vIndex(cross, t, best);
-    if (horizontal) {
-      ru.h[idx] += amount;
-    } else {
-      ru.v[idx] += amount;
-    }
+  for (int t = leg.lo; t < leg.hi; ++t) {
+    addRealUse(ru, h, h ? g.hIndex(t, leg.cross, best) : g.vIndex(leg.cross, t, best), width + g.minSpacing[best], nullptr);
   }
   s.l1 = s.l2 = best;
 }
@@ -412,22 +390,15 @@ inline long long localOverflow(const RoutingGrid &g, const RealUsage &ru, const 
                          const std::vector<int> &viaCap, const NetCharge &a, const NetCharge &b,
                          bool includeVia = true) {
   std::set<size_t> hSeen, vSeen, rvuSeen;
-  auto addRu = [&](const NetCharge &c) {
-    for (const ChargeEntry &e : c.ruH) {
+  for (const NetCharge *c : {&a, &b}) {
+    for (const ChargeEntry &e : c->ruH) {
       hSeen.insert(e.idx);
     }
-    for (const ChargeEntry &e : c.ruV) {
+    for (const ChargeEntry &e : c->ruV) {
       vSeen.insert(e.idx);
     }
-  };
-  addRu(a);
-  addRu(b);
-  if (includeVia) {
-    for (size_t idx : a.rvuIdx) {
-      rvuSeen.insert(idx);
-    }
-    for (size_t idx : b.rvuIdx) {
-      rvuSeen.insert(idx);
+    if (includeVia) {
+      rvuSeen.insert(c->rvuIdx.begin(), c->rvuIdx.end());
     }
   }
   size_t plane = static_cast<size_t>(g.nx) * static_cast<size_t>(g.ny);
@@ -510,6 +481,17 @@ inline bool netOverflowedWire(const RoutingGrid &g, const RealUsage &ru, const N
   return false;
 }
 
+/// The vias above capacity `cap` on the sites of layer l: its via overflow.
+inline long long viaOverflowOn(const RoutingGrid &g, const RealViaUsage &rvu, int l, int cap) {
+  long long total = 0;
+  for (int y = 0; y < g.ny; ++y) {
+    for (int x = 0; x < g.nx; ++x) {
+      total += std::max(0LL, static_cast<long long>(rvu.usage[viaIndex(g, x, y, l)]) - cap);
+    }
+  }
+  return total;
+}
+
 // Whole-grid total overflow -- kroute.cpp's own totalOverflow, generalized
 // with the same `includeVia` escape hatch as localOverflow above (default
 // true for general-purpose reuse; the negotiation loop's own round-boundary
@@ -528,12 +510,7 @@ inline long long totalRealOverflow(const RoutingGrid &g, const RealUsage &ru, co
   }
   if (includeVia) {
     for (int l = 0; l < static_cast<int>(viaCap.size()); ++l) {
-      int cap = std::max(1, viaCap[l]);
-      for (int y = 0; y < g.ny; ++y) {
-        for (int x = 0; x < g.nx; ++x) {
-          total += std::max(0LL, static_cast<long long>(rvu.usage[viaIndex(g, x, y, l)]) - cap);
-        }
-      }
+      total += viaOverflowOn(g, rvu, l, std::max(1, viaCap[l]));
     }
   }
   return total;

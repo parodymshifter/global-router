@@ -480,6 +480,30 @@ std::vector<float> gSeedH, gSeedV; // price seed per 2D edge, horizontal and ver
 // ripping it up: round 0's blanket reroute took newblue1's 22 to 5388 (2026-11-15).
 bool gRegionRound0Over = false;
 double gSeedScale = 1.0;
+/// One line of a price seed's file: a 2D edge and its price.
+struct SeedLine {
+  bool horizontal = false; ///< whether the edge is horizontal
+  int x = 0, y = 0;        ///< its lower-left tile (x, y)
+  float price = 0;         ///< its price
+};
+
+/// Reads 'H|V <x> <y> <price in [0, 1e6]>' on the grid; false on any other text.
+inline bool parseSeedLine(const std::string &line, const RoutingGrid &g, SeedLine &out) {
+  std::istringstream ls(line);
+  std::string dir, extra;
+  long long x = -1, y = -1;
+  double p = 0;
+  if (!(ls >> dir >> x >> y >> p) || (ls >> extra) || !std::isfinite(p) || p < 0 || p > 1e6 || (dir != "H" && dir != "V")) {
+    return false;
+  }
+  const bool h = dir == "H";
+  if (x < 0 || y < 0 || x + (h ? 1 : 0) >= g.nx || y + (h ? 0 : 1) >= g.ny) {
+    return false;
+  }
+  out = {h, static_cast<int>(x), static_cast<int>(y), static_cast<float>(p)};
+  return true;
+}
+
 inline bool loadPriceSeed(const std::string &path, const RoutingGrid &g, std::vector<float> &h, std::vector<float> &v,
                    size_t &listed, std::string &err) {
   std::ifstream in(path);
@@ -491,34 +515,17 @@ inline bool loadPriceSeed(const std::string &path, const RoutingGrid &g, std::ve
   v.assign(static_cast<size_t>(std::max(0, g.ny - 1)) * g.nx, 0.0f);
   listed = 0;
   std::string line;
-  size_t lineNo = 0;
-  while (std::getline(in, line)) {
-    ++lineNo;
+  for (size_t lineNo = 1; std::getline(in, line); ++lineNo) {
     if (line.empty() || line[0] == '#') {
       continue;
     }
-    std::istringstream ls(line);
-    std::string dir, extra;
-    long long x = -1, y = -1;
-    double p = 0;
-    bool ok = static_cast<bool>(ls >> dir >> x >> y >> p) && !(ls >> extra) && std::isfinite(p) && p >= 0 && p <= 1e6 &&
-              (dir == "H" || dir == "V");
-    if (ok && dir == "H") {
-      ok = x >= 0 && x + 1 < g.nx && y >= 0 && y < g.ny;
-    }
-    if (ok && dir == "V") {
-      ok = x >= 0 && x < g.nx && y >= 0 && y + 1 < g.ny;
-    }
-    if (!ok) {
+    SeedLine e;
+    if (!parseSeedLine(line, g, e)) {
       err = path + ":" + std::to_string(lineNo) + ": expected 'H|V <x> <y> <price in [0, 1e6]>' on the grid, got '" +
             line + "'";
       return false;
     }
-    if (dir == "H") {
-      h[g.hIndex(static_cast<int>(x), static_cast<int>(y), 0)] = static_cast<float>(p);
-    } else {
-      v[g.vIndex(static_cast<int>(x), static_cast<int>(y), 0)] = static_cast<float>(p);
-    }
+    (e.horizontal ? h[g.hIndex(e.x, e.y, 0)] : v[g.vIndex(e.x, e.y, 0)]) = e.price;
     ++listed;
   }
   return true;
@@ -565,10 +572,8 @@ inline double pinResCapTracks(double C, int red, double unit) {
   }
   return std::max(C - static_cast<double>(red) / unit, 0.5 * C);
 }
-// Fills h / v (2D edges) from the nets' pins; returns the number of edges with a reservation. maxRed: the largest.
-inline size_t buildPinReserve(const RoutingGrid &g, const std::vector<Net> &nets, double alpha, double p0,
-                       std::vector<int> &h, std::vector<int> &v, int &maxRed) {
-  const size_t nx = static_cast<size_t>(std::max(0, g.nx)), ny = static_cast<size_t>(std::max(0, g.ny));
+/// Per tile, the pin density: how many nets have a pin there.
+inline std::vector<int> pinDensity(const std::vector<Net> &nets, size_t nx, size_t ny) {
   std::vector<int> dens(nx * ny, 0);
   std::vector<size_t> tiles;
   for (const Net &n : nets) {
@@ -582,30 +587,34 @@ inline size_t buildPinReserve(const RoutingGrid &g, const std::vector<Net> &nets
       ++dens[t];
     }
   }
+  return dens;
+}
+
+// Fills h / v (2D edges) from the nets' pins; returns the number of edges with a reservation. maxRed: the largest.
+inline size_t buildPinReserve(const RoutingGrid &g, const std::vector<Net> &nets, double alpha, double p0,
+                       std::vector<int> &h, std::vector<int> &v, int &maxRed) {
+  const size_t nx = static_cast<size_t>(std::max(0, g.nx)), ny = static_cast<size_t>(std::max(0, g.ny));
+  const std::vector<int> dens = pinDensity(nets, nx, ny);
   const double unit = 1.0 + (g.minSpacing.empty() ? 0 : g.minSpacing[0]);
   gPinResUnit = unit;
-  auto red = [&](size_t a, size_t b) {
-    const double excess = std::max(0.0, 0.5 * (dens[a] + dens[b]) - p0);
-    return static_cast<int>(std::min(1e9, std::floor(alpha * excess * unit + 0.5)));
-  };
   h.assign(ny * (nx > 0 ? nx - 1 : 0), 0);
   v.assign((ny > 0 ? ny - 1 : 0) * nx, 0);
   size_t edges = 0;
   maxRed = 0;
+  auto reserve = [&](size_t a, size_t b, int &slot) { // the edge between tiles a and b
+    const double excess = std::max(0.0, 0.5 * (dens[a] + dens[b]) - p0);
+    slot = static_cast<int>(std::min(1e9, std::floor(alpha * excess * unit + 0.5)));
+    edges += slot > 0;
+    maxRed = std::max(maxRed, slot);
+  };
   for (size_t y = 0; y < ny; ++y) {
     for (size_t x = 0; x + 1 < nx; ++x) {
-      const int r = red(y * nx + x, y * nx + x + 1);
-      h[g.hIndex(static_cast<int>(x), static_cast<int>(y), 0)] = r;
-      edges += r > 0;
-      maxRed = std::max(maxRed, r);
+      reserve(y * nx + x, y * nx + x + 1, h[g.hIndex(static_cast<int>(x), static_cast<int>(y), 0)]);
     }
   }
   for (size_t y = 0; y + 1 < ny; ++y) {
     for (size_t x = 0; x < nx; ++x) {
-      const int r = red(y * nx + x, (y + 1) * nx + x);
-      v[g.vIndex(static_cast<int>(x), static_cast<int>(y), 0)] = r;
-      edges += r > 0;
-      maxRed = std::max(maxRed, r);
+      reserve(y * nx + x, (y + 1) * nx + x, v[g.vIndex(static_cast<int>(x), static_cast<int>(y), 0)]);
     }
   }
   return edges;

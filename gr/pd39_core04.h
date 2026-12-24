@@ -164,20 +164,28 @@ inline long long totalOverflow(const RoutingGrid &g, const Usage &u) {
   return total;
 }
 
+/// Whether an edge of charge c overflows.
+inline bool chargeOverflowed(const RoutingGrid &g, const Usage &u, const ChargeRecord &c) {
+  if (c.horizontal) {
+    for (int x = c.a; x < c.b; ++x) {
+      if (u.h[g.hIndex(x, c.cross, c.layer)] > u.capH[g.hIndex(x, c.cross, c.layer)]) {
+        return true;
+      }
+    }
+    return false;
+  }
+  for (int y = c.a; y < c.b; ++y) {
+    if (u.v[g.vIndex(c.cross, y, c.layer)] > u.capV[g.vIndex(c.cross, y, c.layer)]) {
+      return true;
+    }
+  }
+  return false;
+}
+
 inline bool netOverflowed(const RoutingGrid &g, const Usage &u, const RoutedNet &rn) {
   for (const ChargeRecord &c : rn.charges) {
-    if (c.horizontal) {
-      for (int x = c.a; x < c.b; ++x) {
-        if (u.h[g.hIndex(x, c.cross, c.layer)] > u.capH[g.hIndex(x, c.cross, c.layer)]) {
-          return true;
-        }
-      }
-    } else {
-      for (int y = c.a; y < c.b; ++y) {
-        if (u.v[g.vIndex(c.cross, y, c.layer)] > u.capV[g.vIndex(c.cross, y, c.layer)]) {
-          return true;
-        }
-      }
+    if (chargeOverflowed(g, u, c)) {
+      return true;
     }
   }
   return false;
