@@ -897,14 +897,16 @@ constexpr double kHistoryCap = 1e6; // defensive ceiling; never reached in
 // own arithmetic-edge-case discipline (CLAUDE.md) asks for a stated bound on
 // any quantity that changes over many rounds. `relaxEnabled=false`
 // reproduces iroute's exact permanent, non-decreasing behavior.
-/// How updateHistory grows an edge's history (its parameters below).
+/// How updateHistory grows an edge's history.
 struct HistGrowth {
-  double step; ///< the additive step
-  HistMode mode; ///< the growth mode: add, mult or ratio
-  double factor; ///< the factor in mult mode
-  int streakThreshold; ///< the streak of over-capacity rounds before it grows
-  bool scaleByOverflow, relaxEnabled; ///< whether steps scale by the overflow, and whether growth is undone (relaxed)
-  double ratioExponent, exponentEscalation; ///< the exponent in ratio mode, and its growth per round
+  double step = 0.05; ///< the additive step
+  HistMode mode = HistMode::kAdditive; ///< the growth mode: add, mult or ratio
+  double factor = 1.1; ///< the factor in mult mode
+  int streakThreshold = 1; ///< the streak of over-capacity rounds before it grows
+  bool scaleByOverflow = false; ///< whether each step is scaled by the overflow
+  bool relaxEnabled = true; ///< whether growth is undone (relaxed) once an edge is no longer overflowed
+  double ratioExponent = 1.0; ///< the exponent in ratio mode
+  double exponentEscalation = 0.0; ///< the exponent's escalation per round
 };
 
 /// Grows an overflowed edge's history by one round, and records what was applied when relaxation can undo it.
@@ -957,11 +959,7 @@ template <bool kH> void updateHistoryDir(Prices &pr, const Usage &u, const HistG
   }
 }
 
-inline void updateHistory(const RoutingGrid &, Prices &pr, const Usage &u, double histStep,
-                    HistMode mode, double histFactor, int streakThreshold = 1,
-                    bool scaleByOverflow = false, bool relaxEnabled = true,
-                    double ratioExponent = 1.0, double exponentEscalation = 0.0) {
-  const HistGrowth hg{histStep, mode, histFactor, streakThreshold, scaleByOverflow, relaxEnabled, ratioExponent, exponentEscalation};
+inline void updateHistory(Prices &pr, const Usage &u, const HistGrowth &hg) {
   updateHistoryDir<true>(pr, u, hg);
   updateHistoryDir<false>(pr, u, hg);
 }

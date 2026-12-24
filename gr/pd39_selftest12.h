@@ -729,7 +729,7 @@ template <class T0, class T1> auto testThreadedLayerAssignmentIsExactLambdaRun(T
   int savedT = gThreads;
   gThreads = threads;
   gCommuteTestIgnoreOverlap = ignoreOverlap;
-  negotiateViaAssignment(g, nets, 0, 20, 1.0, HistKnobs(), HistKnobs(), LaMode::kNthu, true);
+  negotiateViaAssignment(g, nets, {0, 20, 1.0, HistKnobs(), HistKnobs(), LaMode::kNthu, true});
   gThreads = savedT;
   gCommuteTestIgnoreOverlap = false;
   std::vector<std::vector<Seg>> out;

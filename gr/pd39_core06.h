@@ -786,39 +786,33 @@ inline NetBox netBoxOf(const RoutingGrid &g, const RoutedNet &rn) {
                 std::min(g.ny - 1, b.y1 + 1)};
 }
 
-/// Part 159: one region round through runSlowBatched (PD39ROUTE_REGION_BATCH); defined after it.
+/// Part 159: what one region round through runSlowBatched (PD39ROUTE_REGION_BATCH) did (its statistics).
 struct RegionBatchStats {
   long long rerouted = 0, batches = 0, committed = 0, unchanged = 0, carried = 0; ///< nets rerouted; batches; reroutes committed; unchanged; carried to a later batch
   double searchS = 0, commitS = 0, syncS = 0, taskS = 0, longestS = 0; ///< Part 164 (trace): the phases' times in seconds: search, commit, sync, tasks, longest
   int threads = 0;                                                      ///< Part 165: the round's thread count
 };
-RegionBatchStats regionBatchedRound(const RoutingGrid &g, std::vector<RoutedNet> &nets, const std::vector<size_t> &list,
-                                    Usage &usage, Prices &prices, const LayerPlan &lp, int margin, const TileBox *box,
-                                    bool pieces, int round, int B, int spread, bool boxRule);
+
+/// One region round's work, as the batched round and the replay take it (the job).
+struct RegionRoundJob {
+  const RoutingGrid &g;            ///< the grid
+  std::vector<RoutedNet> &nets;    ///< all the nets
+  const std::vector<size_t> &list; ///< the list of nets to reroute
+  Usage &usage;                    ///< the live usage
+  Prices &prices;                  ///< the prices
+  const LayerPlan &lp;             ///< the 2D layer plan (lp)
+  int margin;                      ///< the search margin
+  const TileBox *box;              ///< the box the pieces must have wire in, or null
+  bool pieces;                     ///< whether nets are rerouted piece by piece
+  int round;                       ///< the round's number
+};
+
+/// How a round is cut into batches.
+struct RegionBatching {
+  int B;        ///< a batch's size (B)
+  int spread;   ///< the side of the tiles a batch is spread over; 0: net order
+  bool boxRule; ///< Part 160: whether conflicts are judged by the nets' boxes
+};
+RegionBatchStats regionBatchedRound(const RegionRoundJob &job, const RegionBatching &batching); // defined after runSlowBatched
 // Part 157 (trace only): the A1 replay of one region round; defined after runSlowBatched.
-void regionA1Replay(const RoutingGrid &g, const std::vector<RoutedNet> &nets, const std::vector<size_t> &list,
-                    const Usage &usage, Prices &prices, const LayerPlan &lp, int margin, const TileBox *box,
-                    bool pieces, int round);
-
-// One region stage as configured; regionNegotiate (below) adds Part 167's sequential rerun.
-// regionNegotiateOnce, part 1: the next statements of the test
-template <class T0, class T1, class T2> void regionNegotiateOncePart1(T0 &g, T1 &rep, T2 &usage) {
-  rep.before = rep.after = totalOverflow(g, usage);
-}
-
-// regionNegotiateOnce, part 2: the next statements of the test
-template <class T0, class T1, class T2> void regionNegotiateOncePart2(T0 &nets, T1 &rep, T2 &members) {
-  for (size_t i = 0; i < nets.size(); ++i) {
-    if (!nets[i].giant && nets[i].pts.size() >= 2 && netTouchesBox(nets[i], rep.box)) {
-      members.push_back(i);
-    }
-  }
-  rep.regionNets = static_cast<int>(members.size());
-}
-
-// regionNegotiateOnce, part 3: the next statements of the test
-template <class T0, class T1, class T2, class T3> void regionNegotiateOncePart3(T0 &rs, T1 &usage, T2 &prices, T3 &cs) {
-  cs.model = CostModel::kPresentDemand;
-  cs.wlFloor = rs.wlFloor; // Part 138 (0 = NTHU's decay, as before)
-  configureCostModel(prices, usage, cs);
-}
+void regionA1Replay(const RegionRoundJob &job);

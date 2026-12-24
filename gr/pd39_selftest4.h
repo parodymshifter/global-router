@@ -468,8 +468,8 @@ inline void testPdRouteReachesZeroOnADetourOnlyFixture() {
   Design d = parse("pd1route_selftest_detour.gr", gr);
   CostSettings cs;
   cs.model = CostModel::kPresentDemand;
-  RunReport rep = route(d, 10, 20, 0.02, 0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0,
-                        true, true, true, 8, BoxGrowth{}, cs);
+  RunReport rep = route(d, {10, 20, 0.02, {0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0},
+                        true, true, true, 8, BoxGrowth{}, cs});
   check(rep.bestOverflow == 0, "present-demand pricing reaches zero 2D overflow (got " +
                                    std::to_string(rep.bestOverflow) + ")");
   bool connected = rep.nets.size() == 3;
@@ -579,8 +579,8 @@ inline void testSlowTierBestStateIsKept() {
     bx.grow = 2;
     bx.cap = 20;
     gSlowHistory = &h;
-    RunReport rep = route(d, 60, slowRounds, 0.02, 0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0, true,
-                          true, true, 8, bx, cs, AcceptMode::kKeep, true, -1, &ps);
+    RunReport rep = route(d, {60, slowRounds, 0.02, {0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0}, true,
+                          true, true, 8, bx, cs, AcceptMode::kKeep, true, -1, &ps});
     gSlowHistory = nullptr;
     return rep;
   };
@@ -646,8 +646,8 @@ inline void testKeepModeReachesZeroOnTheDetourOnlyFixture() {
   Design d = parse("pd2route_selftest_detour.gr", gr);
   CostSettings cs;
   cs.model = CostModel::kPresentDemand;
-  RunReport rep = route(d, 10, 20, 0.02, 0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0,
-                        true, true, true, 8, BoxGrowth{}, cs, AcceptMode::kKeep);
+  RunReport rep = route(d, {10, 20, 0.02, {0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0},
+                        true, true, true, 8, BoxGrowth{}, cs, AcceptMode::kKeep});
   check(rep.bestOverflow == 0, "keep + present demand reaches zero 2D overflow (got " +
                                    std::to_string(rep.bestOverflow) + ")");
   bool connected = rep.nets.size() == 3;

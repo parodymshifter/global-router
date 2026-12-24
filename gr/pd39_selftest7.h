@@ -27,8 +27,8 @@ inline void testSlowTierReclaim() {
     gSlowReclaim.settings.enabled = true;
     gSlowReclaim.settings.ratio = 1.01;
     gSlowReclaim.settings.minExcess = 1;
-    RunReport rep = route(d, 1, 20, 0.02, 0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0, true, true, true, 8,
-                          BoxGrowth{}, cs, AcceptMode::kKeep, true, 1000000);
+    RunReport rep = route(d, {1, 20, 0.02, {0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0}, true, true, true, 8,
+                          BoxGrowth{}, cs, AcceptMode::kKeep, true, 1000000});
     gSlowReclaim = saved;
     bool connected = rep.nets.size() == 3;
     for (const RoutedNet &rn : rep.nets) {

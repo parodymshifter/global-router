@@ -248,8 +248,8 @@ inline void testPatternIncrementalRefreshIsExact() {
     const int savedT = gThreads;
     gPatternDag = dag;
     gThreads = threads;
-    RunReport rep = route(d, 60, 0, 0.02, 0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0, true, true,
-                          true, 8, BoxGrowth{}, cs, AcceptMode::kKeep, false, -1, &ps);
+    RunReport rep = route(d, {60, 0, 0.02, {0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0}, true, true,
+                          true, 8, BoxGrowth{}, cs, AcceptMode::kKeep, false, -1, &ps});
     gPatternDag = savedDag;
     gThreads = savedT;
     gPatternRefreshTest = 0;
@@ -741,8 +741,8 @@ template <class T0> auto testSlowDagSameAtAnyThreadCountLambdaRun(T0 &gr, int th
   bx.init = 4;
   bx.grow = 2;
   bx.cap = 20;
-  RunReport rep = route(d, 60, 40, 0.02, 0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0, true, true, true,
-                        8, bx, cs, AcceptMode::kKeep, true, -1, &ps);
+  RunReport rep = route(d, {60, 40, 0.02, {0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0}, true, true, true,
+                        8, bx, cs, AcceptMode::kKeep, true, -1, &ps});
   gSlowHistory = nullptr;
   if (history) {
     *history = std::move(h);

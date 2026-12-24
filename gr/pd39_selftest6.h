@@ -163,8 +163,8 @@ inline void testSlowPiecesAndStopAt() {
   Design d = parse("pd9route_selftest_detour.gr", gr);
   CostSettings cs;
   cs.model = CostModel::kPresentDemand;
-  RunReport rep = route(d, 10, 20, 0.02, 0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0, true, true,
-                        true, 8, BoxGrowth{}, cs, AcceptMode::kKeep, true, -1);
+  RunReport rep = route(d, {10, 20, 0.02, {0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0}, true, true,
+                        true, 8, BoxGrowth{}, cs, AcceptMode::kKeep, true, -1});
   bool connected = rep.nets.size() == 3;
   for (const RoutedNet &rn : rep.nets) {
     connected = connected && segsConnected(rn.segs);
@@ -177,11 +177,11 @@ inline void testSlowPiecesAndStopAt() {
                     "num net 3\nnA 0 2 1\n5 5 1\n75 5 1\nnB 1 2 1\n5 5 1\n75 5 1\n"
                     "nC 2 2 1\n5 5 1\n75 5 1\n0\n";
   Design d2 = parse("pd9route_selftest_row.gr", row);
-  RunReport full = route(d2, 1, 20, 0.02, 0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0, true, true,
-                         true, 8, BoxGrowth{}, cs, AcceptMode::kKeep, false, -1);
+  RunReport full = route(d2, {1, 20, 0.02, {0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0}, true, true,
+                         true, 8, BoxGrowth{}, cs, AcceptMode::kKeep, false, -1});
   Design d3 = parse("pd9route_selftest_row.gr", row);
-  RunReport early = route(d3, 1, 20, 0.02, 0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0, true, true,
-                          true, 8, BoxGrowth{}, cs, AcceptMode::kKeep, false, 1000000);
+  RunReport early = route(d3, {1, 20, 0.02, {0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0}, true, true,
+                          true, 8, BoxGrowth{}, cs, AcceptMode::kKeep, false, 1000000});
   check(!full.convergedToZero && full.roundsRun == 21, "without a threshold: 1 fast + all 20 slow rounds (" +
                                                            std::to_string(full.roundsRun) + ")");
   check(early.roundsRun == 2, "threshold above the overflow: stops after slow round 0 (" +
@@ -253,8 +253,8 @@ inline void testPatternStageSeparatesTwoNetsOntoTheTwoLs() {
   CostSettings cs;
   cs.model = CostModel::kPresentDemand;
   PatternStageSettings ps;
-  RunReport rep = route(d, 60, 0, 0.02, 0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0, true, true, true,
-                        8, BoxGrowth{}, cs, AcceptMode::kKeep, false, -1, &ps);
+  RunReport rep = route(d, {60, 0, 0.02, {0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0}, true, true, true,
+                        8, BoxGrowth{}, cs, AcceptMode::kKeep, false, -1, &ps});
   check(rep.bestOverflow == 0, "pattern stage alone: zero 2D overflow (got " + std::to_string(rep.bestOverflow) + ")");
   bool connected = rep.nets.size() == 2;
   for (const RoutedNet &rn : rep.nets) {

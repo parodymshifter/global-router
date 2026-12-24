@@ -5,341 +5,29 @@
 
 #pragma once
 
-// negotiateViaAssignmentLambdaFrame3D: the body of the helper frame3D of negotiateViaAssignment.
-template <class T0, class T1, class T2> auto negotiateViaAssignmentLambdaFrame3D(T0 &g, T1 &ru, T2 &rvu, const std::string &stage, const std::string &label) {
-  if (!gFrames.on) {
-    return;
-  }
-  const size_t planeH = static_cast<size_t>(g.ny) * (g.nx - 1), planeV = static_cast<size_t>(g.ny - 1) * g.nx;
-  auto sumL = [&](const auto &arr, size_t i, size_t plane) {
-    long long t = 0;
-    for (int l = 0; l < g.nLayers; ++l) {
-      t += arr[static_cast<size_t>(l) * plane + i];
-    }
-    return t;
-  };
-  { // tier 2: vias and the mean wire layer per GCell
-    const size_t n = static_cast<size_t>(g.nx) * g.ny;
-    std::vector<float> via(n, 0.0f), layer(n, -1.0f);
-    for (int y = 0; y < g.ny; ++y) {
-      for (int x = 0; x < g.nx; ++x) {
-        const size_t gi = static_cast<size_t>(y) * g.nx + x;
-        long long vsum = 0;
-        for (int l = 0; l + 1 < g.nLayers; ++l) {
-          vsum += rvu.usage[viaIndex(g, x, y, l)];
-        }
-        via[gi] = static_cast<float>(vsum);
-        double w = 0, wl = 0;
-        for (int l = 0; l < g.nLayers; ++l) {
-          double u = 0;
-          if (x + 1 < g.nx) {
-            u += ru.h[g.hIndex(x, y, l)];
-          }
-          if (y + 1 < g.ny) {
-            u += ru.v[g.vIndex(x, y, l)];
-          }
-          w += u;
-          wl += u * (l + 1);
-        }
-        if (w > 0) {
-          layer[gi] = static_cast<float>(wl / w);
-        }
-      }
-    }
-    gFrames.setLayerInfo(g, via, layer);
-  }
-  gFrames.frame(g, stage, label, [&](size_t i) { return sumL(ru.h, i, planeH); },
-                [&](size_t i) { return sumL(g.hcap, i, planeH); }, [&](size_t i) { return sumL(ru.v, i, planeV); },
-                [&](size_t i) { return sumL(g.vcap, i, planeV); });
-}
+/// The layer negotiation's settings.
+struct LayerNegotiationSettings {
+  int maxRounds = 60;                ///< the most (max) rounds after round 0
+  int patience = 20;                 ///< the rounds without improvement before it stops
+  double viaWeight = 1.0;            ///< the via cost's factor (weight)
+  HistKnobs viaKnobs = {};           ///< the via history's knobs
+  HistKnobs wireKnobs = {};          ///< the wire history's knobs
+  LaMode laMode = LaMode::kInherited; ///< which layer assignment runs (the mode)
+  bool laPins = false;               ///< whether a node's stack must reach its pins' layers
+};
 
-// negotiateViaAssignment, part 9: the next statements of the test
-template <class T0> void negotiateViaAssignmentPart9(T0 &frame3D) {
-  gFrames.prevSum.clear(); // the 3D view counts usage differently: this frame is a new baseline, not a change
-  frame3D("layer assignment", "every net on its layers (from here: all layers, via demand included)");
-}
-
-// negotiateViaAssignment, part 10: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4> void negotiateViaAssignmentPart10(T0 &nets, T1 &charges, T2 &keepBest, T3 &bestCharges, T4 &bestSegs) {
-  if (keepBest) {
-    bestCharges = charges;
-    bestSegs.resize(nets.size());
-    for (size_t i = 0; i < nets.size(); ++i) {
-      bestSegs[i] = nets[i].segs;
-    }
-  }
-}
-
-// negotiateViaAssignmentLambdaRunPattern3D: the body of the helper runPattern3D of negotiateViaAssignment.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> auto negotiateViaAssignmentLambdaRunPattern3D(T0 &g, T1 &nets, T2 &ru, T3 &rvu, T4 &viaCap, T5 &charges, T6 &usesTreeDP, T7 &order, T8 &stageObjective, T9 &frame3D) {
-  if (!gScore.on && !gPattern3D.mode2008) {
-    return;
-  }
-  Pattern3DMemo memo; // pd38route: PD38ROUTE_P3D_SKIP
-  for (int pass = 0; pass < gPattern3D.passes; ++pass) {
-    Pattern3DStats st = pattern3DPass(g, ru, rvu, nets, charges, usesTreeDP, order, &memo);
-    if (gP3dSkip && settings::get("PD37ROUTE_BATCH_TRACE")) {
-      std::cerr << "pattern 3D pass " << pass << " trace: " << st.skipped << " nets skipped (nothing changed nearby)\n";
-    }
-    memTrace("a pattern 3D pass", &nets);
-    if (gStages.on) {
-      gStages.mark("3D pattern pass " + std::to_string(pass), &nets, -1, stageObjective(),
-                   std::to_string(st.accepted) + " of " + std::to_string(st.nets) + " nets rerouted");
-    }
-    std::cerr << "pattern 3D pass " << pass << ": " << st.accepted << " of " << st.nets << " nets rerouted, score -"
-              << st.gain << ", real overflow " << totalRealOverflow(g, ru, rvu, viaCap, false) << "\n";
-    if (gTimingTree.on()) { // Part 227: cumulative, layer assignment's included
-      std::cerr << "pattern 3D pass " << pass << ": path-aware timing rows on " << gTimingTree.used.load()
-                << " trees so far, " << gTimingTree.fellBack.load() << " fallbacks\n";
-    }
-    frame3D("3D pass", "pass " + std::to_string(pass) + ": " + std::to_string(st.accepted) + " nets reshaped");
-    if (st.accepted == 0) {
-      break;
-    }
-  }
-}
-
-// negotiateViaAssignment, part 11: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> void negotiateViaAssignmentPart11(T0 &g, T1 &viaKnobs, T2 &wireKnobs, T3 &nthu, T4 &ru, T5 &rvu, T6 &viaCap, T7 &vp, T8 &keepWireHist, T9 &wireHist) {
-  if (!nthu) {
-    updateViaHistory(g, vp, rvu, viaCap, viaKnobs.step, viaKnobs.mode, viaKnobs.factor,
-                     viaKnobs.streakThreshold, viaKnobs.scaleByOverflow, viaKnobs.relaxEnabled,
-                     viaKnobs.ratioExponent, viaKnobs.exponentEscalation);
-  }
-  if (keepWireHist) {
-    updateWireHistory(g, wireHist, ru, wireKnobs.step, wireKnobs.mode, wireKnobs.factor,
-                      wireKnobs.streakThreshold, wireKnobs.scaleByOverflow, wireKnobs.relaxEnabled,
-                      wireKnobs.ratioExponent, wireKnobs.exponentEscalation);
-  }
-}
-
-// negotiateViaAssignmentPart12Case, part 1: pd3route: under kNthu only real (scored) wire overflow earns a
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17> void negotiateViaAssignmentPart12CasePart1(T0 &g, T1 &nets, T2 &viaWeight, T3 &nthu, T4 &pinRange, T5 &lp, T6 &ru, T7 &rvu, T8 &viaCap, T9 &vp, T10 &wireHistH, T11 &wireHistV, T12 &charges, T13 &trees, T14 &usesTreeDP, T15 &buildLaTree, T16 &accepted, T17 &rejected) {
-  for (size_t i = 0; i < nets.size(); ++i) {
-    if (!usesTreeDP[i]) {
-      continue;
-    }
-    // pd3route: under kNthu only real (scored) wire overflow earns a
-    // reroute -- via-site capacity is not scored and not in the cost.
-    if (nthu ? !netOverflowedWire(g, ru, charges[i]) : !netOverflowedVia(g, ru, rvu, viaCap, charges[i])) {
-      continue;
-    }
-
-    NetCharge oldCharge = charges[i];
-    std::vector<Seg> oldSegs = nets[i].segs;
-    // "Before" is measured over the old charge's own indices, while it
-    // is still live -- kroute's own idiom (overflowOverUnion(g, usage,
-    // oldCharges, oldCharges)), computed before anything is undone.
-    // includeVia=false: judge this net's outcome by real (wire-only)
-    // overflow, the metric gr_verify actually scores -- see
-    // localOverflow's own comment for why via sites don't belong here.
-    long long localBefore = localOverflow(g, ru, rvu, viaCap, oldCharge, oldCharge, false);
-
-    undoCharge(ru, rvu, oldCharge);
-    std::vector<int> edgeLayer;
-    int rootLayer = 0;
-    std::vector<std::pair<int, int>> nodeStackRange;
-    NetCharge newCharge;
-    NetTree laTree;
-    std::vector<std::pair<int, int>> laPr;
-    if (nthu) {
-      buildLaTree(i, laTree, laPr); // the same tree round 0 built (usesTreeDP[i] says it built)
-    }
-    NetTree &tree = nthu ? laTree : trees[i];
-    const std::vector<std::pair<int, int>> &pr0 = nthu ? laPr : pinRange[i];
-    LayerBiasScope layerBias(nets[i].net); // Part 133
-    TreeRowsScope treeRows(nets[i].net, tree, g.nLayers); // Part 227
-    bool ok = layerAssignDP(g, ru, rvu, viaCap, lp, nets[i].net->minWidth, tree, edgeLayer,
-                            rootLayer, nodeStackRange, viaWeight, &vp.hist, wireHistH, wireHistV,
-                            nthu, pr0.empty() ? nullptr : &pr0);
-    if (ok) {
-      commitNetTree(g, ru, rvu, nets[i].net->minWidth, tree, edgeLayer, nodeStackRange,
-                    nets[i], &newCharge);
-      stitchPinAccessForNetChargingVias(g, rvu, nets[i], &newCharge);
-      chargeViaDemand(g, ru, nets[i].segs, &newCharge);
-    } else {
-      // Defensive only -- this exact tree already succeeded in round 0
-      // with the same viaCap, so feasibility cannot have changed;
-      // restore the old charge and leave this net untouched.
-      applyCharge(ru, rvu, oldCharge);
-      continue;
-    }
-
-    if (gScore.on) {
-      // pd33route: keep the new assignment only if it lowers the score.
-      double sNew = localScore(g, ru, oldCharge, newCharge) +
-                    gScore.unitVia * static_cast<double>(newCharge.rvuIdx.size());
-      undoCharge(ru, rvu, newCharge);
-      applyCharge(ru, rvu, oldCharge);
-      double sOld = localScore(g, ru, oldCharge, newCharge) +
-                    gScore.unitVia * static_cast<double>(oldCharge.rvuIdx.size());
-      if (sNew < sOld - 1e-9) {
-        gScore.roundGain += sOld - sNew;
-        undoCharge(ru, rvu, oldCharge);
-        applyCharge(ru, rvu, newCharge);
-        charges[i] = std::move(newCharge);
-        ++accepted;
-      } else {
-        nets[i].segs = std::move(oldSegs);
-        ++rejected;
-      }
-      continue;
-    }
-    long long localAfter = localOverflow(g, ru, rvu, viaCap, oldCharge, newCharge, false);
-    if (localAfter > localBefore) {
-      undoCharge(ru, rvu, newCharge);
-      applyCharge(ru, rvu, oldCharge);
-      nets[i].segs = std::move(oldSegs);
-      ++rejected;
-    } else {
-      charges[i] = std::move(newCharge);
-      ++accepted;
-    }
-  }
-}
-
-// negotiateViaAssignmentPart12Case, part 2: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> void negotiateViaAssignmentPart12CasePart2(T0 &g, T1 &rep, T2 &ru, T3 &rvu, T4 &viaCap, T5 &trace, T6 &finalOverflow, T7 &round, T8 &accepted, T9 &rejected) {
-  finalOverflow = totalRealOverflow(g, ru, rvu, viaCap, /*includeVia=*/false);
-  rep.roundsRun = round + 1;
-  if (trace) {
-    std::cerr << "round " << round << ": overflow " << finalOverflow << " (accepted "
-              << accepted << ", rejected " << rejected << ")"
-              << (gScore.on ? ", score -" + std::to_string(gScore.roundGain) : std::string()) << "\n";
-  }
-}
-
-// negotiateViaAssignmentPart12Case, part 3: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20> void negotiateViaAssignmentPart12CasePart3(T0 &g, T1 &nets, T2 &viaKnobs, T3 &wireKnobs, T4 &rep, T5 &nthu, T6 &ru, T7 &rvu, T8 &viaCap, T9 &vp, T10 &wireAware, T11 &wireHist, T12 &charges, T13 &usesTreeDP, T14 &keepBest, T15 &bestCharges, T16 &bestSegs, T17 &sinceImprovement, T18 &finalOverflow, T19 &round, T20 &scoreProgress) {
-  gScore.roundGain = 0;
-  if (scoreProgress) {
-    sinceImprovement = -1; // reset below (the overflow branch may add 1)
-  }
-  if (finalOverflow < rep.bestOverflow) {
-    rep.bestOverflow = finalOverflow;
-    rep.bestRound = round;
-    sinceImprovement = 0;
-    if (keepBest) {
-      for (size_t i = 0; i < nets.size(); ++i) {
-        if (usesTreeDP[i]) {
-          bestCharges[i] = charges[i];
-          bestSegs[i] = nets[i].segs;
-        }
-      }
-    }
-  } else {
-    ++sinceImprovement;
-  }
-  if (!nthu) {
-    updateViaHistory(g, vp, rvu, viaCap, viaKnobs.step, viaKnobs.mode, viaKnobs.factor,
-                     viaKnobs.streakThreshold, viaKnobs.scaleByOverflow, viaKnobs.relaxEnabled,
-                     viaKnobs.ratioExponent, viaKnobs.exponentEscalation);
-  }
-  if (wireAware) {
-    updateWireHistory(g, wireHist, ru, wireKnobs.step, wireKnobs.mode, wireKnobs.factor,
-                      wireKnobs.streakThreshold, wireKnobs.scaleByOverflow,
-                      wireKnobs.relaxEnabled, wireKnobs.ratioExponent,
-                      wireKnobs.exponentEscalation);
-  }
-}
-
-// negotiateViaAssignmentPart12Case: the body of a loop of negotiateViaAssignmentPart12.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21, class T22, class T23, class T24, class T25, class T26, class T27, class T28> bool negotiateViaAssignmentPart12Case(T0 &g, T1 &nets, T2 &patience, T3 &viaWeight, T4 &viaKnobs, T5 &wireKnobs, T6 &rep, T7 &nthu, T8 &pinRange, T9 &lp, T10 &ru, T11 &rvu, T12 &viaCap, T13 &vp, T14 &trace, T15 &wireAware, T16 &wireHist, T17 &wireHistH, T18 &wireHistV, T19 &charges, T20 &trees, T21 &usesTreeDP, T22 &buildLaTree, T23 &keepBest, T24 &bestCharges, T25 &bestSegs, T26 &sinceImprovement, T27 &finalOverflow, T28 &round) {
-  int accepted = 0, rejected = 0;
-  negotiateViaAssignmentPart12CasePart1(g, nets, viaWeight, nthu, pinRange, lp, ru, rvu, viaCap, vp, wireHistH, wireHistV, charges, trees, usesTreeDP, buildLaTree, accepted, rejected);
-  negotiateViaAssignmentPart12CasePart2(g, rep, ru, rvu, viaCap, trace, finalOverflow, round, accepted, rejected);
-  const bool scoreProgress = gScore.on && gScore.roundGain > 1e-6;
-  negotiateViaAssignmentPart12CasePart3(g, nets, viaKnobs, wireKnobs, rep, nthu, ru, rvu, viaCap, vp, wireAware, wireHist, charges, usesTreeDP, keepBest, bestCharges, bestSegs, sinceImprovement, finalOverflow, round, scoreProgress);
-  if (finalOverflow == 0) {
-    rep.convergedToZero = true;
-    return true;
-  }
-  if (accepted == 0) {
-    rep.stalled = true;
-    return true;
-  }
-  if (sinceImprovement >= patience) {
-    rep.stalled = true;
-    return true;
-  }
-  return false;
-}
-
-// negotiateViaAssignment, part 12: pd3route: under kNthu only real (scored) wire overflow earns a
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15, class T16, class T17, class T18, class T19, class T20, class T21, class T22, class T23, class T24, class T25, class T26, class T27, class T28> void negotiateViaAssignmentPart12(T0 &g, T1 &nets, T2 &maxRounds, T3 &patience, T4 &viaWeight, T5 &viaKnobs, T6 &wireKnobs, T7 &rep, T8 &nthu, T9 &pinRange, T10 &lp, T11 &ru, T12 &rvu, T13 &viaCap, T14 &vp, T15 &trace, T16 &wireAware, T17 &wireHist, T18 &wireHistH, T19 &wireHistV, T20 &charges, T21 &trees, T22 &usesTreeDP, T23 &buildLaTree, T24 &keepBest, T25 &bestCharges, T26 &bestSegs, T27 &sinceImprovement, T28 &finalOverflow) {
-  for (int round = 1; round <= maxRounds; ++round) {
-    if (negotiateViaAssignmentPart12Case(g, nets, patience, viaWeight, viaKnobs, wireKnobs, rep, nthu, pinRange, lp, ru, rvu, viaCap, vp, trace, wireAware, wireHist, wireHistH, wireHistV, charges, trees, usesTreeDP, buildLaTree, keepBest, bestCharges, bestSegs, sinceImprovement, finalOverflow, round)) {
-      break;
-    }
-  }
-}
-
-// negotiateViaAssignment, part 13: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11> void negotiateViaAssignmentPart13(T0 &nets, T1 &rep, T2 &ru, T3 &rvu, T4 &charges, T5 &usesTreeDP, T6 &stageObjective, T7 &keepBest, T8 &bestCharges, T9 &bestSegs, T10 &runPattern3D, T11 &finalOverflow) {
-  if (rep.bestRound >= 0 && rep.bestOverflow < finalOverflow && keepBest) {
-    for (size_t i = 0; i < nets.size(); ++i) {
-      if (!usesTreeDP[i]) {
-        continue;
-      }
-      undoCharge(ru, rvu, charges[i]);
-      applyCharge(ru, rvu, bestCharges[i]);
-      nets[i].segs = bestSegs[i];
-      charges[i] = bestCharges[i];
-    }
-  }
-
-  if (gStages.on && rep.roundsRun > 1) {
-    gStages.mark("layer assignment, rounds 1-" + std::to_string(rep.roundsRun - 1), &nets, -1, stageObjective(),
-                 rep.stalled ? "stopped: no improvement" : "round cap");
-  }
-  runPattern3D();
-}
-
-/// The objective the via negotiation judges a state by: the contest score when it is on, else the real wire overflow.
-static inline double negotiateViaAssignmentObjective(const RoutingGrid &g, const RealUsage &ru, const RealViaUsage &rvu,
-                                              const std::vector<int> &viaCap, const std::vector<RoutedNet> &nets) {
-  return gScore.on ? routerScore(g, ru, nets)
-                   : static_cast<double>(totalRealOverflow(g, ru, rvu, viaCap, /*includeVia=*/false));
-}
-
-/// The rounds after round 0: the 3D pattern passes at once when nothing overflows, else rip-up rounds first.
-template <class StageObjective>
-void negotiateLayerRounds(LayerNegotiation &n, int patience, const HistKnobs &viaKnobs, const HistKnobs &wireKnobs, bool trace,
-                          const StageObjective &stageObjective, ViaNegotiationReport &rep) {
-  auto frame3D = [&](const std::string &stage, const std::string &label) { negotiateViaAssignmentLambdaFrame3D(n.g, n.ru, n.rvu, stage, label); };
-  negotiateViaAssignmentPart9(frame3D);
-  const bool keepBest = !gScore.on;
-  std::vector<NetCharge> bestCharges;
-  std::vector<std::vector<Seg>> bestSegs;
-  negotiateViaAssignmentPart10(n.nets, n.charges, keepBest, bestCharges, bestSegs);
-  auto runPattern3D = [&]() { negotiateViaAssignmentLambdaRunPattern3D(n.g, n.nets, n.ru, n.rvu, n.viaCap, n.charges, n.usesTreeDP, n.order, stageObjective, frame3D); };
-  if (rep.bestOverflow == 0) {
-    rep.convergedToZero = true;
-    runPattern3D();
-    return;
-  }
-  negotiateViaAssignmentPart11(n.g, viaKnobs, wireKnobs, n.nthu, n.ru, n.rvu, n.viaCap, n.vp, n.keepWireHist, n.wireHist);
-  int sinceImprovement = 0;
-  long long finalOverflow = rep.bestOverflow;
-  auto buildLaTree = [&](size_t i, NetTree &t, LayerNegotiation::PinRange &pr) { return n.buildTree(i, t, pr); };
-  negotiateViaAssignmentPart12(n.g, n.nets, n.maxRounds, patience, n.viaWeight, viaKnobs, wireKnobs, rep, n.nthu, n.pinRange, n.lp, n.ru, n.rvu, n.viaCap, n.vp, trace, n.wireAware, n.wireHist, n.wireHistH, n.wireHistV, n.charges, n.trees, n.usesTreeDP, buildLaTree, keepBest, bestCharges, bestSegs, sinceImprovement, finalOverflow);
-  negotiateViaAssignmentPart13(n.nets, rep, n.ru, n.rvu, n.charges, n.usesTreeDP, stageObjective, keepBest, bestCharges, bestSegs, runPattern3D, finalOverflow);
-}
+#include "pd39_la_rounds.h"
 
 /// Negotiates the via assignment: places every net's 2D route on the layers: round 0, then up to maxRounds rounds and the 3D pattern passes.
 inline ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::vector<RoutedNet> &nets,
-                                             int maxRounds = 60, int patience = 20,
-                                             double viaWeight = 1.0,
-                                             HistKnobs viaKnobs = HistKnobs(),
-                                             HistKnobs wireKnobs = HistKnobs(),
-                                             LaMode laMode = LaMode::kInherited, bool laPins = false) {
+                                                   const LayerNegotiationSettings &set = {}) {
   const bool laTrace = settings::get("PD37ROUTE_BATCH_TRACE") != nullptr;
   auto laT = std::chrono::steady_clock::now();
   auto laLap = [&](const char *what) { negotiateViaAssignmentLambdaLaLap(laTrace, laT, what); };
   negotiateViaAssignmentPart1(laTrace, laT);
   ViaNegotiationReport rep;
   const bool trace = settings::get("NV2ROUTE_TRACE") != nullptr;
-  LayerNegotiation n(g, nets, maxRounds, viaWeight, laMode == LaMode::kNthu, laPins, laTrace);
+  LayerNegotiation n(g, nets, set.maxRounds, set.viaWeight, set.laMode == LaMode::kNthu, set.laPins, laTrace);
   n.orderNets();
   laLap("setup (trees, order, tables)");
   const std::string round0Work = runLayerRound0(g, nets, n.order, [&](size_t i) { n.assignRound0(i); });
@@ -350,9 +38,10 @@ inline ViaNegotiationReport negotiateViaAssignment(const RoutingGrid &g, std::ve
     return rep;
   }
   negotiateViaAssignmentPart7(g, nets, rep, n.ru, n.rvu, n.viaCap, trace);
-  auto stageObjective = [&]() { return negotiateViaAssignmentObjective(g, n.ru, n.rvu, n.viaCap, nets); };
-  negotiateViaAssignmentPart8(nets, laTrace, laLap, round0Work, stageObjective);
-  negotiateLayerRounds(n, patience, viaKnobs, wireKnobs, trace, stageObjective, rep);
+  LayerRounds rounds{n, set, trace, rep};
+  auto objective = [&]() { return rounds.objective(); };
+  negotiateViaAssignmentPart8(nets, laTrace, laLap, round0Work, objective);
+  rounds.run();
   return rep;
 }
 

@@ -53,8 +53,8 @@ inline void testThreadedLayerAssignmentIsExact() {
   testThreadedLayerAssignmentIsExactPart2(cs);
   PatternStageSettings ps;
   testThreadedLayerAssignmentIsExactPart3(ps);
-  RunReport base = route(d, 60, 0, 0.02, 0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0, true, true, true,
-                         8, BoxGrowth{}, cs, AcceptMode::kKeep, false, -1, &ps);
+  RunReport base = route(d, {60, 0, 0.02, {0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0}, true, true, true,
+                         8, BoxGrowth{}, cs, AcceptMode::kKeep, false, -1, &ps});
   const RoutingGrid &g = d.grid;
   auto run = [&](int threads, bool ignoreOverlap) { return testThreadedLayerAssignmentIsExactLambdaRun(base, g, threads, ignoreOverlap); };
   const auto &same = sameSegLists;

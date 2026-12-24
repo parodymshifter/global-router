@@ -357,8 +357,8 @@ inline void testSlowPlateauStop() {
   auto run = [&](int window, long long floor) {
     const SlowPlateau saved = gSlowPlateau;
     gSlowPlateau = SlowPlateau{window, 0.01, floor};
-    RunReport r = route(d, 2, 30, 0.02, 1.0, HistMode::kAdditive, 1.0, 1, false, true, 1.0, 0.0, true, true, true, 8,
-                        BoxGrowth{}, cs, AcceptMode::kKeep, false, -1);
+    RunReport r = route(d, {2, 30, 0.02, {1.0, HistMode::kAdditive, 1.0, 1, false, true, 1.0, 0.0}, true, true, true, 8,
+                        BoxGrowth{}, cs, AcceptMode::kKeep, false, -1});
     gSlowPlateau = saved;
     return r;
   };
@@ -423,8 +423,8 @@ inline void testSlowCut() {
   cs.model = CostModel::kPresentDemand;
   auto run = [&](const SlowCutSettings &c) {
     gSlowCut = c;
-    return route(d, 2, 12, 0.02, 1.0, HistMode::kAdditive, 1.0, 1, false, true, 1.0, 0.0, true, true, true, 8,
-                 BoxGrowth{}, cs, AcceptMode::kKeep, false, -1);
+    return route(d, {2, 12, 0.02, {1.0, HistMode::kAdditive, 1.0, 1, false, true, 1.0, 0.0}, true, true, true, 8,
+                 BoxGrowth{}, cs, AcceptMode::kKeep, false, -1});
   };
   RunReport none = run(SlowCutSettings{});
   RunReport price = run(SlowCutSettings{1, 1, 1000000, 0, false});
@@ -451,8 +451,8 @@ inline void testSlowOver() {
   cs.model = CostModel::kPresentDemand;
   auto run = [&](const SlowOverSettings &o) {
     gSlowOver = o;
-    return route(d, 2, 12, 0.02, 1.0, HistMode::kAdditive, 1.0, 1, false, true, 1.0, 0.0, true, true, true, 8,
-                 BoxGrowth{}, cs, AcceptMode::kKeep, false, -1);
+    return route(d, {2, 12, 0.02, {1.0, HistMode::kAdditive, 1.0, 1, false, true, 1.0, 0.0}, true, true, true, 8,
+                 BoxGrowth{}, cs, AcceptMode::kKeep, false, -1});
   };
   RunReport none = run(SlowOverSettings{});
   RunReport on = run(SlowOverSettings{0, LLONG_MAX});

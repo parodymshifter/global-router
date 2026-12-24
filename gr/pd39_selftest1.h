@@ -29,7 +29,7 @@ netE 2 2 1
 
 inline void testBasicShapesStayOnFastTier() {
   Design d = parse("vroute_selftest_basic.gr", kBasicGr);
-  RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
+  RunReport rep = route(d, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0}});
   check(rep.nets.size() == 3, "all three basic nets produced a route");
   check(rep.bestOverflow == 0, "no overflow on an uncongested design");
   check(rep.escalatedCount == 0,
@@ -147,7 +147,7 @@ netWide 0 2 1000
 
 inline void testPriceClampPreventsInfinity() {
   Design d = parse("vroute_selftest_priceoverflow.gr", kPriceOverflowGr);
-  RunReport rep = route(d, 5, 5, 0.5, 1.0, HistMode::kAdditive, 1.0);
+  RunReport rep = route(d, {5, 5, 0.5, {1.0, HistMode::kAdditive, 1.0}});
   check(rep.nets.size() == 1,
         "netWide still finds a route across multiple rounds on both tiers "
         "even though its own width alone drives its one shared edge far "
@@ -225,7 +225,7 @@ inline void testHistoryIgnoresZeroCapacityEdges() {
         "fixture edge's 2D-collapsed capacity really is zero -- every real "
         "layer is blocked, not just one, so the sum genuinely vanishes");
   u.h[idx] = 999; // absurdly "over capacity" if compared naively
-  updateHistory(g, pr, u, 1.0, HistMode::kAdditive, 1.0);
+  updateHistory(pr, u, {1.0, HistMode::kAdditive, 1.0});
   check(pr.histH[idx] == 1.0,
         "a zero-2D-capacity edge's history term is never grown, matching "
         "negotiateWire's own treatment of the same edges -- nothing "
@@ -244,13 +244,13 @@ inline void testDisablingRelaxReproducesPermanentBehavior() {
   size_t idx = g.hIndex(0, 0, 0); // layer 0, horizontal capacity 2
   Usage over(g);
   over.h[idx] = 5; // over capacity
-  updateHistory(g, pr, over, 1.0, HistMode::kAdditive, 1.0, 1, false, /*relaxEnabled=*/false);
+  updateHistory(pr, over, {1.0, HistMode::kAdditive, 1.0, 1, false, /*relaxEnabled=*/false});
   double afterOver = pr.histH[idx];
   check(afterOver > 1.0, "history grew while the edge was over capacity");
 
   Usage under(g);
   under.h[idx] = 0; // now comfortably clear
-  updateHistory(g, pr, under, 1.0, HistMode::kAdditive, 1.0, 1, false, /*relaxEnabled=*/false);
+  updateHistory(pr, under, {1.0, HistMode::kAdditive, 1.0, 1, false, /*relaxEnabled=*/false});
   check(pr.histH[idx] == afterOver,
         "with VROUTE_HIST_RELAX=0, history never decreases even after usage "
         "drops back under capacity -- reproduces iroute's exact permanent "
@@ -268,13 +268,13 @@ inline void testRelaxationUndoesExactlyOneStepPerCleanRound() {
   size_t idx = g.hIndex(0, 0, 0); // layer 0, horizontal capacity 2
   Usage over(g);
   over.h[idx] = 5; // over capacity
-  updateHistory(g, pr, over, 0.05, HistMode::kAdditive, 1.0);
+  updateHistory(pr, over, {0.05, HistMode::kAdditive, 1.0});
   check(std::abs(pr.histH[idx] - 1.05) < 1e-9,
         "one dirty round with step=0.05 grows history to exactly 1.05");
 
   Usage under(g);
   under.h[idx] = 0; // clear
-  updateHistory(g, pr, under, 0.05, HistMode::kAdditive, 1.0);
+  updateHistory(pr, under, {0.05, HistMode::kAdditive, 1.0});
   check(std::abs(pr.histH[idx] - 1.0) < 1e-9,
         "one clean round pops and undoes that exact 0.05 step -- history "
         "is back to the 1.0 no-op baseline, not just 'lower than before', "
@@ -299,7 +299,7 @@ inline void testRelaxationFullyRestoresBaselineAfterEqualCleanRounds() {
 
   // Three dirty rounds: 1.0 -> 1.05 -> 1.10 -> 1.15.
   for (int i = 0; i < 3; ++i) {
-    updateHistory(g, pr, over, 0.05, HistMode::kAdditive, 1.0);
+    updateHistory(pr, over, {0.05, HistMode::kAdditive, 1.0});
   }
   check(std::abs(pr.histH[idx] - 1.15) < 1e-9,
         "three dirty rounds at step=0.05 grow history to exactly 1.15");
@@ -307,8 +307,8 @@ inline void testRelaxationFullyRestoresBaselineAfterEqualCleanRounds() {
   // Two clean rounds should only partially unwind it -- LIFO pops two of
   // the three pushed 0.05 increments, leaving exactly one behind (1.05),
   // not an averaged or proportional decay to some other value.
-  updateHistory(g, pr, under, 0.05, HistMode::kAdditive, 1.0);
-  updateHistory(g, pr, under, 0.05, HistMode::kAdditive, 1.0);
+  updateHistory(pr, under, {0.05, HistMode::kAdditive, 1.0});
+  updateHistory(pr, under, {0.05, HistMode::kAdditive, 1.0});
   check(std::abs(pr.histH[idx] - 1.05) < 1e-9,
         "two clean rounds after three dirty ones leaves exactly one "
         "increment (1.05), not fully relaxed yet -- proves this is a LIFO "
@@ -316,7 +316,7 @@ inline void testRelaxationFullyRestoresBaselineAfterEqualCleanRounds() {
         "have no way to represent a partial unwind");
 
   // The third consecutive clean round finishes the job exactly.
-  updateHistory(g, pr, under, 0.05, HistMode::kAdditive, 1.0);
+  updateHistory(pr, under, {0.05, HistMode::kAdditive, 1.0});
   check(std::abs(pr.histH[idx] - 1.0) < 1e-9,
         "the third consecutive clean round -- matching the three dirty "
         "rounds that earned the penalty -- fully restores the 1.0 no-op "
@@ -341,16 +341,16 @@ inline void testHistoryStreakRequiresConsecutiveOvercapacityRounds() {
 
   const int streakThreshold = 3;
   // Two consecutive over-capacity rounds -- short of the threshold.
-  updateHistory(g, pr, over, 1.0, HistMode::kAdditive, 1.0, streakThreshold, false);
-  updateHistory(g, pr, over, 1.0, HistMode::kAdditive, 1.0, streakThreshold, false);
+  updateHistory(pr, over, {1.0, HistMode::kAdditive, 1.0, streakThreshold, false});
+  updateHistory(pr, over, {1.0, HistMode::kAdditive, 1.0, streakThreshold, false});
   check(pr.histH[idx] == 1.0,
         "two consecutive over-capacity rounds is still short of a streak "
         "threshold of 3: no growth yet");
 
   // A single clear round in between breaks the streak entirely.
-  updateHistory(g, pr, under, 1.0, HistMode::kAdditive, 1.0, streakThreshold, false);
-  updateHistory(g, pr, over, 1.0, HistMode::kAdditive, 1.0, streakThreshold, false);
-  updateHistory(g, pr, over, 1.0, HistMode::kAdditive, 1.0, streakThreshold, false);
+  updateHistory(pr, under, {1.0, HistMode::kAdditive, 1.0, streakThreshold, false});
+  updateHistory(pr, over, {1.0, HistMode::kAdditive, 1.0, streakThreshold, false});
+  updateHistory(pr, over, {1.0, HistMode::kAdditive, 1.0, streakThreshold, false});
   check(pr.histH[idx] == 1.0,
         "2 over + 1 clear + 2 over never reaches 3 *consecutive* "
         "over-capacity rounds -- the interruption resets the streak, so "
@@ -358,7 +358,7 @@ inline void testHistoryStreakRequiresConsecutiveOvercapacityRounds() {
         "capacity");
 
   // The third consecutive over-capacity round finally unlocks growth.
-  updateHistory(g, pr, over, 1.0, HistMode::kAdditive, 1.0, streakThreshold, false);
+  updateHistory(pr, over, {1.0, HistMode::kAdditive, 1.0, streakThreshold, false});
   check(pr.histH[idx] > 1.0,
         "the 3rd consecutive over-capacity round reaches the streak "
         "threshold and history finally grows");
@@ -377,20 +377,20 @@ inline void testHistoryScalesWithOverflowMagnitude() {
   Usage wayOver(g);
   wayOver.h[idx] = 20; // capacity 2 -> ratio 10x
 
-  updateHistory(g, prFlat, barelyOver, 1.0, HistMode::kAdditive, 1.0, 1, false);
+  updateHistory(prFlat, barelyOver, {1.0, HistMode::kAdditive, 1.0, 1, false});
   double flatBarely = prFlat.histH[idx];
   Prices prFlat2(g);
-  updateHistory(g, prFlat2, wayOver, 1.0, HistMode::kAdditive, 1.0, 1, false);
+  updateHistory(prFlat2, wayOver, {1.0, HistMode::kAdditive, 1.0, 1, false});
   double flatWayOver = prFlat2.histH[idx];
   check(flatBarely == flatWayOver,
         "flat scaling (the default) grows a barely-over edge and a "
         "way-over edge by the identical step -- it does not distinguish "
         "overflow magnitude at all");
 
-  updateHistory(g, prScaled, barelyOver, 1.0, HistMode::kAdditive, 1.0, 1, true);
+  updateHistory(prScaled, barelyOver, {1.0, HistMode::kAdditive, 1.0, 1, true});
   double scaledBarely = prScaled.histH[idx];
   Prices prScaled2(g);
-  updateHistory(g, prScaled2, wayOver, 1.0, HistMode::kAdditive, 1.0, 1, true);
+  updateHistory(prScaled2, wayOver, {1.0, HistMode::kAdditive, 1.0, 1, true});
   double scaledWayOver = prScaled2.histH[idx];
   check(scaledWayOver > scaledBarely,
         "VROUTE_HIST_SCALE=overflow makes the 10x-over edge accumulate "
@@ -413,7 +413,7 @@ inline void testHistoryRatioModeMultipliesByUsageOverCapacityExactly() {
   Prices pr(g);
   Usage fiftyOver(g);
   fiftyOver.h[idx] = 3; // capacity 2 -> ratio exactly 1.5
-  updateHistory(g, pr, fiftyOver, /*histStep=*/0.0, HistMode::kRatio, /*histFactor=*/0.0);
+  updateHistory(pr, fiftyOver, {/*histStep=*/0.0, HistMode::kRatio, /*histFactor=*/0.0});
   check(std::abs(pr.histH[idx] - 1.5) < 1e-9,
         "VROUTE_HIST_MODE=ratio on a 50%-over edge (usage 3, capacity 2) "
         "multiplies history by exactly 1.5 -- histStep/histFactor play no "
@@ -421,7 +421,7 @@ inline void testHistoryRatioModeMultipliesByUsageOverCapacityExactly() {
 
   Usage tenXOver(g);
   tenXOver.h[idx] = 20; // capacity 2 -> ratio exactly 10.0
-  updateHistory(g, pr, tenXOver, 0.0, HistMode::kRatio, 0.0);
+  updateHistory(pr, tenXOver, {0.0, HistMode::kRatio, 0.0});
   check(std::abs(pr.histH[idx] - 15.0) < 1e-9,
         "a second round at 10x capacity multiplies the already-1.5 history "
         "by exactly 10 more (1.5*10=15) -- confirms this mode compounds "
@@ -439,8 +439,8 @@ inline void testHistoryRatioExponentSquaresTheRatio() {
   Prices prBarely(g);
   Usage barelyOver(g);
   barelyOver.h[idx] = 3; // capacity 2 -> ratio 1.5
-  updateHistory(g, prBarely, barelyOver, 0.0, HistMode::kRatio, 0.0, 1, false, true,
-                /*ratioExponent=*/2.0);
+  updateHistory(prBarely, barelyOver, {0.0, HistMode::kRatio, 0.0, 1, false, true,
+                /*ratioExponent=*/2.0});
   check(std::abs(prBarely.histH[idx] - 2.25) < 1e-9,
         "exponent 2 on a 1.5x-over edge multiplies history by exactly "
         "1.5^2=2.25, not the plain 1.5 exponent-1 would give");
@@ -448,8 +448,8 @@ inline void testHistoryRatioExponentSquaresTheRatio() {
   Prices prWayOver(g);
   Usage tenXOver(g);
   tenXOver.h[idx] = 20; // capacity 2 -> ratio 10
-  updateHistory(g, prWayOver, tenXOver, 0.0, HistMode::kRatio, 0.0, 1, false, true,
-                /*ratioExponent=*/2.0);
+  updateHistory(prWayOver, tenXOver, {0.0, HistMode::kRatio, 0.0, 1, false, true,
+                /*ratioExponent=*/2.0});
   check(std::abs(prWayOver.histH[idx] - 100.0) < 1e-9,
         "exponent 2 on a 10x-over edge multiplies history by exactly "
         "10^2=100 -- squaring punishes the badly-over edge far more "
@@ -480,7 +480,7 @@ inline void testExponentEscalationTracksStackSizeAndRelaxesWithIt() {
   // history: 2 -> 2*4=8 -> 8*8=64.
   Prices prA(g);
   for (int i = 0; i < 3; ++i) {
-    updateHistory(g, prA, over, 0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation);
+    updateHistory(prA, over, {0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation});
   }
   check(std::abs(prA.histH[idx] - 64.0) < 1e-6,
         "three straight dirty rounds with escalation=1.0 produce exactly "
@@ -491,23 +491,23 @@ inline void testExponentEscalationTracksStackSizeAndRelaxesWithIt() {
   // stack from 3 down to 1), then a fourth dirty round.
   Prices prB(g);
   for (int i = 0; i < 3; ++i) {
-    updateHistory(g, prB, over, 0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation);
+    updateHistory(prB, over, {0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation});
   }
-  updateHistory(g, prB, under, 0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation);
-  updateHistory(g, prB, under, 0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation);
+  updateHistory(prB, under, {0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation});
+  updateHistory(prB, under, {0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation});
   check(std::abs(prB.histH[idx] - 2.0) < 1e-6,
         "two clean rounds after the same three dirty ones relax the stack "
         "from size 3 down to 1 (64 -> /8 -> 8 -> /4 -> 2), exactly "
         "mirroring testRelaxationFullyRestoresBaselineAfterEqualCleanRounds' "
         "own LIFO-undo arithmetic");
-  updateHistory(g, prB, over, 0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation);
+  updateHistory(prB, over, {0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation});
   check(std::abs(prB.histH[idx] - 8.0) < 1e-6,
         "edge B's fourth dirty round, with only 1 unrelaxed penalty on its "
         "stack, uses effective exponent 1.0+1.0*1=2.0 (2^2=4, 2*4=8)");
 
   Usage overStill(g); // fourth straight dirty round for edge A, no relax
   overStill.h[idx] = 4;
-  updateHistory(g, prA, overStill, 0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation);
+  updateHistory(prA, overStill, {0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation});
   check(std::abs(prA.histH[idx] - 1024.0) < 1e-3,
         "edge A's fourth dirty round, having never relaxed (stack still "
         "at 3), uses effective exponent 1.0+1.0*3=4.0 (2^4=16, 64*16=1024)");
@@ -590,7 +590,7 @@ netWide 0 2 10
 
 inline void testTwoDRoutingClearsAnOverflowNoSingleLayerChoiceCanClear() {
   Design d = parse("fr1route_selftest_pools.gr", kPoolsAcrossLayersGr);
-  RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
+  RunReport rep = route(d, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0}});
   check(rep.nets.size() == 1, "netWide produced a route");
   check(rep.convergedToZero && rep.bestOverflow == 0,
         "0 overflow -- on any single real layer this net's own width (10) "
@@ -609,10 +609,10 @@ inline void testTwoDRoutingClearsAnOverflowNoSingleLayerChoiceCanClear() {
 // here happens to exercise via route()'s own default.
 inline void testFixedTopologySlowTierStillWorksAfterTheCollapse() {
   Design d = parse("fr1route_selftest_basic.gr", kBasicGr);
-  RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0,
+  RunReport rep = route(d, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0,
                          /*streakThreshold=*/1, /*scaleByOverflow=*/false,
                          /*relaxEnabled=*/true, /*ratioExponent=*/1.0,
-                         /*exponentEscalation=*/0.0, /*useMSMV=*/false);
+                         /*exponentEscalation=*/0.0}, /*useMSMV=*/false});
   check(rep.nets.size() == 3, "all three basic nets produced a route with VROUTE_MSMV=0");
   check(rep.bestOverflow == 0, "no overflow on an uncongested design via the fixed-topology path either");
   for (const RoutedNet &rn : rep.nets) {
@@ -639,9 +639,9 @@ inline void testFixedTopologySlowTierStillWorksAfterTheCollapse() {
   }
   gr += "0\n";
   Design dc = parse("pd39route_selftest_fixedslow.gr", gr.c_str());
-  RunReport fast = route(dc, 2, 0, 0.02, 1.0, HistMode::kAdditive, 1.0, 1, false, true, 1.0, 0.0, false);
+  RunReport fast = route(dc, {2, 0, 0.02, {1.0, HistMode::kAdditive, 1.0, 1, false, true, 1.0, 0.0}, false});
   const long long before = gFixedTopologySlowRoutes.load();
-  RunReport slow = route(dc, 2, 6, 0.02, 1.0, HistMode::kAdditive, 1.0, 1, false, true, 1.0, 0.0, false);
+  RunReport slow = route(dc, {2, 6, 0.02, {1.0, HistMode::kAdditive, 1.0, 1, false, true, 1.0, 0.0}, false});
   const long long searches = gFixedTopologySlowRoutes.load() - before;
   bool whole = slow.nets.size() == fast.nets.size() && slow.nets.size() >= 240; // 248: two nets sit in one tile
   for (const RoutedNet &rn : slow.nets) { // connected, and on every pin tile (an empty route is "connected" too)
@@ -674,11 +674,11 @@ inline void testFixedTopologySlowTierStillWorksAfterTheCollapse() {
 // right now, not a silently-wrong one.
 inline void testTwodOnlyFlagIsInertInThisGeneration() {
   Design d1 = parse("fr1route_selftest_twod_a.gr", kBasicGr);
-  RunReport without = route(d1, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
+  RunReport without = route(d1, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0}});
 
   setenv("FR1ROUTE_TWOD_ONLY", "1", 1);
   Design d2 = parse("fr1route_selftest_twod_b.gr", kBasicGr);
-  RunReport with = route(d2, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
+  RunReport with = route(d2, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0}});
   unsetenv("FR1ROUTE_TWOD_ONLY");
 
   check(with.bestOverflow == without.bestOverflow,
@@ -814,11 +814,11 @@ inline void testDisablingSteinerizeReproducesPlainMstTopology() {
   // This fixture has only 3 pins, squarely inside this file's own exact-
   // Steiner degree range -- both switches must be off to actually reach
   // fr1route's plain MST, not just FR3ROUTE_STEINERIZE.
-  RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0,
+  RunReport rep = route(d, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0,
                          /*streakThreshold=*/1, /*scaleByOverflow=*/false,
                          /*relaxEnabled=*/true, /*ratioExponent=*/1.0,
-                         /*exponentEscalation=*/0.0, /*useMSMV=*/true,
-                         /*useSteinerize=*/false, /*useExactSteiner=*/false);
+                         /*exponentEscalation=*/0.0}, /*useMSMV=*/true,
+                         /*useSteinerize=*/false, /*useExactSteiner=*/false});
   check(rep.nets.size() == 1, "netHub produced a route with FR3ROUTE_STEINERIZE=0");
   check(rep.nets[0].pts.size() == 3,
         "with Steinerization disabled, the net comes back with exactly "
@@ -841,7 +841,7 @@ inline void testDisablingSteinerizeReproducesPlainMstTopology() {
 // change the total either way.
 inline void testEndToEndSteinerizationReducesRealChargedWirelength() {
   Design dWith = parse("fr3route_selftest_e2e_with.gr", kHubGr);
-  RunReport withSteiner = route(dWith, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
+  RunReport withSteiner = route(dWith, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0}});
   check(withSteiner.bestOverflow == 0, "the hub net is uncongested (sanity)");
   check(totalSpan(withSteiner) == 20,
         "with Steinerization enabled (default), the real production "

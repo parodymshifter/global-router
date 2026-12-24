@@ -174,7 +174,7 @@ inline void testTreeReconstructionIsAlwaysAValidTree() {
 // pin-layer-mismatch fixture.
 inline void testPinAccessViaIsChargedIntoRealViaUsage() {
   Design d = parse("fr6route_selftest_pinlayer.gr", kPinLayerMismatchGr);
-  RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
+  RunReport rep = route(d, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0}});
   check(rep.nets.size() == 1, "netPin produced a route");
 
   RealLayerPlan lp(d.grid);
@@ -225,12 +225,12 @@ inline void testPinAccessViaIsChargedIntoRealViaUsage() {
 inline void testViaAwareOffReproducesFr5routesExactBehavior() {
   Design dOff = parse("fr6route_selftest_viaoff.gr", kTwoLayerBidirGr);
   setenv("NV2ROUTE_VIA_AWARE", "0", 1);
-  RunReport repOff = route(dOff, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
+  RunReport repOff = route(dOff, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0}});
   negotiateViaAssignment(dOff.grid, repOff.nets);
   unsetenv("NV2ROUTE_VIA_AWARE");
 
   Design dRef = parse("fr6route_selftest_viaoff_ref.gr", kTwoLayerBidirGr);
-  RunReport repRef = route(dRef, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
+  RunReport repRef = route(dRef, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0}});
   RealLayerPlan lp(dRef.grid);
   RealUsage ru(dRef.grid);
   for (RoutedNet &rn : repRef.nets) {
@@ -275,7 +275,7 @@ inline void testViaAwareOffReproducesFr5routesExactBehavior() {
 // after the redo, or some increment somewhere was never logged.
 inline void testChargeLogRoundTripIsExact() {
   Design d = parse("nv1route_selftest_chargelog.gr", kPinLayerMismatchGr);
-  RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
+  RunReport rep = route(d, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0}});
   check(rep.nets.size() == 1, "netPin produced a route (sanity)");
   RoutedNet rn = rep.nets[0];
   dropDegenerateSegs(rn);
@@ -391,9 +391,9 @@ template <class T0, class T1, class T2, class T3, class T4, class T5> void testN
   }
   check(rvu.usage[viaIdx] == 5, "round 0 settles at usage 5 against capacity 1 (sanity)");
 
-  updateViaHistory(d.grid, vp, rvu, viaCap, /*histStep=*/0.0, HistMode::kMultiplicative,
+  updateViaHistory(d.grid, vp, rvu, viaCap, {/*histStep=*/0.0, HistMode::kMultiplicative,
                     /*histFactor=*/3.0, /*streakThreshold=*/1, /*scaleByOverflow=*/true,
-                    /*relaxEnabled=*/true, 1.0, 0.0);
+                    /*relaxEnabled=*/true, 1.0, 0.0});
   check(std::abs(vp.hist[viaIdx] - 11.0) < 1e-9,
         "historyVia grows to exactly 1*(1+(3-1)*5)=11 after round 0's boundary "
         "update (usage/cap ratio 5.0, multiplicative factor 3.0) -- the real "
@@ -416,8 +416,8 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> 
         "round 1 reduces via usage from 5 to 4 (overflow 4 to 3) -- something no "
         "single pass, at any net order, could ever produce");
 
-  updateViaHistory(d.grid, vp, rvu, viaCap, 0.0, HistMode::kMultiplicative, 3.0, 1, true, true,
-                    1.0, 0.0);
+  updateViaHistory(d.grid, vp, rvu, viaCap, {0.0, HistMode::kMultiplicative, 3.0, 1, true, true,
+                    1.0, 0.0});
   check(std::abs(vp.hist[viaIdx] - 99.0) < 1e-9,
         "historyVia grows to exactly 11*(1+(3-1)*4)=99 after round 1's boundary "
         "update");
@@ -504,15 +504,15 @@ inline void testViaHistoryRelaxDisabledReproducesPermanentBehavior() {
 
   RealViaUsage over(d.grid);
   over.usage[idx] = 100; // comfortably over capacity 3
-  updateViaHistory(d.grid, vp, over, viaCap, 1.0, HistMode::kAdditive, 1.0, 1, false,
-                    /*relaxEnabled=*/false);
+  updateViaHistory(d.grid, vp, over, viaCap, {1.0, HistMode::kAdditive, 1.0, 1, false,
+                    /*relaxEnabled=*/false});
   double afterOver = vp.hist[idx];
   check(afterOver > 1.0, "historyVia grew while the site was over capacity");
 
   RealViaUsage under(d.grid);
   under.usage[idx] = 0; // now comfortably clear
-  updateViaHistory(d.grid, vp, under, viaCap, 1.0, HistMode::kAdditive, 1.0, 1, false,
-                    /*relaxEnabled=*/false);
+  updateViaHistory(d.grid, vp, under, viaCap, {1.0, HistMode::kAdditive, 1.0, 1, false,
+                    /*relaxEnabled=*/false});
   check(vp.hist[idx] == afterOver,
         "with NV2ROUTE_HIST_RELAX=0, historyVia never decreases even after "
         "usage drops back under capacity -- reproduces iroute's exact "
@@ -528,13 +528,13 @@ inline void testViaHistoryRelaxationUndoesExactlyOneStepPerCleanRound() {
 
   RealViaUsage over(d.grid);
   over.usage[idx] = 100;
-  updateViaHistory(d.grid, vp, over, viaCap, 0.05, HistMode::kAdditive, 1.0);
+  updateViaHistory(d.grid, vp, over, viaCap, {0.05, HistMode::kAdditive, 1.0});
   check(std::abs(vp.hist[idx] - 1.05) < 1e-9,
         "one dirty round with step=0.05 grows historyVia to exactly 1.05");
 
   RealViaUsage under(d.grid);
   under.usage[idx] = 0;
-  updateViaHistory(d.grid, vp, under, viaCap, 0.05, HistMode::kAdditive, 1.0);
+  updateViaHistory(d.grid, vp, under, viaCap, {0.05, HistMode::kAdditive, 1.0});
   check(std::abs(vp.hist[idx] - 1.0) < 1e-9,
         "one clean round pops and undoes that exact 0.05 step -- historyVia "
         "is back to the 1.0 no-op baseline, not just 'lower than before', "
@@ -668,9 +668,9 @@ inline void testWireHistoryFixesRealOverflowASinglePassCannotFix() {
   check(ru.h[idx0] == 5, "round 0 settles at usage 5 against capacity 3 (sanity)");
   check(ru.h[idx1] == 0, "layer 1 never used in round 0 (sanity)");
 
-  updateWireHistory(d.grid, wireHist, ru, /*histStep=*/0.0, HistMode::kMultiplicative,
+  updateWireHistory(d.grid, wireHist, ru, {/*histStep=*/0.0, HistMode::kMultiplicative,
                      /*histFactor=*/3.0, /*streakThreshold=*/1, /*scaleByOverflow=*/true,
-                     /*relaxEnabled=*/true, 1.0, 0.0);
+                     /*relaxEnabled=*/true, 1.0, 0.0});
   check(std::abs(wireHist.histH[idx0] - 13.0 / 3.0) < 1e-9,
         "historyWireH grows to exactly 1*(1+(3-1)*(5/3))=13/3 after round 0's "
         "boundary update (usage/cap ratio 5/3, multiplicative factor 3.0) -- "
@@ -709,15 +709,15 @@ inline void testWireHistoryRelaxDisabledReproducesPermanentBehavior() {
 
   RealUsage over(d.grid);
   over.h[idx] = 100; // comfortably over whatever capacity is declared there
-  updateWireHistory(d.grid, wp, over, 1.0, HistMode::kAdditive, 1.0, 1, false,
-                     /*relaxEnabled=*/false);
+  updateWireHistory(d.grid, wp, over, {1.0, HistMode::kAdditive, 1.0, 1, false,
+                     /*relaxEnabled=*/false});
   double afterOver = wp.histH[idx];
   check(afterOver > 1.0, "historyWireH grew while the edge was over capacity");
 
   RealUsage under(d.grid);
   under.h[idx] = 0; // now comfortably clear
-  updateWireHistory(d.grid, wp, under, 1.0, HistMode::kAdditive, 1.0, 1, false,
-                     /*relaxEnabled=*/false);
+  updateWireHistory(d.grid, wp, under, {1.0, HistMode::kAdditive, 1.0, 1, false,
+                     /*relaxEnabled=*/false});
   check(wp.histH[idx] == afterOver,
         "with NV2ROUTE_WIRE_HIST_RELAX=0, historyWireH never decreases even "
         "after usage drops back under capacity -- reproduces iroute's exact "
@@ -732,13 +732,13 @@ inline void testWireHistoryRelaxationUndoesExactlyOneStepPerCleanRound() {
 
   RealUsage over(d.grid);
   over.h[idx] = 100;
-  updateWireHistory(d.grid, wp, over, 0.05, HistMode::kAdditive, 1.0);
+  updateWireHistory(d.grid, wp, over, {0.05, HistMode::kAdditive, 1.0});
   check(std::abs(wp.histH[idx] - 1.05) < 1e-9,
         "one dirty round with step=0.05 grows historyWireH to exactly 1.05");
 
   RealUsage under(d.grid);
   under.h[idx] = 0;
-  updateWireHistory(d.grid, wp, under, 0.05, HistMode::kAdditive, 1.0);
+  updateWireHistory(d.grid, wp, under, {0.05, HistMode::kAdditive, 1.0});
   check(std::abs(wp.histH[idx] - 1.0) < 1e-9,
         "one clean round pops and undoes that exact 0.05 step -- historyWireH "
         "is back to the 1.0 no-op baseline, proving the LIFO stack genuinely "
@@ -803,7 +803,7 @@ net4 4 2 1
 inline void testWireAwareOffReproducesNv1routesLimitAndIsNotADeadFlag() {
   Design dOff = parse("nv2route_selftest_wireoff.gr", kFiveNetWireContentionGr);
   setenv("NV2ROUTE_WIRE_AWARE", "0", 1);
-  RunReport repOff = route(dOff, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
+  RunReport repOff = route(dOff, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0}});
   negotiateViaAssignment(dOff.grid, repOff.nets);
   unsetenv("NV2ROUTE_WIRE_AWARE");
   for (const RoutedNet &rn : repOff.nets) {
@@ -817,13 +817,13 @@ inline void testWireAwareOffReproducesNv1routesLimitAndIsNotADeadFlag() {
   }
 
   Design dOn = parse("nv2route_selftest_wireon.gr", kFiveNetWireContentionGr);
-  RunReport repOn = route(dOn, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
+  RunReport repOn = route(dOn, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0}});
   HistKnobs fastWireGrowth{/*step=*/0.0, HistMode::kMultiplicative, /*factor=*/3.0,
                             /*streakThreshold=*/1,   /*scaleByOverflow=*/true,
                             /*relaxEnabled=*/true,   /*ratioExponent=*/1.0,
                             /*exponentEscalation=*/0.0};
-  negotiateViaAssignment(dOn.grid, repOn.nets, /*maxRounds=*/1, 20, 1.0, HistKnobs(),
-                          fastWireGrowth);
+  negotiateViaAssignment(dOn.grid, repOn.nets, {/*maxRounds=*/1, 20, 1.0, HistKnobs(),
+                          fastWireGrowth});
   bool sawLayer1 = false;
   for (const RoutedNet &rn : repOn.nets) {
     for (const Seg &s : rn.segs) {
@@ -884,7 +884,7 @@ inline void testGiantNetJoinsFastTierAndEscapesAPermanentlyCongestedCorner() {
         "the fixture's giant net genuinely exceeds the giant-net pin threshold");
 
   setenv("NV3ROUTE_GIANT_FAST_TIER", "0", 1);
-  RunReport frozen = route(d, 5, 0, 0.02, 1.0, HistMode::kAdditive, 1.0);
+  RunReport frozen = route(d, {5, 0, 0.02, {1.0, HistMode::kAdditive, 1.0}});
   unsetenv("NV3ROUTE_GIANT_FAST_TIER");
   check(frozen.bestOverflow == 1,
         "with the giant net excluded from the fast tier (NV3ROUTE_GIANT_FAST_TIER=0, "
@@ -892,7 +892,7 @@ inline void testGiantNetJoinsFastTierAndEscapesAPermanentlyCongestedCorner() {
         "routeGiantNet's own fixed corner forever, permanently contesting "
         "blocker's edge -- overflow never resolves");
 
-  RunReport joined = route(d, 5, 0, 0.02, 1.0, HistMode::kAdditive, 1.0);
+  RunReport joined = route(d, {5, 0, 0.02, {1.0, HistMode::kAdditive, 1.0}});
   check(joined.bestOverflow == 0,
         "with the giant net included in the fast tier (this file's own new "
         "default), it discovers the untested alternate corner under real "

@@ -20,10 +20,10 @@ inline void RouterRun::routeTwoD() {
       gNetBase = d.nets.data();
       gNetTime.assign(d.nets.size(), std::array<float, 4>{0, 0, 0, 0});
     }
-    rep = route(d, maxFastRounds, maxSlowRounds, epsilon, histStep, histMode, histFactor,
-                streakThreshold, scaleByOverflow, relaxEnabled, ratioExponent, exponentEscalation,
+    rep = route(d, {maxFastRounds, maxSlowRounds, epsilon, {histStep, histMode, histFactor,
+                streakThreshold, scaleByOverflow, relaxEnabled, ratioExponent, exponentEscalation},
                 useMSMV, useSteinerize, useExactSteiner, maxExactPins, box, cost, accept, slowPieces, stopAt,
-                &pattern);
+                &pattern});
   }
   // pd35route (memory): the slow tier's nets carry their vectors' growth
   // slack (the old full-copy snapshots used to compact them as a side
@@ -234,8 +234,8 @@ inline void RouterRun::assignLayers(ViaNegotiationReport &viaRep) {
     memTrace("freeing the 2D-only net data", &rep.nets);
   }
   if (!twoDOnly) {
-    viaRep = negotiateViaAssignment(d.grid, rep.nets, viaRounds, viaPatience, viaWeight, viaKnobs,
-                                     wireKnobs, laMode, laPins);
+    viaRep = negotiateViaAssignment(d.grid, rep.nets, {viaRounds, viaPatience, viaWeight, viaKnobs,
+                                     wireKnobs, laMode, laPins});
   }
 }
 

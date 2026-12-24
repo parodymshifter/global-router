@@ -142,7 +142,7 @@ netNine 0 9 1
 // a correctness limit -- see the file header).
 inline void testDegreeCapGatingExercisesFr3sFallbackExactly() {
   Design d = parse("fr4route_selftest_ninepin.gr", kNinePinGr);
-  RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
+  RunReport rep = route(d, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0}});
   check(rep.nets.size() == 1, "netNine produced a route");
   check(rep.bestOverflow == 0, "netNine is uncongested (sanity)");
 
@@ -175,11 +175,11 @@ inline void testDegreeCapGatingExercisesFr3sFallbackExactly() {
 // testDisablingSteinerizeReproducesPlainMstTopology, which disables both.
 inline void testDisablingExactSteinerAloneFallsBackToCheapPassNotPlainMst() {
   Design d = parse("fr4route_selftest_exactoff.gr", kHubGr);
-  RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0,
+  RunReport rep = route(d, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0,
                          /*streakThreshold=*/1, /*scaleByOverflow=*/false,
                          /*relaxEnabled=*/true, /*ratioExponent=*/1.0,
-                         /*exponentEscalation=*/0.0, /*useMSMV=*/true,
-                         /*useSteinerize=*/true, /*useExactSteiner=*/false);
+                         /*exponentEscalation=*/0.0}, /*useMSMV=*/true,
+                         /*useSteinerize=*/true, /*useExactSteiner=*/false});
   check(rep.nets.size() == 1, "netHub produced a route with FR4ROUTE_EXACT_STEINER=0");
   check(rep.nets[0].pts.size() == 4,
         "with only the exact solve disabled (fr3route's own cheap pass "
@@ -225,7 +225,7 @@ netHubB 1 4 1
 // solve enabled (default) reaches 10 per net (20 total).
 inline void testEndToEndExactSteinerizationReducesRealChargedWirelength() {
   Design dWith = parse("fr4route_selftest_e2e_with.gr", kTwoHubsGr);
-  RunReport withExact = route(dWith, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
+  RunReport withExact = route(dWith, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0}});
   check(withExact.bestOverflow == 0, "both hub nets are uncongested (sanity)");
   check(totalSpan(withExact) == 20,
         "with the exact solve enabled (default), both 4-pin hub nets "
@@ -262,7 +262,7 @@ netTwo 0 2 1
 // fr3route's own cheap pass already proves for itself.
 inline void testTwoPinAndAlreadyOptimalNetsAreUntouchedByTheExactSolve() {
   Design d2 = parse("fr4route_selftest_twopin.gr", kTwoPinGr);
-  RunReport rep2 = route(d2, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
+  RunReport rep2 = route(d2, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0}});
   check(rep2.nets.size() == 1, "netTwo produced a route");
   check(rep2.nets[0].pts.size() == 2,
         "a 2-pin net is never handed to the exact solve (k>=3 required) "
@@ -309,7 +309,7 @@ netB 1 2 1
 // the other real layer once the first has committed.
 inline void testCapacityAwareLayerChoiceReactsToRealUsageNotJustPreference() {
   Design d = parse("fr5route_selftest_capaware.gr", kTwoLayerBidirGr);
-  RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
+  RunReport rep = route(d, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0}});
   check(rep.nets.size() == 2, "both nets produced a route");
   check(rep.bestOverflow == 0,
         "the 2D-collapsed solve sees combined capacity 2 for exactly 2 "
@@ -371,7 +371,7 @@ netL 0 2 1
 
 inline void testDirectionPreferenceIsNeverViolated() {
   Design d = parse("fr5route_selftest_direction.gr", kDirectionPreferenceGr);
-  RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
+  RunReport rep = route(d, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0}});
   check(rep.nets.size() == 1, "netL produced a route");
   negotiateViaAssignment(d.grid, rep.nets);
   bool sawHorizontal = false, sawVertical = false;
@@ -529,7 +529,7 @@ inline void testDegenerateZeroLengthSegmentsAreDropped() {
 // nothing).
 inline void testTwodOnlyReproducesFr4routesExactSingleLayerOutput() {
   Design dWith = parse("fr5route_selftest_twod_with.gr", kTwoLayerBidirGr);
-  RunReport repWith = route(dWith, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
+  RunReport repWith = route(dWith, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0}});
   // FR1ROUTE_TWOD_ONLY=1 means main() skips negotiateViaAssignment() entirely.
   for (const RoutedNet &rn : repWith.nets) {
     for (const Seg &s : rn.segs) {
@@ -541,7 +541,7 @@ inline void testTwodOnlyReproducesFr4routesExactSingleLayerOutput() {
   }
 
   Design dWithout = parse("fr5route_selftest_twod_without.gr", kTwoLayerBidirGr);
-  RunReport repWithout = route(dWithout, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
+  RunReport repWithout = route(dWithout, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0}});
   negotiateViaAssignment(dWithout.grid, repWithout.nets);
   bool sawLayer1 = false;
   for (const RoutedNet &rn : repWithout.nets) {
@@ -583,7 +583,7 @@ netPin 0 2 1
 // directly here: the route must touch each pin's exact (x, y, layer).
 inline void testPinAccessLayerIsAlwaysReached() {
   Design d = parse("fr5route_selftest_pinlayer.gr", kPinLayerMismatchGr);
-  RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
+  RunReport rep = route(d, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0}});
   check(rep.nets.size() == 1, "netPin produced a route");
   negotiateViaAssignment(d.grid, rep.nets);
   RoutedNet &rn = rep.nets[0];
@@ -641,7 +641,7 @@ netC 2 2 1
 // not --selftest).
 inline void testEndToEndRoutingAndLayerAssignmentProducesAConnectedThreeDResult() {
   Design d = parse("fr5route_selftest_e2e.gr", kMultiNetMultiLayerGr);
-  RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
+  RunReport rep = route(d, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0}});
   check(rep.nets.size() == 3, "all three nets produced a route");
   negotiateViaAssignment(d.grid, rep.nets);
   for (const RoutedNet &rn : rep.nets) {

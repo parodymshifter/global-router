@@ -118,11 +118,11 @@ inline long long totalSpan(const RunReport &rep) {
 
 /// The Steiner end-to-end tests' route with both Steinerization switches off: the plain spanning tree.
 inline RunReport routePlainTree(const Design &d) {
-  return route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0,
+  return route(d, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0,
                /*streakThreshold=*/1, /*scaleByOverflow=*/false,
                /*relaxEnabled=*/true, /*ratioExponent=*/1.0,
-               /*exponentEscalation=*/0.0, /*useMSMV=*/true,
-               /*useSteinerize=*/false, /*useExactSteiner=*/false);
+               /*exponentEscalation=*/0.0}, /*useMSMV=*/true,
+               /*useSteinerize=*/false, /*useExactSteiner=*/false});
 }
 
 /// The wall fixture: a 40 x 40 chip, one net from tile (5,20) to tile (15,20); path is its temporary file.

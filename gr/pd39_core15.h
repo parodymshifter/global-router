@@ -11,51 +11,23 @@
 // indexed by layer (viaCapacityPerLayerPair's own convention); a via site's
 // layer is recovered from its flat index via `idx / (g.nx*g.ny)`, the exact
 // inverse of viaIndex's own `(lowerLayer*ny+y)*nx+x` formula.
-inline void updateViaHistory(const RoutingGrid &g, ViaPrices &vp, const RealViaUsage &rvu,
-                       const std::vector<int> &viaCap, double histStep, HistMode mode,
-                       double histFactor, int streakThreshold = 1, bool scaleByOverflow = false,
-                       bool relaxEnabled = true, double ratioExponent = 1.0,
-                       double exponentEscalation = 0.0) {
-  size_t plane = static_cast<size_t>(g.nx) * static_cast<size_t>(g.ny);
+inline void updateViaHistory(const RoutingGrid &g, ViaPrices &vp, const RealViaUsage &rvu, const std::vector<int> &viaCap,
+                             const HistGrowth &hg) {
+  const size_t plane = static_cast<size_t>(g.nx) * static_cast<size_t>(g.ny);
   for (size_t idx = 0; idx < rvu.usage.size(); ++idx) {
-    int l = static_cast<int>(idx / plane);
-    int cap = (l >= 0 && l < static_cast<int>(viaCap.size())) ? viaCap[l] : 1;
+    const size_t l = idx / plane;
+    const int cap = l < viaCap.size() ? viaCap[l] : 1;
     if (cap <= 0) {
       continue;
     }
-    long long usage = rvu.usage[idx];
-    if (usage > cap) {
-      ++vp.streak[idx];
-      if (vp.streak[idx] < streakThreshold) {
-        continue;
-      }
-      double ratio = scaleByOverflow ? static_cast<double>(usage) / cap : 1.0;
-      double before = vp.hist[idx];
-      if (mode == HistMode::kAdditive) {
-        vp.hist[idx] = std::min(kHistoryCap, vp.hist[idx] + histStep * ratio);
-        if (relaxEnabled) {
-          vp.histOps.push(idx, {vp.hist[idx] - before, false});
-        }
-      } else if (mode == HistMode::kMultiplicative) {
-        vp.hist[idx] = std::min(kHistoryCap, vp.hist[idx] * (1.0 + (histFactor - 1.0) * ratio));
-        if (relaxEnabled) {
-          vp.histOps.push(idx, {vp.hist[idx] / before, true});
-        }
-      } else {
-        double effExponent =
-            ratioExponent + exponentEscalation * static_cast<double>(vp.histOps.size(idx));
-        vp.hist[idx] =
-            std::min(kHistoryCap, vp.hist[idx] * detmath::pow(static_cast<double>(usage) / cap, effExponent));
-        if (relaxEnabled) {
-          vp.histOps.push(idx, {vp.hist[idx] / before, true});
-        }
+    if (rvu.usage[idx] > cap) {
+      if (++vp.streak[idx] >= hg.streakThreshold) {
+        growHistory(vp.hist[idx], vp.histOps, hg, idx, rvu.usage[idx], cap);
       }
     } else {
       vp.streak[idx] = 0;
-      if (relaxEnabled && !vp.histOps.empty(idx)) {
-        HistOp op = vp.histOps.pop(idx);
-        vp.hist[idx] = op.multiplicative ? std::max(1.0, vp.hist[idx] / op.amountOrFactor)
-                                          : std::max(1.0, vp.hist[idx] - op.amountOrFactor);
+      if (hg.relaxEnabled) {
+        relaxHistory(vp.hist[idx], vp.histOps, idx);
       }
     }
   }
@@ -110,14 +82,10 @@ inline void updateWireHistoryDir(std::vector<double> &hist, std::vector<uint8_t>
 // established for the overflow-computation functions. The clamp still
 // applies, correctly, inside the scaleByOverflow ratio term below, where
 // capacity is used as a divisor, not compared for overflow.
-inline void updateWireHistory(const RoutingGrid &g, WirePrices &wp, const RealUsage &ru, double histStep,
-                        HistMode mode, double histFactor, int streakThreshold = 1,
-                        bool scaleByOverflow = false, bool relaxEnabled = true,
-                        double ratioExponent = 1.0, double exponentEscalation = 0.0) {
-  if (streakThreshold > 255) {
+inline void updateWireHistory(const RoutingGrid &g, WirePrices &wp, const RealUsage &ru, const HistGrowth &hg) {
+  if (hg.streakThreshold > 255) {
     fail("wire history streak threshold above 255 (1-byte streaks)");
   }
-  const HistGrowth hg{histStep, mode, histFactor, streakThreshold, scaleByOverflow, relaxEnabled, ratioExponent, exponentEscalation};
   updateWireHistoryDir(wp.histH, wp.streakH, wp.histOpsH, ru.h, g.hcap, hg);
   updateWireHistoryDir(wp.histV, wp.streakV, wp.histOpsV, ru.v, g.vcap, hg);
 }

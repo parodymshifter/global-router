@@ -14,21 +14,8 @@ struct ViaNegotiationReport {
   bool stalled = false; ///< whether it stalled: stopped without gain
 };
 
-/// This file's own new mechanism: bundles one history mechanism's own 8
-/// knobs into a single by-value struct, so negotiateViaAssignment's own
-/// signature (now configuring two independent history mechanisms, via and
-/// wire) doesn't grow past 20 raw parameters. Every field's default matches
-/// nv1route's own previous raw-parameter defaults exactly.
-struct HistKnobs {
-  double step = 0.05; ///< the additive step
-  HistMode mode = HistMode::kAdditive; ///< the growth mode: add, mult or ratio
-  double factor = 1.1; ///< the factor in mult mode
-  int streakThreshold = 1; ///< the streak of over-capacity rounds before it grows
-  bool scaleByOverflow = false; ///< whether each step is scaled by the overflow
-  bool relaxEnabled = true; ///< whether growth is undone (relaxed) once an edge is no longer overflowed
-  double ratioExponent = 1.0; ///< the exponent in ratio mode
-  double exponentEscalation = 0.0; ///< the exponent's escalation per round
-};
+/// One history mechanism's knobs: the via negotiation has two, for vias and for wires.
+using HistKnobs = HistGrowth;
 
 /// The whole new stage, replacing fr7route's own one-shot assignLayers: drop
 /// any inherited degenerate zero-length segments, then either (default)

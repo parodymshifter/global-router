@@ -10,7 +10,7 @@
 // PD3ROUTE_LA_FROM relies on.
 inline void testNthuLayerAssignmentEndToEndAndRoundTrip() {
   Design d = parse("pd3route_selftest_e2e.gr", kMultiNetMultiLayerGr);
-  RunReport rep = route(d, 30, 5, 0.02, 1.0, HistMode::kAdditive, 1.0);
+  RunReport rep = route(d, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0}});
   auto tileEdges = [](const std::vector<Seg> &segs) {
     std::set<std::tuple<bool, int, int>> out;
     for (const Seg &sg : segs) {
@@ -33,8 +33,8 @@ inline void testNthuLayerAssignmentEndToEndAndRoundTrip() {
   for (const RoutedNet &rn : rep.nets) {
     twoD.push_back(tileEdges(rn.segs));
   }
-  ViaNegotiationReport vr = negotiateViaAssignment(d.grid, rep.nets, 60, 20, 1.0, HistKnobs(), HistKnobs(),
-                                                   LaMode::kNthu);
+  ViaNegotiationReport vr = negotiateViaAssignment(d.grid, rep.nets, {60, 20, 1.0, HistKnobs(), HistKnobs(),
+                                                   LaMode::kNthu});
   bool connected = rep.nets.size() == 3;
   for (const RoutedNet &rn : rep.nets) {
     connected = connected && segsConnected(rn.segs);
