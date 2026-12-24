@@ -153,14 +153,14 @@ struct LayerNegotiation {
     const PinRange &pr = nthu ? laPr : pinRange[i];
     phases.mark(phases.built);
     TreeRowsScope treeRows(rn.net, tree, g.nLayers); // Part 227 (does nothing without PD39ROUTE_TIMING_TREE)
-    const bool ok = built && layerAssignDP(g, ru, rvu, viaCap, lp, rn.net->minWidth, tree, edgeLayer, rootLayer, nodeStackRange,
-                                           viaWeight, &vp.hist, wireHistH, wireHistV, nthu, pr.empty() ? nullptr : &pr);
+    const bool ok = built && layerAssignDP({g, ru, rvu, viaCap, lp, rn.net->minWidth, tree,
+                                           viaWeight, &vp.hist, wireHistH, wireHistV, nthu, pr.empty() ? nullptr : &pr}, {edgeLayer, rootLayer, nodeStackRange});
     phases.mark(phases.solved);
     if (!ok) {
       noteFailure(built, rn);
       return false;
     }
-    commitNetTree(g, ru, rvu, rn.net->minWidth, tree, edgeLayer, nodeStackRange, rn, &charges[i]);
+    commitNetTree({g, ru, rvu}, rn.net->minWidth, tree, {edgeLayer, nodeStackRange}, rn, &charges[i]);
     stitchPinAccessForNetChargingVias(g, rvu, rn, &charges[i]);
     chargeViaDemand(g, ru, rn.segs, &charges[i]);
     return true;

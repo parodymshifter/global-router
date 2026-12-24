@@ -204,7 +204,7 @@ template <class T0> void testTimingTreePart5(T0 &e) {
 
 // testTimingTree, part 6: the next statements of the test
 template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void testTimingTreePart6(T0 &T, T1 &e, T2 &order, T3 &parent, T4 &len, T5 &cap, T6 &crit, T7 &A, T8 &B) {
-  T.nodeAB(e, order, parent, len, cap, crit, A, B);
+  T.nodeAB(e, {order, parent, len, cap, crit}, A, B);
 }
 
 // testTimingTree, part 7: the next statements of the test
@@ -360,7 +360,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5> void testT
       const std::vector<int> o2 = {0, 1, 2, 3, 4, 5, 6}, p2 = {-1, 0, 1, 2, 2, 4, 5}, l2 = {0, 1, 1, 1, 1, 1, 1};
       const std::vector<double> c2 = {0, 0, 0.5, 2, 0, 0, 1}, k2 = {0, 0, 0, 0.75, 0, 0, 0.25};
       std::vector<double> A2, B2;
-      gTimingTree.nodeAB(ge, o2, p2, l2, c2, k2, A2, B2);
+      gTimingTree.nodeAB(ge, {o2, p2, l2, c2, k2}, A2, B2);
       const int child[6] = {1, 2, 3, 4, 5, 6};
       for (int ei = 0; ei < 6; ++ei) {
         for (int l = 0; l < 3; ++l) {

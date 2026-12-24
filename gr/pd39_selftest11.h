@@ -541,8 +541,8 @@ inline void testTimingLayerBiasPicksUpperMetal() {
     std::vector<int> edgeLayer;
     int rootLayer = 0;
     std::vector<std::pair<int, int>> nsr;
-    bool ok = layerAssignDP(g, ru, rvu, viaCap, lp, 1, t, edgeLayer, rootLayer, nsr, 1.0, nullptr, nullptr, nullptr,
-                            /*nthuCost=*/true, &pr);
+    bool ok = layerAssignDP({g, ru, rvu, viaCap, lp, 1, t, 1.0, nullptr, nullptr, nullptr,
+                            /*nthuCost=*/true, &pr}, {edgeLayer, rootLayer, nsr});
     tLayerBias = nullptr;
     std::set<int> layers(edgeLayer.begin(), edgeLayer.end());
     return ok ? layers : std::set<int>{-1};

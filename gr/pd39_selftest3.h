@@ -18,7 +18,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> 
         "there, not fr6route's own separate per-neighbor chains");
 
   RoutedNet rn;
-  commitNetTree(d.grid, ru, rvu, 1, t, edgeLayer, nodeStackRange, rn);
+  commitNetTree({d.grid, ru, rvu}, 1, t, {edgeLayer, nodeStackRange}, rn);
   check(segsConnected(rn.segs),
         "the committed net is fully connected in 3D through the shared "
         "stack");
@@ -89,8 +89,8 @@ inline void testSharedViaStackReplacesOvercountedPairwiseChains() {
   std::vector<int> edgeLayer;
   int rootLayer = 0;
   std::vector<std::pair<int, int>> nodeStackRange;
-  check(layerAssignDP(d.grid, ru, rvu, viaCap, lp, /*width=*/1, t, edgeLayer, rootLayer,
-                       nodeStackRange),
+  check(layerAssignDP({d.grid, ru, rvu, viaCap, lp, /*width=*/1, t}, {edgeLayer, rootLayer,
+                       nodeStackRange}),
         "the DP produced a result");
 
   // Identify each edge by its own endpoints, not index order, since
@@ -188,10 +188,10 @@ inline void testPinAccessViaIsChargedIntoRealViaUsage() {
   std::vector<int> edgeLayer;
   int rootLayer = 0;
   std::vector<std::pair<int, int>> nodeStackRange;
-  check(layerAssignDP(d.grid, ru, rvu, viaCap, lp, rn.net->minWidth, t, edgeLayer, rootLayer,
-                       nodeStackRange),
+  check(layerAssignDP({d.grid, ru, rvu, viaCap, lp, rn.net->minWidth, t}, {edgeLayer, rootLayer,
+                       nodeStackRange}),
         "the DP produced a result");
-  commitNetTree(d.grid, ru, rvu, rn.net->minWidth, t, edgeLayer, nodeStackRange, rn);
+  commitNetTree({d.grid, ru, rvu}, rn.net->minWidth, t, {edgeLayer, nodeStackRange}, rn);
 
   long long viaUsageBefore = 0;
   for (long long u : rvu.usage) {
@@ -290,13 +290,13 @@ inline void testChargeLogRoundTripIsExact() {
   std::vector<int> edgeLayer;
   int rootLayer = 0;
   std::vector<std::pair<int, int>> nodeStackRange;
-  check(layerAssignDP(d.grid, ru, rvu, viaCap, lp, rn.net->minWidth, t, edgeLayer, rootLayer,
-                       nodeStackRange),
+  check(layerAssignDP({d.grid, ru, rvu, viaCap, lp, rn.net->minWidth, t}, {edgeLayer, rootLayer,
+                       nodeStackRange}),
         "the DP produced a result (sanity)");
 
   RoutedNet rnA = rn;
   NetCharge chargeA;
-  commitNetTree(d.grid, ru, rvu, rn.net->minWidth, t, edgeLayer, nodeStackRange, rnA, &chargeA);
+  commitNetTree({d.grid, ru, rvu}, rn.net->minWidth, t, {edgeLayer, nodeStackRange}, rnA, &chargeA);
   stitchPinAccessForNetChargingVias(d.grid, rvu, rnA, &chargeA);
   check(!chargeA.rvuIdx.empty(),
         "pin-access stitching logged at least one via charge (sanity -- this "
@@ -329,7 +329,7 @@ inline void testChargeLogRoundTripIsExact() {
 
   RoutedNet rnB = rn;
   NetCharge chargeB;
-  commitNetTree(d.grid, ru, rvu, rn.net->minWidth, t, edgeLayer, nodeStackRange, rnB, &chargeB);
+  commitNetTree({d.grid, ru, rvu}, rn.net->minWidth, t, {edgeLayer, nodeStackRange}, rnB, &chargeB);
   stitchPinAccessForNetChargingVias(d.grid, rvu, rnB, &chargeB);
 
   check(ru.h == ruHAfter && ru.v == ruVAfter && rvu.usage == rvuAfter,
@@ -457,8 +457,8 @@ template <class T0, class T1, class T2, class T3, class T4> void testNegotiation
     std::vector<int> edgeLayer;
     int rootLayer = 0;
     std::vector<std::pair<int, int>> nodeStackRange;
-    check(layerAssignDP(d.grid, ru, rvu, viaCap, lp, /*width=*/1, t, edgeLayer, rootLayer,
-                         nodeStackRange, /*viaWeight=*/1.0, &vp.hist),
+    check(layerAssignDP({d.grid, ru, rvu, viaCap, lp, /*width=*/1, t, /*viaWeight=*/1.0, &vp.hist}, {edgeLayer, rootLayer,
+                         nodeStackRange}),
           "the DP produced a result");
     return nodeStackRange[branchNode].first < nodeStackRange[branchNode].second;
   };
@@ -647,9 +647,9 @@ inline void testWireHistoryFixesRealOverflowASinglePassCannotFix() {
     std::vector<int> edgeLayer;
     int rootLayer = 0;
     std::vector<std::pair<int, int>> nodeStackRange;
-    check(layerAssignDP(d.grid, ru, rvu, viaCap, lp, /*width=*/1, t, edgeLayer, rootLayer,
-                         nodeStackRange, /*viaWeight=*/1.0, /*historyVia=*/nullptr, &wireHist.histH,
-                         &wireHist.histV),
+    check(layerAssignDP({d.grid, ru, rvu, viaCap, lp, /*width=*/1, t, /*viaWeight=*/1.0, /*historyVia=*/nullptr, &wireHist.histH,
+                         &wireHist.histV}, {edgeLayer, rootLayer,
+                         nodeStackRange}),
           "the DP produced a result");
     return edgeLayer[0] == 0;
   };

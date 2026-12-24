@@ -74,8 +74,8 @@ inline void testPinAwareLayerAssignmentAvoidsPinStacks() {
       }
     }
     int root = 0;
-    return layerAssignDP(g, ru, rvu, viaCap, lp, 1, t, edgeLayer, root, ranges, 1.0, nullptr, nullptr, nullptr,
-                         true, pins ? &pr : nullptr);
+    return layerAssignDP({g, ru, rvu, viaCap, lp, 1, t, 1.0, nullptr, nullptr, nullptr,
+                         true, pins ? &pr : nullptr}, {edgeLayer, root, ranges});
   };
   std::vector<int> blind, aware;
   std::vector<std::pair<int, int>> rb, ra;

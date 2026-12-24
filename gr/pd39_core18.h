@@ -46,71 +46,80 @@ inline std::vector<Point> reconnectPiece(const RoutingGrid &g, const Usage &usag
     size_t i = hz ? g.hIndex(x, y, 0) : g.vIndex(x, y, 0);
     return hz ? usage.h[i] + amount <= usage.capH[i] : usage.v[i] + amount <= usage.capV[i];
   };
-  return bendAwareSearch(std::max(0, bx0 - ws.margin), std::max(0, by0 - ws.margin), std::min(g.nx - 1, bx1 + ws.margin),
-                         std::min(g.ny - 1, by1 + ws.margin), src, snk, ws.bend, usable, cost);
+  return bendAwareSearch({std::max(0, bx0 - ws.margin), std::max(0, by0 - ws.margin), std::min(g.nx - 1, bx1 + ws.margin),
+                         std::min(g.ny - 1, by1 + ws.margin)}, src, snk, ws.bend, usable, cost);
 }
 
-/// wlRecoverNet, one piece: replaces the next untried piece if a cheaper one fits. True when no piece is left.
-template <class Add>
-bool wlRecoverNextPiece(const RoutingGrid &g, const Usage &usage, const WlSettings &ws, std::vector<UnitEdge> &ue, int amount,
-                        Add &add, const std::set<long long> &pins, std::set<std::pair<long long, long long>> &tried,
-                        int &improved) {
-  const Piece piece = PieceFinder(ue, pins).next(tried, [](const std::vector<int> &) { return true; });
-  if (piece.edges.empty()) {
-    return true;
-  }
-  tried.insert(std::minmax(piece.endA, piece.endB));
-  const double oldCost = static_cast<double>(piece.edges.size()) + ws.bend * pieceCorners(ue, piece);
-  PieceCut cut(ue, piece);
-  if (cut.rootA == cut.rootB) {
-    return false;
-  }
-  for (int e : piece.edges) {
-    add(ue[e], -1);
-  }
-  double newCost = 0;
-  const std::vector<Point> p = reconnectPiece(g, usage, ws, amount, cut, newCost);
-  if (p.empty() || newCost >= oldCost - 1e-9) {
-    for (int e : piece.edges) {
-      add(ue[e], +1);
-    }
-    return false;
-  }
-  const std::vector<UnitEdge> fresh = pathEdges(p);
-  for (const UnitEdge &u : fresh) {
-    add(u, +1);
-  }
-  ue = cut.joined(ue, fresh);
-  ++improved;
-  return false;
-}
+/// The wirelength recovery (Wl) of one net: every piece once, in the net's current state.
+struct WlNetRecovery {
+  const RoutingGrid &g;          ///< the grid
+  Usage &usage;                  ///< the usage
+  const WlSettings &ws;          ///< the recovery's settings (ws)
+  const int amount;              ///< the net's amount of usage per edge
+  std::vector<UnitEdge> ue = {}; ///< the net's unit edges (ue)
+  std::set<long long> pins = {}; ///< the tiles of the net's pins
+  std::set<std::pair<long long, long long>> tried = {}; ///< the pairs of ends tried
+  int improved = 0;              ///< the pieces improved
 
-/// One net: every piece once, in the net's current state. Returns how many pieces were replaced.
-inline int wlRecoverNet(const RoutingGrid &g, Usage &usage, RoutedNet &rn, const WlSettings &ws) {
-  std::vector<UnitEdge> ue;
-  std::set<long long> pins;
-  if (!netUnitEdges(rn, ue, pins)) {
-    return 0;
-  }
-  const int amount = rn.net->minWidth + g.minSpacing[0];
-  auto add = [&](const UnitEdge &u, int sign) {
+  /// Adds edge u's usage, `sign` times.
+  void add(const UnitEdge &u, int sign) {
     (u.h ? usage.h[g.hIndex(u.x, u.y, 0)] : usage.v[g.vIndex(u.x, u.y, 0)]) += sign * amount;
-  };
-  for (const ChargeRecord &c : rn.charges) {
-    undoCharge(g, usage, c);
   }
-  for (const UnitEdge &u : ue) {
-    add(u, +1);
-  }
-  std::set<std::pair<long long, long long>> tried;
-  int improved = 0;
-  for (int guard = 0; guard < 100000; ++guard) {
-    if (wlRecoverNextPiece(g, usage, ws, ue, amount, add, pins, tried, improved)) {
-      break;
+
+  /// Runs the recovery on net rn.
+  void run(RoutedNet &rn) {
+    if (!netUnitEdges(rn, ue, pins)) {
+      return;
     }
+    for (const ChargeRecord &c : rn.charges) {
+      undoCharge(g, usage, c);
+    }
+    for (const UnitEdge &u : ue) {
+      add(u, +1);
+    }
+    for (int guard = 0; guard < 100000 && !next(); ++guard) {
+    }
+    storeUnitEdges(rn, ue, amount);
   }
-  storeUnitEdges(rn, ue, amount);
-  return improved;
+
+  /// Replaces the next untried piece if a cheaper one fits. True when no piece is left.
+  bool next() {
+    const Piece piece = PieceFinder(ue, pins).next(tried, [](const std::vector<int> &) { return true; });
+    if (piece.edges.empty()) {
+      return true;
+    }
+    tried.insert(std::minmax(piece.endA, piece.endB));
+    const double oldCost = static_cast<double>(piece.edges.size()) + ws.bend * pieceCorners(ue, piece);
+    PieceCut cut(ue, piece);
+    if (cut.rootA == cut.rootB) {
+      return false;
+    }
+    for (int e : piece.edges) {
+      add(ue[e], -1);
+    }
+    double newCost = 0;
+    const std::vector<Point> p = reconnectPiece(g, usage, ws, amount, cut, newCost);
+    if (p.empty() || newCost >= oldCost - 1e-9) {
+      for (int e : piece.edges) {
+        add(ue[e], +1);
+      }
+      return false;
+    }
+    const std::vector<UnitEdge> fresh = pathEdges(p);
+    for (const UnitEdge &u : fresh) {
+      add(u, +1);
+    }
+    ue = cut.joined(ue, fresh);
+    ++improved;
+    return false;
+  }
+};
+
+/// One net's recovery; returns how many pieces were replaced.
+inline int wlRecoverNet(const RoutingGrid &g, Usage &usage, RoutedNet &rn, const WlSettings &ws) {
+  WlNetRecovery r{g, usage, ws, rn.net->minWidth + g.minSpacing[0]};
+  r.run(rn);
+  return r.improved;
 }
 
 inline WlReport wlRecover2D(const Design &d, std::vector<RoutedNet> &nets, const WlSettings &ws, bool trace) {
@@ -198,122 +207,97 @@ inline double shapeCost(const std::set<UnitEdge> &ue, double bend) {
   return static_cast<double>(ue.size()) + bend * corners;
 }
 
-// Returns true if the net was replaced by a cheaper tree.
-// rebuildNet, part 1: the next statements of the test
-template <class T0, class T1, class T2> void rebuildNetPart1(T0 &rn, T1 &pins, T2 &seenPin) {
+/// The rebuild of one net's tree from its pins, over edges with room only.
+struct NetRebuild {
+  const RoutingGrid &g;                    ///< the grid
+  Usage &usage;                            ///< the usage
+  RoutedNet &rn;                           ///< the net (rn)
+  const double bend;                       ///< the cost of a corner (bend)
+  const std::vector<Point> &pins;          ///< the net's pin tiles, each once
+  const int amount = rn.net->minWidth + g.minSpacing[0]; ///< the net's amount of usage per edge
+  std::set<UnitEdge> fresh = {};           ///< the new (fresh) tree's edges
+
+  /// Adds edge u's usage, `sign` times.
+  void add(const UnitEdge &u, int sign) {
+    (u.h ? usage.h[g.hIndex(u.x, u.y, 0)] : usage.v[g.vIndex(u.x, u.y, 0)]) += sign * amount;
+  }
+
+  /// The box the searches may use: the pins' box and `margin` tiles around it.
+  NetBox searchBox(int margin) const {
+    NetBox b{pins[0].x, pins[0].y, pins[0].x, pins[0].y};
+    for (const Point &p : pins) {
+      b = {std::min(b.x0, p.x), std::min(b.y0, p.y), std::max(b.x1, p.x), std::max(b.y1, p.y)};
+    }
+    return {std::max(0, b.x0 - margin), std::max(0, b.y0 - margin), std::min(g.nx - 1, b.x1 + margin),
+            std::min(g.ny - 1, b.y1 + margin)};
+  }
+
+  /// Grows the tree from the first pin, the cheapest remaining pin at a time; false when one cannot be reached.
+  bool grow(const NetBox &box) {
+    auto usable = [&](bool hz, int x, int y) {
+      const size_t i = hz ? g.hIndex(x, y, 0) : g.vIndex(x, y, 0);
+      return hz ? usage.h[i] + amount <= usage.capH[i] : usage.v[i] + amount <= usage.capV[i];
+    };
+    std::set<std::pair<int, int>> treeTiles = {{pins[0].x, pins[0].y}};
+    std::vector<Point> remaining(pins.begin() + 1, pins.end());
+    while (!remaining.empty()) {
+      std::vector<Point> src;
+      for (const auto &[x, y] : treeTiles) {
+        src.push_back({x, y});
+      }
+      double c = 0;
+      const std::vector<Point> p = bendAwareSearch(box, src, remaining, bend, usable, c);
+      if (p.empty()) {
+        return false;
+      }
+      for (const UnitEdge &u : pathEdges(p)) {
+        if (fresh.insert(u).second) {
+          add(u, +1);
+        }
+      }
+      for (const Point &q : p) {
+        treeTiles.insert({q.x, q.y});
+      }
+      remaining.erase(std::remove_if(remaining.begin(), remaining.end(),
+                                     [&](const Point &r) { return treeTiles.count({r.x, r.y}) > 0; }),
+                      remaining.end());
+    }
+    return true;
+  }
+
+  /// Runs the rebuild; true if the net was replaced by a cheaper tree than `old`.
+  bool run(const std::set<UnitEdge> &old, int margin) {
+    for (const ChargeRecord &c : rn.charges) {
+      undoCharge(g, usage, c);
+    }
+    if (grow(searchBox(margin)) && shapeCost(fresh, bend) < shapeCost(old, bend) - 1e-9) {
+      storeUnitEdges(rn, {fresh.begin(), fresh.end()}, amount);
+      return true;
+    }
+    for (const UnitEdge &u : fresh) {
+      add(u, -1);
+    }
+    for (const ChargeRecord &c : rn.charges) {
+      addCharge2D(g, usage, c);
+    }
+    return false;
+  }
+};
+
+/// Rebuilds one net; returns true if the net was replaced by a cheaper tree.
+inline bool rebuildNet(const RoutingGrid &g, Usage &usage, RoutedNet &rn, double bend, const RebuildSettings &rs) {
+  std::vector<Point> pins;
+  std::set<std::pair<int, int>> seenPin;
   for (const Pin &p : rn.net->pins) {
     if (seenPin.insert({p.x, p.y}).second) {
       pins.push_back({p.x, p.y});
     }
   }
-}
-
-// rebuildNet, part 2: the next statements of the test
-template <class T0, class T1, class T2> void rebuildNetPart2(T0 &g, T1 &usage, T2 &rn) {
-  for (const ChargeRecord &c : rn.charges) {
-    undoCharge(g, usage, c);
-  }
-}
-
-// rebuildNet, part 3: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void rebuildNetPart3(T0 &g, T1 &rs, T2 &pins, T3 &x0, T4 &x1, T5 &y0, T6 &y1) {
-  for (const Point &p : pins) {
-    x0 = std::min(x0, p.x);
-    x1 = std::max(x1, p.x);
-    y0 = std::min(y0, p.y);
-    y1 = std::max(y1, p.y);
-  }
-  x0 = std::max(0, x0 - rs.margin);
-  y0 = std::max(0, y0 - rs.margin);
-  x1 = std::min(g.nx - 1, x1 + rs.margin);
-  y1 = std::min(g.ny - 1, y1 + rs.margin);
-}
-
-// rebuildNet, part 4: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10> void rebuildNetPart4(T0 &bend, T1 &add, T2 &x0, T3 &x1, T4 &y0, T5 &y1, T6 &usable, T7 &fresh, T8 &treeTiles, T9 &remaining, T10 &ok) {
-  while (!remaining.empty()) {
-    std::vector<Point> src;
-    for (auto &t : treeTiles) {
-      src.push_back({t.first, t.second});
-    }
-    double c = 0;
-    std::vector<Point> p = bendAwareSearch(x0, y0, x1, y1, src, remaining, bend, usable, c);
-    if (p.empty()) {
-      ok = false;
-      break;
-    }
-    for (size_t k = 1; k < p.size(); ++k) {
-      UnitEdge u = p[k].y == p[k - 1].y ? UnitEdge{true, std::min(p[k].x, p[k - 1].x), p[k].y}
-                                        : UnitEdge{false, p[k].x, std::min(p[k].y, p[k - 1].y)};
-      if (fresh.insert(u).second) {
-        add(u, +1);
-      }
-    }
-    for (const Point &q : p) {
-      treeTiles.insert({q.x, q.y});
-    }
-    std::vector<Point> still;
-    for (const Point &r : remaining) {
-      if (!treeTiles.count({r.x, r.y})) {
-        still.push_back(r);
-      }
-    }
-    remaining = std::move(still);
-  }
-}
-
-// rebuildNet, part 5: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4> void rebuildNetPart5(T0 &g, T1 &usage, T2 &rn, T3 &add, T4 &fresh) {
-  for (const UnitEdge &u : fresh) {
-    add(u, -1);
-  }
-  for (const ChargeRecord &c : rn.charges) {
-    addCharge2D(g, usage, c);
-  }
-}
-
-inline bool rebuildNet(const RoutingGrid &g, Usage &usage, RoutedNet &rn, double bend, const RebuildSettings &rs) {
-  std::vector<Point> pins;
-  std::set<std::pair<int, int>> seenPin;
-  rebuildNetPart1(rn, pins, seenPin);
   if (pins.size() < 2 || static_cast<int>(pins.size()) > rs.maxPins) {
     return false;
   }
-  std::set<UnitEdge> old = unitEdgesOf(rn.segs);
-  if (old.empty()) {
-    return false;
-  }
-  const int amount = rn.net->minWidth + g.minSpacing[0];
-  auto add = [&](const UnitEdge &u, int sign) {
-    if (u.h) {
-      usage.h[g.hIndex(u.x, u.y, 0)] += sign * amount;
-    } else {
-      usage.v[g.vIndex(u.x, u.y, 0)] += sign * amount;
-    }
-  };
-  rebuildNetPart2(g, usage, rn);
-  int x0 = pins[0].x, x1 = x0, y0 = pins[0].y, y1 = y0;
-  rebuildNetPart3(g, rs, pins, x0, x1, y0, y1);
-  auto usable = [&](bool hz, int x, int y) {
-    size_t i = hz ? g.hIndex(x, y, 0) : g.vIndex(x, y, 0);
-    return hz ? usage.h[i] + amount <= usage.capH[i] : usage.v[i] + amount <= usage.capV[i];
-  };
-  std::set<UnitEdge> fresh;
-  std::set<std::pair<int, int>> treeTiles = {{pins[0].x, pins[0].y}};
-  std::vector<Point> remaining(pins.begin() + 1, pins.end());
-  bool ok = true;
-  rebuildNetPart4(bend, add, x0, x1, y0, y1, usable, fresh, treeTiles, remaining, ok);
-  if (ok && shapeCost(fresh, bend) < shapeCost(old, bend) - 1e-9) {
-    rn.segs.clear();
-    rn.charges.clear();
-    for (const UnitEdge &u : fresh) {
-      rn.charges.push_back({u.h, u.h ? u.y : u.x, u.h ? u.x : u.y, (u.h ? u.x : u.y) + 1, 0, amount});
-      rn.segs.push_back(u.h ? Seg{u.x, u.y, 0, u.x + 1, u.y, 0} : Seg{u.x, u.y, 0, u.x, u.y + 1, 0});
-    }
-    return true;
-  }
-  rebuildNetPart5(g, usage, rn, add, fresh);
-  return false;
+  const std::set<UnitEdge> old = unitEdgesOf(rn.segs);
+  return !old.empty() && NetRebuild{g, usage, rn, bend, pins}.run(old, rs.margin);
 }
 
 /// What the tree rebuild did (its report).
@@ -595,18 +579,29 @@ struct Pattern3DNetScratch {
   std::vector<int> parentPiece; ///< the piece above each key node (parent piece)
   std::vector<double> G, nodeCost, keyVd, cornerVd, rc, curD, nxtD, altH; ///< costs: pieces (G), nodes, via demand at key nodes and corners, runs, the DP's current and next row, and each alternative (altH)
   std::vector<int> gAlt, gLast, nodeLo, nodeHi, childOff, childLayer, ch, bestCh, from, layOff, altLay; ///< choices behind those costs: alternatives (alt), layers (lay) and ranges, per node and child, with the offsets into them (off)
-  std::vector<char> keyVdReady; ///< whether a key node's via demand (vd) is ready
   std::vector<std::pair<int, int>> todo; ///< key nodes still to do when the answer is read back
-};
+  int L = 0;                               ///< the number of layers (L)
+  double kInf = 0;                         ///< infinity (kInf): the cost of what cannot be
+  int K = 0;                               ///< the number of key nodes (K)
+  size_t P = 0;                            ///< the number of pieces (P)
+  const TimingTree::Entry *tte = nullptr;  ///< the net's timing entry (tte), or null
+  std::vector<int> pieceLen;               ///< Part 227: per piece: its length in steps (its current shape)
+  std::vector<double> keyRows, keyMax;     ///< per key node: the timing row of the piece above it, and the row's largest value (max)
 
-/// Writes the 3D pattern dump file when the scope ends (dump writer).
-struct Pattern3DNetP3dDumpWriter {
-  std::function<void()> f; ///< f: the writing itself, or empty
-  /// Runs the dump writer.
-  ~Pattern3DNetP3dDumpWriter() {
-    if (f) {
-      guardedFlush(f, "a 3D pattern dump file");
-    }
+  /// Whether node v holds a pin.
+  bool isPin(int v) const { return pinLo[v] >= 0; }
+  /// The x of tile key k.
+  static int xOf(long long k) { return static_cast<int>(static_cast<unsigned>(k & 0xffffffffLL)); }
+  /// The y of tile key k.
+  static int yOf(long long k) { return static_cast<int>(k >> 32); }
+  /// The number of alternatives (alts).
+  int nAlts() const { return static_cast<int>(cornerBegin.size()) - 1; }
+  /// The number of runs of alternative a.
+  int runsOf(int a) const { return cornerBegin[a + 1] - cornerBegin[a] - 1; }
+  /// The node with tile key k, or -1.
+  int nodeOf(long long k) const {
+    const auto it = std::lower_bound(nodeKey.begin(), nodeKey.end(), k);
+    return it != nodeKey.end() && *it == k ? static_cast<int>(it - nodeKey.begin()) : -1;
   }
 };
 
@@ -644,13 +639,13 @@ template <class T0> void pattern3DNetPart2(T0 &sc) {
 }
 
 // pattern3DNet, part 3: pin layer ranges per node; a pin off the wire tree: leave this net alone
-template <class T0, class T1, class T2> void pattern3DNetPart3(T0 &sc, T1 &N, T2 &nodeOf) {
+inline void pattern3DNetPart3(Pattern3DNetScratch &sc, int N) {
   sc.la.clear();
   sc.lb.clear();
   for (const auto &e : sc.unit) {
     int x = std::get<1>(e), y = std::get<2>(e);
-    sc.la.push_back(nodeOf(key2(x, y)));
-    sc.lb.push_back(nodeOf(std::get<0>(e) ? key2(x + 1, y) : key2(x, y + 1)));
+    sc.la.push_back(sc.nodeOf(key2(x, y)));
+    sc.lb.push_back(sc.nodeOf(std::get<0>(e) ? key2(x + 1, y) : key2(x, y + 1)));
   }
   sc.adjStart.assign(N + 1, 0);
   for (size_t i = 0; i < sc.la.size(); ++i) {
@@ -688,7 +683,7 @@ template <class T0, class T1, class T2> void pattern3DNetPart4(T0 &sc, T1 &N, T2
 }
 
 // pattern3DNet, part 5: the next statements of the test
-template <class T0, class T1, class T2, class T3> void pattern3DNetPart5(T0 &sc, T1 &N, T2 &isPin, T3 &root) {
+inline void pattern3DNetPart5(Pattern3DNetScratch &sc, int N, int root) {
   sc.kidStart.assign(N + 1, 0);
   for (int v : sc.bfs) {
     if (v != root) {
@@ -712,7 +707,7 @@ template <class T0, class T1, class T2, class T3> void pattern3DNetPart5(T0 &sc,
   sc.dead.assign(N, 0);
   for (auto it = sc.bfs.rbegin(); it != sc.bfs.rend(); ++it) {
     int v = *it;
-    if (v != root && sc.nkids[v] == 0 && !isPin(v)) {
+    if (v != root && sc.nkids[v] == 0 && !sc.isPin(v)) {
       sc.dead[v] = 1;
       --sc.nkids[sc.parent[v]];
     }

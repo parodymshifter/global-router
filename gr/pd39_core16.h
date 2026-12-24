@@ -7,32 +7,66 @@
 
 #include "pd39_layer_dp.h" // Part 293: the dynamic program layerAssignDP runs
 
+/// What a net's layer assignment reads.
+struct LayerAssignInput {
+  const RoutingGrid &g;                ///< the grid
+  RealUsage &ru;                       ///< the real wire usage (ru)
+  RealViaUsage &rvu;                   ///< the real via usage (rvu)
+  const std::vector<int> &viaCap;      ///< per via site: its capacity (via cap)
+  const RealLayerPlan &lp;             ///< the layers of each direction (the layer plan, lp)
+  int width;                           ///< the net's wire width
+  const NetTree &t;                    ///< the net's tree (t)
+  double viaWeight = 1.0;              ///< the weight of a via
+  const std::vector<double> *historyVia = nullptr;   ///< the via history, or null
+  const std::vector<double> *historyWireH = nullptr; ///< the wire history of horizontal edges, or null
+  const std::vector<double> *historyWireV = nullptr; ///< the wire history of vertical edges, or null
+  bool nthuCost = false;               ///< whether the cost is NTHU's
+  const std::vector<std::pair<int, int>> *nodePinRange = nullptr; ///< per node: its pins' layer range, or null
+};
+
+/// Where a net's layer assignment puts its result.
+struct LayerAssignResult {
+  std::vector<int> &edgeLayer;         ///< per edge: its layer
+  int &rootLayer;                      ///< the root's layer
+  std::vector<std::pair<int, int>> &nodeStackRange; ///< per node: its via stack's layer range
+};
+
+/// The grid and the real usage a commit charges.
+struct RealCharges {
+  const RoutingGrid &g;                ///< the grid
+  RealUsage &ru;                       ///< the real wire usage (ru)
+  RealViaUsage &rvu;                   ///< the real via usage (rvu)
+};
+
+/// The layers chosen for a tree.
+struct TreeLayers {
+  const std::vector<int> &edgeLayer;   ///< per edge: its layer
+  const std::vector<std::pair<int, int>> &nodeStackRange; ///< per node: its via stack's layer range
+};
+
 /// Chooses a layer for every edge of `t` and a via stack for every node, at the least cost; false when there is none (or the tree is
 /// in pieces, which buildNetTree should already guarantee never happens).
-inline bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu,
-                    const std::vector<int> &viaCap, const RealLayerPlan &lp, int width,
-                    const NetTree &t, std::vector<int> &edgeLayer, int &rootLayer,
-                    std::vector<std::pair<int, int>> &nodeStackRange, double viaWeight = 1.0,
-                    const std::vector<double> *historyVia = nullptr,
-                    const std::vector<double> *historyWireH = nullptr,
-                    const std::vector<double> *historyWireV = nullptr, bool nthuCost = false,
-                    const std::vector<std::pair<int, int>> *nodePinRange = nullptr) {
+inline bool layerAssignDP(const LayerAssignInput &in, const LayerAssignResult &out) {
+  const RoutingGrid &g = in.g;
+  const NetTree &t = in.t;
+  std::vector<int> &edgeLayer = out.edgeLayer;
+  std::vector<std::pair<int, int>> &nodeStackRange = out.nodeStackRange;
   edgeLayer.assign(t.edges.size(), 0);
   nodeStackRange.assign(t.nodes.size(), {0, 0});
-  rootLayer = 0;
+  out.rootLayer = 0;
   if (t.edges.empty()) {
     return true; // single-tile net -- nothing to assign
   }
   const bool dump = gLaDump.every > 0 && gLaDump.seen.fetch_add(1, std::memory_order_relaxed) % gLaDump.every == 0;
   const auto start = dump ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point();
   static thread_local LayerAssignDPLaScratch sc;
-  LayerDp dp{g, ru, rvu, viaCap, lp, width, t, viaWeight, historyVia, historyWireH, historyWireV, nthuCost, nodePinRange, sc,
-             g.nLayers, nthuCost && gViaDemand.on};
+  LayerDp dp{g, in.ru, in.rvu, in.viaCap, in.lp, in.width, t, in.viaWeight, in.historyVia, in.historyWireH, in.historyWireV,
+             in.nthuCost, in.nodePinRange, sc, g.nLayers, in.nthuCost && gViaDemand.on};
   LayerRootPick root;
   if (!dp.rootTree() || !dp.solve(root)) {
     return false;
   }
-  rootLayer = root.layer;
+  out.rootLayer = root.layer;
   nodeStackRange[0] = root.range;
   dp.traceBack(edgeLayer, nodeStackRange);
   if (dump) { // Part 263 (trace only)
@@ -51,10 +85,13 @@ inline bool layerAssignDP(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu
 // pre-existing self-test call site's own behavior), logs every increment
 // made here so the negotiation loop can undo/redo this exact commit later
 // without a geometry re-walk -- see NetCharge's own comment above.
-inline void commitNetTree(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, int width,
-                    const NetTree &t, const std::vector<int> &edgeLayer,
-                    const std::vector<std::pair<int, int>> &nodeStackRange, RoutedNet &rn,
-                    NetCharge *charge = nullptr) {
+inline void commitNetTree(const RealCharges &to, int width, const NetTree &t, const TreeLayers &chosen, RoutedNet &rn,
+                          NetCharge *charge = nullptr) {
+  const RoutingGrid &g = to.g;
+  RealUsage &ru = to.ru;
+  RealViaUsage &rvu = to.rvu;
+  const std::vector<int> &edgeLayer = chosen.edgeLayer;
+  const std::vector<std::pair<int, int>> &nodeStackRange = chosen.nodeStackRange;
   std::vector<Seg> segs;
   for (size_t ei = 0; ei < t.edges.size(); ++ei) {
     const NetTree::Edge &e = t.edges[ei];

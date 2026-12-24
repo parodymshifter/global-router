@@ -184,7 +184,7 @@ struct TreeRowsScope {
       gTimingTree.fellBack.fetch_add(1, std::memory_order_relaxed);
       return;
     }
-    gTimingTree.edgeRows(*e, order, parent, len, cap, crit, nodeRows, nodeMax);
+    gTimingTree.edgeRows(*e, {order, parent, len, cap, crit}, nodeRows, nodeMax);
     rows.assign(t.edges.size() * static_cast<size_t>(L), 0.0);
     rmax.assign(t.edges.size(), 0.0);
     for (size_t v = 0; v < N; ++v) {
@@ -409,13 +409,13 @@ template <class T0> auto buildNetTreeLambdaFind(T0 &uf, int a) {
 }
 
 // buildNetTreeLambdaAddEdge: the body of the helper addEdge of buildNetTree.
-template <class T0, class T1, class T2> auto buildNetTreeLambdaAddEdge(T0 &t, T1 &uf, T2 &find, int a, int b, bool horizontal, int cross, int lo, int hi) {
-  int ra = find(a), rb = find(b);
+template <class T0, class T1, class T2> auto buildNetTreeLambdaAddEdge(T0 &t, T1 &uf, T2 &find, const NetTree::Edge &e) {
+  int ra = find(e.a), rb = find(e.b);
   if (ra == rb) {
     return false; // a cycle -- two legs already connect these nodes
   }
   uf[ra] = rb;
-  t.edges.push_back({a, b, horizontal, cross, lo, hi});
+  t.edges.push_back(e);
   return true;
 }
 
@@ -491,7 +491,7 @@ inline bool buildNetTree(const std::vector<Seg> &segs, NetTree &t, bool dropCycl
   std::vector<int> &uf = sc.uf;
   buildNetTreePart7(t, uf);
   auto find = [&](int a) { return buildNetTreeLambdaFind(uf, a); };
-  auto addEdge = [&](int a, int b, bool horizontal, int cross, int lo, int hi) { return buildNetTreeLambdaAddEdge(t, uf, find, a, b, horizontal, cross, lo, hi); };
+  auto addEdge = [&](int a, int b, bool horizontal, int cross, int lo, int hi) { return buildNetTreeLambdaAddEdge(t, uf, find, {a, b, horizontal, cross, lo, hi}); };
   if (auto optPart = buildNetTreeStep(dropCycles, sc, nodeFor, legs, addEdge)) {
     return std::move(*optPart);
   }

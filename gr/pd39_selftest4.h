@@ -736,11 +736,11 @@ inline void testNthuLayerAssignmentSwitchesMidLegToAvoidOverflow() {
     }
     int rootLayer = 0;
     std::vector<std::pair<int, int>> ranges;
-    bool ok = layerAssignDP(g, ru, rvu, viaCap, lp, 1, t, edgeLayer, rootLayer, ranges, 1.0, nullptr,
-                            nullptr, nullptr, nthu);
+    bool ok = layerAssignDP({g, ru, rvu, viaCap, lp, 1, t, 1.0, nullptr,
+                            nullptr, nullptr, nthu}, {edgeLayer, rootLayer, ranges});
     RoutedNet rn;
     rn.net = &d.nets[0];
-    commitNetTree(g, ru, rvu, 1, t, edgeLayer, ranges, rn);
+    commitNetTree({g, ru, rvu}, 1, t, {edgeLayer, ranges}, rn);
     overflow = 0;
     for (int c = 0; c < 4; ++c) {
       for (int l = 0; l < 2; ++l) {

@@ -662,7 +662,7 @@ inline void testPieceModeStagesClearTheThreeOnOneRowFixture() {
 inline void testBendAwareSearchCountsCorners() {
   auto all = [](bool, int, int) { return true; };
   double c = 0;
-  std::vector<Point> p = bendAwareSearch(0, 0, 5, 5, {{0, 0}}, {{3, 3}}, 1.0, all, c);
+  std::vector<Point> p = bendAwareSearch({0, 0, 5, 5}, {{0, 0}}, {{3, 3}}, 1.0, all, c);
   check(p.size() == 7 && std::abs(c - 7.0) < 1e-9, "L connection: 7 tiles, cost 6 + 1 corner = 7");
   int corners = 0;
   for (size_t i = 1; i + 1 < p.size(); ++i) {
@@ -670,11 +670,11 @@ inline void testBendAwareSearchCountsCorners() {
   }
   check(corners == 1, "exactly one corner on the returned path");
   double c0 = 0;
-  bendAwareSearch(0, 0, 5, 5, {{0, 0}}, {{3, 3}}, 0.0, all, c0);
+  bendAwareSearch({0, 0, 5, 5}, {{0, 0}}, {{3, 3}}, 0.0, all, c0);
   check(std::abs(c0 - 6.0) < 1e-9, "bend 0: cost is plain length 6");
   auto wall = [](bool h, int x, int) { return !(h && x == 1); }; // no horizontal edge (1,y)-(2,y) anywhere
   double cw = 0;
-  check(bendAwareSearch(0, 0, 5, 5, {{0, 0}}, {{3, 3}}, 1.0, wall, cw).empty(),
+  check(bendAwareSearch({0, 0, 5, 5}, {{0, 0}}, {{3, 3}}, 1.0, wall, cw).empty(),
         "a full column wall with no gap: no path");
 }
 

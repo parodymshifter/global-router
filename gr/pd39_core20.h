@@ -5,362 +5,89 @@
 
 #pragma once
 
+/// Sets the pin layers of every node; false when a pin lies off the net's wire.
+inline bool placePins(const RoutedNet &rn, Pattern3DNetScratch &sc) {
+  for (const Pin &p : rn.net->pins) {
+    const int v = sc.nodeOf(key2(p.x, p.y));
+    if (v < 0) {
+      return false;
+    }
+    sc.pinLo[v] = sc.isPin(v) ? std::min(sc.pinLo[v], p.layer) : p.layer;
+    sc.pinHi[v] = std::max(sc.pinHi[v], p.layer);
+  }
+  return true;
+}
+
 /// pattern3DNet, phase 1: the net's route as a tree of key nodes with its pieces' alternative corner lists, and the timing rows of its
-/// keys; false when the net is left alone (no route, a pin off the tree, more than 2000 pieces). P pieces, K keys, tte the timing entry.
-static inline bool pattern3DNetShape(RoutedNet &rn, Pattern3DNetScratch &sc, int L, std::vector<int> &pieceLen, std::vector<double> &keyRows,
-                              std::vector<double> &keyMax, const TimingTree::Entry *&tte, size_t &P, int &K) {
+/// keys; false when the net is left alone (no route, a pin off the tree, more than 2000 pieces).
+inline bool shapeNet(const RoutedNet &rn, Pattern3DNetScratch &sc) {
   pattern3DNetPart1(rn, sc);
   if (sc.unit.empty()) {
     return false;
   }
   pattern3DNetPart2(sc);
   const int N = static_cast<int>(sc.nodeKey.size());
-  auto nodeOf = [&](long long k) {
-    auto it = std::lower_bound(sc.nodeKey.begin(), sc.nodeKey.end(), k);
-    return it != sc.nodeKey.end() && *it == k ? static_cast<int>(it - sc.nodeKey.begin()) : -1;
-  };
-  pattern3DNetPart3(sc, N, nodeOf);
-  for (const Pin &p : rn.net->pins) {
-    int v = nodeOf(key2(p.x, p.y));
-    if (v < 0) {
-      return false;
-    }
-    if (sc.pinLo[v] < 0) {
-      sc.pinLo[v] = p.layer;
-      sc.pinHi[v] = p.layer;
-    } else {
-      sc.pinLo[v] = std::min(sc.pinLo[v], p.layer);
-      sc.pinHi[v] = std::max(sc.pinHi[v], p.layer);
-    }
+  pattern3DNetPart3(sc, N);
+  if (!placePins(rn, sc)) {
+    return false;
   }
-  auto isPin = [&](int v) { return sc.pinLo[v] >= 0; };
-  const int root = nodeOf(key2(rn.net->pins[0].x, rn.net->pins[0].y));
+  const int root = sc.nodeOf(key2(rn.net->pins[0].x, rn.net->pins[0].y));
   pattern3DNetPart4(sc, N, root);
   for (int v = 0; v < N; ++v) {
-    if (isPin(v) && sc.parent[v] < 0) {
+    if (sc.isPin(v) && sc.parent[v] < 0) {
       return false; // disconnected: leave it
     }
   }
-  pattern3DNetPart5(sc, N, isPin, root);
-  auto xOf = [](long long k) { return static_cast<int>(static_cast<unsigned>(k & 0xffffffffLL)); };
-  auto yOf = [](long long k) { return static_cast<int>(k >> 32); };
-  auto isKey = [&](int v) { return v == root || isPin(v) || sc.nkids[v] != 1; };
+  pattern3DNetPart5(sc, N, root);
   pattern3DNetPart6(sc, root);
-  std::vector<int> &keyNode = sc.keyNode; // key index -> node
-  pattern3DNetPart7(sc, N, root, keyNode);
-  pattern3DNetPart8(sc, pieceLen);
-  auto pushAlt = [&](const Point *c, size_t n) {
-    sc.corners.insert(sc.corners.end(), c, c + n);
-    sc.cornerBegin.push_back(static_cast<int>(sc.corners.size()));
-  };
-  listPiecesAndShapes(sc, xOf, yOf, isKey, pieceLen, pushAlt);
-  P = sc.pieceParent.size();
-  if (P > 2000) {
+  pattern3DNetPart7(sc, N, root, sc.keyNode);
+  pattern3DNetPart8(sc, sc.pieceLen);
+  listPiecesAndShapes(sc, sc.xOf, sc.yOf, [&](int v) { return v == root || sc.isPin(v) || sc.nkids[v] != 1; }, sc.pieceLen,
+                      [&](const Point *c, size_t n) {
+                        sc.corners.insert(sc.corners.end(), c, c + n);
+                        sc.cornerBegin.push_back(static_cast<int>(sc.corners.size()));
+                      });
+  sc.P = sc.pieceParent.size();
+  if (sc.P > 2000) {
     return false;
   }
-  K = static_cast<int>(sc.keys.size());
-  pattern3DNetPart10(sc, P, K);
-  pattern3DNetPart11(keyRows);
-  tte =
-      gTimingTree.on() && tLayerBias && !mode2008() ? gTimingTree.entryFor(rn.net) : nullptr;
-  pattern3DNetPart12(rn, L, sc, nodeOf, pieceLen, K, keyRows, keyMax, tte);
+  sc.K = static_cast<int>(sc.keys.size());
+  sc.parentPiece.assign(sc.K, -1);
+  for (size_t p = 0; p < sc.P; ++p) {
+    sc.parentPiece[sc.pieceChild[p]] = static_cast<int>(p);
+  }
+  sc.keyRows.clear();
+  sc.tte = gTimingTree.on() && tLayerBias && !mode2008() ? gTimingTree.entryFor(rn.net) : nullptr;
+  fillKeyRows(rn, sc);
   return true;
 }
 
-/// pattern3DNet, phase 2: the layer dynamic program over the key nodes (with the optional instance dump of Part 264); false, with the
-/// net's charge put back, when no layer assignment exists.
-template <class IsPin, class XOf, class YOf>
-static bool pattern3DNetSolve(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const RealLayerPlan &lp, RoutedNet &rn,
-                              NetCharge &charge, Pattern3DNetScratch &sc, const int &L, const double &kInf,
-                              const DumpClock::time_point &dumpT0, DumpClock::time_point &dumpT1,
-                              DumpClock::time_point &dumpT2, std::vector<double> &keyRows, std::vector<double> &keyMax,
-                              const size_t &P, const int &K, const IsPin &isPin, const XOf &xOf, const YOf &yOf,
-                              Pattern3DNetP3dDumpWriter &p3dDumpWriter) {
-  std::vector<int> &keyNode = sc.keyNode; // key index -> node
-  const bool p3dDumpThis =
-      gP3dDump.every > 0 && gP3dDump.seen.fetch_add(1, std::memory_order_relaxed) % gP3dDump.every == 0;
-  dumpT1 = p3dDumpThis ? DumpClock::now() : DumpClock::time_point();
-  static thread_local std::vector<int> dumpOff; // per alt: offset of its R x L rows
-  static thread_local std::vector<double> dumpRc, dumpVd;
-  pattern3DNetPart13(ru, rvu, charge, L, sc, p3dDumpThis, dumpOff, dumpRc, dumpVd);
-  const int width = rn.net->minWidth;
-  const int nAlts = static_cast<int>(sc.cornerBegin.size()) - 1;
-  pattern3DNetPart14(L, kInf, sc, P, K, nAlts);
-  auto candidates = [&](bool h) -> const std::vector<int> & { return h ? lp.hLayers : lp.vLayers; };
-  auto viaDemandRow = [&](int x, int y, double *row) {
-    row[0] = 0.0;
-    for (int z = 1; z < L; ++z) {
-      row[z] = viaDemandCost(g, ru, x, y, z);
-    }
-  };
-  pattern3DNetPart15(L, sc, K);
-  static thread_local LayerRanges ranges;
-  bool keyNonneg = true;
-  auto prepareNode = [&](int k) { keyNonneg = prepareKeyNode(sc, ranges, L, kInf, xOf, yOf, viaDemandRow, k); };
-  auto resolveNode = [&](int k, int ref) { resolveKeyNode(sc, ranges, L, kInf, isPin, keyNonneg, k, ref); };
-  pattern3DNetPart16(g, ru, L, kInf, sc, K, keyRows, keyMax, p3dDumpThis, dumpOff, dumpRc, dumpVd, width, candidates, viaDemandRow, prepareNode, resolveNode);
-  dumpT2 = p3dDumpThis ? DumpClock::now() : DumpClock::time_point();
-  pattern3DNetPart17(dumpT0, L, kInf, sc, isPin, xOf, yOf, keyNode, P, K, p3dDumpThis, dumpT1, dumpRc, dumpVd, dumpT2, p3dDumpWriter);
-  if (sc.nodeCost[static_cast<size_t>(0) * (L + 1) + L] >= kInf) {
-    applyCharge(ru, rvu, charge);
-    return false;
-  }
-  return true;
-}
-
-/// pattern3DNet, phase 3: the chosen layers as segments, priced against the net's old route; true when the new route is applied.
-template <class XOf, class YOf>
-static bool pattern3DNetCommit(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, RoutedNet &rn, NetCharge &charge, double &gainOut,
-                               Pattern3DNetScratch &sc, int L, const TimingTree::Entry *tte, const XOf &xOf, const YOf &yOf) {
-  std::vector<Seg> segs;
-  auto emitStack = [&](int x, int y, int lo, int hi) {
-    for (int l = lo; l < hi; ++l) {
-      segs.push_back({x, y, l, x, y, l + 1});
-    }
-  };
-  pattern3DNetPart18(L, sc, xOf, yOf, segs, emitStack);
-  auto chargeSegs = [&](const std::vector<Seg> &ss, NetCharge &c) { return pattern3DNetLambdaChargeSegs(g, ru, rvu, rn, ss, c); };
-  static thread_local std::unordered_map<long long, std::pair<double, double>> stepAB;
-  auto stepKey = [](int x, int y, bool h) { return (key2(x, y) << 1) | (h ? 1 : 0); };
-  auto buildStepAB = [&](const std::vector<Seg> &ss) -> bool { return pattern3DNetLambdaBuildStepAB(rn, tte, stepAB, stepKey, ss); };
-  auto stepBias = [&](bool useAB, int x, int y, bool h, int l, long long demand, double capT) -> double { return pattern3DNetLambdaStepBias(tte, stepAB, stepKey, useAB, x, y, h, l, demand, capT); };
-  auto wlAndVias = [&](const std::vector<Seg> &ss) { return pattern3DNetLambdaWlAndVias(g, ru, tte, buildStepAB, stepBias, ss); };
-  NetCharge fresh;
-  pattern3DNetPart19(segs, chargeSegs, fresh);
-  auto local = [&]() {
-    return mode2008() ? localOverflow2008(g, ru, charge, fresh) : localScore(g, ru, charge, fresh);
-  };
-  double sNew = local() + wlAndVias(segs);
-  pattern3DNetPart20(ru, rvu, charge, fresh);
-  double sOld = local() + wlAndVias(rn.segs);
-  if (!(sNew < sOld - 1e-9)) {
-    return false;
-  }
-  pattern3DNetPart21(ru, rvu, rn, charge, gainOut, segs, fresh, sNew, sOld);
-  return true;
-}
-
-inline bool pattern3DNet(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const RealLayerPlan &lp, RoutedNet &rn,
-                  NetCharge &charge, double &gainOut) {
+/// Reroutes one net with every layer choice of its pieces' patterns; true (and the gain added) when its score fell.
+inline bool pattern3DNet(const Pattern3DState &s, RoutedNet &rn, NetCharge &charge, double &gainOut) {
   NetClock netClock(rn.net, kNt3D); // Part 131
   LayerBiasScope layerBias(rn.net); // Part 133
-  const DumpClock::time_point dumpT0 = gP3dDump.every > 0 ? DumpClock::now() : DumpClock::time_point();
-  const int L = g.nLayers;
-  const double kInf = std::numeric_limits<double>::max() / 4;
   static thread_local Pattern3DNetScratch sc;
-  static thread_local std::vector<int> pieceLen; // Part 227: each piece's steps (its current shape)
-  static thread_local std::vector<double> keyRows, keyMax;
-  const TimingTree::Entry *tte = nullptr;
-  size_t P = 0;
-  int K = 0;
-  if (!pattern3DNetShape(rn, sc, L, pieceLen, keyRows, keyMax, tte, P, K)) {
+  static thread_local LayerRanges ranges;
+  P3dNetDump dump{sc}; // writes the instance when the call returns (Part 264)
+  sc.L = s.g.nLayers;
+  sc.kInf = std::numeric_limits<double>::max() / 4;
+  if (!shapeNet(rn, sc)) {
     return false;
   }
-  // what the dump writer's closure reads must outlive the phases, so these live here
-  auto isPin = [&](int v) { return sc.pinLo[v] >= 0; };
-  auto xOf = [](long long k) { return static_cast<int>(static_cast<unsigned>(k & 0xffffffffLL)); };
-  auto yOf = [](long long k) { return static_cast<int>(k >> 32); };
-  DumpClock::time_point dumpT1, dumpT2;
-  Pattern3DNetP3dDumpWriter p3dDumpWriter; // writes the instance when the call returns (Part 264)
-  if (!pattern3DNetSolve(g, ru, rvu, lp, rn, charge, sc, L, kInf, dumpT0, dumpT1, dumpT2, keyRows, keyMax, P, K, isPin, xOf, yOf,
-                         p3dDumpWriter)) {
+  dump.start();
+  undoCharge(s.ru, s.rvu, charge); // rip the net up, then the program
+  Pattern3DSolver{s, rn.net->minWidth, sc, dump, ranges}.run();
+  dump.end();
+  if (sc.nodeCost[static_cast<size_t>(sc.L)] >= sc.kInf) {
+    applyCharge(s.ru, s.rvu, charge);
     return false;
   }
-  return pattern3DNetCommit(g, ru, rvu, rn, charge, gainOut, sc, L, tte, xOf, yOf);
+  const double gain = Pattern3DJudge{s, rn, charge, sc.tte}.commit(chosenSegs(sc));
+  gainOut += gain;
+  return gain > 0;
 }
 
-// One pass over the nets in `order` (each net's charge applied on entry
-// and on exit; pattern3DNet rips it up for its DP and puts back whichever
-// version wins).
-// pattern3DPass, part 1: the next statements of the test
-template <class T0, class T1, class T2, class T3> void pattern3DPassPart1(T0 &nets, T1 &cw, T2 &ch, T3 &sk) {
-  if (sk && sk->cellStamp.empty()) {
-    sk->cellStamp.assign(static_cast<size_t>(cw) * ch, -1);
-    sk->lastExam.assign(nets.size(), -1);
-  }
-}
-
-// pattern3DPassLambdaExamine: the body of the helper examine of pattern3DPass.
-template <class T0, class T1, class T2> auto pattern3DPassLambdaExamine(T0 &sk, T1 &base, T2 &forCells, size_t i, size_t k, const NetBox &bx) {
-  if (!sk) {
-    return true;
-  }
-  const int64_t seq = base + static_cast<int64_t>(k);
-  if (sk->pass > 0 && gP3dSkipTestAll) {
-    return false;
-  }
-  if (sk->pass > 0) {
-    int64_t mx = -1;
-    forCells(bx, [&](size_t c) { mx = std::max(mx, sk->cellStamp[c]); });
-    if (mx <= sk->lastExam[i]) {
-      return false;
-    }
-  }
-  sk->lastExam[i] = 2 * seq;
-  return true;
-}
-
-// pattern3DPassLambdaAccepted: the body of the helper accepted of pattern3DPass.
-template <class T0, class T1, class T2, class T3, class T4> auto pattern3DPassLambdaAccepted(T0 &g, T1 &cell, T2 &cw, T3 &sk, T4 &base, size_t k, const std::vector<Seg> &oldSegs, const std::vector<Seg> &newSegs) {
-  if (!sk) {
-    return;
-  }
-  const int64_t stamp = 2 * (base + static_cast<int64_t>(k)) + 1;
-  auto tile = [&](int x, int y) {
-    int cx0 = std::max(0, x - 1) / cell, cx1 = std::min(g.nx - 1, x + 1) / cell;
-    int cy0 = std::max(0, y - 1) / cell, cy1 = std::min(g.ny - 1, y + 1) / cell;
-    for (int cy = cy0; cy <= cy1; ++cy) {
-      for (int cx = cx0; cx <= cx1; ++cx) {
-        sk->cellStamp[static_cast<size_t>(cy) * cw + cx] = stamp;
-      }
-    }
-  };
-  for (const std::vector<Seg> *ss : {&oldSegs, &newSegs}) {
-    for (const Seg &sg : *ss) {
-      if (sg.x1 == sg.x2 && sg.y1 == sg.y2) {
-        tile(sg.x1, sg.y1);
-      } else if (sg.y1 == sg.y2) {
-        for (int x = std::min(sg.x1, sg.x2); x <= std::max(sg.x1, sg.x2); ++x) {
-          tile(x, sg.y1);
-        }
-      } else {
-        for (int y = std::min(sg.y1, sg.y2); y <= std::max(sg.y1, sg.y2); ++y) {
-          tile(sg.x1, y);
-        }
-      }
-    }
-  }
-}
-
-// pattern3DPassStep: one statement of pattern3DPass that may end its run; true (or a value) when it did.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12> std::optional<Pattern3DStats> pattern3DPassStep(T0 &g, T1 &ru, T2 &rvu, T3 &nets, T4 &charges, T5 &eligible, T6 &order, T7 &memo, T8 &st, T9 &lp, T10 &sk, T11 &examine, T12 &accepted) {
-if (gThreads <= 1) {
-  size_t k = 0;
-  for (size_t i : order) {
-    if (!eligible[i] || nets[i].net->pins.size() < 2) {
-      continue;
-    }
-    ++st.nets;
-    const NetBox bx = sk ? netBoxOf(g, nets[i]) : NetBox{};
-    if (!examine(i, k, bx)) {
-      ++st.skipped;
-    } else {
-      std::vector<Seg> oldSegs;
-      if (sk) {
-        oldSegs = nets[i].segs;
-      }
-      if (pattern3DNet(g, ru, rvu, lp, nets[i], charges[i], st.gain)) {
-        ++st.accepted;
-        accepted(k, oldSegs, nets[i].segs);
-      }
-    }
-    ++k;
-  }
-  if (memo) {
-    ++memo->pass;
-  }
-  gP3dSkippedTotal += st.skipped;
-  return std::optional<Pattern3DStats>(st);
-}
-  return std::nullopt;
-}
-
-// pattern3DPass, part 2: the next statements of the test
-template <class T0, class T1, class T2, class T3> void pattern3DPassPart2(T0 &nets, T1 &eligible, T2 &order, T3 &run) {
-  for (size_t i : order) {
-    if (eligible[i] && nets[i].net->pins.size() >= 2) {
-      run.push_back(i);
-    }
-  }
-}
-
-// pattern3DPass, part 3: the next statements of the test
-template <class T0, class T1, class T2, class T3> void pattern3DPassPart3(T0 &g, T1 &nets, T2 &run, T3 &boxes) {
-  for (size_t k = 0; k < run.size(); ++k) {
-    boxes[k] = netBoxOf(g, nets[run[k]]);
-  }
-}
-
-// pattern3DPassLambdaTask: the body of the helper task of pattern3DPass.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12> auto pattern3DPassLambdaTask(T0 &g, T1 &ru, T2 &rvu, T3 &nets, T4 &charges, T5 &lp, T6 &sk, T7 &examine, T8 &accepted, T9 &run, T10 &boxes, T11 &gain, T12 &kept, size_t k) {
-  if (!examine(run[k], k, boxes[k])) {
-    kept[k] = 2; // skipped
-    return;
-  }
-  double gk = 0;
-  std::vector<Seg> oldSegs;
-  if (sk) {
-    oldSegs = nets[run[k]].segs;
-  }
-  kept[k] = pattern3DNet(g, ru, rvu, lp, nets[run[k]], charges[run[k]], gk) ? 1 : 0;
-  gain[k] = gk;
-  if (kept[k]) {
-    accepted(k, oldSegs, nets[run[k]].segs);
-  }
-}
-
-// pattern3DPass, part 4: pd38route: PD38ROUTE_P3D_REUSE -- the first pass's graph for every pass
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10> void pattern3DPassPart4(T0 &g, T1 &memo, T2 &st, T3 &cw, T4 &ch, T5 &forCells, T6 &run, T7 &boxes, T8 &gain, T9 &kept, T10 &task) {
-  if (memo && gP3dReuse) {
-    // pd38route: PD38ROUTE_P3D_REUSE -- the first pass's graph for every pass
-    if (memo->plan.n != run.size() || memo->pass == 0) {
-      memo->plan = buildCommutingDag(run.size(), static_cast<size_t>(cw) * ch, [&](size_t k, std::vector<uint32_t> &out) {
-        forCells(boxes[k], [&](size_t c) { out.push_back(static_cast<uint32_t>(c)); });
-      });
-    }
-    runCommutingDagPlan(memo->plan, gThreads, task);
-  } else {
-    runCommutingDag(boxes, g.nx, g.ny, gCommuteCell, gThreads, task);
-  }
-  for (size_t k = 0; k < run.size(); ++k) {
-    ++st.nets;
-    if (kept[k] == 1) {
-      ++st.accepted;
-      st.gain += gain[k];
-    } else if (kept[k] == 2) {
-      ++st.skipped;
-    }
-  }
-  if (memo) {
-    ++memo->pass;
-  }
-  gP3dSkippedTotal += st.skipped;
-}
-
-inline Pattern3DStats pattern3DPass(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, std::vector<RoutedNet> &nets,
-                             std::vector<NetCharge> &charges, const std::vector<char> &eligible,
-                             const std::vector<size_t> &order, Pattern3DMemo *memo = nullptr) {
-  Pattern3DStats st;
-  RealLayerPlan lp(g);
-  const int cell = gCommuteCell;
-  const int cw = (g.nx + cell - 1) / cell, ch = (g.ny + cell - 1) / cell;
-  Pattern3DMemo *sk = gP3dSkip ? memo : nullptr;
-  pattern3DPassPart1(nets, cw, ch, sk);
-  const int64_t base = memo ? static_cast<int64_t>(memo->pass) * static_cast<int64_t>(nets.size() + 1) : 0;
-  auto forCells = [&](const NetBox &bx, auto fn) {
-    int cx0 = std::max(0, bx.x0) / cell, cx1 = std::min(g.nx - 1, bx.x1) / cell;
-    int cy0 = std::max(0, bx.y0) / cell, cy1 = std::min(g.ny - 1, bx.y1) / cell;
-    for (int cy = cy0; cy <= cy1; ++cy) {
-      for (int cx = cx0; cx <= cx1; ++cx) {
-        fn(static_cast<size_t>(cy) * cw + cx);
-      }
-    }
-  };
-  auto examine = [&](size_t i, size_t k, const NetBox &bx) { return pattern3DPassLambdaExamine(sk, base, forCells, i, k, bx); };
-  auto accepted = [&](size_t k, const std::vector<Seg> &oldSegs, const std::vector<Seg> &newSegs) { return pattern3DPassLambdaAccepted(g, cell, cw, sk, base, k, oldSegs, newSegs); };
-  if (auto optPart = pattern3DPassStep(g, ru, rvu, nets, charges, eligible, order, memo, st, lp, sk, examine, accepted)) {
-    return std::move(*optPart);
-  }
-  std::vector<size_t> run;
-  pattern3DPassPart2(nets, eligible, order, run);
-  std::vector<NetBox> boxes(run.size());
-  pattern3DPassPart3(g, nets, run, boxes);
-  std::vector<double> gain(run.size(), 0.0);
-  std::vector<char> kept(run.size(), 0);
-  auto task = [&](size_t k) { return pattern3DPassLambdaTask(g, ru, rvu, nets, charges, lp, sk, examine, accepted, run, boxes, gain, kept, k); };
-  pattern3DPassPart4(g, memo, st, cw, ch, forCells, run, boxes, gain, kept, task);
-  return st;
-}
+#include "pd39_p3d_pass.h"
 
 // pd36route: the router's own ISPD 2024 score for the stage report --
 // every edge's w_z loss(usage, capacity) over the live 3D usage (via demand

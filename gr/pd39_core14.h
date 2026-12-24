@@ -580,17 +580,24 @@ struct TimingTree {
     cstepUm = cs / n;
     cmax = C.empty() ? 0 : *std::max_element(C.begin(), C.end());
   }
+  /// A rooted tree with its sinks: nodes 0..N-1.
+  struct Rooted {
+    const std::vector<int> &order;    ///< the nodes, root first, every node after its parent (the order)
+    const std::vector<int> &parent;   ///< per node: its parent (root: -1)
+    const std::vector<int> &len;      ///< per node: the length in steps of the edge from its parent (len)
+    const std::vector<double> &cap;   ///< per node: its sink pins' capacitance (cap)
+    const std::vector<double> &crit;  ///< per node: its sink pins' criticality (crit)
+  };
   /// A and B (see above) of every edge of a rooted tree, averaged over the edge's steps. Nodes 0..N-1; `order` lists
   /// them root first, every node after its parent; parent[v] (root: -1), len[v] the steps of the edge parent -> v,
   /// cap[v] / crit[v] the sink pins at v. A[v], B[v] belong to the edge parent -> v (the root's are 0).
-  void nodeAB(const Entry &e, const std::vector<int> &order, const std::vector<int> &parent,
-              const std::vector<int> &len, const std::vector<double> &cap, const std::vector<double> &crit,
-              std::vector<double> &A, std::vector<double> &B) const {
+  void nodeAB(const Entry &e, const Rooted &t, std::vector<double> &A, std::vector<double> &B) const {
+    const std::vector<int> &order = t.order, &parent = t.parent, &len = t.len;
     const size_t N = parent.size();
     static thread_local std::vector<double> bSteps, bCap, bCrit, shared;
     bSteps.assign(N, 0.0);
-    bCap.assign(cap.begin(), cap.end());
-    bCrit.assign(crit.begin(), crit.end());
+    bCap.assign(t.cap.begin(), t.cap.end());
+    bCrit.assign(t.crit.begin(), t.crit.end());
     for (size_t k = order.size(); k-- > 1;) {
       const size_t v = static_cast<size_t>(order[k]), u = static_cast<size_t>(parent[v]);
       bSteps[u] += bSteps[v] + len[v];
@@ -614,16 +621,14 @@ struct TimingTree {
     return e.knet * (C[l] * A + R[l] * B) + (cmax > 0 ? e.pm * kp * C[l] / cmax : 0.0);
   }
   /// rows[v * L + l] and rmax[v] for every edge parent -> v (nodeAB's inputs; the root's row is unused)
-  void edgeRows(const Entry &e, const std::vector<int> &order, const std::vector<int> &parent,
-                const std::vector<int> &len, const std::vector<double> &cap, const std::vector<double> &crit,
-                std::vector<double> &rows, std::vector<double> &rmax) const {
+  void edgeRows(const Entry &e, const Rooted &t, std::vector<double> &rows, std::vector<double> &rmax) const {
     static thread_local std::vector<double> A, B;
-    nodeAB(e, order, parent, len, cap, crit, A, B);
-    const size_t N = parent.size(), L = R.size();
+    nodeAB(e, t, A, B);
+    const size_t N = t.parent.size(), L = R.size();
     rows.assign(N * L, 0.0);
     rmax.assign(N, 0.0);
-    for (size_t k = 1; k < order.size(); ++k) {
-      const size_t v = static_cast<size_t>(order[k]);
+    for (size_t k = 1; k < t.order.size(); ++k) {
+      const size_t v = static_cast<size_t>(t.order[k]);
       for (size_t l = 0; l < L; ++l) {
         rows[v * L + l] = rowAt(e, A[v], B[v], l);
         rmax[v] = std::max(rmax[v], rows[v * L + l]);

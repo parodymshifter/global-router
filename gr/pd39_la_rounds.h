@@ -199,11 +199,11 @@ struct LayerRounds {
     const LayerNegotiation::PinRange &pr = n.nthu ? laPr : n.pinRange[i];
     LayerBiasScope layerBias(rn.net);                   // Part 133
     TreeRowsScope treeRows(rn.net, tree, n.g.nLayers);  // Part 227
-    if (!layerAssignDP(n.g, n.ru, n.rvu, n.viaCap, n.lp, rn.net->minWidth, tree, edgeLayer, rootLayer, nodeStackRange, n.viaWeight,
-                       &n.vp.hist, n.wireHistH, n.wireHistV, n.nthu, pr.empty() ? nullptr : &pr)) {
+    if (!layerAssignDP({n.g, n.ru, n.rvu, n.viaCap, n.lp, rn.net->minWidth, tree, n.viaWeight,
+                       &n.vp.hist, n.wireHistH, n.wireHistV, n.nthu, pr.empty() ? nullptr : &pr}, {edgeLayer, rootLayer, nodeStackRange})) {
       return false;
     }
-    commitNetTree(n.g, n.ru, n.rvu, rn.net->minWidth, tree, edgeLayer, nodeStackRange, rn, &charge);
+    commitNetTree({n.g, n.ru, n.rvu}, rn.net->minWidth, tree, {edgeLayer, nodeStackRange}, rn, &charge);
     stitchPinAccessForNetChargingVias(n.g, n.rvu, rn, &charge);
     chargeViaDemand(n.g, n.ru, rn.segs, &charge);
     return true;
@@ -283,7 +283,7 @@ struct LayerRounds {
     }
     Pattern3DMemo memo; // pd38route: PD38ROUTE_P3D_SKIP
     for (int pass = 0; pass < gPattern3D.passes; ++pass) {
-      const Pattern3DStats st = pattern3DPass(n.g, n.ru, n.rvu, n.nets, n.charges, n.usesTreeDP, n.order, &memo);
+      const Pattern3DStats st = pattern3DPass(n.g, n.ru, n.rvu, {n.nets, n.charges, n.usesTreeDP, n.order}, &memo);
       reportPass(pass, st);
       if (st.accepted == 0) {
         break;

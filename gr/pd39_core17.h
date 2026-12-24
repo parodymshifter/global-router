@@ -363,10 +363,10 @@ struct BendSearch {
 /// (x,y)-(x,y+1)) may be used. A* with Manhattan distance to the sinks'
 /// bounding box (every step costs >= 1): admissible and consistent.
 /// Returns the path's tiles, source first, and its cost; empty if none.
-inline std::vector<Point> bendAwareSearch(int x0, int y0, int x1, int y1, const std::vector<Point> &sources,
+inline std::vector<Point> bendAwareSearch(const NetBox &box, const std::vector<Point> &sources,
                                    const std::vector<Point> &sinks, double bend,
                                    const std::function<bool(bool, int, int)> &usable, double &cost) {
-  BendSearch search(x0, y0, x1, y1, sinks);
+  BendSearch search(box.x0, box.y0, box.x1, box.y1, sinks);
   search.open(sources);
   const int found = search.run(bend, usable);
   if (found < 0) {

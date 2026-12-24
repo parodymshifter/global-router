@@ -704,8 +704,8 @@ inline void testJointDPAvoidsAnAvoidableViaGreedyWouldCreate() {
   std::vector<int> edgeLayer;
   int rootLayer = 0;
   std::vector<std::pair<int, int>> nodeStackRange;
-  check(layerAssignDP(d.grid, ru, rvu, viaCap, lp, /*width=*/1, t, edgeLayer, rootLayer,
-                       nodeStackRange),
+  check(layerAssignDP({d.grid, ru, rvu, viaCap, lp, /*width=*/1, t}, {edgeLayer, rootLayer,
+                       nodeStackRange}),
         "the DP produced a result (sanity)");
   check(edgeLayer[0] == edgeLayer[1],
         "the joint DP matches both edges to the same layer -- accepting "
@@ -761,8 +761,8 @@ inline void testViaWeightKnobHasRealEffect() {
   std::vector<int> edgeLayer;
   int rootLayer = 0;
   std::vector<std::pair<int, int>> nodeStackRange;
-  check(layerAssignDP(d.grid, ru, rvu, viaCap, lp, 1, t, edgeLayer, rootLayer, nodeStackRange,
-                       /*viaWeight=*/0.01),
+  check(layerAssignDP({d.grid, ru, rvu, viaCap, lp, 1, t,
+                       /*viaWeight=*/0.01}, {edgeLayer, rootLayer, nodeStackRange}),
         "the DP produced a result at a low via weight (sanity)");
   check(edgeLayer[0] != edgeLayer[1],
         "at a low via weight, the same tight-via site that made the "
@@ -813,11 +813,11 @@ inline void testViaCapacityIsChargedAndInfluencesLaterDecisions() {
     std::vector<int> edgeLayer;
     int rootLayer = 0;
     std::vector<std::pair<int, int>> nodeStackRange;
-    if (!layerAssignDP(d.grid, ru, rvu, viaCap, lp, 1, t, edgeLayer, rootLayer, nodeStackRange)) {
+    if (!layerAssignDP({d.grid, ru, rvu, viaCap, lp, 1, t}, {edgeLayer, rootLayer, nodeStackRange})) {
       return false;
     }
     RoutedNet rn;
-    commitNetTree(d.grid, ru, rvu, 1, t, edgeLayer, nodeStackRange, rn);
+    commitNetTree({d.grid, ru, rvu}, 1, t, {edgeLayer, nodeStackRange}, rn);
     return edgeLayer[0] != edgeLayer[1];
   };
 

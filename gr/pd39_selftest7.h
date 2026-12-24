@@ -546,8 +546,8 @@ inline void testLayerAssignmentPricesViaDemand() {
     }
     int root = 0;
     std::vector<std::pair<int, int>> ranges;
-    return layerAssignDP(g, ru, rvu, viaCap, lp, 1, t, edgeLayer, root, ranges, 1.0, nullptr, nullptr, nullptr,
-                         true, &pr);
+    return layerAssignDP({g, ru, rvu, viaCap, lp, 1, t, 1.0, nullptr, nullptr, nullptr,
+                         true, &pr}, {edgeLayer, root, ranges});
   };
   std::vector<int> blind, aware;
   check(run(false, blind) && run(true, aware), "via demand DP: both find assignments (sanity)");
@@ -617,8 +617,8 @@ inline void testScoreCostAcceptsCheapOverflow() {
     }
     int root = 0;
     std::vector<std::pair<int, int>> ranges;
-    return layerAssignDP(g, ru, rvu, viaCap, lp, 1, t, edgeLayer, root, ranges, 1.0, nullptr, nullptr, nullptr,
-                         true, &pr);
+    return layerAssignDP({g, ru, rvu, viaCap, lp, 1, t, 1.0, nullptr, nullptr, nullptr,
+                         true, &pr}, {edgeLayer, root, ranges});
   };
   std::vector<int> nthu, score;
   check(run(false, nthu) && run(true, score), "score cost DP: both find assignments (sanity)");

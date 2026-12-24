@@ -142,7 +142,7 @@ inline void testPattern3DFlipsOutOfACongestedRow() {
   NetCharge c = p3dCharge(g, ru, rvu, rn.segs);
   RealLayerPlan lp(g);
   double gain = 0;
-  bool ok = pattern3DNet(g, ru, rvu, lp, rn, c, gain);
+  bool ok = pattern3DNet({g, ru, rvu, lp}, rn, c, gain);
   bool row3 = false, row0 = false;
   for (const Seg &sg : rn.segs) {
     if (sg.l1 == sg.l2 && sg.y1 == sg.y2) {
@@ -177,7 +177,7 @@ inline void testPattern3DKeepsAnEquallyGoodRoute() {
   NetCharge c = p3dCharge(g, ru, rvu, rn.segs);
   RealLayerPlan lp(g);
   double gain = 0;
-  bool ok = pattern3DNet(g, ru, rvu, lp, rn, c, gain);
+  bool ok = pattern3DNet({g, ru, rvu, lp}, rn, c, gain);
   check(!ok && gain == 0 && rn.segs.size() == before.size(), "pattern 3D: an equally good route is kept");
 }
 
@@ -192,7 +192,7 @@ inline bool replaceDetour(P3DFixture &f, RoutedNet &rn, double &gain) {
              {4, 3, 2, 4, 3, 3}, {4, 1, 2, 4, 3, 2}, {4, 1, 0, 4, 1, 2}};
   NetCharge c = p3dCharge(g, ru, rvu, rn.segs);
   RealLayerPlan lp(g);
-  return pattern3DNet(g, ru, rvu, lp, rn, c, gain);
+  return pattern3DNet({g, ru, rvu, lp}, rn, c, gain);
 }
 
 // 3. Pins at (0,1) and (4,1), aligned, routed around a detour (up to row 3,
@@ -237,7 +237,7 @@ inline void testPattern3D2008FlipsToRemoveOverflow() {
   }
   RealLayerPlan lp(g);
   double gain = 0;
-  bool ok = pattern3DNet(g, ru, rvu, lp, rn, c, gain);
+  bool ok = pattern3DNet({g, ru, rvu, lp}, rn, c, gain);
   for (size_t i = 0; i < ru.h.size(); ++i) {
     overAfter += std::max(0LL, static_cast<long long>(ru.h[i]) - g.hcap[i]);
   }
