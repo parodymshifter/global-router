@@ -22419,4 +22419,26 @@ present-demand price. The late stages always price by present demand and could h
 **Rule fixed before the full runs** (`PLAN.md` there): on best 2D overflow after the slow tier, the claim holds on a design if pd + keep is at least 5% below pd + revert and lambda + revert at least 5% below lambda + keep.
 Known asymmetry: revert stops after 5 slow rounds without a new best, keep runs its whole budget.
 
-Designs: newblue1, bigblue1, adaptec1. Router built from 2000cf1, SHA-256 5af87ac8a6aa628a. **Results: pending.**
+Designs: newblue1, bigblue1, adaptec1. Router built from 2000cf1, SHA-256 5af87ac8a6aa628a.
+
+**Results (2026-12-24, 13:58): the claim holds on all three designs under the rule fixed beforehand.** All 12 runs finished OK; `gr_verify` and `eval2008.pl` agree on every one. Best 2D overflow after the slow tier, with the final
+overflow after layer assignment in brackets:
+
+| Design | present-demand, keep | present-demand, revert | rising, keep | rising, revert |
+|---|---:|---:|---:|---:|
+| newblue1 | **94** (88) | 4736 (4698) | 46556 (39294) | 21500 (20900) |
+| bigblue1 | **16** (2) | 31684 (31208) | 289080 (259104) | 145274 (142552) |
+| adaptec1 | **0** (0) | 6796 (6308) | 217608 (185202) | 94132 (89818) |
+
+- Under the present-demand price keep is at least 98% below revert; under the rising price revert is 50-57% below keep. The secondary measure (final overflow) gives the same answer on all three.
+- Under the rising price with keep the slow tier never beat the fast tier (0 nets escalated in the kept result): its overflow went to 2.9-7.9 million by the last round, so that column is the fast tier's result.
+- Present-demand with keep starts far worse: overflow after its first slow round is 214516-1064596-1971032 (newblue1, adaptec1, bigblue1) against 11478-51200-94488 with revert, and it is still behind at round 10 on all
+  three. It passes revert by round 20. The two-round trial, which had revert ahead, was too short for this reason.
+- The asymmetry named in the plan did not act: all six revert runs used all 75 rounds. They were still improving slightly at the end (0.1-3.9% from round 64 to 74), so their numbers belong to this budget.
+- Keep costs wirelength: +3.2%, +4.5% and +5.4% against revert under the present-demand price (newblue1, bigblue1, adaptec1).
+- Limits: one deterministic run per arm; a special configuration of the router, not the standard flow. The other settings were chosen with the present-demand price, and the rising price does worse here than in Part 60 (adaptec1 revert
+  94132 against 27094), so this test compares rules within a price; it is not a fair contest between the two prices.
+
+`record:` lines (router pd39route_p303, sha256 5af87ac8a6aa628a, built 2026-12-24 11:44:19; source sha256 28413fb3e09c27e0, at 2000cf19a717, or at 879587fd350f for runs begun after that commit, which left the source unchanged), config
+`@standard.env @GlobalRouterRuns/p303_claimA/claimA.env` plus: `PD1ROUTE_COST=pd PD2ROUTE_ACCEPT=keep` (35 settings, sha256 b1b5a2e69c43106d); `pd revert` (f8b300a81c6934d0); `lambda keep` (ca06251b17e060d3); `lambda revert`
+(c79745b576de43fe). Logs: `GlobalRouterRuns/p303_claimA/logs/`.
