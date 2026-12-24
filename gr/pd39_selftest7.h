@@ -3,6 +3,27 @@
 #pragma once
 
 
+/// Routes the row fixture with the reclaim at the stop or not: rounds run, reclaims, whether all nets are connected.
+inline std::tuple<int, int, bool> runSlowReclaimRow(const char *gr, bool atStop) {
+  CostSettings cs;
+  cs.model = CostModel::kPresentDemand;
+  Design d = parse("pd18route_selftest_row.gr", gr);
+  SlowReclaim saved = gSlowReclaim;
+  gSlowReclaim = SlowReclaim{};
+  gSlowReclaim.atStop = atStop;
+  gSlowReclaim.settings.enabled = true;
+  gSlowReclaim.settings.ratio = 1.01;
+  gSlowReclaim.settings.minExcess = 1;
+  RunReport rep = route(d, {1, 20, 0.02, {0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0}, true, true, true, 8,
+                        BoxGrowth{}, cs, AcceptMode::kKeep, true, 1000000});
+  gSlowReclaim = saved;
+  bool connected = rep.nets.size() == 3;
+  for (const RoutedNet &rn : rep.nets) {
+    connected = connected && segsConnected(rn.segs);
+  }
+  return std::make_tuple(rep.roundsRun, rep.slowReclaims, connected);
+}
+
 // pd18route: on pd9route's single-row fixture (three nets, 8 x 1, slow
 // tier with keep), a stop threshold above the starting overflow stops the tier
 // after slow round 0 (2 rounds run in all). With the reclaim at the stop
@@ -17,27 +38,8 @@ inline void testSlowTierReclaim() {
                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                    "num net 3\nnA 0 2 1\n5 5 1\n75 5 1\nnB 1 2 1\n5 5 1\n75 5 1\n"
                    "nC 2 2 1\n5 5 1\n75 5 1\n0\n";
-  CostSettings cs;
-  cs.model = CostModel::kPresentDemand;
-  auto runOnce = [&](bool atStop) {
-    Design d = parse("pd18route_selftest_row.gr", gr);
-    SlowReclaim saved = gSlowReclaim;
-    gSlowReclaim = SlowReclaim{};
-    gSlowReclaim.atStop = atStop;
-    gSlowReclaim.settings.enabled = true;
-    gSlowReclaim.settings.ratio = 1.01;
-    gSlowReclaim.settings.minExcess = 1;
-    RunReport rep = route(d, {1, 20, 0.02, {0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0}, true, true, true, 8,
-                          BoxGrowth{}, cs, AcceptMode::kKeep, true, 1000000});
-    gSlowReclaim = saved;
-    bool connected = rep.nets.size() == 3;
-    for (const RoutedNet &rn : rep.nets) {
-      connected = connected && segsConnected(rn.segs);
-    }
-    return std::make_tuple(rep.roundsRun, rep.slowReclaims, connected);
-  };
-  auto [roundsOff, reclaimsOff, okOff] = runOnce(false);
-  auto [roundsOn, reclaimsOn, okOn] = runOnce(true);
+  auto [roundsOff, reclaimsOff, okOff] = runSlowReclaimRow(gr, false);
+  auto [roundsOn, reclaimsOn, okOn] = runSlowReclaimRow(gr, true);
   check(roundsOff == 2 && reclaimsOff == 0 && okOff, "no reclaim: the threshold stops the tier after slow round 0 (" +
                                                           std::to_string(roundsOff) + " rounds)");
   check(reclaimsOn == 1 && roundsOn == roundsOff + 1 && okOn,
@@ -185,10 +187,8 @@ inline void testVirtualCapCostSeam() {
         "an edge with reduction 0 costs exactly what it would without the mechanism");
 }
 
-// Part 179: the over-capacity cost. overClampDemand caps demand at cap + floor(s x cap) and leaves it alone when
-// off or at zero capacity; through the cost seam, every full or over-full edge then costs what a just-full one
-// does at s = 0, an edge below the cap is priced exactly as before, and the portfolio key and dump reach it.
-inline void testOverCapacityCost() {
+/// overClampDemand on its own: off, zero capacity, and slacks from 0 to huge.
+inline void checkOverClampDemand() {
   check(overClampDemand(50, 10, -1) == 50 && overClampDemand(50, 0, 0) == 50 && overClampDemand(50, -3, 0) == 50,
         "over-capacity cost off (slack < 0) or capacity <= 0: demand unchanged");
   check(overClampDemand(50, 10, 0) == 10 && overClampDemand(7, 10, 0) == 7 && overClampDemand(10, 10, 0) == 10,
@@ -197,6 +197,13 @@ inline void testOverCapacityCost() {
         "slack 0.25 / 1: capped at cap + floor(s x cap)");
   check(overClampDemand(4000000000LL, 2000000000, 1000) == 4000000000LL,
         "a huge slack on a huge capacity does not overflow the limit");
+}
+
+// Part 179: the over-capacity cost. overClampDemand caps demand at cap + floor(s x cap) and leaves it alone when
+// off or at zero capacity; through the cost seam, every full or over-full edge then costs what a just-full one
+// does at s = 0, an edge below the cap is priced exactly as before, and the portfolio key and dump reach it.
+inline void testOverCapacityCost() {
+  checkOverClampDemand();
   Design d = parse("pd1route_selftest_basic.gr", kBasicGr);
   const RoutingGrid &g = d.grid;
   Prices pr(g);
@@ -253,6 +260,16 @@ inline void testVirtualCapZone() {
   check(virtualCapZone(g, clean, 4, 2, redH, redV) == 0, "nothing overflowed: no zone");
 }
 
+/// Whether a path leaves row 1.
+inline bool leavesRow1(const MSMVResult &r) {
+  for (const PathNode &p : r.path) {
+    if (p.y != 1) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // pd22route: the decisive claim on the real search. An 8 x 3 grid, 2D
 // capacity 10 everywhere, net amount 2, source (0,1), sink (7,1); row 1
 // already carries demand 4. Straight along row 1: 7 edges at cong 6/10,
@@ -277,14 +294,6 @@ inline void testVirtualCapSteersSearch() {
   SearchRegion region;
   std::vector<PathNode> sources = {{0, 1, -1}};
   std::vector<Point> sinks = {{7, 1}};
-  auto leavesRow1 = [](const MSMVResult &r) {
-    for (const PathNode &p : r.path) {
-      if (p.y != 1) {
-        return true;
-      }
-    }
-    return false;
-  };
   MSMVResult plain = routeStepMSMV({g, pr, lp, region}, sources, sinks, 1, 2);
   check(plain.found && !leavesRow1(plain), "without virtual capacity the route goes straight along row 1");
   std::vector<int> redH(u.h.size(), 0), redV(u.v.size(), 0);
@@ -325,6 +334,19 @@ inline void testRegionVirtualCapReported() {
   check(off.vcapEdges == 0 && off.vcapReduction == 0, "off: no zone");
 }
 
+/// The routes after the reclaim with its fallback, in parallel or in order, on the detour fixture or the one-track row.
+inline std::vector<std::vector<Seg>> fallbackRoutes(const char *text, bool fixture, bool parallel, FallbackReport &fr) {
+  FallbackSettings fs;
+  Design d = parse("pd22route_selftest_parallel.gr", text);
+  std::vector<RoutedNet> nets = fixture ? detourNets(d) : rowNets(d, 0);
+  fr = reclaimWithFallback(d, nets, fs.rs, fs.region, fs.refine, false, {false, fixture ? 0 : 10, parallel});
+  std::vector<std::vector<Seg>> out;
+  for (const RoutedNet &rn : nets) {
+    out.push_back(rn.segs);
+  }
+  return out;
+}
+
 // pd22route: the parallel fallback keeps exactly what the sequential order
 // keeps -- B taken on pd19route's fixture (routes compared seg by seg),
 // and A kept with B cancelled on the one-track row.
@@ -334,40 +356,12 @@ inline void testFallbackParallelMatchesSequential() {
                     "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                     "num net 3\nnA 0 2 1\n5 5 1\n75 5 1\nnB 1 2 1\n5 5 1\n75 5 1\n"
                     "nC 2 2 1\n5 5 1\n75 5 1\n0\n";
-  FallbackSettings fs;
-  auto run = [&](const char *text, bool fixture, bool parallel, FallbackReport &fr) {
-    Design d = parse("pd22route_selftest_parallel.gr", text);
-    std::vector<RoutedNet> nets(fixture ? 4 : 3);
-    for (size_t i = 0; i < nets.size(); ++i) {
-      nets[i].net = &d.nets[i];
-    }
-    if (fixture) {
-      nets[0].segs = {{0, 1, 0, 0, 0, 0}, {0, 0, 0, 5, 0, 0}, {5, 0, 0, 5, 1, 0}};
-      nets[1].segs = {{10, 1, 0, 10, 0, 0}, {10, 0, 0, 15, 0, 0}, {15, 0, 0, 15, 1, 0}};
-      nets[2].segs = {{10, 3, 0, 15, 3, 0}};
-      nets[3].segs = {{10, 3, 0, 15, 3, 0}};
-    } else {
-      for (RoutedNet &rn : nets) {
-        rn.segs = {{0, 0, 0, 7, 0, 0}};
-      }
-    }
-    prepareFor2DRefine(d, nets);
-    fr = reclaimWithFallback(d, nets, fs.rs, fs.region, fs.refine, false, {false, fixture ? 0 : 10, parallel});
-    std::vector<std::vector<int>> out;
-    for (const RoutedNet &rn : nets) {
-      out.emplace_back();
-      for (const Seg &s : rn.segs) {
-        out.back().insert(out.back().end(), {s.x1, s.y1, s.l1, s.x2, s.y2, s.l2});
-      }
-    }
-    return out;
-  };
   FallbackReport seq, par, seqStuck, parStuck;
-  auto a = run(gr, true, false, seq), b = run(gr, true, true, par);
-  check(par.parallel && par.ranB && par.tookB == seq.tookB && seq.tookB && a == b && par.wireB == seq.wireB,
+  auto a = fallbackRoutes(gr, true, false, seq), b = fallbackRoutes(gr, true, true, par);
+  check(par.parallel && par.ranB && par.tookB == seq.tookB && seq.tookB && sameSegLists(a, b) && par.wireB == seq.wireB,
         "B reaches zero: the parallel order keeps B, routes identical to the sequential order's");
-  auto c = run(row, false, false, seqStuck), e = run(row, false, true, parStuck);
-  check(parStuck.parallel && !parStuck.ranB && !parStuck.tookB && c == e && parStuck.overflowA == seqStuck.overflowA &&
+  auto c = fallbackRoutes(row, false, false, seqStuck), e = fallbackRoutes(row, false, true, parStuck);
+  check(parStuck.parallel && !parStuck.ranB && !parStuck.tookB && sameSegLists(c, e) && parStuck.overflowA == seqStuck.overflowA &&
             parStuck.overflowA > 10,
         "A above the threshold: B cancelled and discarded, A kept as in the sequential order");
 }
@@ -407,6 +401,38 @@ inline void testVirtualCapPathAOnly() {
   check(both.regionA.vcapEdges == aOnly.regionA.vcapEdges, "default (1): pd22route's behavior, path A's zone unchanged");
 }
 
+/// The solution writer on two nets: a missing pin via is added, and a net in one GCell gets a via stack.
+inline void checkG24SolutionWriter(const G24Input &in, const Design &nat) {
+  std::vector<RoutedNet> nets(2);
+  nets[0].net = &nat.nets[0];
+  nets[0].segs = {{0, 0, 0, 0, 0, 1}, {0, 0, 1, 3, 0, 1}, {3, 0, 1, 3, 0, 2}, {3, 0, 2, 3, 2, 2}};
+  nets[1].net = &nat.nets[1];
+  std::string sol = "pd33route_selftest.g24sol";
+  g24::SolutionReport sr = writeG24Solution(sol, in, nets);
+  std::ifstream f(sol);
+  std::stringstream text;
+  text << f.rdbuf();
+  std::remove(sol.c_str());
+  check(text.str() == "netA\n(\n0 0 0 0 0 1\n0 0 1 3 0 1\n3 0 1 3 0 2\n3 0 2 3 2 2\n3 2 0 3 2 2\n)\n"
+                      "netB\n(\n2 2 0 2 2 1\n)\n" &&
+            sr.pinFixes == 1 && sr.unroutedNets == 1 && sr.vias == 4 && sr.wires == 2,
+        "g24: solution in GCell segments, uncovered pin given a via, single-GCell net given a stack");
+}
+
+/// Whether two nets have the same name, id and pins.
+inline bool sameNet(const Net &a, const Net &b) {
+  return a.name == b.name && a.id == b.id &&
+         std::equal(a.pins.begin(), a.pins.end(), b.pins.begin(), b.pins.end(),
+                    [](const auto &p, const auto &q) { return p.x == q.x && p.y == q.y && p.layer == q.layer; });
+}
+
+/// Whether two designs have the same capacities, tile width and nets.
+inline bool sameDesign(const Design &a, const Design &b) {
+  return a.grid.hcap == b.grid.hcap && a.grid.vcap == b.grid.vcap && a.grid.hCapLayer == b.grid.hCapLayer &&
+         a.grid.vCapLayer == b.grid.vCapLayer && a.grid.tileW == b.grid.tileW &&
+         std::equal(a.nets.begin(), a.nets.end(), b.nets.begin(), b.nets.end(), sameNet);
+}
+
 // pd33route: the native ISPD 2024 path. A 4 x 3 GCell, 3-layer fixture
 // (M1 not routable, M2 horizontal, M3 vertical; M2 1.5 tracks at (1,1), M3
 // 0 at (2,0)) -- the g24_bridge self test's.
@@ -432,18 +458,7 @@ inline void testG24DesignMatchesBridge() {
   }
   Design br = readGr(path);
   std::remove(path.c_str());
-  bool same = nat.grid.hcap == br.grid.hcap && nat.grid.vcap == br.grid.vcap &&
-              nat.grid.hCapLayer == br.grid.hCapLayer && nat.grid.vCapLayer == br.grid.vCapLayer &&
-              nat.grid.tileW == br.grid.tileW && nat.nets.size() == br.nets.size();
-  for (size_t i = 0; same && i < nat.nets.size(); ++i) {
-    same = nat.nets[i].name == br.nets[i].name && nat.nets[i].id == br.nets[i].id &&
-           nat.nets[i].pins.size() == br.nets[i].pins.size();
-    for (size_t k = 0; same && k < nat.nets[i].pins.size(); ++k) {
-      same = nat.nets[i].pins[k].x == br.nets[i].pins[k].x && nat.nets[i].pins[k].y == br.nets[i].pins[k].y &&
-             nat.nets[i].pins[k].layer == br.nets[i].pins[k].layer;
-    }
-  }
-  check(same, "g24: the native Design equals the bridge's .gr Design, edge for edge and pin for pin");
+  check(sameDesign(nat, br), "g24: the native Design equals the bridge's .gr Design, edge for edge and pin for pin");
   check(nat.grid.hcap[nat.grid.hIndex(1, 1, 1)] == 3 && nat.grid.vcap[nat.grid.vIndex(2, 0, 2)] == 0 &&
             nat.grid.hCapLayer[1] == 4 && nat.grid.vCapLayer[2] == 6 && nat.grid.hCapLayer[0] == 0,
         "g24: capacities in half tracks (1.5 tracks -> 3, defaults 4 and 6, M1 0)");
@@ -451,20 +466,7 @@ inline void testG24DesignMatchesBridge() {
   // to M3, M3 to (3,2) -- its second pin is on M1 at (3,2), so the writer
   // adds a via M1-M3 there; netB (one GCell) is not routed and gets a via
   // stack M1-M2.
-  std::vector<RoutedNet> nets(2);
-  nets[0].net = &nat.nets[0];
-  nets[0].segs = {{0, 0, 0, 0, 0, 1}, {0, 0, 1, 3, 0, 1}, {3, 0, 1, 3, 0, 2}, {3, 0, 2, 3, 2, 2}};
-  nets[1].net = &nat.nets[1];
-  std::string sol = "pd33route_selftest.g24sol";
-  g24::SolutionReport sr = writeG24Solution(sol, in, nets);
-  std::ifstream f(sol);
-  std::stringstream text;
-  text << f.rdbuf();
-  std::remove(sol.c_str());
-  check(text.str() == "netA\n(\n0 0 0 0 0 1\n0 0 1 3 0 1\n3 0 1 3 0 2\n3 0 2 3 2 2\n3 2 0 3 2 2\n)\n"
-                      "netB\n(\n2 2 0 2 2 1\n)\n" &&
-            sr.pinFixes == 1 && sr.unroutedNets == 1 && sr.vias == 4 && sr.wires == 2,
-        "g24: solution in GCell segments, uncovered pin given a via, single-GCell net given a stack");
+  checkG24SolutionWriter(in, nat);
 }
 
 // pd33route: via demand. A 3 x 3 grid, 5 layers: 0 none, 1 horizontal (4
@@ -488,13 +490,8 @@ inline void testViaDemandFollowsTheEvaluatorRule() {
   RealUsage ru(g);
   NetCharge c;
   chargeViaDemand(g, ru, {{1, 1, 0, 1, 1, 3}, {1, 0, 2, 1, 2, 2}, {1, 1, 1, 1, 1, 2}, {0, 0, 1, 0, 0, 2}}, &c);
-  long long hTotal = 0, vTotal = 0;
-  for (long long u : ru.h) {
-    hTotal += u;
-  }
-  for (long long u : ru.v) {
-    vTotal += u;
-  }
+  const long long hTotal = std::accumulate(ru.h.begin(), ru.h.end(), 0LL);
+  const long long vTotal = std::accumulate(ru.v.begin(), ru.v.end(), 0LL);
   check(ru.h[g.hIndex(0, 1, 1)] == 1 && ru.h[g.hIndex(1, 1, 1)] == 1 && ru.h[g.hIndex(0, 0, 1)] == 2 &&
             hTotal == 4 && vTotal == 0,
         "via demand: interior 1 + 1, grid edge 2, covered and repeated layers free, layer 0 free");
@@ -516,6 +513,26 @@ inline void testViaDemandFollowsTheEvaluatorRule() {
   gViaDemand = saved;
 }
 
+/// Assigns the straight net's layers with layer 1 loaded by 4 on row 1's edges `full`, its pins on layer 0 at columns `pinX`.
+inline bool assignWithPinStacks(const LayerAssignSetup &s, const std::vector<int> &full, const std::vector<int> &pinX,
+                                std::vector<int> &edgeLayer) {
+  const auto &[g, lp, viaCap, t] = s;
+  RealUsage ru(g);
+  RealViaUsage rvu(g);
+  for (int x : full) {
+    ru.h[g.hIndex(x, 1, 1)] = 4;
+  }
+  std::vector<std::pair<int, int>> pr(t.nodes.size(), {-1, -1});
+  for (size_t u = 0; u < t.nodes.size(); ++u) {
+    if (std::count(pinX.begin(), pinX.end(), t.nodes[u].x) > 0) {
+      pr[u] = {0, 0};
+    }
+  }
+  int root = 0;
+  std::vector<std::pair<int, int>> ranges;
+  return layerAssignDP({g, ru, rvu, viaCap, lp, 1, t, 1.0, nullptr, nullptr, nullptr, true, &pr}, {edgeLayer, root, ranges});
+}
+
 // Layer assignment sees the stacks' demand. A two-pin net, pins on layer 0
 // at (0,1) and (2,1); layer 1 is full on both edges. Blind to via demand,
 // layer 3 looks free (4 more vias, no overflow). Seeing it, layer 3's pin
@@ -534,20 +551,7 @@ inline void testLayerAssignmentPricesViaDemand() {
   gViaDemand.dir = {-1, 0, 1, 0, 1};
   auto run = [&](bool on, std::vector<int> &edgeLayer) {
     gViaDemand.on = on;
-    RealUsage ru(g);
-    RealViaUsage rvu(g);
-    ru.h[g.hIndex(0, 1, 1)] = 4;
-    ru.h[g.hIndex(1, 1, 1)] = 4;
-    std::vector<std::pair<int, int>> pr(t.nodes.size(), {-1, -1});
-    for (size_t u = 0; u < t.nodes.size(); ++u) {
-      if (t.nodes[u].x == 0 || t.nodes[u].x == 2) {
-        pr[u] = {0, 0};
-      }
-    }
-    int root = 0;
-    std::vector<std::pair<int, int>> ranges;
-    return layerAssignDP({g, ru, rvu, viaCap, lp, 1, t, 1.0, nullptr, nullptr, nullptr,
-                         true, &pr}, {edgeLayer, root, ranges});
+    return assignWithPinStacks({g, lp, viaCap, t}, {0, 1}, {0, 2}, edgeLayer);
   };
   std::vector<int> blind, aware;
   check(run(false, blind) && run(true, aware), "via demand DP: both find assignments (sanity)");
@@ -565,6 +569,26 @@ inline void testG24LossMatchesTheEvaluator() {
   check(std::fabs(g24Loss(4, 2.0) - 1.0) < 1e-12 && std::fabs(g24Loss(6, 2.0) - std::exp(0.5)) < 1e-12 &&
             std::fabs(g24Loss(2, 0.0) - std::exp(1.5)) < 1e-12 && g24Loss(0, 0.0) == 0.0,
         "score loss: e^0, e^0.5, e^1.5, 0 (g24_verify's rule)");
+}
+
+/// Sets the score model of the cheap-overflow test: 2 tracks on layer 1, 20 on the layers above.
+inline void setScoreFixture(const RoutingGrid &g) {
+  gScore.w = {5, 5, 5, 5, 5};
+  gScore.unitVia = 4;
+  gScore.capH.assign(g.hCount(), 0.0);
+  gScore.capV.assign(g.vCount(), 0.0);
+  for (int y = 0; y < g.ny; ++y) {
+    for (int x = 0; x + 1 < g.nx; ++x) {
+      gScore.capH[g.hIndex(x, y, 1)] = 2;
+      gScore.capH[g.hIndex(x, y, 3)] = 20;
+    }
+  }
+  for (int y = 0; y + 1 < g.ny; ++y) {
+    for (int x = 0; x < g.nx; ++x) {
+      gScore.capV[g.vIndex(x, y, 2)] = 20;
+      gScore.capV[g.vIndex(x, y, 4)] = 20;
+    }
+  }
 }
 
 // The score cost trades overflow for vias. 7 x 3 grid, pins on layer 0 at
@@ -588,47 +612,16 @@ inline void testScoreCostAcceptsCheapOverflow() {
   ScoreModel savedS = gScore;
   gViaDemand.on = true;
   gViaDemand.dir = {-1, 0, 1, 0, 1};
-  gScore.w = {5, 5, 5, 5, 5};
-  gScore.unitVia = 4;
-  gScore.capH.assign(g.hCount(), 0.0);
-  gScore.capV.assign(g.vCount(), 0.0);
-  for (int y = 0; y < g.ny; ++y) {
-    for (int x = 0; x + 1 < g.nx; ++x) {
-      gScore.capH[g.hIndex(x, y, 1)] = 2;
-      gScore.capH[g.hIndex(x, y, 3)] = 20;
-    }
-  }
-  for (int y = 0; y + 1 < g.ny; ++y) {
-    for (int x = 0; x < g.nx; ++x) {
-      gScore.capV[g.vIndex(x, y, 2)] = 20;
-      gScore.capV[g.vIndex(x, y, 4)] = 20;
-    }
-  }
+  setScoreFixture(g);
   auto run = [&](bool score, std::vector<int> &edgeLayer) {
     gScore.on = score;
-    RealUsage ru(g);
-    RealViaUsage rvu(g);
-    ru.h[g.hIndex(3, 1, 1)] = 4;
-    std::vector<std::pair<int, int>> pr(t.nodes.size(), {-1, -1});
-    for (size_t u = 0; u < t.nodes.size(); ++u) {
-      if (t.nodes[u].x == 1 || t.nodes[u].x == 5) {
-        pr[u] = {0, 0};
-      }
-    }
-    int root = 0;
-    std::vector<std::pair<int, int>> ranges;
-    return layerAssignDP({g, ru, rvu, viaCap, lp, 1, t, 1.0, nullptr, nullptr, nullptr,
-                         true, &pr}, {edgeLayer, root, ranges});
+    return assignWithPinStacks({g, lp, viaCap, t}, {3}, {1, 5}, edgeLayer);
   };
   std::vector<int> nthu, score;
   check(run(false, nthu) && run(true, score), "score cost DP: both find assignments (sanity)");
-  bool nthuLeaves = false, scoreStays = score.size() == 4;
-  for (int l : nthu) {
-    nthuLeaves = nthuLeaves || l != 1;
-  }
-  for (int l : score) {
-    scoreStays = scoreStays && l == 1;
-  }
+  auto onLayer1 = [](int l) { return l == 1; };
+  const bool nthuLeaves = !std::all_of(nthu.begin(), nthu.end(), onLayer1);
+  const bool scoreStays = score.size() == 4 && std::all_of(score.begin(), score.end(), onLayer1);
   check(nthuLeaves, "NTHU cost: leaves layer 1 to avoid the one track of overflow");
   check(scoreStays, "score cost: stays on layer 1 (3.2 of overflow beats 8+ of vias)");
   gViaDemand = savedV;

@@ -45,6 +45,33 @@ inline void testParseWlSettings() {
         "bad flag, negative passes, negative or NaN bend rejected");
 }
 
+/// What a layer-assignment test's runs share.
+struct LayerAssignSetup {
+  const RoutingGrid &g;           ///< the grid (g)
+  const RealLayerPlan &lp;        ///< the layer plan (lp)
+  const std::vector<int> &viaCap; ///< the via capacity per layer pair
+  const NetTree &t;               ///< the net's tree (t)
+};
+
+/// Assigns the row net with layer 0 half full, the pins' layers known (pins) or not.
+inline bool assignPinRow(const LayerAssignSetup &s, bool pins, std::vector<int> &edgeLayer, std::vector<std::pair<int, int>> &ranges) {
+  const auto &[g, lp, viaCap, t] = s;
+  RealUsage ru(g);
+  RealViaUsage rvu(g);
+  for (int x = 0; x < 4; ++x) {
+    ru.h[g.hIndex(x, 0, 0)] = 2;
+  }
+  std::vector<std::pair<int, int>> pr(t.nodes.size(), {-1, -1});
+  for (size_t u = 0; u < t.nodes.size(); ++u) {
+    if (t.nodes[u].y == 0 && (t.nodes[u].x == 0 || t.nodes[u].x == 4)) {
+      pr[u] = {0, 0};
+    }
+  }
+  int root = 0;
+  return layerAssignDP({g, ru, rvu, viaCap, lp, 1, t, 1.0, nullptr, nullptr, nullptr,
+                       true, pins ? &pr : nullptr}, {edgeLayer, root, ranges});
+}
+
 // Pin-aware layer assignment: a straight two-pin net on row 0 whose pins
 // are on layer 0; horizontal layers 0 and 2, layer 0 half full, layer 2
 // empty. Blind to pins, the nthu DP takes the emptier layer 2 (its fill
@@ -61,25 +88,10 @@ inline void testPinAwareLayerAssignmentAvoidsPinStacks() {
   NetTree legs, t;
   buildNetTree({{0, 0, 0, 4, 0, 0}}, legs);
   splitToUnitEdges(legs, t);
-  auto run = [&](bool pins, std::vector<int> &edgeLayer, std::vector<std::pair<int, int>> &ranges) {
-    RealUsage ru(g);
-    RealViaUsage rvu(g);
-    for (int x = 0; x < 4; ++x) {
-      ru.h[g.hIndex(x, 0, 0)] = 2;
-    }
-    std::vector<std::pair<int, int>> pr(t.nodes.size(), {-1, -1});
-    for (size_t u = 0; u < t.nodes.size(); ++u) {
-      if (t.nodes[u].y == 0 && (t.nodes[u].x == 0 || t.nodes[u].x == 4)) {
-        pr[u] = {0, 0};
-      }
-    }
-    int root = 0;
-    return layerAssignDP({g, ru, rvu, viaCap, lp, 1, t, 1.0, nullptr, nullptr, nullptr,
-                         true, pins ? &pr : nullptr}, {edgeLayer, root, ranges});
-  };
   std::vector<int> blind, aware;
   std::vector<std::pair<int, int>> rb, ra;
-  check(run(false, blind, rb) && run(true, aware, ra), "both DPs find assignments (sanity)");
+  const LayerAssignSetup setup{g, lp, viaCap, t};
+  check(assignPinRow(setup, false, blind, rb) && assignPinRow(setup, true, aware, ra), "both DPs find assignments (sanity)");
   bool blindHigh = true, awareLow = true;
   for (size_t e = 0; e < t.edges.size(); ++e) {
     blindHigh = blindHigh && blind[e] == 2;
@@ -188,6 +200,48 @@ inline void testSlowPiecesAndStopAt() {
                                   std::to_string(early.roundsRun) + " rounds)");
 }
 
+/// Fills the edges from x = 4 on every row but row 1.
+inline void fillOtherRows(const RoutingGrid &g, Usage &u) {
+  for (int y = 0; y < g.ny; ++y) {
+    if (y != 1) {
+      u.h[g.hIndex(4, y, 0)] = u.capH[g.hIndex(4, y, 0)];
+    }
+  }
+}
+
+/// One pattern-first reroute of the L net, with only its own row blocked at x = 4 or every row (blockRows).
+inline void checkPatternFirst(bool blockRows) {
+  std::string gr = "grid 12 5 2\nvertical capacity 0 4\nhorizontal capacity 4 0\n"
+                   "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
+                   "num net 1\nnL 0 2 1\n5 15 1\n85 35 1\n0\n";
+  Design d = parse("pd10route_selftest_l.gr", gr.c_str());
+  const RoutingGrid &g = d.grid;
+  std::vector<RoutedNet> nets(1);
+  nets[0].net = &d.nets[0];
+  nets[0].segs = {{0, 1, 0, 8, 1, 0}, {8, 1, 0, 8, 3, 0}};
+  prepareFor2DRefine(d, nets);
+  Usage u = usageFromCharges(g, nets);
+  size_t hot = g.hIndex(4, 1, 0);
+  u.h[hot] += u.capH[hot];
+  if (blockRows) {
+    fillOtherRows(g, u);
+  }
+  Prices pr(g);
+  pr.model = CostModel::kRefine;
+  pr.live = &u;
+  LayerPlan lp(g);
+  SearchRegion region;
+  patternFirst = true;
+  PieceStats ps = rerouteNetPieces({g, u, pr, lp, region}, nets[0], 10, AcceptMode::kKeep, nullptr);
+  patternFirst = false;
+  check(ps.ok && ps.pieces == 1 && ps.patterned == (blockRows ? 0 : 1),
+        blockRows ? "every L/Z shape blocked: the maze search takes over" : "a fitting L exists: rerouted by pattern, no maze");
+  if (!blockRows) {
+    check(!usesRowEdge(nets[0], 4, 1) && segsConnected(nets[0].segs), "avoids the full edge; net still connected");
+    check(totalOverflow(g, u) == 0, "no overflow left");
+  }
+}
+
 // pd10route: pattern-first piece reroutes. A 2-pin net (0,1) -> (8,3)
 // wired as the L along row 1 then up column 8, with row 1's tile edge
 // (4,1)-(5,1) full: the other L (up column 0, along row 3) fits, so the
@@ -197,45 +251,8 @@ inline void testSlowPiecesAndStopAt() {
 // (Endpoints on one row admit only the straight shape, NTHU's monotonic
 // routing likewise -- a piece along a blocked row always goes to the maze.)
 inline void testPatternFirstPieceReroute() {
-  std::string gr = "grid 12 5 2\nvertical capacity 0 4\nhorizontal capacity 4 0\n"
-                   "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
-                   "num net 1\nnL 0 2 1\n5 15 1\n85 35 1\n0\n";
   for (int blockRows = 0; blockRows < 2; ++blockRows) {
-    Design d = parse("pd10route_selftest_l.gr", gr.c_str());
-    const RoutingGrid &g = d.grid;
-    std::vector<RoutedNet> nets(1);
-    nets[0].net = &d.nets[0];
-    nets[0].segs = {{0, 1, 0, 8, 1, 0}, {8, 1, 0, 8, 3, 0}};
-    prepareFor2DRefine(d, nets);
-    Usage u = usageFromCharges(g, nets);
-    size_t hot = g.hIndex(4, 1, 0);
-    u.h[hot] += u.capH[hot];
-    if (blockRows) {
-      for (int y = 0; y < g.ny; ++y) {
-        if (y != 1) {
-          u.h[g.hIndex(4, y, 0)] = u.capH[g.hIndex(4, y, 0)];
-        }
-      }
-    }
-    Prices pr(g);
-    pr.model = CostModel::kRefine;
-    pr.live = &u;
-    LayerPlan lp(g);
-    SearchRegion region;
-    patternFirst = true;
-    PieceStats ps = rerouteNetPieces({g, u, pr, lp, region}, nets[0], 10, AcceptMode::kKeep, nullptr);
-    patternFirst = false;
-    bool usesHot = false;
-    for (const Seg &sg : nets[0].segs) {
-      usesHot = usesHot || (sg.y1 == 1 && sg.y2 == 1 && std::min(sg.x1, sg.x2) == 4);
-    }
-    if (!blockRows) {
-      check(ps.ok && ps.pieces == 1 && ps.patterned == 1, "a fitting L exists: rerouted by pattern, no maze");
-      check(!usesHot && segsConnected(nets[0].segs), "avoids the full edge; net still connected");
-      check(totalOverflow(g, u) == 0, "no overflow left");
-    } else {
-      check(ps.ok && ps.pieces == 1 && ps.patterned == 0, "every L/Z shape blocked: the maze search takes over");
-    }
+    checkPatternFirst(blockRows != 0);
   }
 }
 
@@ -332,40 +349,48 @@ StuckRuns stuckRuns(T0 &row, T1 &stuck, Settings rs, long long start, Stage stag
   return r;
 }
 
+/// The stuck fixture through the region stage or the refinement, by pieces or whole nets, with and without the plateau stop.
+template <class Row, class Stuck> StuckRuns stuckStageRuns(const Row &row, Stuck &stuck, long long start, bool regionStage, bool pieces) {
+  if (regionStage) {
+    RegionSettings rs;
+    rs.enabled = true;
+    rs.pieces = pieces;
+    rs.rounds = 40;
+    return stuckRuns(row, stuck, rs, start, [](Design &d, std::vector<RoutedNet> &n, const RegionSettings &s) {
+      const RegionReport rep = regionNegotiate(d, n, s, false);
+      return StuckRun{rep.roundsRun, rep.after, rep.plateaued};
+    });
+  }
+  RefineSettings rs;
+  rs.pieces = pieces;
+  rs.iters = 40;
+  return stuckRuns(row, stuck, rs, start, [](Design &d, std::vector<RoutedNet> &n, const RefineSettings &s) {
+    const RefineReport rep = refine2D(d, n, s, false);
+    return StuckRun{rep.itersRun, rep.after, rep.plateaued};
+  });
+}
+
+/// One stage's plateau stop on the stuck fixture: when it stops, and that the result is the same.
+template <class Row, class Stuck> void checkStuckStage(const Row &row, Stuck &stuck, bool regionStage, bool pieces) {
+  std::string name = std::string(regionStage ? "region" : "refinement") + (pieces ? " (pieces)" : " (whole nets)");
+  Design d1 = parse("pd12route_selftest_stuck.gr", row);
+  long long start = totalOverflow(d1.grid, usageFromCharges(d1.grid, stuck(d1)));
+  const StuckRuns r = stuckStageRuns(row, stuck, start, regionStage, pieces);
+  check(start > 0 && r.full.run == 40 && !r.full.plateaued,
+        name + ", stuck fixture, no window: runs all 40 rounds (" + std::to_string(r.full.run) + ")");
+  check(r.stop.run == 5 && r.stop.plateaued, name + ", window 5, floor = the stuck overflow " + std::to_string(start) +
+                                    ": stops after exactly 5 rounds (" + std::to_string(r.stop.run) + ")");
+  check(r.floorAbove.run == 40, name + ", window 5, floor one above it: runs all 40 rounds (" +
+                                 std::to_string(r.floorAbove.run) + ")");
+  check(r.stop.after == r.full.after && r.stop.after == r.stop.carried,
+        name + ": same best overflow either way, and the returned nets really carry it");
+}
+
 // testPlateauStop, part 2: the next statements of the test
 template <class T0, class T1> void testPlateauStopPart2(T0 &row, T1 &stuck) {
   for (int stage = 0; stage < 2; ++stage) {
     for (int pieces = 0; pieces < 2; ++pieces) {
-      std::string name = std::string(stage == 0 ? "region" : "refinement") + (pieces ? " (pieces)" : " (whole nets)");
-      Design d1 = parse("pd12route_selftest_stuck.gr", row);
-      long long start = totalOverflow(d1.grid, usageFromCharges(d1.grid, stuck(d1)));
-      StuckRuns r;
-      if (stage == 0) {
-        RegionSettings rs;
-        rs.enabled = true;
-        rs.pieces = pieces;
-        rs.rounds = 40;
-        r = stuckRuns(row, stuck, rs, start, [](Design &d, std::vector<RoutedNet> &n, const RegionSettings &s) {
-          const RegionReport rep = regionNegotiate(d, n, s, false);
-          return StuckRun{rep.roundsRun, rep.after, rep.plateaued};
-        });
-      } else {
-        RefineSettings rs;
-        rs.pieces = pieces;
-        rs.iters = 40;
-        r = stuckRuns(row, stuck, rs, start, [](Design &d, std::vector<RoutedNet> &n, const RefineSettings &s) {
-          const RefineReport rep = refine2D(d, n, s, false);
-          return StuckRun{rep.itersRun, rep.after, rep.plateaued};
-        });
-      }
-      check(start > 0 && r.full.run == 40 && !r.full.plateaued,
-            name + ", stuck fixture, no window: runs all 40 rounds (" + std::to_string(r.full.run) + ")");
-      check(r.stop.run == 5 && r.stop.plateaued, name + ", window 5, floor = the stuck overflow " + std::to_string(start) +
-                                        ": stops after exactly 5 rounds (" + std::to_string(r.stop.run) + ")");
-      check(r.floorAbove.run == 40, name + ", window 5, floor one above it: runs all 40 rounds (" +
-                                     std::to_string(r.floorAbove.run) + ")");
-      check(r.stop.after == r.full.after && r.stop.after == r.stop.carried,
-            name + ": same best overflow either way, and the returned nets really carry it");
+      checkStuckStage(row, stuck, stage == 0, pieces != 0);
     }
   }
 }
@@ -434,6 +459,36 @@ inline void testPlateauStop() {
   testPlateauStopPart6(rw, fw, gf, mn, err);
 }
 
+/// The last margin and the overflow after 40 rounds of one stage on the stuck fixture, its box capped at 20 or not.
+inline std::pair<int, long long> marginRun(const char *row, bool regionStage, bool capped) {
+  Design d = parse("pd13route_selftest_stuck.gr", row);
+  std::vector<RoutedNet> nets = rowNets(d, 0);
+  if (regionStage) {
+    RegionSettings rs;
+    rs.enabled = true;
+    rs.rounds = 40;
+    rs.boxCap = capped ? 20 : 0;
+    RegionReport rr = regionNegotiate(d, nets, rs, false);
+    return {rr.lastMargin, rr.after};
+  }
+  RefineSettings rs;
+  rs.iters = 40;
+  rs.boxCap = capped ? 20 : 0;
+  RefineReport fr = refine2D(d, nets, rs, false);
+  return {fr.lastMargin, fr.after};
+}
+
+/// One stage's margin with and without a cap of 20.
+inline void checkMarginCap(const char *row, bool regionStage) {
+  const auto open = marginRun(row, regionStage, false), capped = marginRun(row, regionStage, true);
+  std::string name = regionStage ? "region" : "refinement";
+  int uncappedWant = regionStage ? 88 : 595;
+  check(open.first == uncappedWant, name + " uncapped: last margin " + std::to_string(open.first) + " (want " +
+                                          std::to_string(uncappedWant) + ")");
+  check(capped.first == 20, name + " with cap 20: last margin " + std::to_string(capped.first));
+  check(open.second == capped.second, name + ": same best overflow capped and uncapped on a fixture with no detour");
+}
+
 // pd13route: the margin formula and its cap, then both stages on the stuck
 // fixture (each stage reports the margin of its last round): 40 rounds grow the region margin 10 + 2r to 88 and the
 // refinement margin 10 + 15i to 595 uncapped; with a cap of 20 neither
@@ -453,34 +508,7 @@ inline void testStageMarginCap() {
                     "num net 3\nnA 0 2 1\n5 5 1\n75 5 1\nnB 1 2 1\n5 5 1\n75 5 1\n"
                     "nC 2 2 1\n5 5 1\n75 5 1\n0\n";
   for (int stage = 0; stage < 2; ++stage) {
-    int maxMargin[2] = {0, 0};
-    long long after[2] = {0, 0};
-    for (int capped = 0; capped < 2; ++capped) {
-      Design d = parse("pd13route_selftest_stuck.gr", row);
-      std::vector<RoutedNet> nets = rowNets(d, 0);
-      if (stage == 0) {
-        RegionSettings rs;
-        rs.enabled = true;
-        rs.rounds = 40;
-        rs.boxCap = capped ? 20 : 0;
-        RegionReport rr = regionNegotiate(d, nets, rs, false);
-        after[capped] = rr.after;
-        maxMargin[capped] = rr.lastMargin;
-      } else {
-        RefineSettings rs;
-        rs.iters = 40;
-        rs.boxCap = capped ? 20 : 0;
-        RefineReport fr = refine2D(d, nets, rs, false);
-        after[capped] = fr.after;
-        maxMargin[capped] = fr.lastMargin;
-      }
-    }
-    std::string name = stage == 0 ? "region" : "refinement";
-    int uncappedWant = stage == 0 ? 88 : 595;
-    check(maxMargin[0] == uncappedWant, name + " uncapped: last margin " + std::to_string(maxMargin[0]) + " (want " +
-                                            std::to_string(uncappedWant) + ")");
-    check(maxMargin[1] == 20, name + " with cap 20: last margin " + std::to_string(maxMargin[1]));
-    check(after[0] == after[1], name + ": same best overflow capped and uncapped on a fixture with no detour");
+    checkMarginCap(row, stage == 0);
   }
   int rc = 7, fc = 9;
   std::string err;
@@ -507,44 +535,46 @@ inline void testRefineKeepAbove() {
   check(ok, "refine keep-above: off leaves revert; >= N keeps, < N reverts; keep stays keep");
 }
 
+/// Refines three nets wired along row y, up to 40 iterations with this low stop and floor; their routes.
+inline std::vector<std::vector<Seg>> lowStopRun(const char *name, const char *text, int y, int lowStop, long long floor, RefineReport &rr) {
+  Design d = parse(name, text);
+  std::vector<RoutedNet> nets(3);
+  for (int i = 0; i < 3; ++i) {
+    nets[i].net = &d.nets[i];
+    nets[i].segs = {{0, y, 0, 7, y, 0}};
+  }
+  prepareFor2DRefine(d, nets);
+  RefineSettings rs;
+  rs.iters = 40;
+  rs.accept = AcceptMode::kRevert;
+  rs.lowStop = lowStop;
+  rs.plateauMin = floor;
+  rr = refine2D(d, nets, rs, false);
+  std::vector<std::vector<Seg>> out;
+  for (const RoutedNet &rn : nets) {
+    out.push_back(rn.segs);
+  }
+  return out;
+}
+
 inline void testRefineLowStop() {
   const char *row = "grid 8 1 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
                     "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
                     "num net 3\nnA 0 2 1\n5 5 1\n75 5 1\nnB 1 2 1\n5 5 1\n75 5 1\n"
                     "nC 2 2 1\n5 5 1\n75 5 1\n0\n";
-  auto runOn = [](const char *name, const char *text, int y, int lowStop, long long floor, RefineReport &rr) {
-    Design d = parse(name, text);
-    std::vector<RoutedNet> nets(3);
-    for (int i = 0; i < 3; ++i) {
-      nets[i].net = &d.nets[i];
-      nets[i].segs = {{0, y, 0, 7, y, 0}};
-    }
-    prepareFor2DRefine(d, nets);
-    RefineSettings rs;
-    rs.iters = 40;
-    rs.accept = AcceptMode::kRevert;
-    rs.lowStop = lowStop;
-    rs.plateauMin = floor;
-    rr = refine2D(d, nets, rs, false);
-    std::vector<std::vector<Seg>> out;
-    for (const RoutedNet &rn : nets) {
-      out.push_back(rn.segs);
-    }
-    return out;
-  };
   const auto &same = sameSegLists;
   RefineReport full, stop, above;
-  const auto sFull = runOn("pd39route_selftest_lowstop.gr", row, 0, 0, 1000, full);
-  const auto sStop = runOn("pd39route_selftest_lowstop.gr", row, 0, 5, 1000, stop);
-  const auto sAbove = runOn("pd39route_selftest_lowstop.gr", row, 0, 5, 0, above);
+  const auto sFull = lowStopRun("pd39route_selftest_lowstop.gr", row, 0, 0, 1000, full);
+  const auto sStop = lowStopRun("pd39route_selftest_lowstop.gr", row, 0, 5, 1000, stop);
+  const auto sAbove = lowStopRun("pd39route_selftest_lowstop.gr", row, 0, 5, 0, above);
   check(full.itersRun == 40 && full.after == full.before && full.lastGain == -1 && !full.lowStopped,
         "stuck fixture, no stop: all 40 iterations, no gain (trace: last gain -1)");
   check(stop.itersRun == 5 && stop.lowStopped && stop.after == full.after && same(sFull, sStop),
         "PD39ROUTE_REFINE_STOP 5 below the floor: stops after 5 iterations without gain, the same routes as 40");
   check(above.itersRun == 40 && !above.lowStopped, "PD39ROUTE_REFINE_STOP does not act at or above the floor");
   RefineReport cFull, cStop;
-  const auto tFull = runOn("pd39route_selftest_lowstop_clear.gr", kThreeOnOneRowGr, 1, 0, 1000, cFull);
-  const auto tStop = runOn("pd39route_selftest_lowstop_clear.gr", kThreeOnOneRowGr, 1, 1, 1000, cStop);
+  const auto tFull = lowStopRun("pd39route_selftest_lowstop_clear.gr", kThreeOnOneRowGr, 1, 0, 1000, cFull);
+  const auto tStop = lowStopRun("pd39route_selftest_lowstop_clear.gr", kThreeOnOneRowGr, 1, 1, 1000, cStop);
   check(cFull.after == 0 && cFull.lastGain >= 0 && cStop.after == 0 && !cStop.lowStopped && same(tFull, tStop),
         "clearing fixture: PD39ROUTE_REFINE_STOP 1 changes nothing (trace: last gain at iteration " +
             std::to_string(cFull.lastGain) + ")");
@@ -698,51 +728,21 @@ inline void testDetourStats() {
         "MST of a 4 x 3 rectangle's corners 10; duplicate pins cost nothing");
 }
 
-// pd16route: the reclaim pass. On the 8 x 3 one-track fixture, net A runs
-// (0,1) -> (7,1) the long way: down to row 0, along it, back up (wire 9,
-// MST 7; ratio 1.2 and minimum excess 2 for this small case). With row 1
-// free the pass reroutes it straight (wire 7) and keeps
-// it. With net B occupying row 1 end to end (row 1 then has no room), A's
-// straight route would overflow every edge, so A is left as it was (the
-// search prefers its detour, and a shorter route that overflows is not worth
-// it at mu 8). A net within the ratio is never a candidate.
-inline void testDetourReclaim() {
-  auto build = [&](bool withB, Design &d, std::vector<RoutedNet> &nets) {
-    d = parse("pd16route_selftest_row.gr", kThreeOnOneRowGr);
-    nets.assign(withB ? 2 : 1, RoutedNet{});
-    nets[0].net = &d.nets[0];
-    nets[0].segs = {{0, 1, 0, 0, 0, 0}, {0, 0, 0, 7, 0, 0}, {7, 0, 0, 7, 1, 0}};
-    if (withB) {
-      nets[1].net = &d.nets[1];
-      nets[1].segs = {{0, 1, 0, 7, 1, 0}};
-    }
-    prepareFor2DRefine(d, nets);
-  };
-  Design d1;
-  std::vector<RoutedNet> n1;
-  build(false, d1, n1);
-  check(netWire(n1[0]) == 9 && pinTileMst(n1[0].pts) == 7, "fixture: A's wire 9 against an MST of 7");
-  ReclaimSettings rs;
-  rs.enabled = true;
-  rs.ratio = 1.2; // 9 / 7 = 1.29: a candidate at 1.2 (not at the default 1.5)
-  rs.minExcess = 2;
-  ReclaimReport r1 = reclaimDetours(d1, n1, rs);
-  check(r1.candidates == 1 && r1.kept == 1 && netWire(n1[0]) == 7 && segsConnected(n1[0].segs),
-        "row 1 free: A rerouted straight (wire 7), kept, still connected (wire " + std::to_string(netWire(n1[0])) + ")");
-  check(r1.overflowBefore == 0 && r1.overflowAfter == 0, "no overflow before or after");
-  Design d2;
-  std::vector<RoutedNet> n2;
-  build(true, d2, n2);
-  ReclaimReport r2 = reclaimDetours(d2, n2, rs);
-  check(r2.candidates == 1 && r2.kept == 0 && netWire(n2[0]) == 9 && r2.overflowAfter == r2.overflowBefore,
-        "row 1 full: A left as it was, overflow unchanged (kept " + std::to_string(r2.kept) + ")");
-  Design d3;
-  std::vector<RoutedNet> n3;
-  build(false, d3, n3);
-  ReclaimSettings loose = rs;
-  loose.ratio = 1.4; // 9 > 1.4 * 7 = 9.8? no
-  ReclaimReport r3 = reclaimDetours(d3, n3, loose);
-  check(r3.candidates == 0 && netWire(n3[0]) == 9, "ratio 1.4: 9 is not > 9.8, A is not a candidate");
+/// Builds the reclaim fixture: net A the long way round, with or without net B along row 1.
+inline void buildReclaimRow(bool withB, Design &d, std::vector<RoutedNet> &nets) {
+  d = parse("pd16route_selftest_row.gr", kThreeOnOneRowGr);
+  nets.assign(withB ? 2 : 1, RoutedNet{});
+  nets[0].net = &d.nets[0];
+  nets[0].segs = {{0, 1, 0, 0, 0, 0}, {0, 0, 0, 7, 0, 0}, {7, 0, 0, 7, 1, 0}};
+  if (withB) {
+    nets[1].net = &d.nets[1];
+    nets[1].segs = {{0, 1, 0, 7, 1, 0}};
+  }
+  prepareFor2DRefine(d, nets);
+}
+
+/// The reclaim settings parse exactly and refuse bad values.
+inline void checkReclaimSettingsParse() {
   ReclaimSettings p;
   std::string err;
   check(parseReclaimSettings({"1", "2", "6", "0", "24", "3"}, p, err) && p.enabled && p.ratio == 2 && p.minExcess == 6 &&
@@ -754,6 +754,43 @@ inline void testDetourReclaim() {
             !parseReclaimSettings({nullptr, nullptr, nullptr, nullptr, "0", nullptr}, p, err) &&
             !parseReclaimSettings({nullptr, nullptr, nullptr, nullptr, nullptr, "0"}, p, err),
         "bad flag, ratio <= 1, negative mu, margin 0, passes 0 rejected");
+}
+
+// pd16route: the reclaim pass. On the 8 x 3 one-track fixture, net A runs
+// (0,1) -> (7,1) the long way: down to row 0, along it, back up (wire 9,
+// MST 7; ratio 1.2 and minimum excess 2 for this small case). With row 1
+// free the pass reroutes it straight (wire 7) and keeps
+// it. With net B occupying row 1 end to end (row 1 then has no room), A's
+// straight route would overflow every edge, so A is left as it was (the
+// search prefers its detour, and a shorter route that overflows is not worth
+// it at mu 8). A net within the ratio is never a candidate.
+inline void testDetourReclaim() {
+  Design d1;
+  std::vector<RoutedNet> n1;
+  buildReclaimRow(false, d1, n1);
+  check(netWire(n1[0]) == 9 && pinTileMst(n1[0].pts) == 7, "fixture: A's wire 9 against an MST of 7");
+  ReclaimSettings rs;
+  rs.enabled = true;
+  rs.ratio = 1.2; // 9 / 7 = 1.29: a candidate at 1.2 (not at the default 1.5)
+  rs.minExcess = 2;
+  ReclaimReport r1 = reclaimDetours(d1, n1, rs);
+  check(r1.candidates == 1 && r1.kept == 1 && netWire(n1[0]) == 7 && segsConnected(n1[0].segs),
+        "row 1 free: A rerouted straight (wire 7), kept, still connected (wire " + std::to_string(netWire(n1[0])) + ")");
+  check(r1.overflowBefore == 0 && r1.overflowAfter == 0, "no overflow before or after");
+  Design d2;
+  std::vector<RoutedNet> n2;
+  buildReclaimRow(true, d2, n2);
+  ReclaimReport r2 = reclaimDetours(d2, n2, rs);
+  check(r2.candidates == 1 && r2.kept == 0 && netWire(n2[0]) == 9 && r2.overflowAfter == r2.overflowBefore,
+        "row 1 full: A left as it was, overflow unchanged (kept " + std::to_string(r2.kept) + ")");
+  Design d3;
+  std::vector<RoutedNet> n3;
+  buildReclaimRow(false, d3, n3);
+  ReclaimSettings loose = rs;
+  loose.ratio = 1.4; // 9 > 1.4 * 7 = 9.8? no
+  ReclaimReport r3 = reclaimDetours(d3, n3, loose);
+  check(r3.candidates == 0 && netWire(n3[0]) == 9, "ratio 1.4: 9 is not > 9.8, A is not a candidate");
+  checkReclaimSettingsParse();
 }
 
 // pd17route: on a 16 x 5 one-track grid, nets A (x 0-5) and D (x 10-15)

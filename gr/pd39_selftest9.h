@@ -64,48 +64,60 @@ inline void testSlowPlateauStop() {
             std::to_string(full.roundsRun) + " rounds) with the same best and routes; not below its floor");
 }
 
+/// Five nets on one row of two tracks: overflow is forced.
+const char *const kFiveOnOneRowGr = "grid 8 1 2\nvertical capacity 0 2\nhorizontal capacity 4 0\n"
+                                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
+                                    "num net 5\nnA 0 2 1\n5 5 1\n75 5 1\nnB 1 2 1\n5 5 1\n75 5 1\n"
+                                    "nC 2 2 1\n5 5 1\n75 5 1\nnD 3 2 1\n5 5 1\n75 5 1\nnE 4 2 1\n5 5 1\n75 5 1\n0\n";
+
+/// What one boundary of the slow tier's cut did on the row fixture.
+struct SlowCutBoundary {
+  bool started = false;   ///< whether the cut started
+  bool capsFull = false;  ///< whether the zone edge's capacity was cut and the far one's kept (full)
+  bool capsPrice = false; ///< whether capacities were kept and only the price seam set
+  long long real = 0;     ///< the real overflow
+  bool sideOver = false;  ///< whether the edge beside the overflow counts as over
+};
+
+/// Steps the cut at a boundary with one edge over capacity, one beside it and one far off at capacity.
+inline SlowCutBoundary slowCutBoundary(const RoutingGrid &g, bool full, int every, long long below) {
+  const size_t hot = g.hIndex(3, 0, 0), side = g.hIndex(4, 0, 0), far = g.hIndex(0, 0, 0);
+  gSlowCut = SlowCutSettings{1, 1, below, every, full};
+  Usage u(g);
+  Prices pr(g);
+  u.h[hot] = u.capH[hot] + 2; // overflowed
+  u.h[side] = u.capH[side];   // at capacity, legal
+  u.h[far] = u.capH[far];     // at capacity, outside the zone
+  SlowCut c;
+  const int realSide = u.capH[side], realFar = u.capH[far];
+  c.step(g, u, pr, 0, 2, false);
+  SlowCutBoundary b;
+  b.started = c.on() && c.startRound() == 0;
+  b.capsFull = u.capH[side] == virtualCap(realSide, 2) && u.capH[side] < realSide && u.capH[far] == realFar;
+  b.capsPrice = u.capH[side] == realSide && pr.vredH != nullptr;
+  b.real = c.realOverflow(g, u);
+  b.sideOver = u.h[side] > u.capH[side];
+  return b;
+}
+
+/// The cut's first boundary: the full cut, the price-only cut, and a start gated by `below`.
+inline void checkSlowCutBoundaries(const RoutingGrid &g) {
+  const SlowCutBoundary full = slowCutBoundary(g, true, 0, 10), price = slowCutBoundary(g, false, 0, 10);
+  check(full.started && full.capsFull && full.real == 2 && full.sideOver, "slow cut, full: a zone edge at capacity counts as overflowed, an edge "
+                                            "outside keeps its capacity, and real overflow stays 2");
+  check(price.started && price.capsPrice && price.real == 2 && !price.sideOver, "slow cut, price only: capacities untouched, the cost seam set");
+  check(!slowCutBoundary(g, true, 0, 1).started, // 2 > below: not yet
+        "slow cut: does not start above `below`");
+}
+
 // Part 173: the slow tier's capacity cut. A one-row grid, 3 nets on 1 track per edge: full cut (1 track, floored at
 // half of 2 units -> 1): an edge at capacity beside an overflowed one counts as overflowed, price only it does not.
 // Through route(): the reported best and the returned routes are real overflow, cut or not, in both modes.
 inline void testSlowCut() {
-  const char *row = "grid 8 1 2\nvertical capacity 0 2\nhorizontal capacity 4 0\n"
-                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
-                    "num net 5\nnA 0 2 1\n5 5 1\n75 5 1\nnB 1 2 1\n5 5 1\n75 5 1\n"
-                    "nC 2 2 1\n5 5 1\n75 5 1\nnD 3 2 1\n5 5 1\n75 5 1\nnE 4 2 1\n5 5 1\n75 5 1\n0\n";
-  Design d = parse("pd39route_selftest_slowcut.gr", row);
+  Design d = parse("pd39route_selftest_slowcut.gr", kFiveOnOneRowGr);
   const RoutingGrid &g = d.grid;
   const SlowCutSettings saved = gSlowCut;
-  const size_t hot = g.hIndex(3, 0, 0), side = g.hIndex(4, 0, 0), far = g.hIndex(0, 0, 0);
-  auto boundary = [&](bool full, int every, long long below) {
-    gSlowCut = SlowCutSettings{1, 1, below, every, full};
-    Usage u(g);
-    Prices pr(g);
-    u.h[hot] = u.capH[hot] + 2; // overflowed
-    u.h[side] = u.capH[side];   // at capacity, legal
-    u.h[far] = u.capH[far];     // at capacity, outside the zone
-    SlowCut c;
-    const int realSide = u.capH[side], realFar = u.capH[far];
-    c.step(g, u, pr, 0, 2, false);
-    bool started = c.on() && c.startRound() == 0;
-    bool capsFull = u.capH[side] == virtualCap(realSide, 2) && u.capH[side] < realSide && u.capH[far] == realFar;
-    bool capsPrice = u.capH[side] == realSide && pr.vredH != nullptr;
-    long long real = c.realOverflow(g, u);
-    bool sideOver = u.h[side] > u.capH[side];
-    return std::make_tuple(started, capsFull, capsPrice, real, sideOver);
-  };
-  auto [sf, capsF, unusedF, realF, overF] = boundary(true, 0, 10);
-  auto [sp, unusedP, capsP, realP, overP] = boundary(false, 0, 10);
-  (void)unusedF;
-  (void)unusedP;
-  auto [sn, a1, a2, a3, a4] = boundary(true, 0, 1); // 2 > below: not yet
-  (void)a1;
-  (void)a2;
-  (void)a3;
-  (void)a4;
-  check(sf && capsF && realF == 2 && overF, "slow cut, full: a zone edge at capacity counts as overflowed, an edge "
-                                            "outside keeps its capacity, and real overflow stays 2");
-  check(sp && capsP && realP == 2 && !overP, "slow cut, price only: capacities untouched, the cost seam set");
-  check(!sn, "slow cut: does not start above `below`");
+  checkSlowCutBoundaries(g);
   CostSettings cs;
   cs.model = CostModel::kPresentDemand;
   auto run = [&](const SlowCutSettings &c) {
@@ -127,11 +139,7 @@ inline void testSlowCut() {
 // forced): with no gate it prices from round 0; gated below the forced overflow it never starts and the routes are
 // the run without it, net for net; on, the best reported is the returned routes' real overflow.
 inline void testSlowOver() {
-  const char *row = "grid 8 1 2\nvertical capacity 0 2\nhorizontal capacity 4 0\n"
-                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
-                    "num net 5\nnA 0 2 1\n5 5 1\n75 5 1\nnB 1 2 1\n5 5 1\n75 5 1\n"
-                    "nC 2 2 1\n5 5 1\n75 5 1\nnD 3 2 1\n5 5 1\n75 5 1\nnE 4 2 1\n5 5 1\n75 5 1\n0\n";
-  Design d = parse("pd39route_selftest_slowover.gr", row);
+  Design d = parse("pd39route_selftest_slowover.gr", kFiveOnOneRowGr);
   const RoutingGrid &g = d.grid;
   const SlowOverSettings saved = gSlowOver;
   CostSettings cs;
@@ -145,14 +153,7 @@ inline void testSlowOver() {
   RunReport on = run(SlowOverSettings{0, LLONG_MAX});
   RunReport gated = run(SlowOverSettings{0, 1});
   gSlowOver = saved;
-  bool same = none.nets.size() == gated.nets.size();
-  for (size_t i = 0; same && i < none.nets.size(); ++i) {
-    same = none.nets[i].segs.size() == gated.nets[i].segs.size();
-    for (size_t k = 0; same && k < none.nets[i].segs.size(); ++k) {
-      same = none.nets[i].segs[k].x1 == gated.nets[i].segs[k].x1 && none.nets[i].segs[k].y1 == gated.nets[i].segs[k].y1 &&
-             none.nets[i].segs[k].x2 == gated.nets[i].segs[k].x2 && none.nets[i].segs[k].y2 == gated.nets[i].segs[k].y2;
-    }
-  }
+  const bool same = sameWires(segsOf(none.nets), segsOf(gated.nets));
   check(none.slowOverRound == -1 && on.slowOverRound == 0 && gated.slowOverRound == -1,
         "slow over-capacity cost: from round 0 ungated, never above its gate, never when off");
   check(none.bestOverflow > 0 && same && gated.bestOverflow == none.bestOverflow,
@@ -305,43 +306,10 @@ inline void testRegionAbort() {
                     "num net 3\nnA 0 2 1\n5 5 1\n75 5 1\nnB 1 2 1\n5 5 1\n75 5 1\n"
                     "nC 2 2 1\n5 5 1\n75 5 1\n0\n";
   Design d = parse("pd39route_selftest_abort.gr", row);
-  auto fresh = [&]() {
-    std::vector<RoutedNet> nets(3);
-    for (int i = 0; i < 3; ++i) {
-      nets[i].net = &d.nets[i];
-      nets[i].segs = {{0, 0, 0, 7, 0, 0}};
-    }
-    prepareFor2DRefine(d, nets);
-    return nets;
-  };
-  auto segsOf = [](const std::vector<RoutedNet> &ns) {
-    std::vector<std::vector<Seg>> out;
-    for (const RoutedNet &rn : ns) {
-      out.push_back(rn.segs);
-    }
-    return out;
-  };
-  auto same = [](const std::vector<std::vector<Seg>> &a, const std::vector<std::vector<Seg>> &b) {
-    if (a.size() != b.size()) {
-      return false;
-    }
-    for (size_t i = 0; i < a.size(); ++i) {
-      if (a[i].size() != b[i].size()) {
-        return false;
-      }
-      for (size_t k = 0; k < a[i].size(); ++k) {
-        if (a[i][k].x1 != b[i][k].x1 || a[i][k].y1 != b[i][k].y1 || a[i][k].x2 != b[i][k].x2 ||
-            a[i][k].y2 != b[i][k].y2) {
-          return false;
-        }
-      }
-    }
-    return true;
-  };
   RegionSettings rs;
   rs.enabled = true;
   rs.rounds = 30;
-  std::vector<RoutedNet> a = fresh(), b = fresh(), c = fresh();
+  std::vector<RoutedNet> a = rowNets(d, 0), b = rowNets(d, 0), c = rowNets(d, 0);
   RegionReport off = regionNegotiate(d, b, rs, false);
   RegionSettings ab = rs;
   ab.abortAbove = 1;
@@ -351,17 +319,23 @@ inline void testRegionAbort() {
   hi.abortAbove = 1000000; // the start is below this threshold: no stop
   RegionReport below = regionNegotiate(d, c, hi, false);
   check(off.after == off.before && off.roundsRun > 3, "region abort fixture: forced overflow, no round beats the start");
-  check(on.aborted && on.roundsRun == 3 && on.after == on.before && same(segsOf(a), segsOf(b)),
+  check(on.aborted && on.roundsRun == 3 && on.after == on.before && sameWires(segsOf(a), segsOf(b)),
         "region abort: a start above the threshold, not beaten by round 3, stops there with the same routes");
-  check(!below.aborted && below.roundsRun == off.roundsRun && same(segsOf(c), segsOf(b)),
+  check(!below.aborted && below.roundsRun == off.roundsRun && sameWires(segsOf(c), segsOf(b)),
         "region abort: below the threshold the stage runs exactly as with the stop off");
 }
 
-// Part 144: damping. The route-change discount scales only the congestion part of a stamped edge's cost (the
-// WL term, the heuristic's floor, stays whole); unstamped edges are unchanged. With either damping setting the
-// region stage still clears the three-nets-on-one-row fixture; the portfolio keys parse.
-inline void testRegionDamping() {
-  Design d = parse("pd39route_selftest_damp.gr", kThreeOnOneRowGr);
+/// The portfolio keys for damping and cooldown parse, and bad values are refused.
+inline void checkDampingVariants() {
+  RegionSettings v;
+  std::string err;
+  check(applyRegionVariant("damp=0.3,cool=2", v, err) && v.damp == 0.3 && v.cooldown == 2 &&
+            !applyRegionVariant("damp=1.5", v, err) && !applyRegionVariant("cool=0.5", v, err),
+        "portfolio variant parse: damp (0-1) and cool (an integer)");
+}
+
+/// Damping scales only the congestion part of a stamped edge's cost.
+inline void checkDampedPrice(const Design &d) {
   const RoutingGrid &g = d.grid;
   Usage u = usageFromCharges(g, std::vector<RoutedNet>{});
   u.h[g.hIndex(2, 1, 0)] = 4; // over capacity 2: a large congestion term
@@ -380,14 +354,17 @@ inline void testRegionDamping() {
   const double de = wireCostH(pr, e, 2), df = wireCostH(pr, f, 2);
   check(std::abs(de - (wl + 0.5 * (ce - wl))) < 1e-9 * ce && df == cf && de >= heuristicScale(pr) && de < ce,
         "region damping: a stamped edge pays the WL term plus half its congestion term; others unchanged");
+}
+
+// Part 144: damping. The route-change discount scales only the congestion part of a stamped edge's cost (the
+// WL term, the heuristic's floor, stays whole); unstamped edges are unchanged. With either damping setting the
+// region stage still clears the three-nets-on-one-row fixture; the portfolio keys parse.
+inline void testRegionDamping() {
+  Design d = parse("pd39route_selftest_damp.gr", kThreeOnOneRowGr);
+  checkDampedPrice(d);
   bool ok = true;
   for (int mode = 0; mode < 2; ++mode) {
-    std::vector<RoutedNet> nets(3);
-    for (int i = 0; i < 3; ++i) {
-      nets[i].net = &d.nets[i];
-      nets[i].segs = {{0, 1, 0, 7, 1, 0}};
-    }
-    prepareFor2DRefine(d, nets);
+    std::vector<RoutedNet> nets = rowNets(d, 1);
     RegionSettings rs;
     rs.enabled = true;
     if (mode == 0) {
@@ -396,52 +373,30 @@ inline void testRegionDamping() {
       rs.cooldown = 1;
     }
     RegionReport rr = regionNegotiate(d, nets, rs, false);
-    bool conn = true;
-    for (const RoutedNet &rn : nets) {
-      conn = conn && segsConnected(rn.segs);
-    }
-    ok = ok && rr.after == 0 && conn;
+    ok = ok && rr.after == 0 && allConnected(nets);
   }
   check(ok, "region stage with damping 0.5, and with a 1-round cooldown: zero overflow, every net connected");
-  RegionSettings v;
-  std::string err;
-  check(applyRegionVariant("damp=0.3,cool=2", v, err) && v.damp == 0.3 && v.cooldown == 2 &&
-            !applyRegionVariant("damp=1.5", v, err) && !applyRegionVariant("cool=0.5", v, err),
-        "portfolio variant parse: damp (0-1) and cool (an integer)");
+  checkDampingVariants();
+}
+
+/// The detour fixture through the reclaim with its fallback, path B's box capped at capB.
+inline FallbackReport runWithReclaimCap(int capB) {
+  FallbackSettings fs;
+  RegionSettings &region = fs.region;
+  region.boxInit = 5; // round 0's margin is min(5, cap): the cap shows from the first round
+  region.boxGrow = 1;
+  region.boxCap = 2;
+  region.boxCapB = capB;
+  Design d = parse("pd39route_selftest_capb.gr", kDetourGr);
+  std::vector<RoutedNet> nets = detourNets(d);
+  return reclaimWithFallback(d, nets, fs.rs, region, fs.refine, false, {false, 0});
 }
 
 // Part 141: the reclaim path's own region box cap (RegionSettings::boxCapB): on testLowMemFallbackMatches'
 // fixture (A at 0 <= the threshold, so B runs), path A's last margin stays within boxCap and B's within
 // boxCapB; boxCapB unset (-1) gives B the same cap as A.
 inline void testReclaimPathBoxCap() {
-  const char *gr = kDetourGr;
-  RefineSettings refine;
-  refine.iters = 5;
-  ReclaimSettings rs;
-  rs.ratio = 1.2;
-  rs.minExcess = 2;
-  auto run = [&](int capB) {
-    RegionSettings region;
-    region.enabled = true;
-    region.rounds = 20;
-    region.expand = 0;
-    region.boxInit = 5; // round 0's margin is min(5, cap): the cap shows from the first round
-    region.boxGrow = 1;
-    region.boxCap = 2;
-    region.boxCapB = capB;
-    Design d = parse("pd39route_selftest_capb.gr", gr);
-    std::vector<RoutedNet> nets(4);
-    for (int i = 0; i < 4; ++i) {
-      nets[i].net = &d.nets[i];
-    }
-    nets[0].segs = {{0, 1, 0, 0, 0, 0}, {0, 0, 0, 5, 0, 0}, {5, 0, 0, 5, 1, 0}};
-    nets[1].segs = {{10, 1, 0, 10, 0, 0}, {10, 0, 0, 15, 0, 0}, {15, 0, 0, 15, 1, 0}};
-    nets[2].segs = {{10, 3, 0, 15, 3, 0}};
-    nets[3].segs = {{10, 3, 0, 15, 3, 0}};
-    prepareFor2DRefine(d, nets);
-    return reclaimWithFallback(d, nets, rs, region, refine, false, {false, 0});
-  };
-  FallbackReport same = run(-1), wide = run(7);
+  FallbackReport same = runWithReclaimCap(-1), wide = runWithReclaimCap(7);
   check(same.ranB && wide.ranB && same.regionA.lastMargin == 2 && same.regionB.lastMargin == 2 &&
             wide.regionA.lastMargin == 2 && wide.regionB.roundsRun >= 1 && wide.regionB.lastMargin > 2 &&
             wide.regionB.lastMargin <= 7,

@@ -11,16 +11,22 @@
 // measured can only have come from the real Hanan-grid DP.
 // ---------------------------------------------------------------------------
 
+/// The summed Manhattan span of a tree's edges over its points.
+inline int treeSpan(const std::vector<Point> &pts, const std::vector<std::pair<int, int>> &edges) {
+  int span = 0;
+  for (const auto &e : edges) {
+    span += manhattan(pts[e.first], pts[e.second]);
+  }
+  return span;
+}
+
 inline void testExactSteinerBeatsBothPlainMstAndCheapPassOnADegreeThreeHub() {
   // A=(0,3), B=(4,3), C=(2,6), D=(2,0) -- shifted to non-negative
   // coordinates from the hand-derived diamond (0,0),(4,0),(2,3),(2,-3).
   std::vector<Point> pts = {{0, 3}, {4, 3}, {2, 6}, {2, 0}};
 
   std::vector<std::pair<int, int>> mst = mstEdges(pts);
-  int plainSpan = 0;
-  for (auto &e : mst) {
-    plainSpan += manhattan(pts[e.first], pts[e.second]);
-  }
+  const int plainSpan = treeSpan(pts, mst);
   check(plainSpan == 14, "the plain MST's own total span is 14 (sanity)");
 
   // fr3's cheap pass is a structural no-op here: node 0 (A) ends up
@@ -31,17 +37,11 @@ inline void testExactSteinerBeatsBothPlainMstAndCheapPassOnADegreeThreeHub() {
         "fr3route's cheap degree-2-only pass appends no Steiner point on "
         "this fixture -- the branch point is degree 3, outside its scope, "
         "confirming this really does test what the exact DP alone can do");
-  int cheapSpan = 0;
-  for (auto &e : cheap.edges) {
-    cheapSpan += manhattan(cheap.pts[e.first], cheap.pts[e.second]);
-  }
+  const int cheapSpan = treeSpan(cheap.pts, cheap.edges);
   check(cheapSpan == 14, "the cheap pass's own total span is unchanged at 14");
 
   SteinerResult exact = exactSteinerTree(pts);
-  int exactSpan = 0;
-  for (auto &e : exact.edges) {
-    exactSpan += manhattan(exact.pts[e.first], exact.pts[e.second]);
-  }
+  const int exactSpan = treeSpan(exact.pts, exact.edges);
   check(exactSpan == 10,
         "the exact Dreyfus-Wagner DP finds the true optimum, 10 -- a "
         "28.6% reduction from 14 that fr3route's cheap pass structurally "
@@ -301,6 +301,16 @@ netB 1 2 1
 0
 )";
 
+/// The layer of a net's first wire segment, -1 without one.
+inline int wireLayer(const RoutedNet &rn) {
+  for (const Seg &s : rn.segs) {
+    if (s.l1 == s.l2 && (s.x1 != s.x2 || s.y1 != s.y2)) {
+      return static_cast<int>(s.l1);
+    }
+  }
+  return -1;
+}
+
 // The decisive test: assignSegmentLayer's choice is driven by real,
 // running per-layer usage, not a static "always pick the first candidate"
 // rule. Both nets need the identical horizontal edge; the 2D-collapsed
@@ -335,14 +345,6 @@ inline void testCapacityAwareLayerChoiceReactsToRealUsageNotJustPreference() {
   // declared on layer index 0 in this fixture, so whichever net's wire
   // landed on a different layer now also carries pin-access vias, which
   // is correct behavior, not this test's own concern).
-  auto wireLayer = [](const RoutedNet &rn) {
-    for (const Seg &s : rn.segs) {
-      if (s.l1 == s.l2 && (s.x1 != s.x2 || s.y1 != s.y2)) {
-        return static_cast<int>(s.l1);
-      }
-    }
-    return -1;
-  };
   check(wireLayer(*netA) == 0,
         "the first-committed net ties on empty-usage cost and lands on "
         "the lower-indexed real layer, 0");
@@ -674,6 +676,29 @@ netAB 0 2 1
 0
 )";
 
+/// The older greedy layer choice on the same starting usage picks different layers for the two edges.
+inline void checkGreedyPicksDifferentLayers(const Design &d, const RealLayerPlan &lp) {
+  // Contrast directly: fr5route's own inherited, independent
+  // assignSegmentLayer, given the identical starting usage, has no
+  // via-cost awareness and picks each edge's own local optimum
+  // regardless of the other.
+  RealUsage ru2(d.grid);
+  for (int x = 0; x < 5; ++x) {
+    ru2.h[d.grid.hIndex(x, 0, 1)] += 1;
+  }
+  for (int y = 0; y < 5; ++y) {
+    ru2.v[d.grid.vIndex(5, y, 0)] += 1;
+  }
+  Seg sa{0, 0, 0, 5, 0, 0}, sb{5, 0, 0, 5, 5, 0};
+  assignSegmentLayer(d.grid, ru2, lp, 1, sa);
+  assignSegmentLayer(d.grid, ru2, lp, 1, sb);
+  check(sa.l1 != sb.l1,
+        "the OLD independent-greedy assignSegmentLayer picks different "
+        "layers for A and B on the identical starting usage -- proving "
+        "the joint DP's matching choice above is real, new behavior, "
+        "not a coincidence both mechanisms would reach anyway");
+}
+
 // The decisive test: the joint DP avoids an avoidable via a greedy,
 // independent choice would create. Real usage is pre-loaded so A's own
 // cheapest layer in isolation is 0 and B's is 1 (a moderate margin), but
@@ -713,25 +738,7 @@ inline void testJointDPAvoidsAnAvoidableViaGreedyWouldCreate() {
         "entirely, which a per-edge independent choice has no reason to "
         "do");
 
-  // Contrast directly: fr5route's own inherited, independent
-  // assignSegmentLayer, given the identical starting usage, has no
-  // via-cost awareness and picks each edge's own local optimum
-  // regardless of the other.
-  RealUsage ru2(d.grid);
-  for (int x = 0; x < 5; ++x) {
-    ru2.h[d.grid.hIndex(x, 0, 1)] += 1;
-  }
-  for (int y = 0; y < 5; ++y) {
-    ru2.v[d.grid.vIndex(5, y, 0)] += 1;
-  }
-  Seg sa{0, 0, 0, 5, 0, 0}, sb{5, 0, 0, 5, 5, 0};
-  assignSegmentLayer(d.grid, ru2, lp, 1, sa);
-  assignSegmentLayer(d.grid, ru2, lp, 1, sb);
-  check(sa.l1 != sb.l1,
-        "the OLD independent-greedy assignSegmentLayer picks different "
-        "layers for A and B on the identical starting usage -- proving "
-        "the joint DP's matching choice above is real, new behavior, "
-        "not a coincidence both mechanisms would reach anyway");
+  checkGreedyPicksDifferentLayers(d, lp);
 }
 
 // This file's own tuning knob (added after the real-benchmark result in
@@ -790,6 +797,31 @@ netAB 0 2 1
 0
 )";
 
+/// Assigns and commits one corner net at the shared via site; whether its two edges took different layers.
+inline bool netMismatchesLayers(const Design &d, const RealLayerPlan &lp, const std::vector<int> &viaCap, RealViaUsage &rvu) {
+  RealUsage ru(d.grid); // fresh per net -- isolates the wire-cost side
+  for (int x = 0; x < 5; ++x) {
+    ru.h[d.grid.hIndex(x, 0, 1)] += 5;
+  }
+  for (int y = 0; y < 5; ++y) {
+    ru.v[d.grid.vIndex(5, y, 0)] += 5;
+  }
+  std::vector<Seg> segs = {{0, 0, 0, 5, 0, 0}, {5, 0, 0, 5, 5, 0}};
+  NetTree t;
+  if (!buildNetTree(segs, t)) {
+    return false;
+  }
+  std::vector<int> edgeLayer;
+  int rootLayer = 0;
+  std::vector<std::pair<int, int>> nodeStackRange;
+  if (!layerAssignDP({d.grid, ru, rvu, viaCap, lp, 1, t}, {edgeLayer, rootLayer, nodeStackRange})) {
+    return false;
+  }
+  RoutedNet rn;
+  commitNetTree({d.grid, ru, rvu}, 1, t, {edgeLayer, nodeStackRange}, rn);
+  return edgeLayer[0] != edgeLayer[1];
+}
+
 inline void testViaCapacityIsChargedAndInfluencesLaterDecisions() {
   Design d = parse("fr6route_selftest_viacap.gr", kModerateViaGr);
   RealLayerPlan lp(d.grid);
@@ -797,31 +829,8 @@ inline void testViaCapacityIsChargedAndInfluencesLaterDecisions() {
   std::vector<int> viaCap = viaCapacityPerLayerPair(d.grid);
   check(viaCap.size() == 1 && viaCap[0] == 3, "derived via capacity is 3 (sanity)");
 
-  auto runOneNet = [&]() -> bool {
-    RealUsage ru(d.grid); // fresh per net -- isolates the wire-cost side
-    for (int x = 0; x < 5; ++x) {
-      ru.h[d.grid.hIndex(x, 0, 1)] += 5;
-    }
-    for (int y = 0; y < 5; ++y) {
-      ru.v[d.grid.vIndex(5, y, 0)] += 5;
-    }
-    std::vector<Seg> segs = {{0, 0, 0, 5, 0, 0}, {5, 0, 0, 5, 5, 0}};
-    NetTree t;
-    if (!buildNetTree(segs, t)) {
-      return false;
-    }
-    std::vector<int> edgeLayer;
-    int rootLayer = 0;
-    std::vector<std::pair<int, int>> nodeStackRange;
-    if (!layerAssignDP({d.grid, ru, rvu, viaCap, lp, 1, t}, {edgeLayer, rootLayer, nodeStackRange})) {
-      return false;
-    }
-    RoutedNet rn;
-    commitNetTree({d.grid, ru, rvu}, 1, t, {edgeLayer, nodeStackRange}, rn);
-    return edgeLayer[0] != edgeLayer[1];
-  };
 
-  bool net1Mismatched = runOneNet();
+  bool net1Mismatched = netMismatchesLayers(d, lp, viaCap, rvu);
   check(net1Mismatched,
         "the first net, seeing an uncongested via site, prefers "
         "mismatching layers and paying for the still-cheap via over a "
@@ -829,7 +838,7 @@ inline void testViaCapacityIsChargedAndInfluencesLaterDecisions() {
   check(rvu.usage[viaIndex(d.grid, 5, 0, 0)] == 1,
         "the first net's via choice was actually charged into RealViaUsage");
 
-  bool net2Mismatched = runOneNet();
+  bool net2Mismatched = netMismatchesLayers(d, lp, viaCap, rvu);
   check(!net2Mismatched,
         "the second net, at the identical site now carrying the first "
         "net's charge, finds the same via has become more expensive than "

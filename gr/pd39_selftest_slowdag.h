@@ -21,29 +21,8 @@ struct SlowRun {
 /// pd38route: the slow tier on the dependency graph is the same at 1 and 4 threads, on a congested 40 x 40 fixture (one track per edge,
 /// 250 random nets) where 40 slow rounds beat the pattern stage's best, so the routes kept are the slow tier's.
 struct SlowThreadsTest {
-  std::string gr = "grid 40 40 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
-                   "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\nnum net 250\n"; ///< the design's text (gr)
-  unsigned st = 777;    ///< the random numbers' state (st)
+  std::string gr = congestedSmallNetsGr(); ///< the design's text (gr)
   SlowRun one, batched; ///< the runs one net at a time (one) and batched by 16, both at 1 thread
-
-  /// A random (rnd) number below n.
-  int rnd(int n) {
-    st = st * 1103515245u + 12345u;
-    return static_cast<int>((st >> 8) % static_cast<unsigned>(n));
-  }
-
-  /// Writes the design's 250 random nets.
-  void addNets() {
-    for (int i = 0; i < 250; ++i) {
-      const int np = 2 + rnd(3), cx = rnd(40), cy = rnd(40);
-      gr += "n" + std::to_string(i) + " " + std::to_string(i) + " " + std::to_string(np) + " 1\n";
-      for (int k = 0; k < np; ++k) {
-        const int x = std::min(39, std::max(0, cx + rnd(15) - 7)), y = std::min(39, std::max(0, cy + rnd(15) - 7));
-        gr += std::to_string(x * 10 + 5) + " " + std::to_string(y * 10 + 5) + " 1\n";
-      }
-    }
-    gr += "0\n";
-  }
 
   /// Runs the router on the design with `threads` threads and batches of `batch` nets (0: no batches).
   SlowRun run(int threads, int batch) const {
@@ -75,9 +54,7 @@ struct SlowThreadsTest {
     out.batches = gSlowBatchesRun;
     out.overflow = rep.bestOverflow;
     out.escalated = rep.escalatedCount;
-    for (const RoutedNet &rn : rep.nets) {
-      out.routes.push_back(rn.segs);
-    }
+    out.routes = segsOf(rep.nets);
     return out;
   }
 
@@ -180,7 +157,6 @@ struct SlowThreadsTest {
 /// The slow tier is the same at any thread count.
 inline void testSlowDagSameAtAnyThreadCount() {
   SlowThreadsTest t;
-  t.addNets();
   t.onGraph();
   t.inBatches();
 }

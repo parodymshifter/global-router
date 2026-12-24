@@ -8,6 +8,8 @@
 // Self test
 // ---------------------------------------------------------------------------
 
+#include <numeric>
+
 namespace selftest {
 
 #include "selftest_helpers.h"

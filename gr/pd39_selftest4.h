@@ -49,6 +49,17 @@ inline void testRetunedCoefficientsProduceAMateriallyDifferentPricingCurve() {
         "congestion, not a rounding-level tweak");
 }
 
+/// The row in which a path crosses the wall between columns 10 and 11, -1 if it does not.
+inline int wallCrossingRow(const MSMVResult &r) {
+  for (size_t i = 1; i < r.path.size(); ++i) {
+    const PathNode &a = r.path[i - 1], &b = r.path[i];
+    if (a.y == b.y && std::min(a.x, b.x) == 10 && std::max(a.x, b.x) == 11) {
+      return a.y;
+    }
+  }
+  return -1;
+}
+
 // This file's own mechanism: the decisive claim, on the real search. A
 // 40x40 grid; source tile (5,20), sink tile (15,20). Every horizontal edge
 // crossing from x=10 to x=11 is priced at 1e6 (a wall across the direct
@@ -68,15 +79,6 @@ inline void testWiderBoxFindsDetourFixedMarginCannot() {
 
   std::vector<PathNode> sources = {{5, 20, -1}};
   std::vector<Point> sinks = {{15, 20}};
-  auto wallCrossingRow = [&](const MSMVResult &r) {
-    for (size_t i = 1; i < r.path.size(); ++i) {
-      const PathNode &a = r.path[i - 1], &b = r.path[i];
-      if (a.y == b.y && std::min(a.x, b.x) == 10 && std::max(a.x, b.x) == 11) {
-        return a.y;
-      }
-    }
-    return -1;
-  };
 
   MSMVResult narrow = routeStepMSMV({g, pr, lp, region}, sources, sinks, 1, /*marginOverride=*/6);
   check(narrow.found, "margin 6 still finds a path (through the wall) -- the doubling retry never fires");
@@ -316,6 +318,25 @@ inline void testLambdaModeIsTheInheritedCostExactly() {
   check(heuristicScale(pr) == 1.0, "kLambda: A* heuristic scale is exactly 1 (the inherited heuristic)");
 }
 
+/// The tiles beside (x, y), each by its index with the wire cost of the edge to it.
+inline std::vector<std::pair<int, double>> pricedNeighbours(const RoutingGrid &g, const Prices &pr, int x, int y) {
+  std::vector<std::pair<int, double>> out;
+  const int i = y * g.nx + x;
+  if (x > 0) {
+    out.push_back({i - 1, wireCostH(pr, g.hIndex(x - 1, y, 0), 2)});
+  }
+  if (x + 1 < g.nx) {
+    out.push_back({i + 1, wireCostH(pr, g.hIndex(x, y, 0), 2)});
+  }
+  if (y > 0) {
+    out.push_back({i - g.nx, wireCostV(pr, g.vIndex(x, y - 1, 0), 2)});
+  }
+  if (y + 1 < g.ny) {
+    out.push_back({i + g.nx, wireCostV(pr, g.vIndex(x, y, 0), 2)});
+  }
+  return out;
+}
+
 // A* stays exact under present-demand pricing. Late in NTHU's schedule the
 // WL term is ~0.0017, so an edge can cost far below 1 and the inherited
 // Manhattan heuristic (scale 1) overestimates. heuristicScale() multiplies
@@ -345,24 +366,11 @@ template <class T0> auto testAStarStaysExactUnderPdPricingLambdaReference(T0 &g,
       continue;
     }
     int x = i % g.nx, y = i / g.nx;
-    auto relax = [&](int nx2, int ny2, double w) {
-      int j = ny2 * g.nx + nx2;
+    for (const auto &[j, w] : pricedNeighbours(g, pr, x, y)) {
       if (dd + w < dist[j]) {
         dist[j] = dd + w;
         q.push({dist[j], j});
       }
-    };
-    if (x > 0) {
-      relax(x - 1, y, wireCostH(pr, g.hIndex(x - 1, y, 0), 2));
-    }
-    if (x + 1 < g.nx) {
-      relax(x + 1, y, wireCostH(pr, g.hIndex(x, y, 0), 2));
-    }
-    if (y > 0) {
-      relax(x, y - 1, wireCostV(pr, g.vIndex(x, y - 1, 0), 2));
-    }
-    if (y + 1 < g.ny) {
-      relax(x, y + 1, wireCostV(pr, g.vIndex(x, y, 0), 2));
     }
   }
   double best = std::numeric_limits<double>::infinity();
@@ -370,6 +378,40 @@ template <class T0> auto testAStarStaysExactUnderPdPricingLambdaReference(T0 &g,
     best = std::min(best, dist[s.y * g.nx + s.x]);
   }
   return best;
+}
+
+/// Fills usage and history like a late round's: about a tenth of the edges hot; the number of horizontal edges over capacity.
+template <class Hash> int fillLateDemand(int f, const Hash &hsh, Usage &u, Prices &pr) {
+  int overflowedEdges = 0;
+  auto fill = [&](unsigned salt, int &demand, int &hist) {
+    unsigned a = hsh(f * 7919 + salt), b = hsh(f * 104729 + salt);
+    bool hot = a % 10 == 0;
+    demand = hot ? 25 + static_cast<int>((a >> 8) % 16) : static_cast<int>((a >> 8) % 15);
+    hist = hot ? 1 + static_cast<int>(b % 80) : 1;
+  };
+  for (size_t e = 0; e < u.h.size(); ++e) {
+    fill(static_cast<unsigned>(e * 2 + 1), u.h[e], pr.pdHistH[e]);
+    overflowedEdges += u.h[e] > u.capH[e];
+  }
+  for (size_t e = 0; e < u.v.size(); ++e) {
+    fill(static_cast<unsigned>(e * 2), u.v[e], pr.pdHistV[e]);
+  }
+  return overflowedEdges;
+}
+
+/// Fixture f's random source and two sinks, no sink on the source.
+template <class Hash> std::pair<std::vector<PathNode>, std::vector<Point>> randomTerminals(const Hash &hsh, int f) {
+  unsigned r = hsh(f + 12345);
+  std::vector<PathNode> src = {{static_cast<int>(r % 30), static_cast<int>((r >> 8) % 30), -1}};
+  std::vector<Point> snk = {{static_cast<int>((r >> 16) % 30), static_cast<int>((r >> 24) % 30)},
+                            {static_cast<int>(hsh(r) % 30), static_cast<int>((hsh(r) >> 8) % 30)}};
+  if (snk[0].x == src[0].x && snk[0].y == src[0].y) {
+    snk[0].x = (snk[0].x + 7) % 30;
+  }
+  if (snk[1].x == src[0].x && snk[1].y == src[0].y) {
+    snk[1].y = (snk[1].y + 11) % 30;
+  }
+  return {src, snk};
 }
 
 // testAStarStaysExactUnderPdPricing, part 1: the next statements of the test
@@ -384,29 +426,8 @@ template <class T0, class T1, class T2, class T3, class T4, class T5> void testA
     configureCostModel(pr, u, cs);
     pr.pdIter = 80;
     pr.pdFactor = pdFactorForIter(80);
-    auto fill = [&](unsigned salt, int &demand, int &hist) {
-      unsigned a = hsh(f * 7919 + salt), b = hsh(f * 104729 + salt);
-      bool hot = a % 10 == 0;
-      demand = hot ? 25 + static_cast<int>((a >> 8) % 16) : static_cast<int>((a >> 8) % 15);
-      hist = hot ? 1 + static_cast<int>(b % 80) : 1;
-    };
-    for (size_t e = 0; e < u.h.size(); ++e) {
-      fill(static_cast<unsigned>(e * 2 + 1), u.h[e], pr.pdHistH[e]);
-      overflowedEdges += u.h[e] > u.capH[e];
-    }
-    for (size_t e = 0; e < u.v.size(); ++e) {
-      fill(static_cast<unsigned>(e * 2), u.v[e], pr.pdHistV[e]);
-    }
-    unsigned r = hsh(f + 12345);
-    std::vector<PathNode> src = {{static_cast<int>(r % 30), static_cast<int>((r >> 8) % 30), -1}};
-    std::vector<Point> snk = {{static_cast<int>((r >> 16) % 30), static_cast<int>((r >> 24) % 30)},
-                              {static_cast<int>(hsh(r) % 30), static_cast<int>((hsh(r) >> 8) % 30)}};
-    if (snk[0].x == src[0].x && snk[0].y == src[0].y) {
-      snk[0].x = (snk[0].x + 7) % 30;
-    }
-    if (snk[1].x == src[0].x && snk[1].y == src[0].y) {
-      snk[1].y = (snk[1].y + 11) % 30;
-    }
+    overflowedEdges += fillLateDemand(f, hsh, u, pr);
+    const auto [src, snk] = randomTerminals(hsh, f);
     double ref = reference(pr, src, snk);
     MSMVResult a = multiSourceDijkstra({g, pr, lp, region}, src, snk, 1, /*margin=*/60);
     if (a.found && std::abs(pathCost(pr, a.path) - ref) <= 1e-9 * std::max(1.0, ref)) {
@@ -545,48 +566,35 @@ inline void testBuiltWithoutContraction() {
         "built without floating-point contraction (a*b + c rounds twice, as on every platform)");
 }
 
+/// Routes the kept-state fixture with so many pattern and slow rounds, the slow rounds recorded in h.
+inline RunReport routeKeptFixture(const std::string &gr, int patternRounds, int slowRounds, std::vector<SlowRoundRecord> &h) {
+  Design d = parse("pd39route_selftest_kept.gr", gr.c_str());
+  CostSettings cs;
+  cs.model = CostModel::kPresentDemand;
+  PatternStageSettings ps;
+  ps.rounds = patternRounds;
+  BoxGrowth bx;
+  bx.mode = BoxMode::Round;
+  bx.init = 4;
+  bx.grow = 2;
+  bx.cap = 20;
+  gSlowHistory = &h;
+  RunReport rep = route(d, {60, slowRounds, 0.02, {0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0}, true,
+                        true, true, 8, bx, cs, AcceptMode::kKeep, true, -1, &ps});
+  gSlowHistory = nullptr;
+  return rep;
+}
+
 // pd39route (Part 123; option A's margin check): the path where the slow
 // tier's best state is the one kept -- its round restored from the saved
 // changes, its nets escalated -- on a fixture where the slow tier beats the
 // pattern stage by a clear margin. With pd39route's arithmetic the numbers
 // are the same on every platform.
 inline void testSlowTierBestStateIsKept() {
-  std::string gr = "grid 40 40 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
-                   "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\nnum net 250\n";
-  unsigned st = 777;
-  auto rnd = [&](int n) {
-    st = st * 1103515245u + 12345u;
-    return static_cast<int>((st >> 8) % static_cast<unsigned>(n));
-  };
-  for (int i = 0; i < 250; ++i) {
-    int np = 2 + rnd(3), cx = 0 + rnd(40), cy = 0 + rnd(40);
-    gr += "n" + std::to_string(i) + " " + std::to_string(i) + " " + std::to_string(np) + " 1\n";
-    for (int k = 0; k < np; ++k) {
-      int x = std::min(39, std::max(0, cx + rnd(15) - 7)), y = std::min(39, std::max(0, cy + rnd(15) - 7));
-      gr += std::to_string(x * 10 + 5) + " " + std::to_string(y * 10 + 5) + " 1\n";
-    }
-  }
-  gr += "0\n";
-  auto run = [&](int patternRounds, int slowRounds, std::vector<SlowRoundRecord> &h) {
-    Design d = parse("pd39route_selftest_kept.gr", gr.c_str());
-    CostSettings cs;
-    cs.model = CostModel::kPresentDemand;
-    PatternStageSettings ps;
-    ps.rounds = patternRounds;
-    BoxGrowth bx;
-    bx.mode = BoxMode::Round;
-    bx.init = 4;
-    bx.grow = 2;
-    bx.cap = 20;
-    gSlowHistory = &h;
-    RunReport rep = route(d, {60, slowRounds, 0.02, {0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0}, true,
-                          true, true, 8, bx, cs, AcceptMode::kKeep, true, -1, &ps});
-    gSlowHistory = nullptr;
-    return rep;
-  };
+  const std::string gr = congestedSmallNetsGr();
   std::vector<SlowRoundRecord> none, h;
-  RunReport pat = run(1, 0, none); // one pattern round: a clearly beatable start
-  RunReport rep = run(1, 40, h);
+  RunReport pat = routeKeptFixture(gr, 1, 0, none); // one pattern round: a clearly beatable start
+  RunReport rep = routeKeptFixture(gr, 1, 40, h);
   size_t bestRound = 0;
   for (size_t r = 0; r < h.size(); ++r) {
     if (h[r].overflow < h[bestRound].overflow) {
@@ -605,21 +613,33 @@ inline void testSlowTierBestStateIsKept() {
             "), the pattern stage's alone carry none");
 }
 
+/// The present-demand cost against its reference by std::pow: the difference, relative.
+inline double pdPowerError(int demand, int cap, int iter, int hist) {
+  const double f = pdFactorForIter(iter);
+  const double cong = static_cast<double>(demand + 2) / (static_cast<double>(cap) * pdShrink(hist, iter, f));
+  const double ref = std::min(kForbiddenPrice, f + hist * std::pow(cong, 5.0));
+  const double got = presentDemandCost(demand, cap, 2, hist, iter, f, f);
+  return std::abs(got - ref) / std::max(1.0, std::abs(ref));
+}
+
+/// The worst error of the power check over every round and history at one demand and capacity; counts the cases.
+inline double worstPdPowerError(int demand, int cap, int &cases) {
+  double worst = 0.0;
+  for (int iter : {1, 5, 31, 80, 150}) {
+    for (int hist : {1, 2, iter / 2 + 1, iter}) {
+      worst = std::max(worst, pdPowerError(demand, cap, iter, hist));
+      ++cases;
+    }
+  }
+  return worst;
+}
+
 inline void testPdCongPowerByMultiplicationMatchesPow() {
   double worst = 0.0;
   int cases = 0;
   for (int cap : {2, 7, 20, 90, 450}) {
     for (int demand = 0; demand <= 3 * cap; demand += std::max(1, cap / 7)) {
-      for (int iter : {1, 5, 31, 80, 150}) {
-        for (int hist : {1, 2, iter / 2 + 1, iter}) {
-          double f = pdFactorForIter(iter);
-          double cong = static_cast<double>(demand + 2) / (static_cast<double>(cap) * pdShrink(hist, iter, f));
-          double ref = std::min(kForbiddenPrice, f + hist * std::pow(cong, 5.0));
-          double got = presentDemandCost(demand, cap, 2, hist, iter, f, f);
-          worst = std::max(worst, std::abs(got - ref) / std::max(1.0, std::abs(ref)));
-          ++cases;
-        }
-      }
+      worst = std::max(worst, worstPdPowerError(demand, cap, cases));
     }
   }
   check(cases > 1000, "power check covers " + std::to_string(cases) + " cost evaluations");
@@ -703,6 +723,52 @@ inline void testSplitToUnitEdgesKeepsTheTreeAndItsTiles() {
   check(degreesOk && leaves == 2, "a path: exactly two leaves");
 }
 
+/// Fills layer 0 on tile edges 0-1 and layer 1 on 2-3, and every via site at the switch point far over its capacity.
+inline void loadSwitchFixture(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu) {
+  ru.h[g.hIndex(0, 0, 0)] = ru.h[g.hIndex(1, 0, 0)] = 2;
+  ru.h[g.hIndex(2, 0, 1)] = ru.h[g.hIndex(3, 0, 1)] = 2;
+  for (int l = 0; l + 1 < g.nLayers; ++l) {
+    rvu.usage[viaIndex(g, 2, 0, l)] = 1000;
+  }
+}
+
+/// The overflow on the switch fixture's four tile edges, both horizontal layers.
+inline long long switchFixtureOverflow(const RoutingGrid &g, const RealUsage &ru) {
+  long long overflow = 0;
+  for (int c = 0; c < 4; ++c) {
+    for (int l = 0; l < 2; ++l) {
+      overflow += std::max<long long>(0, ru.h[g.hIndex(c, 0, l)] - g.hcap[g.hIndex(c, 0, l)]);
+    }
+  }
+  return overflow;
+}
+
+/// Assigns and commits the 4-tile net with the NTHU DP on unit edges, or the inherited one on the whole leg.
+inline bool assignSwitchFixture(const Design &d, bool nthu, long long &overflow, std::vector<int> &edgeLayer, NetTree &t) {
+  const RoutingGrid &g = d.grid;
+  RealLayerPlan lp(g);
+  const std::vector<int> viaCap = viaCapacityPerLayerPair(g);
+  RealUsage ru(g);
+  RealViaUsage rvu(g);
+  loadSwitchFixture(g, ru, rvu);
+  NetTree legs;
+  buildNetTree({{0, 0, 0, 4, 0, 0}}, legs);
+  if (nthu) {
+    splitToUnitEdges(legs, t);
+  } else {
+    t = legs;
+  }
+  int rootLayer = 0;
+  std::vector<std::pair<int, int>> ranges;
+  bool ok = layerAssignDP({g, ru, rvu, viaCap, lp, 1, t, 1.0, nullptr,
+                          nullptr, nullptr, nthu}, {edgeLayer, rootLayer, ranges});
+  RoutedNet rn;
+  rn.net = &d.nets[0];
+  commitNetTree({g, ru, rvu}, 1, t, {edgeLayer, ranges}, rn);
+  overflow = switchFixtureOverflow(g, ru);
+  return ok;
+}
+
 // The decisive layer-assignment fixture. Two horizontal layers, one net per
 // layer per tile edge. Other nets already fill layer 0 on tile edges 0-1 and
 // layer 1 on tile edges 2-3, and every via site at the switch point is far
@@ -716,44 +782,11 @@ inline void testNthuLayerAssignmentSwitchesMidLegToAvoidOverflow() {
                    "minimum width 1 1 1\nminimum spacing 1 1 1\nvia spacing 1 1 1\n0 0 10 10\n"
                    "num net 1\nnX 0 2 1\n5 5 1\n45 5 1\n0\n";
   Design d = parse("pd3route_selftest_switch.gr", gr);
-  const RoutingGrid &g = d.grid;
-  RealLayerPlan lp(g);
-  std::vector<int> viaCap = viaCapacityPerLayerPair(g);
-  auto run = [&](bool nthu, long long &overflow, std::vector<int> &edgeLayer, NetTree &t) {
-    RealUsage ru(g);
-    RealViaUsage rvu(g);
-    ru.h[g.hIndex(0, 0, 0)] = ru.h[g.hIndex(1, 0, 0)] = 2;
-    ru.h[g.hIndex(2, 0, 1)] = ru.h[g.hIndex(3, 0, 1)] = 2;
-    for (int l = 0; l + 1 < g.nLayers; ++l) {
-      rvu.usage[viaIndex(g, 2, 0, l)] = 1000;
-    }
-    NetTree legs;
-    buildNetTree({{0, 0, 0, 4, 0, 0}}, legs);
-    if (nthu) {
-      splitToUnitEdges(legs, t);
-    } else {
-      t = legs;
-    }
-    int rootLayer = 0;
-    std::vector<std::pair<int, int>> ranges;
-    bool ok = layerAssignDP({g, ru, rvu, viaCap, lp, 1, t, 1.0, nullptr,
-                            nullptr, nullptr, nthu}, {edgeLayer, rootLayer, ranges});
-    RoutedNet rn;
-    rn.net = &d.nets[0];
-    commitNetTree({g, ru, rvu}, 1, t, {edgeLayer, ranges}, rn);
-    overflow = 0;
-    for (int c = 0; c < 4; ++c) {
-      for (int l = 0; l < 2; ++l) {
-        overflow += std::max<long long>(0, ru.h[g.hIndex(c, 0, l)] - g.hcap[g.hIndex(c, 0, l)]);
-      }
-    }
-    return ok;
-  };
   long long ovInh, ovNthu;
   std::vector<int> layInh, layNthu;
   NetTree tInh, tNthu;
-  check(run(false, ovInh, layInh, tInh), "inherited DP finds an assignment (sanity)");
-  check(run(true, ovNthu, layNthu, tNthu), "nthu DP finds an assignment");
+  check(assignSwitchFixture(d, false, ovInh, layInh, tInh), "inherited DP finds an assignment (sanity)");
+  check(assignSwitchFixture(d, true, ovNthu, layNthu, tNthu), "nthu DP finds an assignment");
   check(ovInh > 0, "inherited: one layer for the whole leg must overflow (" + std::to_string(ovInh) + ")");
   check(ovNthu == 0, "nthu: switching layers mid-leg reaches zero overflow");
   bool layersRight = tNthu.edges.size() == 4;

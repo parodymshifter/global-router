@@ -92,32 +92,50 @@ struct P3DFixture {
   }
 };
 
+/// Charges one wire segment (2 units per tile edge) and logs it.
+inline void p3dChargeWire(const RoutingGrid &g, RealUsage &ru, const Seg &sg, NetCharge &c) {
+  if (sg.y1 != sg.y2) {
+    for (int y = std::min(sg.y1, sg.y2); y < std::max(sg.y1, sg.y2); ++y) {
+      ru.v[g.vIndex(sg.x1, y, sg.l1)] += 2;
+      c.ruV.push_back({static_cast<uint32_t>(g.vIndex(sg.x1, y, sg.l1)), 2});
+    }
+    return;
+  }
+  for (int x = std::min(sg.x1, sg.x2); x < std::max(sg.x1, sg.x2); ++x) {
+    ru.h[g.hIndex(x, sg.y1, sg.l1)] += 2;
+    c.ruH.push_back({static_cast<uint32_t>(g.hIndex(x, sg.y1, sg.l1)), 2});
+  }
+}
+
 // Charges a route the way layer assignment's commit does: wires, vias,
 // via demand, all logged.
 inline NetCharge p3dCharge(const RoutingGrid &g, RealUsage &ru, RealViaUsage &rvu, const std::vector<Seg> &segs) {
   NetCharge c;
   for (const Seg &sg : segs) {
     if (sg.l1 == sg.l2) {
-      if (sg.y1 == sg.y2) {
-        for (int x = std::min(sg.x1, sg.x2); x < std::max(sg.x1, sg.x2); ++x) {
-          ru.h[g.hIndex(x, sg.y1, sg.l1)] += 2;
-          c.ruH.push_back({static_cast<uint32_t>(g.hIndex(x, sg.y1, sg.l1)), 2});
-        }
-      } else {
-        for (int y = std::min(sg.y1, sg.y2); y < std::max(sg.y1, sg.y2); ++y) {
-          ru.v[g.vIndex(sg.x1, y, sg.l1)] += 2;
-          c.ruV.push_back({static_cast<uint32_t>(g.vIndex(sg.x1, y, sg.l1)), 2});
-        }
-      }
-    } else {
-      for (int l = std::min(sg.l1, sg.l2); l < std::max(sg.l1, sg.l2); ++l) {
-        rvu.usage[viaIndex(g, sg.x1, sg.y1, l)] += 1;
-        c.rvuIdx.push_back(static_cast<uint32_t>(viaIndex(g, sg.x1, sg.y1, l)));
-      }
+      p3dChargeWire(g, ru, sg, c);
+      continue;
+    }
+    for (int l = std::min(sg.l1, sg.l2); l < std::max(sg.l1, sg.l2); ++l) {
+      rvu.usage[viaIndex(g, sg.x1, sg.y1, l)] += 1;
+      c.rvuIdx.push_back(static_cast<uint32_t>(viaIndex(g, sg.x1, sg.y1, l)));
     }
   }
   chargeViaDemand(g, ru, segs, &c);
   return c;
+}
+
+/// Whether the net has a horizontal wire in a row (a via there does not count).
+inline bool hasWireInRow(const RoutedNet &rn, int row) {
+  return std::any_of(rn.segs.begin(), rn.segs.end(),
+                     [&](const Seg &sg) { return sg.l1 == sg.l2 && sg.y1 == sg.y2 && sg.y1 == row; });
+}
+
+/// Whether a via stack at tile (x, y) reaches down to the pin layer, 0.
+inline bool stackReachesPin(const RoutedNet &rn, int x, int y) {
+  return std::any_of(rn.segs.begin(), rn.segs.end(), [&](const Seg &sg) {
+    return sg.l1 != sg.l2 && std::min(sg.l1, sg.l2) == 0 && sg.x1 == x && sg.y1 == y;
+  });
 }
 
 // 1. Pins on layer 0 at (0,0) and (4,3); routed horizontal-first along row
@@ -143,24 +161,10 @@ inline void testPattern3DFlipsOutOfACongestedRow() {
   RealLayerPlan lp(g);
   double gain = 0;
   bool ok = pattern3DNet({g, ru, rvu, lp}, rn, c, gain);
-  bool row3 = false, row0 = false;
-  for (const Seg &sg : rn.segs) {
-    if (sg.l1 == sg.l2 && sg.y1 == sg.y2) {
-      row3 = row3 || sg.y1 == 3;
-      row0 = row0 || sg.y1 == 0;
-    }
-  }
-  check(ok && gain > 0 && row3 && !row0, "pattern 3D: the L flips out of the congested row, score falls");
+  check(ok && gain > 0 && hasWireInRow(rn, 3) && !hasWireInRow(rn, 0), "pattern 3D: the L flips out of the congested row, score falls");
   undoCharge(ru, rvu, c);
   check(ru.h == background.h && ru.v == background.v, "pattern 3D: usage = background + the kept route's charge");
-  bool pinA = false, pinB = false;
-  for (const Seg &sg : rn.segs) {
-    if (sg.l1 != sg.l2 && std::min(sg.l1, sg.l2) == 0) {
-      pinA = pinA || (sg.x1 == 0 && sg.y1 == 0);
-      pinB = pinB || (sg.x1 == 4 && sg.y1 == 3);
-    }
-  }
-  check(pinA && pinB, "pattern 3D: both pins' stacks reach layer 0");
+  check(stackReachesPin(rn, 0, 0) && stackReachesPin(rn, 4, 3), "pattern 3D: both pins' stacks reach layer 0");
 }
 
 // 2. The same net on an empty grid: either L costs the same, so the
@@ -361,6 +365,38 @@ inline void testNetSpillRoundTrip() {
   check(same, "NetSpill: a spilled and re-read state equals the original");
 }
 
+/// The shift fixture's nets as routed: A and B sharing row 2, L along row 3, M along row 4.
+inline std::vector<RoutedNet> shiftNets(Design &d) {
+  std::vector<RoutedNet> nets(4);
+  for (int i = 0; i < 4; ++i) {
+    nets[i].net = &d.nets[i];
+  }
+  nets[0].segs = {{2, 2, 0, 5, 2, 0}};
+  nets[1].segs = {{2, 2, 0, 5, 2, 0}};
+  nets[2].segs = {{1, 3, 0, 6, 3, 0}};
+  nets[3].segs = {{1, 4, 0, 6, 4, 0}};
+  prepareFor2DRefine(d, nets);
+  return nets;
+}
+
+/// With k 1, L is boxed in and stays while M moves to the free row; the overflow is returned.
+inline long long checkShiftByOneRow(Design &d) {
+  std::vector<RoutedNet> nets = shiftNets(d);
+  Usage u = usageFromCharges(d.grid, nets);
+  const long long ov0 = totalOverflow(d.grid, u);
+  const auto Lsegs = nets[2].segs;
+  const long long wireM0 = totalWire2D(std::vector<RoutedNet>{nets[3]});
+  ShiftOutcome o = shiftLegalPieces(d.grid, u, nets, 1, 2);
+  Usage again = usageFromCharges(d.grid, nets);
+  const bool Lsame = sameWires({nets[2].segs}, {Lsegs});
+  check(o.candidates == 2 && o.shifted == 1 && o.wireAdded == 2 && usesRow(nets[3], 5) && Lsame && segsConnected(nets[3].segs) &&
+            totalOverflow(d.grid, u) == ov0 && ov0 > 0 && again.h == u.h && again.v == u.v &&
+            totalWire2D(std::vector<RoutedNet>{nets[3]}) == wireM0 + 2,
+        "lateral shifts (k 1): the boxed-in net stays, the other moves to the free row; connected, +2 wire, "
+        "overflow unchanged, usage = the charges");
+  return ov0;
+}
+
 // Part 152: lateral shifts. An 8 x 6 grid, one track per horizontal edge. Nets A and B share row 2 between
 // columns 2 and 5 (over capacity there); legal net L runs along row 3 from column 1 to 6 and M along row 4 --
 // full edges within 2 rows of the overflow. With k 1, L cannot move (row 2 over, row 4 full) and stays as it
@@ -375,51 +411,16 @@ inline void testLateralShifts() {
                    "nB 1 2 1\n25 25 1\n55 25 1\n"
                    "nL 2 2 1\n15 35 1\n65 35 1\n"
                    "nM 3 2 1\n15 45 1\n65 45 1\n0\n";
-  auto setup = [&](Design &d, std::vector<RoutedNet> &nets) {
-    nets.assign(4, RoutedNet());
-    for (int i = 0; i < 4; ++i) {
-      nets[i].net = &d.nets[i];
-    }
-    nets[0].segs = {{2, 2, 0, 5, 2, 0}};
-    nets[1].segs = {{2, 2, 0, 5, 2, 0}};
-    nets[2].segs = {{1, 3, 0, 6, 3, 0}};
-    nets[3].segs = {{1, 4, 0, 6, 4, 0}};
-    prepareFor2DRefine(d, nets);
-  };
   Design d = parse("pd39route_selftest_shift.gr", gr);
-  std::vector<RoutedNet> nets;
-  setup(d, nets);
-  Usage u = usageFromCharges(d.grid, nets);
-  const long long ov0 = totalOverflow(d.grid, u);
-  const auto Lsegs = nets[2].segs;
-  const long long wireM0 = totalWire2D(std::vector<RoutedNet>{nets[3]});
-  ShiftOutcome o = shiftLegalPieces(d.grid, u, nets, 1, 2);
-  Usage again = usageFromCharges(d.grid, nets);
-  bool rowM5 = false;
-  for (const Seg &sg : nets[3].segs) {
-    rowM5 = rowM5 || (sg.y1 == 5 && sg.y2 == 5);
-  }
-  bool Lsame = nets[2].segs.size() == Lsegs.size();
-  for (size_t i = 0; Lsame && i < Lsegs.size(); ++i) {
-    Lsame = nets[2].segs[i].x1 == Lsegs[i].x1 && nets[2].segs[i].y1 == Lsegs[i].y1 &&
-            nets[2].segs[i].x2 == Lsegs[i].x2 && nets[2].segs[i].y2 == Lsegs[i].y2;
-  }
-  check(o.candidates == 2 && o.shifted == 1 && o.wireAdded == 2 && rowM5 && Lsame && segsConnected(nets[3].segs) &&
-            totalOverflow(d.grid, u) == ov0 && ov0 > 0 && again.h == u.h && again.v == u.v &&
-            totalWire2D(std::vector<RoutedNet>{nets[3]}) == wireM0 + 2,
-        "lateral shifts (k 1): the boxed-in net stays, the other moves to the free row; connected, +2 wire, "
-        "overflow unchanged, usage = the charges");
-  setup(d, nets);
+  const long long ov0 = checkShiftByOneRow(d);
+  std::vector<RoutedNet> nets = shiftNets(d);
   Usage u2 = usageFromCharges(d.grid, nets);
   ShiftOutcome o2 = shiftLegalPieces(d.grid, u2, nets, 2, 2);
-  bool Lmoved = false;
-  for (const Seg &sg : nets[2].segs) {
-    Lmoved = Lmoved || (sg.y1 == 5 && sg.y2 == 5) || (sg.y1 == 1 && sg.y2 == 1);
-  }
+  const bool Lmoved = usesRow(nets[2], 5) || usesRow(nets[2], 1);
   check(o2.shifted >= 1 && Lmoved && segsConnected(nets[2].segs) && totalOverflow(d.grid, u2) == ov0,
         "lateral shifts (k 2): the first net can now move two rows, still connected, overflow unchanged");
   // no overflow anywhere: A and B removed
-  setup(d, nets);
+  nets = shiftNets(d);
   std::vector<RoutedNet> two = {nets[2], nets[3]};
   Usage u3 = usageFromCharges(d.grid, two);
   ShiftOutcome o3 = shiftLegalPieces(d.grid, u3, two, 2, 2);
@@ -458,12 +459,8 @@ template <class T0, class T1, class T2, class T3> void testEvictChainsPart1(T0 &
     const long long w0 = wire(nets);
     const EvictOutcome eo = evictChains({d.grid, u2, pr, lp, region}, nets, {10, 1, 8});
     const Usage again = usageFromCharges(d.grid, nets);
-    bool rowL2 = false;
-    for (const Seg &sg : nets[2].segs) {
-      rowL2 = rowL2 || (sg.y1 == 2 && sg.y2 == 2);
-    }
     check(eo.before == 10 && eo.after == 0 && eo.kept == 1 && eo.blockersMoved == 1 && totalOverflow(d.grid, u2) == 0 &&
-              again.h == u2.h && again.v == u2.v && rowL2 && covers(nets[0]) && covers(nets[1]) && covers(nets[2]) &&
+              again.h == u2.h && again.v == u2.v && usesRow(nets[2], 2) && covers(nets[0]) && covers(nets[1]) && covers(nets[2]) &&
               wire(nets) == w0 + 4 && eo.wireAdded == 4,
           "eviction chains: A takes row 1, L is evicted to row 2, overflow 10 -> 0, connected, usage = the charges, "
           "+4 wire");
@@ -501,6 +498,41 @@ template <class T0, class T1, class T2> void testEvictChainsPart2(T0 &gr, T1 &se
   }
 }
 
+/// Sets up the eviction fixture's nets: A and B sharing row 0, L filling row 1.
+inline void setUpEviction(Design &d, std::vector<RoutedNet> &nets) {
+  nets.assign(3, RoutedNet());
+  for (int i = 0; i < 3; ++i) {
+    nets[i].net = &d.nets[i];
+  }
+  nets[0].segs = {{0, 0, 0, 5, 0, 0}};
+  nets[1].segs = {{0, 0, 0, 5, 0, 0}};
+  nets[2].segs = {{0, 1, 0, 5, 1, 0}};
+  prepareFor2DRefine(d, nets);
+}
+
+/// Whether one of the net's segments ends at a point.
+inline bool endsAt(const RoutedNet &rn, const Point &p) {
+  return std::any_of(rn.segs.begin(), rn.segs.end(), [&](const Seg &sg) {
+    return (sg.x1 == p.x && sg.y1 == p.y) || (sg.x2 == p.x && sg.y2 == p.y);
+  });
+}
+
+/// Whether the net's wiring is connected and covers all its pins.
+inline bool coversPins(const RoutedNet &rn) {
+  return std::all_of(rn.pts.begin(), rn.pts.end(), [&](const Point &p) { return endsAt(rn, p); }) && segsConnected(rn.segs);
+}
+
+/// The wire the nets' charge records cover.
+inline long long chargedWire(const std::vector<RoutedNet> &ns) {
+  long long w = 0;
+  for (const RoutedNet &rn : ns) {
+    for (const ChargeRecord &c : rn.charges) {
+      w += c.b - c.a;
+    }
+  }
+  return w;
+}
+
 inline void testEvictChains() {
   auto gr = [](int rows) {
     return std::string("grid 6 ") + std::to_string(rows) +
@@ -508,51 +540,9 @@ inline void testEvictChains() {
            "via spacing 0 0\n0 0 10 10\nnum net 3\n"
            "nA 0 2 1\n5 5 1\n55 5 1\nnB 1 2 1\n5 5 1\n55 5 1\nnL 2 2 1\n5 15 1\n55 15 1\n0\n";
   };
-  auto setup = [](Design &d, std::vector<RoutedNet> &nets) {
-    nets.assign(3, RoutedNet());
-    for (int i = 0; i < 3; ++i) {
-      nets[i].net = &d.nets[i];
-    }
-    nets[0].segs = {{0, 0, 0, 5, 0, 0}};
-    nets[1].segs = {{0, 0, 0, 5, 0, 0}};
-    nets[2].segs = {{0, 1, 0, 5, 1, 0}};
-    prepareFor2DRefine(d, nets);
-  };
-  auto covers = [](const RoutedNet &rn) {
-    for (const Point &p : rn.pts) {
-      bool on = false;
-      for (const Seg &sg : rn.segs) {
-        on = on || (sg.x1 == p.x && sg.y1 == p.y) || (sg.x2 == p.x && sg.y2 == p.y);
-      }
-      if (!on) {
-        return false;
-      }
-    }
-    return segsConnected(rn.segs);
-  };
-  auto sameSegs = [](const std::vector<Seg> &a, const std::vector<Seg> &b) {
-    if (a.size() != b.size()) {
-      return false;
-    }
-    for (size_t i = 0; i < a.size(); ++i) {
-      if (a[i].x1 != b[i].x1 || a[i].y1 != b[i].y1 || a[i].l1 != b[i].l1 || a[i].x2 != b[i].x2 || a[i].y2 != b[i].y2 ||
-          a[i].l2 != b[i].l2) {
-        return false;
-      }
-    }
-    return true;
-  };
-  auto wire = [](const std::vector<RoutedNet> &ns) {
-    long long w = 0;
-    for (const RoutedNet &rn : ns) {
-      for (const ChargeRecord &c : rn.charges) {
-        w += c.b - c.a;
-      }
-    }
-    return w;
-  };
-  testEvictChainsPart1(gr, setup, covers, wire);
-  testEvictChainsPart2(gr, setup, sameSegs);
+  auto sameSegs = [](const std::vector<Seg> &a, const std::vector<Seg> &b) { return sameSegLists({a}, {b}); };
+  testEvictChainsPart1(gr, setUpEviction, coversPins, chargedWire);
+  testEvictChainsPart2(gr, setUpEviction, sameSegs);
 }
 
 /// Part 150: the wall-aware heuristic. (1) On 40 present-demand fixtures with a congested wall (gaps at varied
@@ -585,17 +575,21 @@ struct Cmp {
   }
 };
 
-// testSearchHeapMatchesPriorityQueue, part 1: the next statements of the test
-template <class T0, class T1, class T2> void testSearchHeapMatchesPriorityQueuePart1(T0 &next, T1 &mismatches, T2 &expansions) {
-  for (int trial = 0; trial < 300; ++trial) {
-    const int n = 20 + static_cast<int>(next() % 400);
-    std::vector<double> hv(n), distRef(n, std::numeric_limits<double>::infinity());
+/// One graph searched in lockstep by the old queue (the reference) and SearchHeap, sharing one distance array.
+struct HeapLockstep {
+  int n;                                                   ///< the number of nodes (n)
+  std::vector<double> hv, distRef;                         ///< each node's heuristic value (hv), and its distance
+  std::vector<int> pos;                                    ///< each node's position (pos) in the heap
+  std::priority_queue<QE, std::vector<QE>, Cmp> ref;       ///< the old queue, the reference
+  SearchHeap hp;                                           ///< the heap (hp) under test
+
+  /// A lockstep search of a random graph, its sources pushed; sources may repeat.
+  template <class Next>
+  explicit HeapLockstep(Next &next)
+      : n(20 + static_cast<int>(next() % 400)), hv(n), distRef(n, std::numeric_limits<double>::infinity()), pos(n, -1) {
     for (double &v : hv) {
       v = static_cast<double>(next() % 4) * 0.5;
     }
-    std::vector<int> pos(n, -1);
-    std::priority_queue<QE, std::vector<QE>, Cmp> ref;
-    SearchHeap hp;
     hp.start(pos.data());
     const int ns = 1 + static_cast<int>(next() % 4);
     for (int k = 0; k < ns; ++k) {
@@ -604,23 +598,53 @@ template <class T0, class T1, class T2> void testSearchHeapMatchesPriorityQueueP
       ref.push({hv[v], 0.0, v});
       hp.push(hv[v], v, /*source=*/true);
     }
-    long long eRef = 0, eNew = 0;
+  }
+
+  /// Pops the reference's next node that is not stale; index -1 when it is empty.
+  QE popReference() {
+    while (!ref.empty()) {
+      const QE a = ref.top();
+      ref.pop();
+      if (a.dist <= distRef[a.index]) {
+        return a;
+      }
+    }
+    return {0, 0, -1};
+  }
+
+  /// Pops the heap's next node; index -1 when it is empty (Part 158: entries never go stale, so no skipping here).
+  SearchHeap::Item popHeap() {
+    if (hp.empty()) {
+      return {0, -1};
+    }
+    const SearchHeap::Item b = hp.top();
+    hp.pop();
+    return b;
+  }
+
+  /// Relaxes up to four random neighbours of node v in both queues.
+  template <class Next> void relax(Next &next, int v) {
+    const int deg = static_cast<int>(next() % 5);
+    for (int k = 0; k < deg; ++k) {
+      const int u = static_cast<int>(next() % n);
+      const double w = static_cast<double>(next() % 3); // zero-cost edges too: ties and equal f
+      const double nd = distRef[v] + w;
+      if (nd < distRef[u]) {
+        distRef[u] = nd;
+        ref.push({nd + hv[u], nd, u});
+        hp.push(nd + hv[u], u);
+      }
+    }
+  }
+};
+
+// testSearchHeapMatchesPriorityQueue, part 1: 300 lockstep searches, their mismatches and expansions counted
+template <class T0, class T1, class T2> void testSearchHeapMatchesPriorityQueuePart1(T0 &next, T1 &mismatches, T2 &expansions) {
+  for (int trial = 0; trial < 300; ++trial) {
+    HeapLockstep s(next);
     for (;;) {
-      QE a{0, 0, -1};
-      while (!ref.empty()) {
-        a = ref.top();
-        ref.pop();
-        if (a.dist > distRef[a.index]) {
-          a.index = -1;
-          continue;
-        }
-        break;
-      }
-      SearchHeap::Item b{0, -1}; // Part 158: entries never go stale (decrease-key), so no skipping here
-      if (!hp.empty()) {
-        b = hp.top();
-        hp.pop();
-      }
+      const QE a = s.popReference();
+      const SearchHeap::Item b = s.popHeap();
       if (a.index != b.index || (a.index >= 0 && !(a.priority == b.priority))) {
         ++mismatches;
         break;
@@ -628,22 +652,10 @@ template <class T0, class T1, class T2> void testSearchHeapMatchesPriorityQueueP
       if (a.index < 0) {
         break;
       }
-      ++eRef, ++eNew;
-      const int v = a.index;
-      const int deg = static_cast<int>(next() % 5);
-      for (int k = 0; k < deg; ++k) {
-        const int u = static_cast<int>(next() % n);
-        const double w = static_cast<double>(next() % 3); // zero-cost edges too: ties and equal f
-        const double nd = distRef[v] + w;
-        if (nd < distRef[u]) {
-          distRef[u] = nd;
-          ref.push({nd + hv[u], nd, u});
-          hp.push(nd + hv[u], u);
-        }
-      }
+      ++expansions;
+      s.relax(next, a.index);
     }
-    expansions += eNew;
-    if (eRef != eNew || !ref.empty() != !hp.empty()) {
+    if (s.ref.empty() != s.hp.empty()) {
       ++mismatches;
     }
   }
@@ -690,6 +702,42 @@ struct WallTally {
   long long popsPlain = 0, popsCoarse = 0;     ///< the expansions (pops) with the plain and with the coarse heuristic
 };
 
+/// Fixture f's congested wall, 3 columns wide: a gap in even fixtures, none in odd ones.
+inline void raiseCongestedWall(const RoutingGrid &g, Usage &u, Prices &pr, int f) {
+  const int wx = 16 + f % 6, gap = 3 + (f * 7) % 33;
+  for (int y = 0; y < g.ny; ++y) {
+    for (int x = wx; x < wx + 3; ++x) {
+      const size_t e = g.hIndex(x, y, 0);
+      if (f % 2 == 1 || std::abs(y - gap) > 1) { // odd fixtures: a wall with no gap (every route must cross it)
+        u.h[e] = u.capH[e] * (5 + f % 3) / 4;
+        pr.pdHistH[e] = 1 + (x + y + f) % 8;
+      }
+    }
+  }
+}
+
+/// The edges on which the wall-aware bound to a sink breaks consistency, with the distances this search used.
+inline int wallInconsistencies(const RoutingGrid &g, const Prices &pr, const WallBound &wb, const Point &sink) {
+  int bad = 0;
+  // consistency over every edge, with the distances this search used
+  auto h = [&](int x, int y) { // the box is the whole grid here (margin 60), so P / Q start at 0
+    return std::abs(wb.P[x] - wb.P[sink.x]) + std::abs(wb.Q[y] - wb.Q[sink.y]);
+  };
+  for (int y = 0; y < g.ny; ++y) {
+    for (int x = 0; x + 1 < g.nx; ++x) {
+      const double c = wireCostH(pr, g.hIndex(x, y, 0), 2);
+      bad += h(x, y) > c + h(x + 1, y) + 1e-9 || h(x + 1, y) > c + h(x, y) + 1e-9;
+    }
+  }
+  for (int y = 0; y + 1 < g.ny; ++y) {
+    for (int x = 0; x < g.nx; ++x) {
+      const double c = wireCostV(pr, g.vIndex(x, y, 0), 2);
+      bad += h(x, y) > c + h(x, y + 1) + 1e-9 || h(x, y + 1) > c + h(x, y) + 1e-9;
+    }
+  }
+  return bad;
+}
+
 // testWallAwareHeuristic, part 1: consistency over every edge, with the distances this search used
 template <class T0, class T1, class T2> void testWallAwareHeuristicPart1(T0 &g, T1 &lp, T2 &region, WallTally &tally) {
   auto &[same, cases, consistentBad, popsPlain, popsCoarse] = tally;
@@ -701,16 +749,7 @@ template <class T0, class T1, class T2> void testWallAwareHeuristicPart1(T0 &g, 
     configureCostModel(pr, u, cs);
     pr.pdIter = 40;
     pr.pdFactor = pdFactorForIter(pr.pdIter);
-    const int wx = 16 + f % 6, gap = 3 + (f * 7) % 33;
-    for (int y = 0; y < g.ny; ++y) {
-      for (int x = wx; x < wx + 3; ++x) {
-        const size_t e = g.hIndex(x, y, 0);
-        if (f % 2 == 1 || std::abs(y - gap) > 1) { // odd fixtures: a wall with no gap (every route must cross it)
-          u.h[e] = u.capH[e] * (5 + f % 3) / 4;
-          pr.pdHistH[e] = 1 + (x + y + f) % 8;
-        }
-      }
-    }
+    raiseCongestedWall(g, u, pr, f);
     std::vector<PathNode> src = {{3 + f % 5, 5 + (f * 3) % 30, 0}};
     std::vector<Point> snk = {{34 + f % 4, 4 + (f * 11) % 32}};
     WallBound wb;
@@ -719,28 +758,13 @@ template <class T0, class T1, class T2> void testWallAwareHeuristicPart1(T0 &g, 
     wallBuild(wb, g, pr);
     const long long p0 = gSearchPops;
     MSMVResult a = multiSourceDijkstra({g, pr, lp, region}, src, snk, 1, 60);
-    const double ca = a.found ? region.distAt(region.idx(a.path.back().x, a.path.back().y, 0)) : -1;
+    const double ca = foundCost(a, region);
     const long long p1 = gSearchPops;
     WallBound *saved = gWall;
     gWall = &wb;
     MSMVResult b = multiSourceDijkstra({g, pr, lp, region}, src, snk, 1, 60);
-    const double cbst = b.found ? region.distAt(region.idx(b.path.back().x, b.path.back().y, 0)) : -2;
-    // consistency over every edge, with the distances this search used
-    auto h = [&](int x, int y) { // the box is the whole grid here (margin 60), so P / Q start at 0
-      return std::abs(wb.P[x] - wb.P[snk[0].x]) + std::abs(wb.Q[y] - wb.Q[snk[0].y]);
-    };
-    for (int y = 0; y < g.ny; ++y) {
-      for (int x = 0; x + 1 < g.nx; ++x) {
-        const double c = wireCostH(pr, g.hIndex(x, y, 0), 2);
-        consistentBad += h(x, y) > c + h(x + 1, y) + 1e-9 || h(x + 1, y) > c + h(x, y) + 1e-9;
-      }
-    }
-    for (int y = 0; y + 1 < g.ny; ++y) {
-      for (int x = 0; x < g.nx; ++x) {
-        const double c = wireCostV(pr, g.vIndex(x, y, 0), 2);
-        consistentBad += h(x, y) > c + h(x, y + 1) + 1e-9 || h(x, y + 1) > c + h(x, y) + 1e-9;
-      }
-    }
+    const double cbst = foundCost(b, region);
+    consistentBad += wallInconsistencies(g, pr, wb, snk[0]);
     gWall = saved;
     const long long p2 = gSearchPops;
     ++cases;
@@ -750,6 +774,47 @@ template <class T0, class T1, class T2> void testWallAwareHeuristicPart1(T0 &g, 
   }
 }
 
+/// A rip-up lowers its wall boundary first, so the table stays a lower bound.
+inline void checkWallLoweredByRipUp(const RoutingGrid &g) {
+  // (3) a rip-up lowers what an edge costs; coarseLower must have lowered its boundary to at most that
+  Usage u = usageFromCharges(g, std::vector<RoutedNet>{});
+  Prices pr(g);
+  CostSettings cs;
+  cs.model = CostModel::kPresentDemand;
+  configureCostModel(pr, u, cs);
+  for (int y = 0; y < g.ny; ++y) {
+    u.h[g.hIndex(7, y, 0)] = u.capH[g.hIndex(7, y, 0)] * 2; // every edge crossing boundary x 7|8 over capacity
+  }
+  WallBound wb;
+  wb.B = 8;
+  wb.amount = 2;
+  wallBuild(wb, g, pr);
+  const size_t slot = static_cast<size_t>(7) * wb.nby + 3 / wb.B;
+  const double before = wb.minH[slot];
+  std::vector<ChargeRecord> net = {{true, 3, 6, 9, 0, 6}}; // a net of amount 6 crossing 7 -> 8 in row 3
+  wallLower(wb, g, pr, u, net);
+  u.h[g.hIndex(7, 3, 0)] -= 6; // the rip-up
+  const double after = wireCostH(pr, g.hIndex(7, 3, 0), 2);
+  check(wb.minH[slot] <= after + 1e-12 && wb.minH[slot] < before && u.h[g.hIndex(6, 3, 0)] == 0,
+        "wall-aware heuristic: a rip-up's boundary is lowered first, so the table stays a lower bound");
+}
+
+/// The region stage clears the row fixture with the wall bound on.
+inline void checkWallRegionStage() {
+  Design dr = parse("pd39route_selftest_coarseh_row.gr", kThreeOnOneRowGr);
+  std::vector<RoutedNet> nets = rowNets(dr, 1);
+  RegionSettings rs;
+  rs.enabled = true;
+  rs.wallB = 2;
+  RegionReport rr = regionNegotiate(dr, nets, rs, false);
+  const bool conn = allConnected(nets);
+  RegionSettings v;
+  std::string err;
+  check(rr.after == 0 && conn && rr.wallBuilds > 0 && gWall == nullptr && applyRegionVariant("wall=4", v, err) &&
+            v.wallB == 4,
+        "wall-aware heuristic: the region stage clears the row fixture with it (and leaves it off afterwards)");
+}
+
 // testWallAwareHeuristic, part 2: (3) a rip-up lowers what an edge costs; coarseLower must have lowered its boundary to at most that
 template <class T0> void testWallAwareHeuristicPart2(T0 &g, const WallTally &tally) {
   const auto &[same, cases, consistentBad, popsPlain, popsCoarse] = tally;
@@ -757,41 +822,6 @@ template <class T0> void testWallAwareHeuristicPart2(T0 &g, const WallTally &tal
         "wall-aware heuristic: the same cheapest cost on 40 walled fixtures (" + std::to_string(same) +
             "/40), expansions " + std::to_string(popsCoarse) + " vs " + std::to_string(popsPlain));
   check(consistentBad == 0, "wall-aware heuristic: consistent on every edge (" + std::to_string(consistentBad) + " violations)");
-  {
-    // (3) a rip-up lowers what an edge costs; coarseLower must have lowered its boundary to at most that
-    Usage u = usageFromCharges(g, std::vector<RoutedNet>{});
-    Prices pr(g);
-    CostSettings cs;
-    cs.model = CostModel::kPresentDemand;
-    configureCostModel(pr, u, cs);
-    for (int y = 0; y < g.ny; ++y) {
-      u.h[g.hIndex(7, y, 0)] = u.capH[g.hIndex(7, y, 0)] * 2; // every edge crossing boundary x 7|8 over capacity
-    }
-    WallBound wb;
-    wb.B = 8;
-    wb.amount = 2;
-    wallBuild(wb, g, pr);
-    const size_t slot = static_cast<size_t>(7) * wb.nby + 3 / wb.B;
-    const double before = wb.minH[slot];
-    std::vector<ChargeRecord> net = {{true, 3, 6, 9, 0, 6}}; // a net of amount 6 crossing 7 -> 8 in row 3
-    wallLower(wb, g, pr, u, net);
-    u.h[g.hIndex(7, 3, 0)] -= 6; // the rip-up
-    const double after = wireCostH(pr, g.hIndex(7, 3, 0), 2);
-    check(wb.minH[slot] <= after + 1e-12 && wb.minH[slot] < before && u.h[g.hIndex(6, 3, 0)] == 0,
-          "wall-aware heuristic: a rip-up's boundary is lowered first, so the table stays a lower bound");
-  }
-  {
-    Design dr = parse("pd39route_selftest_coarseh_row.gr", kThreeOnOneRowGr);
-    std::vector<RoutedNet> nets = rowNets(dr, 1);
-    RegionSettings rs;
-    rs.enabled = true;
-    rs.wallB = 2;
-    RegionReport rr = regionNegotiate(dr, nets, rs, false);
-    const bool conn = allConnected(nets);
-    RegionSettings v;
-    std::string err;
-    check(rr.after == 0 && conn && rr.wallBuilds > 0 && gWall == nullptr && applyRegionVariant("wall=4", v, err) &&
-              v.wallB == 4,
-          "wall-aware heuristic: the region stage clears the row fixture with it (and leaves it off afterwards)");
-  }
+  checkWallLoweredByRipUp(g);
+  checkWallRegionStage();
 }

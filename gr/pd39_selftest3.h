@@ -44,17 +44,8 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> 
         "shared stack -- not 8, and no layer-pair double-charged");
 }
 
-inline void testSharedViaStackReplacesOvercountedPairwiseChains() {
-  Design d = parse("fr7route_selftest_branch.gr", kThreeWayBranchGr);
-  RealLayerPlan lp(d.grid);
-  RealUsage ru(d.grid);
-  RealViaUsage rvu(d.grid);
-  std::vector<int> viaCap = viaCapacityPerLayerPair(d.grid);
-  check(viaCap.size() == 5, "5 layer-pairs among 6 layers (sanity)");
-  for (int cap : viaCap) {
-    check(cap == 10, "derived via capacity is 10 per layer-pair (sanity)");
-  }
-
+/// Loads every layer but one along each edge of the branch: P prefers layer 0, C1 layer 3 and C2 layer 5.
+inline void loadAllButPreferredLayers(const Design &d, RealUsage &ru) {
   // P: (0,0)-(5,0) horizontal -- overwhelmingly prefers layer 0.
   for (int x = 0; x < 5; ++x) {
     for (int l = 1; l < 6; ++l) {
@@ -75,24 +66,10 @@ inline void testSharedViaStackReplacesOvercountedPairwiseChains() {
       ru.h[d.grid.hIndex(x, 0, l)] += 1000;
     }
   }
+}
 
-  std::vector<Seg> segs = {
-      {0, 0, 0, 5, 0, 0},  // P
-      {5, 0, 0, 5, 5, 0},  // C1
-      {5, 0, 0, 10, 0, 0}, // C2
-  };
-  NetTree t;
-  check(buildNetTree(segs, t), "tree reconstruction succeeded (sanity)");
-  check(t.nodes.size() == 4 && t.edges.size() == 3,
-        "4 nodes, 3 edges meeting at one real branch point (sanity)");
-
-  std::vector<int> edgeLayer;
-  int rootLayer = 0;
-  std::vector<std::pair<int, int>> nodeStackRange;
-  check(layerAssignDP({d.grid, ru, rvu, viaCap, lp, /*width=*/1, t}, {edgeLayer, rootLayer,
-                       nodeStackRange}),
-        "the DP produced a result");
-
+/// Each edge of the branch keeps its own cheapest layer: P 0, C1 3, C2 5.
+inline void checkBranchEdgeLayers(const NetTree &t, const std::vector<int> &edgeLayer) {
   // Identify each edge by its own endpoints, not index order, since
   // buildNetTree's own internal ordering is an implementation detail
   // this test shouldn't depend on.
@@ -114,13 +91,46 @@ inline void testSharedViaStackReplacesOvercountedPairwiseChains() {
         "to match P, since even a shared stack is far cheaper than "
         "abandoning its own cheap layer");
   check(c2Layer == 5, "C2 keeps its own overwhelmingly cheapest layer, 5, for the same reason");
+}
 
-  int branchNode = -1;
+/// The index of the tree node at tile (x, y), -1 without one.
+inline int nodeAt(const NetTree &t, int x, int y) {
   for (size_t i = 0; i < t.nodes.size(); ++i) {
-    if (t.nodes[i].x == 5 && t.nodes[i].y == 0) {
-      branchNode = static_cast<int>(i);
+    if (t.nodes[i].x == x && t.nodes[i].y == y) {
+      return static_cast<int>(i);
     }
   }
+  return -1;
+}
+
+inline void testSharedViaStackReplacesOvercountedPairwiseChains() {
+  Design d = parse("fr7route_selftest_branch.gr", kThreeWayBranchGr);
+  RealLayerPlan lp(d.grid);
+  RealUsage ru(d.grid);
+  RealViaUsage rvu(d.grid);
+  std::vector<int> viaCap = viaCapacityPerLayerPair(d.grid);
+  check(viaCap.size() == 5, "5 layer-pairs among 6 layers (sanity)");
+  for (int cap : viaCap) {
+    check(cap == 10, "derived via capacity is 10 per layer-pair (sanity)");
+  }
+
+  loadAllButPreferredLayers(d, ru);
+  NetTree t;
+  check(buildNetTree({{0, 0, 0, 5, 0, 0}, {5, 0, 0, 5, 5, 0}, {5, 0, 0, 10, 0, 0}}, t), // P, C1, C2
+        "tree reconstruction succeeded (sanity)");
+  check(t.nodes.size() == 4 && t.edges.size() == 3,
+        "4 nodes, 3 edges meeting at one real branch point (sanity)");
+
+  std::vector<int> edgeLayer;
+  int rootLayer = 0;
+  std::vector<std::pair<int, int>> nodeStackRange;
+  check(layerAssignDP({d.grid, ru, rvu, viaCap, lp, /*width=*/1, t}, {edgeLayer, rootLayer,
+                       nodeStackRange}),
+        "the DP produced a result");
+
+  checkBranchEdgeLayers(t, edgeLayer);
+
+  const int branchNode = nodeAt(t, 5, 0);
   check(branchNode >= 0, "found the branch point (5,0) (sanity)");
   if (branchNode < 0) {
     return; // Part 215 (review F5): indexing with -1 below would be undefined; the check above has failed already
@@ -168,6 +178,16 @@ inline void testTreeReconstructionIsAlwaysAValidTree() {
   check(tree.connected, "every node is in one connected component");
 }
 
+/// Whether a segment of the net ends at tile (x, y) on layer l.
+inline bool netTouches(const RoutedNet &rn, int x, int y, int l) {
+  for (const Seg &s : rn.segs) {
+    if ((s.x1 == x && s.y1 == y && s.l1 == l) || (s.x2 == x && s.y2 == y && s.l2 == l)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // Pin access remains correctly enforced through the new DP-based
 // pipeline, and its own via is now charged into RealViaUsage --
 // previously (fr5route) entirely free. Reuses fr5route's own decisive
@@ -193,29 +213,29 @@ inline void testPinAccessViaIsChargedIntoRealViaUsage() {
         "the DP produced a result");
   commitNetTree({d.grid, ru, rvu}, rn.net->minWidth, t, {edgeLayer, nodeStackRange}, rn);
 
-  long long viaUsageBefore = 0;
-  for (long long u : rvu.usage) {
-    viaUsageBefore += u;
-  }
+  const long long viaUsageBefore = std::accumulate(rvu.usage.begin(), rvu.usage.end(), 0LL);
   stitchPinAccessForNetChargingVias(d.grid, rvu, rn);
-  long long viaUsageAfter = 0;
-  for (long long u : rvu.usage) {
-    viaUsageAfter += u;
-  }
+  const long long viaUsageAfter = std::accumulate(rvu.usage.begin(), rvu.usage.end(), 0LL);
   check(viaUsageAfter > viaUsageBefore,
         "the pin-access stitch actually charged new via usage -- "
         "entirely uncharged in fr5route");
 
-  auto touches = [&](int x, int y, int l) {
-    for (const Seg &s : rn.segs) {
-      if ((s.x1 == x && s.y1 == y && s.l1 == l) || (s.x2 == x && s.y2 == y && s.l2 == l)) {
-        return true;
-      }
+  check(netTouches(rn, 0, 0, 0), "pin A's own declared layer is still reached");
+  check(netTouches(rn, 3, 0, 2), "pin B's own declared layer is still reached");
+}
+
+/// fr5route's own assignment, replayed: each segment on its cheapest layer by itself, then the vias stitched.
+inline void assignIndependently(const Design &d, std::vector<RoutedNet> &nets) {
+  RealLayerPlan lp(d.grid);
+  RealUsage ru(d.grid);
+  for (RoutedNet &rn : nets) {
+    dropDegenerateSegs(rn);
+    for (Seg &s : rn.segs) {
+      assignSegmentLayer(d.grid, ru, lp, rn.net->minWidth, s);
     }
-    return false;
-  };
-  check(touches(0, 0, 0), "pin A's own declared layer is still reached");
-  check(touches(3, 0, 2), "pin B's own declared layer is still reached");
+    stitchViasForNet(rn);
+    stitchPinAccessForNet(rn);
+  }
 }
 
 // NV2ROUTE_VIA_AWARE=0 must reproduce fr5route's exact independent-
@@ -231,16 +251,7 @@ inline void testViaAwareOffReproducesFr5routesExactBehavior() {
 
   Design dRef = parse("fr6route_selftest_viaoff_ref.gr", kTwoLayerBidirGr);
   RunReport repRef = route(dRef, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0}});
-  RealLayerPlan lp(dRef.grid);
-  RealUsage ru(dRef.grid);
-  for (RoutedNet &rn : repRef.nets) {
-    dropDegenerateSegs(rn);
-    for (Seg &s : rn.segs) {
-      assignSegmentLayer(dRef.grid, ru, lp, rn.net->minWidth, s);
-    }
-    stitchViasForNet(rn);
-    stitchPinAccessForNet(rn);
-  }
+  assignIndependently(dRef, repRef.nets);
 
   check(repOff.nets.size() == repRef.nets.size(), "same net count (sanity)");
   for (size_t i = 0; i < repOff.nets.size(); ++i) {
@@ -248,10 +259,7 @@ inline void testViaAwareOffReproducesFr5routesExactBehavior() {
           "NV2ROUTE_VIA_AWARE=0 produces the same segment count as fr5route's "
           "own independent-greedy pipeline, replayed manually here");
     for (size_t j = 0; j < repOff.nets[i].segs.size() && j < repRef.nets[i].segs.size(); ++j) {
-      const Seg &a = repOff.nets[i].segs[j];
-      const Seg &b = repRef.nets[i].segs[j];
-      check(a.x1 == b.x1 && a.y1 == b.y1 && a.l1 == b.l1 && a.x2 == b.x2 && a.y2 == b.y2 &&
-                a.l2 == b.l2,
+      check(sameSeg(repOff.nets[i].segs[j], repRef.nets[i].segs[j]),
             "segment " + std::to_string(j) + " of net " + std::to_string(i) +
                 " matches fr5route's own output exactly, field for field");
     }
@@ -264,6 +272,40 @@ inline void testViaAwareOffReproducesFr5routesExactBehavior() {
 // negotiation loop actually fixing something a single pass structurally
 // cannot, and the supervised accept/revert primitives it's built from.
 // ---------------------------------------------------------------------------
+
+/// Whether the real wire and via usage is zero everywhere.
+inline bool noUsage(const RealUsage &ru, const RealViaUsage &rvu) {
+  auto zero = [](const std::vector<int32_t> &v) {
+    return std::all_of(v.begin(), v.end(), [](int32_t u) { return u == 0; });
+  };
+  return zero(ru.h) && zero(ru.v) && zero(rvu.usage);
+}
+
+/// Commits a copy of the net with the layers chosen, its pin access stitched, every charge logged in `charge`.
+inline RoutedNet commitWithPinAccess(const RealCharges &to, const NetTree &t, const TreeLayers &chosen, const RoutedNet &rn,
+                                     NetCharge &charge) {
+  RoutedNet out = rn;
+  commitNetTree(to, rn.net->minWidth, t, chosen, out, &charge);
+  stitchPinAccessForNetChargingVias(to.g, to.rvu, out, &charge);
+  return out;
+}
+
+/// The same segments on the redo, one by one.
+inline void checkSameSegments(const RoutedNet &rnA, const RoutedNet &rnB) {
+  check(rnA.segs.size() == rnB.segs.size(), "same segment count on redo (sanity)");
+  for (size_t j = 0; j < rnA.segs.size() && j < rnB.segs.size(); ++j) {
+    check(sameSeg(rnA.segs[j], rnB.segs[j]), "segment " + std::to_string(j) + " identical on redo");
+  }
+}
+
+/// Undoing the logged charge clears all real usage.
+inline void checkUndoClearsUsage(RealUsage &ru, RealViaUsage &rvu, const NetCharge &chargeA) {
+  undoCharge(ru, rvu, chargeA);
+  check(noUsage(ru, rvu),
+        "undoing the logged charge returns ru/rvu exactly to their pre-commit "
+        "all-zero state -- every increment commitNetTree and "
+        "stitchPinAccessForNetChargingVias made was logged");
+}
 
 // The risk this file's own header discloses up front: more moving parts
 // than any prior generation means more places for a subtle bug to hide,
@@ -294,10 +336,8 @@ inline void testChargeLogRoundTripIsExact() {
                        nodeStackRange}),
         "the DP produced a result (sanity)");
 
-  RoutedNet rnA = rn;
-  NetCharge chargeA;
-  commitNetTree({d.grid, ru, rvu}, rn.net->minWidth, t, {edgeLayer, nodeStackRange}, rnA, &chargeA);
-  stitchPinAccessForNetChargingVias(d.grid, rvu, rnA, &chargeA);
+  NetCharge chargeA, chargeB;
+  const RoutedNet rnA = commitWithPinAccess({d.grid, ru, rvu}, t, {edgeLayer, nodeStackRange}, rn, chargeA);
   check(!chargeA.rvuIdx.empty(),
         "pin-access stitching logged at least one via charge (sanity -- this "
         "fixture is engineered, same as testPinAccessViaIsChargedIntoRealViaUsage, "
@@ -305,43 +345,13 @@ inline void testChargeLogRoundTripIsExact() {
 
   std::vector<int32_t> ruHAfter = ru.h, ruVAfter = ru.v, rvuAfter = rvu.usage;
 
-  undoCharge(ru, rvu, chargeA);
-  bool allZero = true;
-  for (long long v : ru.h) {
-    if (v != 0) {
-      allZero = false;
-    }
-  }
-  for (long long v : ru.v) {
-    if (v != 0) {
-      allZero = false;
-    }
-  }
-  for (long long v : rvu.usage) {
-    if (v != 0) {
-      allZero = false;
-    }
-  }
-  check(allZero,
-        "undoing the logged charge returns ru/rvu exactly to their pre-commit "
-        "all-zero state -- every increment commitNetTree and "
-        "stitchPinAccessForNetChargingVias made was logged");
+  checkUndoClearsUsage(ru, rvu, chargeA);
 
-  RoutedNet rnB = rn;
-  NetCharge chargeB;
-  commitNetTree({d.grid, ru, rvu}, rn.net->minWidth, t, {edgeLayer, nodeStackRange}, rnB, &chargeB);
-  stitchPinAccessForNetChargingVias(d.grid, rvu, rnB, &chargeB);
-
+  const RoutedNet rnB = commitWithPinAccess({d.grid, ru, rvu}, t, {edgeLayer, nodeStackRange}, rn, chargeB);
   check(ru.h == ruHAfter && ru.v == ruVAfter && rvu.usage == rvuAfter,
         "redoing the identical commit with unchanged inputs reproduces "
         "byte-identical ru/rvu usage -- no charge site was missed");
-  check(rnA.segs.size() == rnB.segs.size(), "same segment count on redo (sanity)");
-  for (size_t j = 0; j < rnA.segs.size() && j < rnB.segs.size(); ++j) {
-    const Seg &a = rnA.segs[j], &b = rnB.segs[j];
-    check(a.x1 == b.x1 && a.y1 == b.y1 && a.l1 == b.l1 && a.x2 == b.x2 && a.y2 == b.y2 &&
-              a.l2 == b.l2,
-          "segment " + std::to_string(j) + " identical on redo");
-  }
+  checkSameSegments(rnA, rnB);
 }
 
 // A two-layer, single-via-layer-pair fixture, capacity 1: five structurally
@@ -619,6 +629,43 @@ netDummy 0 2 1
 0
 )";
 
+/// The state of the wire-contention tests: one straight edge assigned again and again under the wire history.
+struct WireContention {
+  const Design &d;          ///< the design (d)
+  RealLayerPlan lp;         ///< the layer plan (lp)
+  RealViaUsage rvu;         ///< the via usage (rvu): unused, no via in this fixture
+  std::vector<int> viaCap;  ///< the via capacity: unused
+  RealUsage ru;             ///< the wire usage (ru)
+  WirePrices wireHist;      ///< the wire history
+  NetTree t;                ///< the net's tree (t)
+  /// The contention state of a design, nothing used yet.
+  explicit WireContention(const Design &design)
+      : d(design), lp(d.grid), rvu(d.grid), viaCap(viaCapacityPerLayerPair(d.grid)), ru(d.grid), wireHist(d.grid) {}
+
+  /// Assigns the edge once: true if the DP chose layer 0 (the cheap, contended layer).
+  bool picksLayer0() {
+    std::vector<int> edgeLayer;
+    int rootLayer = 0;
+    std::vector<std::pair<int, int>> nodeStackRange;
+    check(layerAssignDP({d.grid, ru, rvu, viaCap, lp, /*width=*/1, t, /*viaWeight=*/1.0, /*historyVia=*/nullptr,
+                         &wireHist.histH, &wireHist.histV}, {edgeLayer, rootLayer, nodeStackRange}),
+          "the DP produced a result");
+    return edgeLayer[0] == 0;
+  }
+
+  /// Round 1: every net gives up its layer-0 charge and picks again; the number that flip to layer 1.
+  int flipsInRound1(size_t idx0) {
+    int flips = 0;
+    for (int i = 0; i < 5; ++i) {
+      ru.h[idx0] -= 1; // undo this net's own prior layer-0 charge
+      const bool stays = picksLayer0();
+      ru.h[idx0] += stays;
+      flips += !stays;
+    }
+    return flips;
+  }
+};
+
 // The decisive test for this file's own core new claim: historyWire
 // (history-driven reprocessing across rounds, using the real layerAssignDP
 // and updateWireHistory production functions) fixes real per-layer wire
@@ -628,54 +675,35 @@ netDummy 0 2 1
 // same structure, wire domain instead of via.
 inline void testWireHistoryFixesRealOverflowASinglePassCannotFix() {
   Design d = parse("nv2route_selftest_contention.gr", kWireContentionGr);
-  RealLayerPlan lp(d.grid);
-  RealViaUsage rvu(d.grid);                             // unused: no via in this fixture
-  std::vector<int> viaCap = viaCapacityPerLayerPair(d.grid); // unused
-  RealUsage ru(d.grid);
-  WirePrices wireHist(d.grid);
-
-  std::vector<Seg> segs = {{0, 0, 0, 1, 0, 0}};
-  NetTree t;
-  check(buildNetTree(segs, t), "tree reconstruction succeeded (sanity)");
-  check(t.edges.size() == 1, "a single straight edge, no branch/via (sanity)");
+  WireContention w(d);
+  check(buildNetTree({{0, 0, 0, 1, 0, 0}}, w.t), "tree reconstruction succeeded (sanity)");
+  check(w.t.edges.size() == 1, "a single straight edge, no branch/via (sanity)");
 
   size_t idx0 = d.grid.hIndex(0, 0, 0); // layer 0's tile-edge
   size_t idx1 = d.grid.hIndex(0, 0, 1); // layer 1's tile-edge (never used)
 
-  // true if the DP chose layer 0 (the cheap, contended layer).
-  auto runOne = [&]() -> bool {
-    std::vector<int> edgeLayer;
-    int rootLayer = 0;
-    std::vector<std::pair<int, int>> nodeStackRange;
-    check(layerAssignDP({d.grid, ru, rvu, viaCap, lp, /*width=*/1, t, /*viaWeight=*/1.0, /*historyVia=*/nullptr, &wireHist.histH,
-                         &wireHist.histV}, {edgeLayer, rootLayer,
-                         nodeStackRange}),
-          "the DP produced a result");
-    return edgeLayer[0] == 0;
-  };
-
   // Round 0: every net picks layer 0 regardless of order -- ratio stays
   // under layer 1's fixed 11/3≈3.667 even at usage=4 ((4+1)/3=1.667).
   for (int i = 0; i < 5; ++i) {
-    bool pickedLayer0 = runOne();
+    bool pickedLayer0 = w.picksLayer0();
     check(pickedLayer0, "round 0, net " + std::to_string(i + 1) +
                              " picks layer 0: ratio stays well under layer 1's fixed 11/3 "
                              "for every one of the 5 nets");
     if (pickedLayer0) {
-      ru.h[idx0] += 1;
+      w.ru.h[idx0] += 1;
     }
   }
-  check(ru.h[idx0] == 5, "round 0 settles at usage 5 against capacity 3 (sanity)");
-  check(ru.h[idx1] == 0, "layer 1 never used in round 0 (sanity)");
+  check(w.ru.h[idx0] == 5, "round 0 settles at usage 5 against capacity 3 (sanity)");
+  check(w.ru.h[idx1] == 0, "layer 1 never used in round 0 (sanity)");
 
-  updateWireHistory(d.grid, wireHist, ru, {/*histStep=*/0.0, HistMode::kMultiplicative,
+  updateWireHistory(d.grid, w.wireHist, w.ru, {/*histStep=*/0.0, HistMode::kMultiplicative,
                      /*histFactor=*/3.0, /*streakThreshold=*/1, /*scaleByOverflow=*/true,
                      /*relaxEnabled=*/true, 1.0, 0.0});
-  check(std::abs(wireHist.histH[idx0] - 13.0 / 3.0) < 1e-9,
+  check(std::abs(w.wireHist.histH[idx0] - 13.0 / 3.0) < 1e-9,
         "historyWireH grows to exactly 1*(1+(3-1)*(5/3))=13/3 after round 0's "
         "boundary update (usage/cap ratio 5/3, multiplicative factor 3.0) -- "
         "the real production updateWireHistory function, not a stand-in");
-  check(wireHist.histH[idx1] == 1.0, "layer 1's own historyWireH never grew (sanity)");
+  check(w.wireHist.histH[idx1] == 1.0, "layer 1's own historyWireH never grew (sanity)");
 
   // Round 1: reprocess all 5 (all still touch the now-overflowed edge),
   // historyWireH held at 13/3 for the whole round. Hand-derived: nets 1-3
@@ -683,18 +711,9 @@ inline void testWireHistoryFixesRealOverflowASinglePassCannotFix() {
   // nets 4-5 stay on layer 0 (26/9 < 11/3). This is the decisive claim:
   // round 0 (any order) could never produce this, since round 0's own
   // ratio never came close to 11/3.
-  int flips = 0;
-  for (int i = 0; i < 5; ++i) {
-    ru.h[idx0] -= 1; // undo this net's own prior layer-0 charge
-    bool pickedLayer0 = runOne();
-    if (pickedLayer0) {
-      ru.h[idx0] += 1;
-    } else {
-      ++flips;
-    }
-  }
+  const int flips = w.flipsInRound1(idx0);
   check(flips == 3, "exactly 3 of the 5 nets flip to layer 1 in round 1");
-  check(ru.h[idx0] == 2,
+  check(w.ru.h[idx0] == 2,
         "round 1 reduces layer 0's usage from 5 to 2 -- zero overflow (capacity 3) -- "
         "something no single pass, at any net order, could ever produce");
 }
@@ -788,6 +807,19 @@ net4 4 2 1
 0
 )";
 
+/// The layers of a net's wire legs, in order.
+inline std::vector<int> wireLegLayers(const std::vector<RoutedNet> &nets) {
+  std::vector<int> out;
+  for (const RoutedNet &rn : nets) {
+    for (const Seg &s : rn.segs) {
+      if (s.l1 == s.l2 && (s.x1 != s.x2 || s.y1 != s.y2)) {
+        out.push_back(s.l1);
+      }
+    }
+  }
+  return out;
+}
+
 // NV2ROUTE_WIRE_AWARE=0 must reproduce nv1route's own structural
 // limitation exactly (no memory of wire congestion, so every net keeps
 // picking the same layer forever) -- and, on the same real fixture with
@@ -806,14 +838,10 @@ inline void testWireAwareOffReproducesNv1routesLimitAndIsNotADeadFlag() {
   RunReport repOff = route(dOff, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0}});
   negotiateViaAssignment(dOff.grid, repOff.nets);
   unsetenv("NV2ROUTE_WIRE_AWARE");
-  for (const RoutedNet &rn : repOff.nets) {
-    for (const Seg &s : rn.segs) {
-      if (s.l1 == s.l2 && (s.x1 != s.x2 || s.y1 != s.y2)) {
-        check(s.l1 == 0, "with wire-awareness off, every net's wire leg stays on "
-                          "layer 0 -- the same round-0 decision repeated forever, "
-                          "nv1route's own exact structural limitation");
-      }
-    }
+  for (int layer : wireLegLayers(repOff.nets)) {
+    check(layer == 0, "with wire-awareness off, every net's wire leg stays on "
+                      "layer 0 -- the same round-0 decision repeated forever, "
+                      "nv1route's own exact structural limitation");
   }
 
   Design dOn = parse("nv2route_selftest_wireon.gr", kFiveNetWireContentionGr);
@@ -824,19 +852,35 @@ inline void testWireAwareOffReproducesNv1routesLimitAndIsNotADeadFlag() {
                             /*exponentEscalation=*/0.0};
   negotiateViaAssignment(dOn.grid, repOn.nets, {/*maxRounds=*/1, 20, 1.0, HistKnobs(),
                           fastWireGrowth});
-  bool sawLayer1 = false;
-  for (const RoutedNet &rn : repOn.nets) {
-    for (const Seg &s : rn.segs) {
-      if (s.l1 == s.l2 && (s.x1 != s.x2 || s.y1 != s.y2) && s.l1 == 1) {
-        sawLayer1 = true;
-      }
-    }
-  }
-  check(sawLayer1,
+  const std::vector<int> layersOn = wireLegLayers(repOn.nets);
+  check(std::count(layersOn.begin(), layersOn.end(), 1) > 0,
         "the SAME fixture, wire-awareness on with a fast-growing history, "
         "moves at least one net's real wire leg to layer 1 after just one "
         "negotiation round -- the flag genuinely changes the real "
         "end-to-end outcome, not a dead switch");
+}
+
+/// The .gr text of the giant net and its blocker.
+inline std::string giantNetGr() {
+  std::string gr = "grid 4 2 1\n"
+                    "vertical capacity 10\n"
+                    "horizontal capacity 1\n"
+                    "minimum width 1\n"
+                    "minimum spacing 0\n"
+                    "via spacing 0\n"
+                    "0 0 1 1\n"
+                    "num net 2\n";
+  const int giantPins = 1006; // > kGiantNetPins (1000)
+  gr += "giant 1 " + std::to_string(giantPins) + " 1\n";
+  for (int i = 0; i < giantPins - 1; ++i) {
+    gr += "0 0 1\n";
+  }
+  gr += "3 1 1\n";
+  gr += "blocker 2 2 1\n";
+  gr += "1 0 1\n";
+  gr += "2 0 1\n";
+  gr += "0\n";
+  return gr;
 }
 
 // This file's own decisive claim: a giant net's fixed-corner initial
@@ -860,24 +904,7 @@ inline void testWireAwareOffReproducesNv1routesLimitAndIsNotADeadFlag() {
 // untested alternate corner (vertical along x=0 from y=0 to 1, then
 // horizontal along y=1 from x=0 to 3) shares no edge with blocker at all.
 inline void testGiantNetJoinsFastTierAndEscapesAPermanentlyCongestedCorner() {
-  std::string gr = "grid 4 2 1\n"
-                    "vertical capacity 10\n"
-                    "horizontal capacity 1\n"
-                    "minimum width 1\n"
-                    "minimum spacing 0\n"
-                    "via spacing 0\n"
-                    "0 0 1 1\n"
-                    "num net 2\n";
-  const int giantPins = 1006; // > kGiantNetPins (1000)
-  gr += "giant 1 " + std::to_string(giantPins) + " 1\n";
-  for (int i = 0; i < giantPins - 1; ++i) {
-    gr += "0 0 1\n";
-  }
-  gr += "3 1 1\n";
-  gr += "blocker 2 2 1\n";
-  gr += "1 0 1\n";
-  gr += "2 0 1\n";
-  gr += "0\n";
+  const std::string gr = giantNetGr();
 
   Design d = parse("nv3route_selftest_giant.gr", gr.c_str());
   check(d.nets[0].pins.size() > kGiantNetPins,

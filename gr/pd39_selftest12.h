@@ -38,7 +38,8 @@ inline void testPinReserve() {
         "pin reserve (2024 cost): units to tracks, never below half, zero capacity and no reservation unchanged");
 }
 
-inline void testSkipGiant() {
+/// The .gr text of a 1006-pin net and its 2-pin blocker.
+inline std::string skipGiantGr() {
   std::string gr = "grid 4 2 1\nvertical capacity 10\nhorizontal capacity 1\nminimum width 1\nminimum spacing 0\n"
                    "via spacing 0\n0 0 1 1\nnum net 2\n";
   gr += "giant 1 1006 1\n";
@@ -46,6 +47,25 @@ inline void testSkipGiant() {
     gr += "0 0 1\n";
   }
   gr += "3 1 1\nblocker 2 2 1\n1 0 1\n2 0 1\n0\n";
+  return gr;
+}
+
+/// A net of exactly 1000 pins is not a giant and stays.
+inline void checkThresholdNetStays(const std::string &gr) {
+  Design d2 = parse("pd39route_selftest_skipgiant.gr", gr.c_str());
+  std::set<long long> none;
+  bool small = true;
+  for (Net &n : d2.nets) {
+    if (n.name == "giant") {
+      n.pins.resize(1000); // exactly the threshold: not exempt
+    }
+  }
+  small = dropGiantNets(d2, none) == 0 && d2.nets.size() == 2;
+  check(small, "skip giant nets: a net of exactly 1000 pins is not exempt and stays");
+}
+
+inline void testSkipGiant() {
+  const std::string gr = skipGiantGr();
   Design d = parse("pd39route_selftest_skipgiant.gr", gr.c_str());
   const bool before = d.nets.size() == 2;
   std::set<long long> ids;
@@ -63,16 +83,19 @@ inline void testSkipGiant() {
   std::remove(path.c_str());
   check(rn.size() == 1 && rn[0].net == &d.nets[0] && rn[0].segs.size() == 1,
         "skip giant nets: a route file holding the dropped net reads as the other nets alone");
-  Design d2 = parse("pd39route_selftest_skipgiant.gr", gr.c_str());
-  std::set<long long> none;
-  bool small = true;
-  for (Net &n : d2.nets) {
-    if (n.name == "giant") {
-      n.pins.resize(1000); // exactly the threshold: not exempt
+  checkThresholdNetStays(gr);
+}
+
+/// Gives both planes of layers 1 and 2 capacity 4.
+inline void fillBothPlanes(const RoutingGrid &g) {
+  for (int z = 1; z < 3; ++z) { // both planes of layers 1-2 get capacity 4, as the reader fills them
+    for (int i = 0; i < (g.nx - 1) * g.ny; ++i) {
+      gScore.capH[g.hIndex(i % (g.nx - 1), i / (g.nx - 1), z)] = 4;
+    }
+    for (int i = 0; i < g.nx * (g.ny - 1); ++i) {
+      gScore.capV[g.vIndex(i % g.nx, i / g.nx, z)] = 4;
     }
   }
-  small = dropGiantNets(d2, none) == 0 && d2.nets.size() == 2;
-  check(small, "skip giant nets: a net of exactly 1000 pins is not exempt and stays");
 }
 
 // Part 214: the stage report's score sums each layer's own-direction plane only. Both planes carry the layer's
@@ -91,18 +114,7 @@ inline void testRouterScoreOnePlane() {
   gScore.w = {1, 1, 1};
   gScore.capH.assign(g.hCount(), 0.0);
   gScore.capV.assign(g.vCount(), 0.0);
-  for (int z = 1; z < 3; ++z) { // both planes of layers 1-2 get capacity 4, as the reader fills them
-    for (int y = 0; y < g.ny; ++y) {
-      for (int x = 0; x + 1 < g.nx; ++x) {
-        gScore.capH[g.hIndex(x, y, z)] = 4;
-      }
-    }
-    for (int y = 0; y + 1 < g.ny; ++y) {
-      for (int x = 0; x < g.nx; ++x) {
-        gScore.capV[g.vIndex(x, y, z)] = 4;
-      }
-    }
-  }
+  fillBothPlanes(g);
   gViaDemand.dir = {-1, 0, 1}; // layer 1 horizontal, layer 2 vertical
   RealUsage ru(g);
   std::vector<RoutedNet> nets;
@@ -215,8 +227,9 @@ template <class T0, class T1, class T2, class T3, class T4, class T5> void testT
   }
 }
 
-// testTimingTreeLambdaD: the body of the helper D of testTimingTree.
-template <class T0, class T1, class T2, class T3, class T4, class T5> auto testTimingTreeLambdaD(T0 &e, T1 &parent, T2 &cap, T3 &crit, T4 &st, T5 &lastStep, const std::vector<Step> &s) {
+/// The capacitance below each step (its own c counted at the step), and the pins' at and below each node.
+inline std::pair<std::vector<double>, std::vector<double>> capacitanceBelow(const std::vector<int> &parent, const std::vector<double> &cap,
+                                                                            const std::vector<Step> &s) {
   // capacitance below each step: its own c / 2 counted at the step, the steps under it and the pins at and below
   std::vector<double> below(s.size(), 0.0), pinBelow(4, 0.0);
   for (int v = 3; v >= 1; --v) {
@@ -231,6 +244,12 @@ template <class T0, class T1, class T2, class T3, class T4, class T5> auto testT
       below[static_cast<size_t>(s[i].up)] += below[i];
     }
   }
+  return {below, pinBelow};
+}
+
+// testTimingTreeLambdaD: the body of the helper D of testTimingTree.
+template <class T0, class T1, class T2, class T3, class T4, class T5> auto testTimingTreeLambdaD(T0 &e, T1 &parent, T2 &cap, T3 &crit, T4 &st, T5 &lastStep, const std::vector<Step> &s) {
+  const auto [below, pinBelow] = capacitanceBelow(parent, cap, s);
   double total = 0;
   for (size_t i = 0; i < s.size(); ++i) {
     total += s[i].c;
@@ -242,11 +261,10 @@ template <class T0, class T1, class T2, class T3, class T4, class T5> auto testT
   for (int sink : {2, 3}) {
     double delay = e.rdrv * total;
     for (int i = lastStep[static_cast<size_t>(sink)]; i >= 0; i = st[static_cast<size_t>(i)].up) {
-      // pins at and below the step's node, if the step is the last one into it; else the pins below its node
+      // the steps under it (half its own), and the pins at and below its node
       const Step &f = s[static_cast<size_t>(i)];
-      const bool last = lastStep[static_cast<size_t>(f.node)] == i;
       double cb = below[static_cast<size_t>(i)] - f.c / 2.0;
-      cb += last ? pinBelow[static_cast<size_t>(f.node)] : pinBelow[static_cast<size_t>(f.node)];
+      cb += pinBelow[static_cast<size_t>(f.node)];
       delay += f.r * cb;
     }
     d += crit[static_cast<size_t>(sink)] * delay;
@@ -254,26 +272,30 @@ template <class T0, class T1, class T2, class T3, class T4, class T5> auto testT
   return d;
 }
 
+/// Node v's A and B by brute force: the mean change of D when a step into v gains one unit of c, or of r.
+template <class Fn> std::pair<double, double> bruteForceAB(const std::vector<Step> &st, int v, double d0, const Fn &D) {
+  double sa = 0, sb = 0;
+  int n = 0;
+  for (size_t i = 0; i < st.size(); ++i) {
+    if (st[i].node == v) {
+      std::vector<Step> s2 = st;
+      s2[i].c += 1.0;
+      sa += D(s2) - d0;
+      s2 = st;
+      s2[i].r += 1.0;
+      sb += D(s2) - d0;
+      ++n;
+    }
+  }
+  return {sa / n, sb / n};
+}
+
 // testTimingTree, part 8: the per-net row is the special case of one sink at the driver's end: A = R_drv, B = its C_down
 template <class T0, class T1, class T2, class T3> void testTimingTreePart8(T0 &T, T1 &e, T2 &A, T2 &B, const std::vector<Step> &st, T3 &D) {
   const double d0 = D(st);
   bool abOk = true;
   for (int v = 1; v <= 3; ++v) {
-    double sa = 0, sb = 0;
-    int n = 0;
-    for (size_t i = 0; i < st.size(); ++i) {
-      if (st[i].node == v) {
-        std::vector<Step> s2 = st;
-        s2[i].c += 1.0;
-        sa += D(s2) - d0;
-        s2 = st;
-        s2[i].r += 1.0;
-        sb += D(s2) - d0;
-        ++n;
-      }
-    }
-    sa /= n;
-    sb /= n;
+    const auto [sa, sb] = bruteForceAB(st, v, d0, D);
     abOk = abOk && std::fabs(sa - A[static_cast<size_t>(v)]) < 1e-9 * std::max(1.0, sa) &&
            std::fabs(sb - B[static_cast<size_t>(v)]) < 1e-9 * std::max(1.0, sb);
   }
@@ -406,36 +428,42 @@ template <class T0, class T1, class T2> void testTimingTreePart17(KeptTimingTree
   kept.restore();
 }
 
-inline void testTimingTree() {
+/// Adds the unit edge between two nodes of a tree.
+inline void addUnitEdge(NetTree &t, int a, int b) {
+  NetTree::Edge ed{};
+  ed.a = a;
+  ed.b = b;
+  ed.horizontal = t.nodes[static_cast<size_t>(a)].y == t.nodes[static_cast<size_t>(b)].y;
+  ed.cross = ed.horizontal ? t.nodes[static_cast<size_t>(a)].y : t.nodes[static_cast<size_t>(a)].x;
+  ed.lo = ed.horizontal ? std::min(t.nodes[static_cast<size_t>(a)].x, t.nodes[static_cast<size_t>(b)].x)
+                        : std::min(t.nodes[static_cast<size_t>(a)].y, t.nodes[static_cast<size_t>(b)].y);
+  ed.hi = ed.lo + 1;
+  t.edges.push_back(ed);
+}
+
+/// Whether the timing tree file was read right: two nets with their sinks and constants.
+inline bool treeReadRight(const TimingTree &tt) {
+  return tt.of == std::vector<int32_t>({1, -1, 0, -1}) &&
+         tt.entries.size() == 2 && tt.sinks.size() == 3 && tt.um == 2.1 && tt.kp == 0.5 &&
+         tt.entries[0].knet == 10 && tt.entries[0].rdrv == 3 && tt.entries[0].s1 - tt.entries[0].s0 == 2 &&
+         tt.sinks[1].pin == 2 && tt.sinks[1].crit == 0.25;
+}
+
+/// Reads the timing tree file, and checks that broken ones are refused.
+inline void readTreeFile(TimingTree &tt) {
   const std::string path = "pd39route_selftest_tree.txt";
-  auto write = [&](const char *text) {
-    std::ofstream f(path);
-    f << text;
-  };
-  TimingTree tt;
+  const auto write = writerTo(path);
   std::string err;
   testTimingTreePart1(write);
-  bool ok = loadTimingTree(path, 4, tt, err) && tt.of == std::vector<int32_t>({1, -1, 0, -1}) &&
-            tt.entries.size() == 2 && tt.sinks.size() == 3 && tt.um == 2.1 && tt.kp == 0.5 &&
-            tt.entries[0].knet == 10 && tt.entries[0].rdrv == 3 && tt.entries[0].s1 - tt.entries[0].s0 == 2 &&
-            tt.sinks[1].pin == 2 && tt.sinks[1].crit == 0.25;
+  bool ok = loadTimingTree(path, 4, tt, err) && treeReadRight(tt);
   testTimingTreePart2(err, ok);
   bool bad = true;
   const std::vector<size_t> pinCount = {3, 2, 3, 2};
   testTimingTreePart3(path, write, err, bad, pinCount);
-  TimingTree &T = tt;
-  testTimingTreePart4(T);
-  TimingTree::Entry e;
-  testTimingTreePart5(e);
-  const std::vector<int> order = {0, 1, 2, 3}, parent = {-1, 0, 1, 1}, len = {0, 2, 1, 3};
-  const std::vector<double> cap = {0, 0.5, 2, 1}, crit = {0, 0, 0.75, 0.25};
-  std::vector<double> A, B;
-  T.nodeAB(e, {order, parent, len, cap, crit}, A, B);
-  std::vector<Step> st;
-  std::vector<int> lastStep(4, -1); // the last step into each node
-  testTimingTreePart7(T, order, parent, len, st, lastStep);
-  auto D = [&](const std::vector<Step> &s) { return testTimingTreeLambdaD(e, parent, cap, crit, st, lastStep, s); };
-  testTimingTreePart8(T, e, A, B, st, D);
+}
+
+/// The tree's rows as the layer assignment sees them: a net with a timing entry gets its steps' rows, others fall back.
+inline void checkTreeRowsInAssignment(const TimingTree::Entry &e, std::vector<double> &A, std::vector<double> &B) {
   KeptTimingTree kept;
   kept.swapEntries();
   testTimingTreePart10();
@@ -443,17 +471,7 @@ inline void testTimingTree() {
   testTimingTreePart11(ge);
   NetTree t;
   testTimingTreePart12(t);
-  auto edge = [&](int a, int b) {
-    NetTree::Edge ed{};
-    ed.a = a;
-    ed.b = b;
-    ed.horizontal = t.nodes[static_cast<size_t>(a)].y == t.nodes[static_cast<size_t>(b)].y;
-    ed.cross = ed.horizontal ? t.nodes[static_cast<size_t>(a)].y : t.nodes[static_cast<size_t>(a)].x;
-    ed.lo = ed.horizontal ? std::min(t.nodes[static_cast<size_t>(a)].x, t.nodes[static_cast<size_t>(b)].x)
-                          : std::min(t.nodes[static_cast<size_t>(a)].y, t.nodes[static_cast<size_t>(b)].y);
-    ed.hi = ed.lo + 1;
-    t.edges.push_back(ed);
-  };
+  auto edge = [&](int a, int b) { addUnitEdge(t, a, b); };
   testTimingTreePart13(t, edge);
   Net n;
   testTimingTreePart14(n);
@@ -466,30 +484,26 @@ inline void testTimingTree() {
   testTimingTreePart17(kept, t, n, keepBias, fb0);
 }
 
-// Part 215: PD39ROUTE_TIMING_ROWS -- the file's rows reach the nets listed, the rest keep their class rows.
-inline void testTimingRowsFile() {
-  const std::string path = "pd39route_selftest_rows.txt";
-  auto write = [&](const char *text) {
-    std::ofstream f(path);
-    f << text;
-  };
-  std::vector<int32_t> rowOf;
-  std::vector<double> vals;
-  std::string err;
-  write("# elmore\n2 1 0.5 0\n0 0 0 3\n");
-  bool ok = loadTimingRows(path, 4, 3, rowOf, vals, err) && rowOf == std::vector<int32_t>({1, -1, 0, -1}) &&
-            vals == std::vector<double>({1, 0.5, 0, 0, 0, 3});
-  bool bad = true;
-  for (const char *text : {"4 1 1 1\n", "1 1 1\n", "1 1 1 1 1\n", "1 1 x 1\n", "1 1 -1 1\n", "1 1 2e6 1\n",
-                           "1 1 nan 1\n", "1 1 1 1\n1 2 2 2\n"}) {
-    write(text);
-    bad = bad && !loadTimingRows(path, 4, 3, rowOf, vals, err);
-  }
-  std::remove(path.c_str());
-  check(ok, "timing rows file: listed nets get their row, the rest none");
-  check(bad, "timing rows file: index out of range, too few / many values, a non-number, a negative, above 1e6, NaN, "
-             "a net listed twice refused");
-  check(!loadTimingRows("pd39route_selftest_no_such_file.txt", 4, 3, rowOf, vals, err), "timing rows file: a missing file refused");
+inline void testTimingTree() {
+  TimingTree T;
+  readTreeFile(T);
+  testTimingTreePart4(T);
+  TimingTree::Entry e;
+  testTimingTreePart5(e);
+  const std::vector<int> order = {0, 1, 2, 3}, parent = {-1, 0, 1, 1}, len = {0, 2, 1, 3};
+  const std::vector<double> cap = {0, 0.5, 2, 1}, crit = {0, 0, 0.75, 0.25};
+  std::vector<double> A, B;
+  T.nodeAB(e, {order, parent, len, cap, crit}, A, B);
+  std::vector<Step> st;
+  std::vector<int> lastStep(4, -1); // the last step into each node
+  testTimingTreePart7(T, order, parent, len, st, lastStep);
+  auto D = [&](const std::vector<Step> &s) { return testTimingTreeLambdaD(e, parent, cap, crit, st, lastStep, s); };
+  testTimingTreePart8(T, e, A, B, st, D);
+  checkTreeRowsInAssignment(e, A, B);
+}
+
+/// A listed net gets its own row and the row's maximum, an unlisted one its class row.
+inline void checkTimingRowScopes() {
   TimingLayerModel keep = gTiming;
   gTiming = TimingLayerModel{};
   gTiming.on = true;
@@ -514,6 +528,30 @@ inline void testTimingRowsFile() {
   }
   check(tLayerBias == nullptr, "timing rows: the scope restores the previous row");
   gTiming = keep;
+}
+
+// Part 215: PD39ROUTE_TIMING_ROWS -- the file's rows reach the nets listed, the rest keep their class rows.
+inline void testTimingRowsFile() {
+  const std::string path = "pd39route_selftest_rows.txt";
+  const auto write = writerTo(path);
+  std::vector<int32_t> rowOf;
+  std::vector<double> vals;
+  std::string err;
+  write("# elmore\n2 1 0.5 0\n0 0 0 3\n");
+  bool ok = loadTimingRows(path, 4, 3, rowOf, vals, err) && rowOf == std::vector<int32_t>({1, -1, 0, -1}) &&
+            vals == std::vector<double>({1, 0.5, 0, 0, 0, 3});
+  bool bad = true;
+  for (const char *text : {"4 1 1 1\n", "1 1 1\n", "1 1 1 1 1\n", "1 1 x 1\n", "1 1 -1 1\n", "1 1 2e6 1\n",
+                           "1 1 nan 1\n", "1 1 1 1\n1 2 2 2\n"}) {
+    write(text);
+    bad = bad && !loadTimingRows(path, 4, 3, rowOf, vals, err);
+  }
+  std::remove(path.c_str());
+  check(ok, "timing rows file: listed nets get their row, the rest none");
+  check(bad, "timing rows file: index out of range, too few / many values, a non-number, a negative, above 1e6, NaN, "
+             "a net listed twice refused");
+  check(!loadTimingRows("pd39route_selftest_no_such_file.txt", 4, 3, rowOf, vals, err), "timing rows file: a missing file refused");
+  checkTimingRowScopes();
 }
 
 // Part 279: PD39ROUTE_LA_FIRST -- listed nets first in the file's order, the rest as they were.
@@ -543,6 +581,67 @@ inline void testLaFirst() {
   check(!loadLaFirst("pd39route_selftest_no_such_file.txt", 5, rank, listed, err), "nets-first file: a missing file refused");
 }
 
+/// A rectilinear walk of random legs, some repeated, a few layer changes and jumps among them.
+template <class Rnd> std::vector<Seg> randomWalk(Rnd &rnd, int span, int legsN) {
+  std::vector<Seg> segs;
+  int x = rnd(span), y = rnd(span);
+  for (int k = 0; k < legsN; ++k) {
+    const int kind = rnd(20);
+    if (kind == 0) { // a via (dropped as a leg)
+      segs.push_back({x, y, 0, x, y, 1});
+      continue;
+    }
+    if (kind == 1) { // a jump: a new start, maybe disconnected
+      x = rnd(span), y = rnd(span);
+      continue;
+    }
+    if (kind == 2 && !segs.empty()) { // repeat an earlier leg (a cycle)
+      segs.push_back(segs[static_cast<size_t>(rnd(static_cast<int>(segs.size())))]);
+      continue;
+    }
+    int nx = x, ny = y;
+    if (rnd(2)) {
+      nx = rnd(span);
+    } else {
+      ny = rnd(span);
+    }
+    segs.push_back({x, y, 0, nx, ny, 0});
+    x = nx, y = ny;
+  }
+  return segs;
+}
+
+/// A random tile on a segment, its ends included.
+template <class Rnd> Point randomTileOn(Rnd &rnd, const Seg &sg) {
+  if (sg.y1 == sg.y2) {
+    return {std::min(sg.x1, sg.x2) + rnd(std::abs(sg.x2 - sg.x1) + 1), sg.y1};
+  }
+  return {sg.x1, std::min(sg.y1, sg.y2) + rnd(std::abs(sg.y2 - sg.y1) + 1)};
+}
+
+/// Up to 11 random pins, about half of them on the wire.
+template <class Rnd> std::vector<Point> randomPins(Rnd &rnd, const std::vector<Seg> &segs, int span) {
+  std::vector<Point> pins;
+  for (int k = rnd(12); k-- > 0;) {
+    if (!segs.empty() && rnd(2)) { // on a segment's end or interior
+      pins.push_back(randomTileOn(rnd, segs[static_cast<size_t>(rnd(static_cast<int>(segs.size())))]));
+    } else {
+      pins.push_back({rnd(span), rnd(span)});
+    }
+  }
+  return pins;
+}
+
+/// Whether two trees are the same: nodes in order, edges and adjacency.
+inline bool sameTree(const NetTree &a, const NetTree &b) {
+  auto sameNode = [](const Point &p, const Point &q) { return p.x == q.x && p.y == q.y; };
+  auto sameEdge = [](const NetTree::Edge &e, const NetTree::Edge &f) {
+    return e.a == f.a && e.b == f.b && e.horizontal == f.horizontal && e.cross == f.cross && e.lo == f.lo && e.hi == f.hi;
+  };
+  return a.adj == b.adj && std::equal(a.nodes.begin(), a.nodes.end(), b.nodes.begin(), b.nodes.end(), sameNode) &&
+         std::equal(a.edges.begin(), a.edges.end(), b.edges.begin(), b.edges.end(), sameEdge);
+}
+
 // pd39route (Part 133): buildNetTree equals buildNetTreeReference -- nodes
 // (order included), edges, adjacency and the return value -- on 3000 random
 // nets: rectilinear walks with repeated and overlapping legs (cycles), a few
@@ -553,59 +652,14 @@ template <class T0, class T1, class T2, class T3, class T4> void testBuildNetTre
   for (int trial = 0; trial < 3000; ++trial) {
     const int span = 8 + rnd(60);
     const int legsN = trial % 100 == 0 ? 500 + rnd(1000) : 1 + rnd(40);
-    std::vector<Seg> segs;
-    int x = rnd(span), y = rnd(span);
-    for (int k = 0; k < legsN; ++k) {
-      const int kind = rnd(20);
-      if (kind == 0) { // a via (dropped as a leg)
-        segs.push_back({x, y, 0, x, y, 1});
-        continue;
-      }
-      if (kind == 1) { // a jump: a new start, maybe disconnected
-        x = rnd(span), y = rnd(span);
-        continue;
-      }
-      if (kind == 2 && !segs.empty()) { // repeat an earlier leg (a cycle)
-        segs.push_back(segs[static_cast<size_t>(rnd(static_cast<int>(segs.size())))]);
-        continue;
-      }
-      int nx = x, ny = y;
-      if (rnd(2)) {
-        nx = rnd(span);
-      } else {
-        ny = rnd(span);
-      }
-      segs.push_back({x, y, 0, nx, ny, 0});
-      x = nx, y = ny;
-    }
-    std::vector<Point> pins;
-    for (int k = rnd(12); k-- > 0;) {
-      if (!segs.empty() && rnd(2)) { // on a segment's end or interior
-        const Seg &sg = segs[static_cast<size_t>(rnd(static_cast<int>(segs.size())))];
-        if (sg.y1 == sg.y2) {
-          pins.push_back({std::min(sg.x1, sg.x2) + rnd(std::abs(sg.x2 - sg.x1) + 1), sg.y1});
-        } else {
-          pins.push_back({sg.x1, std::min(sg.y1, sg.y2) + rnd(std::abs(sg.y2 - sg.y1) + 1)});
-        }
-      } else {
-        pins.push_back({rnd(span), rnd(span)});
-      }
-    }
+    const std::vector<Seg> segs = randomWalk(rnd, span, legsN);
+    const std::vector<Point> pins = randomPins(rnd, segs, span);
     for (int mode = 0; mode < 4; ++mode) {
       const bool drop = mode & 1;
       const std::vector<Point> *pp = (mode & 2) ? &pins : nullptr;
       NetTree a, b;
       bool ra = buildNetTree(segs, a, drop, pp), rb = buildNetTreeReference(segs, b, drop, pp);
-      bool eq = ra == rb && a.nodes.size() == b.nodes.size() && a.edges.size() == b.edges.size() &&
-                a.adj == b.adj;
-      for (size_t i = 0; eq && i < a.nodes.size(); ++i) {
-        eq = a.nodes[i].x == b.nodes[i].x && a.nodes[i].y == b.nodes[i].y;
-      }
-      for (size_t i = 0; eq && i < a.edges.size(); ++i) {
-        const NetTree::Edge &e = a.edges[i], &f = b.edges[i];
-        eq = e.a == f.a && e.b == f.b && e.horizontal == f.horizontal && e.cross == f.cross && e.lo == f.lo &&
-             e.hi == f.hi;
-      }
+      const bool eq = ra == rb && sameTree(a, b);
       same = same && eq;
       sawCycleFail = sawCycleFail || (!drop && !rb);
       if (pp) {
@@ -637,6 +691,22 @@ inline void testBuildNetTreeMatchesReference() {
   testBuildNetTreeMatchesReferencePart2(same, sawCycleFail, sawPinNode, trials);
 }
 
+/// The 300-box fixture run under priorities: every position once, after every earlier overlapping one.
+inline void checkPrioritisedDagOrder() {
+  const std::vector<NetBox> b = randomBoxes(77);
+  CellsOfFn cellsOf = [&](size_t k, std::vector<uint32_t> &out) {
+    for (int cy = b[k].y0 / 4; cy <= b[k].y1 / 4; ++cy) {
+      for (int cx = b[k].x0 / 4; cx <= b[k].x1 / 4; ++cx) {
+        out.push_back(static_cast<uint32_t>(cy * 16 + cx));
+      }
+    }
+  };
+  std::function<double(size_t)> weight = [&](size_t k) { return 1.0 + (k * 7919) % 13; };
+  TicketLog log(b.size());
+  runCommutingDagFn(b.size(), 256, cellsOf, 4, [&](size_t k) { log.run(k); }, &weight);
+  check(log.allRan() && log.inOrder(b), "critical path first: every position runs once, after every earlier overlapping one");
+}
+
 // pd39route (Part 132): critical-path-first scheduling. A hand-checked
 // graph -- 0 -> 1 -> 3, 0 -> 2, weights 1, 5, 1, 2 -- has bottom levels
 // 8, 7, 1, 2; the replay on 1 thread runs every task (finish = total work);
@@ -656,45 +726,7 @@ inline void testCriticalPathFirstDag() {
   std::vector<float> t = {1, 5, 1, 2};
   check(simulateDagSchedule(p, t, 1, o) == 9.0f, "schedule replay, 1 thread: finishes at the total work (9)");
   check(simulateDagSchedule(p, t, 2, o) == 8.0f, "schedule replay, 2 threads: finishes at the critical path (8)");
-  unsigned st = 77;
-  auto rnd = [&](int n) {
-    st = st * 1103515245u + 12345u;
-    return static_cast<int>((st >> 8) % static_cast<unsigned>(n));
-  };
-  std::vector<NetBox> b;
-  for (int i = 0; i < 300; ++i) {
-    int x = rnd(60), y = rnd(60);
-    b.push_back({x, y, std::min(63, x + rnd(10)), std::min(63, y + rnd(10))});
-  }
-  CellsOfFn cellsOf = [&](size_t k, std::vector<uint32_t> &out) {
-    for (int cy = b[k].y0 / 4; cy <= b[k].y1 / 4; ++cy) {
-      for (int cx = b[k].x0 / 4; cx <= b[k].x1 / 4; ++cx) {
-        out.push_back(static_cast<uint32_t>(cy * 16 + cx));
-      }
-    }
-  };
-  std::function<double(size_t)> weight = [&](size_t k) { return 1.0 + (k * 7919) % 13; };
-  std::atomic<int> ticket{0};
-  std::vector<int> start(b.size(), -1), finish(b.size(), -1);
-  runCommutingDagFn(b.size(), 256, cellsOf, 4, [&](size_t k) {
-    start[k] = ticket.fetch_add(1);
-    volatile double sink = 0;
-    for (int r = 0; r < 2000; ++r) {
-      sink = sink + r;
-    }
-    finish[k] = ticket.fetch_add(1);
-  }, &weight);
-  bool all = true, ordered = true;
-  for (size_t i = 0; i < b.size(); ++i) {
-    all = all && start[i] >= 0 && finish[i] > start[i];
-    for (size_t j = i + 1; j < b.size(); ++j) {
-      bool overlap = b[i].x0 <= b[j].x1 && b[j].x0 <= b[i].x1 && b[i].y0 <= b[j].y1 && b[j].y0 <= b[i].y1;
-      if (overlap) {
-        ordered = ordered && finish[i] < start[j];
-      }
-    }
-  }
-  check(all && ordered, "critical path first: every position runs once, after every earlier overlapping one");
+  checkPrioritisedDagOrder();
 }
 
 // pd37route: threaded layer assignment equals the sequential one byte for

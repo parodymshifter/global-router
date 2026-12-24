@@ -12,43 +12,49 @@ inline Design parse(const std::string &path, const char *text) {
   return readGr(path);
 }
 
-inline bool segsConnected(const std::vector<Seg> &segs) {
-  std::vector<long long> nodes;
-  std::vector<std::pair<long long, long long>> links;
-  auto key = [&](int x, int y, int l) {
-    return (static_cast<long long>(l) * 100000 + y) * 100000 + x;
-  };
-  for (const Seg &s : segs) {
-    bool sameLayer = s.l1 == s.l2;
-    if (sameLayer && s.x1 == s.x2) {
-      for (int y = std::min(s.y1, s.y2); y <= std::max(s.y1, s.y2); ++y) {
-        nodes.push_back(key(s.x1, y, s.l1));
+/// The tiles a set of segments covers, as sorted keys, and the links between neighbouring ones.
+struct TileLinks {
+  std::vector<long long> nodes;                       ///< the tiles' keys (nodes)
+  std::vector<std::pair<long long, long long>> links; ///< the pairs of keys linked
+
+  /// The key of tile (x, y) on layer l.
+  static long long key(int x, int y, int l) { return (static_cast<long long>(l) * 100000 + y) * 100000 + x; }
+
+  /// Adds a run of n + 1 tiles from a key, a step apart, and the links along it.
+  void addRun(long long from, long long step, int n) {
+    for (int i = 0; i <= n; ++i) {
+      nodes.push_back(from + i * step);
+      if (i < n) {
+        links.emplace_back(from + i * step, from + (i + 1) * step);
       }
-      for (int y = std::min(s.y1, s.y2); y < std::max(s.y1, s.y2); ++y) {
-        links.emplace_back(key(s.x1, y, s.l1), key(s.x1, y + 1, s.l1));
-      }
-    } else if (sameLayer && s.y1 == s.y2) {
-      for (int x = std::min(s.x1, s.x2); x <= std::max(s.x1, s.x2); ++x) {
-        nodes.push_back(key(x, s.y1, s.l1));
-      }
-      for (int x = std::min(s.x1, s.x2); x < std::max(s.x1, s.x2); ++x) {
-        links.emplace_back(key(x, s.y1, s.l1), key(x + 1, s.y1, s.l1));
-      }
-    } else {
-      nodes.push_back(key(s.x1, s.y1, s.l1));
-      nodes.push_back(key(s.x1, s.y1, s.l2));
-      links.emplace_back(key(s.x1, s.y1, s.l1), key(s.x1, s.y1, s.l2));
     }
   }
+
+  /// Adds a segment: a wire along x or y, or else a via's two ends.
+  void add(const Seg &s) {
+    if (s.l1 == s.l2 && s.x1 == s.x2) {
+      addRun(key(s.x1, std::min(s.y1, s.y2), s.l1), key(0, 1, 0), std::abs(s.y2 - s.y1));
+    } else if (s.l1 == s.l2 && s.y1 == s.y2) {
+      addRun(key(std::min(s.x1, s.x2), s.y1, s.l1), 1, std::abs(s.x2 - s.x1));
+    } else {
+      addRun(key(s.x1, s.y1, s.l1), key(0, 0, s.l2) - key(0, 0, s.l1), 1);
+    }
+  }
+};
+
+inline bool segsConnected(const std::vector<Seg> &segs) {
+  TileLinks tiles;
+  for (const Seg &s : segs) {
+    tiles.add(s);
+  }
+  std::vector<long long> &nodes = tiles.nodes;
   std::sort(nodes.begin(), nodes.end());
   nodes.erase(std::unique(nodes.begin(), nodes.end()), nodes.end());
   if (nodes.empty()) {
     return true;
   }
   std::vector<int> parent(nodes.size());
-  for (size_t i = 0; i < nodes.size(); ++i) {
-    parent[i] = static_cast<int>(i);
-  }
+  std::iota(parent.begin(), parent.end(), 0);
   std::function<int(int)> find = [&](int a) {
     while (parent[a] != a) {
       parent[a] = parent[parent[a]];
@@ -59,17 +65,12 @@ inline bool segsConnected(const std::vector<Seg> &segs) {
   auto idx = [&](long long k) {
     return static_cast<int>(std::lower_bound(nodes.begin(), nodes.end(), k) - nodes.begin());
   };
-  for (auto &lk : links) {
+  for (auto &lk : tiles.links) {
     int a = find(idx(lk.first)), b = find(idx(lk.second));
     if (a != b) {
       parent[a] = b;
     }
   }
-  int root = find(0);
-  for (size_t i = 0; i < nodes.size(); ++i) {
-    if (find(static_cast<int>(i)) != root) {
-      return false;
-    }
-  }
-  return true;
+  const int root = find(0);
+  return std::all_of(parent.begin(), parent.end(), [&](int p) { return find(p) == root; });
 }

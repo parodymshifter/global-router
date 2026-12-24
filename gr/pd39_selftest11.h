@@ -19,11 +19,8 @@ inline void testCommutingBatches() {
         "commuting batches, coarse cells: never fewer batches, conservative");
 }
 
-// pd37route: the commuting DAG's order: the dependency graph runs every position after each earlier
-// position whose box overlaps it (4 threads; each start and finish takes a
-// ticket from one counter), on 300 random boxes; and runs every position.
-inline void testCommutingDagOrder() {
-  unsigned st = 99;
+/// 300 random boxes on a 64 x 64 grid, each up to 10 tiles wide and high.
+inline std::vector<NetBox> randomBoxes(unsigned st) {
   auto rnd = [&](int n) {
     st = st * 1103515245u + 12345u;
     return static_cast<int>((st >> 8) % static_cast<unsigned>(n));
@@ -33,28 +30,58 @@ inline void testCommutingDagOrder() {
     int x = rnd(60), y = rnd(60);
     b.push_back({x, y, std::min(63, x + rnd(10)), std::min(63, y + rnd(10))});
   }
-  std::atomic<int> ticket{0};
-  std::vector<int> start(b.size(), -1), finish(b.size(), -1);
-  runCommutingDag(b, 64, 64, 4, 4, [&](size_t k) {
+  return b;
+}
+
+/// The start and finish of each position of a run, as tickets from one counter.
+struct TicketLog {
+  std::atomic<int> ticket{0};     ///< the next ticket
+  std::vector<int> start, finish; ///< per position: the tickets of its start and finish, -1 before it runs
+  /// A ticket log for n positions.
+  explicit TicketLog(size_t n) : start(n, -1), finish(n, -1) {}
+
+  /// Runs position k: a little work between its two tickets.
+  void run(size_t k) {
     start[k] = ticket.fetch_add(1);
     volatile double sink = 0;
     for (int r = 0; r < 2000; ++r) {
       sink = sink + r;
     }
     finish[k] = ticket.fetch_add(1);
-  });
-  bool all = true, ordered = true;
-  for (size_t i = 0; i < b.size(); ++i) {
-    all = all && start[i] >= 0 && finish[i] > start[i];
-    for (size_t j = i + 1; j < b.size(); ++j) {
-      bool overlap = b[i].x0 <= b[j].x1 && b[j].x0 <= b[i].x1 && b[i].y0 <= b[j].y1 && b[j].y0 <= b[i].y1;
-      if (overlap) {
-        ordered = ordered && finish[i] < start[j];
+  }
+
+  /// Whether every position ran.
+  bool allRan() const {
+    for (size_t i = 0; i < start.size(); ++i) {
+      if (start[i] < 0 || finish[i] <= start[i]) {
+        return false;
       }
     }
+    return true;
   }
-  check(all, "commuting DAG: every position runs once");
-  check(ordered, "commuting DAG: each position starts after every earlier overlapping one finished");
+
+  /// Whether each position started after every earlier one overlapping it had finished (in order).
+  bool inOrder(const std::vector<NetBox> &b) const {
+    bool ordered = true;
+    for (size_t i = 0; i < b.size(); ++i) {
+      for (size_t j = i + 1; j < b.size(); ++j) {
+        const bool overlap = b[i].x0 <= b[j].x1 && b[j].x0 <= b[i].x1 && b[i].y0 <= b[j].y1 && b[j].y0 <= b[i].y1;
+        ordered = ordered && (!overlap || finish[i] < start[j]);
+      }
+    }
+    return ordered;
+  }
+};
+
+// pd37route: the commuting DAG's order: the dependency graph runs every position after each earlier
+// position whose box overlaps it (4 threads; each start and finish takes a
+// ticket from one counter), on 300 random boxes; and runs every position.
+inline void testCommutingDagOrder() {
+  const std::vector<NetBox> b = randomBoxes(99);
+  TicketLog log(b.size());
+  runCommutingDag(b, 64, 64, 4, 4, [&](size_t k) { log.run(k); });
+  check(log.allRan(), "commuting DAG: every position runs once");
+  check(log.inOrder(b), "commuting DAG: each position starts after every earlier overlapping one finished");
 }
 
 // pd39route (Part 133): the timing layer bias. Classes from slack (worst
@@ -137,6 +164,59 @@ template <class T0, class T1, class T2, class T3, class T4> void testTimingLayer
   gTiming.gate = false;
 }
 
+/// The first two entries of the bias row a net gets, and the row's largest; -1 without a row.
+struct BiasRow {
+  double first, second, largest; ///< the first and second entries, and the largest of the row
+};
+
+/// The bias row of the net with this id, under the timing model in force.
+inline BiasRow biasRowOf(int id) {
+  Net n;
+  n.id = id;
+  LayerBiasScope s(&n);
+  return {tLayerBias ? tLayerBias[0] : -1, tLayerBias ? tLayerBias[1] : -1, tLayerBiasMax};
+}
+
+/// Whether the net with this id uses its class's own row.
+inline bool usesClassRow(int id, int cls) {
+  Net n;
+  n.id = id;
+  LayerBiasScope s(&n);
+  return tLayerBias == gTiming.bias[cls].data();
+}
+
+/// A net's row with the benefit weight, and the class's own row with it off.
+inline void checkBenefitRows(const TimingLayerModel &tb) {
+  TimingLayerModel keep = gTiming;
+  gTiming = tb;
+  const auto [ra0, ra1, ra] = biasRowOf(0);
+  const auto [rb0, rb1, rb] = biasRowOf(3);
+  (void)ra, (void)rb; // the maxima are checked elsewhere
+  // class 3: timing 10 x R, power 2 x C. Net 0 (x 0.375): 3.75 + 2, 0.0375 + 1; net 3 (x 8): 80 + 2, 0.8 + 1
+  check(std::fabs(ra0 - 5.75) < 1e-9 && std::fabs(ra1 - 1.0375) < 1e-9 && std::fabs(rb0 - 82.0) < 1e-9 &&
+            std::fabs(rb1 - 1.8) < 1e-9,
+        "benefit weight: a net's row is its multiplier x the timing term plus the unscaled power term");
+  gTiming.benefitG = 0;
+  gTiming.setBenefit();
+  check(gTiming.mult.empty() && usesClassRow(3, 3), "benefit weight off: the class's own row");
+  gTiming = keep;
+}
+
+/// The benefit weight at an unchanged total pull: a wire-weighted mean multiplier of 1.
+inline void checkBenefitAtUnchangedPull(const TimingLayerModel &tb) {
+  TimingLayerModel u = tb;
+  u.benefitQ = -1;
+  u.setBenefit();
+  double sum = 0, len = 0;
+  for (size_t i = 0; i < 5; ++i) {
+    sum += u.mult[i] * (u.hpwl[i] + 1.0);
+    len += u.hpwl[i] + 1.0;
+  }
+  check(std::fabs(sum / len - 1.0) < 1e-4 && u.mult[0] < 1.0f && u.mult[4] > u.mult[0] && u.mult[5] == 1.0f,
+        "benefit weight at an unchanged total pull: the wire-weighted mean multiplier is 1 (" +
+            std::to_string(sum / len) + "), short nets below 1");
+}
+
 // testTimingLayerBiasPicksUpperMetal, part 7: class 3: timing 10 x R, power 2 x C. Net 0 (x 0.375): 3.75 + 2, 0.0375 + 1; net 3 (x 8): 80 + 2, 0.8 + 1
 inline void testTimingLayerBiasPicksUpperMetalPart7() {
   { // Part 205: the benefit weight -- per classed net, the timing term only, bounded, median net unchanged
@@ -155,45 +235,34 @@ inline void testTimingLayerBiasPicksUpperMetalPart7() {
     check(tb.mult.size() == 6 && tb.benefitRef == 16 && tb.mult[2] == 1.0f && std::fabs(tb.mult[0] - 0.375f) < 1e-6 &&
               tb.mult[3] == 8.0f && tb.mult[4] == 8.0f && tb.mult[5] == 1.0f && tb.benefitHi == 2 && tb.benefitLo == 0,
           "benefit weight: (W / median)^g within [1/M, M] for classed nets, 1 for the rest");
-    {
-      TimingLayerModel u = tb;
-      u.benefitQ = -1;
-      u.setBenefit();
-      double sum = 0, len = 0;
-      for (size_t i = 0; i < 5; ++i) {
-        sum += u.mult[i] * (u.hpwl[i] + 1.0);
-        len += u.hpwl[i] + 1.0;
-      }
-      check(std::fabs(sum / len - 1.0) < 1e-4 && u.mult[0] < 1.0f && u.mult[4] > u.mult[0] && u.mult[5] == 1.0f,
-            "benefit weight at an unchanged total pull: the wire-weighted mean multiplier is 1 (" +
-                std::to_string(sum / len) + "), short nets below 1");
-    }
-    TimingLayerModel keep = gTiming;
-    gTiming = tb;
-    Net a, b;
-    a.id = 0;
-    b.id = 3;
-    double ra0, ra1, rb0, rb1;
-    {
-      LayerBiasScope sa(&a);
-      ra0 = tLayerBias[0], ra1 = tLayerBias[1];
-    }
-    {
-      LayerBiasScope sb(&b);
-      rb0 = tLayerBias[0], rb1 = tLayerBias[1];
-    }
-    // class 3: timing 10 x R, power 2 x C. Net 0 (x 0.375): 3.75 + 2, 0.0375 + 1; net 3 (x 8): 80 + 2, 0.8 + 1
-    check(std::fabs(ra0 - 5.75) < 1e-9 && std::fabs(ra1 - 1.0375) < 1e-9 && std::fabs(rb0 - 82.0) < 1e-9 &&
-              std::fabs(rb1 - 1.8) < 1e-9,
-          "benefit weight: a net's row is its multiplier x the timing term plus the unscaled power term");
-    gTiming.benefitG = 0;
-    gTiming.setBenefit();
-    {
-      LayerBiasScope sb(&b);
-      check(gTiming.mult.empty() && tLayerBias == gTiming.bias[3].data(), "benefit weight off: the class's own row");
-    }
-    gTiming = keep;
+    checkBenefitAtUnchangedPull(tb);
+    checkBenefitRows(tb);
   }
+}
+
+/// The power multiplier file: 0 accepted, a negative refused, and the timing multiplier file still refusing 0.
+inline void checkPowerMultFile() {
+  std::vector<float> pm;
+  size_t listed = 0;
+  std::string err;
+  const std::string pf = "/tmp/pd39_selftest_pmult_" + std::to_string(static_cast<long>(getpid())) + ".txt";
+  {
+    std::ofstream f(pf);
+    f << "# net multiplier\n0 0.5\n1 0\n2 3\n";
+  }
+  check(loadTimingMult(pf, 4, pm, listed, err, true) && listed == 3 && pm[1] == 0.0f && pm[3] == 1.0f,
+        "power multiplier file: 0 accepted, an unlisted net keeps 1");
+  {
+    std::vector<float> tm;
+    // Load first, then build the message: in one call, the order the two arguments are evaluated is unspecified
+    // (g++ built the message before the load filled err, clang after), and the error names a per-process temp path.
+    const bool refused = !loadTimingMult(pf, 4, tm, listed, err);
+    check(refused, "the timing multiplier file still refuses 0" + (refused ? std::string() : " (" + err + ")"));
+    std::ofstream f(pf);
+    f << "0 -1\n";
+  }
+  check(!loadTimingMult(pf, 4, pm, listed, err, true), "power multiplier file: a negative multiplier is refused");
+  std::remove(pf.c_str());
 }
 
 // testTimingLayerBiasPicksUpperMetal, part 8: timing term unchanged; a net with its own row (PD39ROUTE_TIMING_ROWS) keeps that row; off: the class's own row
@@ -210,55 +279,22 @@ inline void testTimingLayerBiasPicksUpperMetalPart8() {
     tp.classify(); // net 0 class 3 (10 x R + 2 x C), nets 1-3 class 0 (2 x C)
     TimingLayerModel keep = gTiming;
     gTiming = tp;
-    Net n0, n1, n2, n3;
-    n0.id = 0, n1.id = 1, n2.id = 2, n3.id = 3;
-    auto rowOf = [](const Net &n, double &r0, double &r1, double &mx) {
-      LayerBiasScope s(&n);
-      r0 = tLayerBias ? tLayerBias[0] : -1, r1 = tLayerBias ? tLayerBias[1] : -1, mx = tLayerBiasMax;
-    };
-    double a0, a1, am, b0, b1, bm, c0, c1, cm;
-    {
-      LayerBiasScope s(&n1);
-      check(tLayerBias == gTiming.bias[0].data(), "power multiplier off: the class's own row");
-    }
-    std::vector<float> pm;
-    size_t listed = 0;
-    std::string err;
-    const std::string pf = "/tmp/pd39_selftest_pmult_" + std::to_string(static_cast<long>(getpid())) + ".txt";
-    {
-      std::ofstream f(pf);
-      f << "# net multiplier\n0 0.5\n1 0\n2 3\n";
-    }
-    check(loadTimingMult(pf, 4, pm, listed, err, true) && listed == 3 && pm[1] == 0.0f && pm[3] == 1.0f,
-          "power multiplier file: 0 accepted, an unlisted net keeps 1");
-    {
-      std::vector<float> tm;
-      // Load first, then build the message: in one call, the order the two arguments are evaluated is unspecified
-      // (g++ built the message before the load filled err, clang after), and the error names a per-process temp path.
-      const bool refused = !loadTimingMult(pf, 4, tm, listed, err);
-      check(refused, "the timing multiplier file still refuses 0" + (refused ? std::string() : " (" + err + ")"));
-      std::ofstream f(pf);
-      f << "0 -1\n";
-    }
-    check(!loadTimingMult(pf, 4, pm, listed, err, true), "power multiplier file: a negative multiplier is refused");
-    std::remove(pf.c_str());
+    check(usesClassRow(1, 0), "power multiplier off: the class's own row");
+    checkPowerMultFile();
     gTiming.pmult = {0.5f, 0.0f, 3.0f, 1.0f};
-    rowOf(n0, a0, a1, am);
-    rowOf(n1, b0, b1, bm);
-    rowOf(n2, c0, c1, cm);
+    const auto [a0, a1, am] = biasRowOf(0);
+    const auto [b0, b1, bm] = biasRowOf(1);
+    const auto [c0, c1, cm] = biasRowOf(2);
     // net 0: 10 + 0.5 x 2 x 1 = 11, 0.1 + 0.5 x 2 x 0.5 = 0.6; net 1: 0, 0; net 2: 6, 3
     check(std::fabs(a0 - 11.0) < 1e-9 && std::fabs(a1 - 0.6) < 1e-9 && std::fabs(am - 11.0) < 1e-9 && b0 == 0.0 &&
               b1 == 0.0 && bm == 0.0 && std::fabs(c0 - 6.0) < 1e-9 && std::fabs(c1 - 3.0) < 1e-9 && cm == 6.0,
           "power multiplier: a net's row is its timing term plus multiplier x kp x C_l / max C");
-    {
-      LayerBiasScope s(&n3);
-      check(tLayerBias == gTiming.bias[0].data(), "power multiplier 1: the class's own row");
-    }
+    check(usesClassRow(3, 0), "power multiplier 1: the class's own row");
     gTiming.rowOf = {-1, -1, 0, -1};
     gTiming.rowVals = {7.0, 8.0};
     gTiming.rowL = 2;
-    rowOf(n2, c0, c1, cm);
-    check(c0 == 7.0 && c1 == 8.0, "power multiplier: a net with its own row keeps it as given");
+    const BiasRow own = biasRowOf(2);
+    check(own.first == 7.0 && own.second == 8.0, "power multiplier: a net with its own row keeps it as given");
     gTiming = keep;
   }
 }
@@ -313,6 +349,21 @@ template <class T0, class T1, class T2> void testTimingLayerBiasPicksUpperMetalP
   gScore = savedS;
 }
 
+/// The layers a net's assignment uses under a layer bias; {-1} when none is found.
+inline std::set<int> layersWithBias(const LayerAssignSetup &s, RealUsage &ru, RealViaUsage &rvu,
+                                    const std::vector<std::pair<int, int>> &pr, const double *bias) {
+  const auto &[g, lp, viaCap, t] = s;
+  tLayerBias = bias;
+  std::vector<int> edgeLayer;
+  int rootLayer = 0;
+  std::vector<std::pair<int, int>> nsr;
+  bool ok = layerAssignDP({g, ru, rvu, viaCap, lp, 1, t, 1.0, nullptr, nullptr, nullptr,
+                          /*nthuCost=*/true, &pr}, {edgeLayer, rootLayer, nsr});
+  tLayerBias = nullptr;
+  std::set<int> layers(edgeLayer.begin(), edgeLayer.end());
+  return ok ? layers : std::set<int>{-1};
+}
+
 inline void testTimingLayerBiasPicksUpperMetal() {
   TimingLayerModel saved = gTiming;
   ScoreModel savedS = gScore;
@@ -335,17 +386,7 @@ inline void testTimingLayerBiasPicksUpperMetal() {
   testTimingLayerBiasPicksUpperMetalPart4(legs, t);
   std::vector<std::pair<int, int>> pr(t.nodes.size(), {-1, -1});
   testTimingLayerBiasPicksUpperMetalPart5(t, pr);
-  auto assign = [&](const double *bias) {
-    tLayerBias = bias;
-    std::vector<int> edgeLayer;
-    int rootLayer = 0;
-    std::vector<std::pair<int, int>> nsr;
-    bool ok = layerAssignDP({g, ru, rvu, viaCap, lp, 1, t, 1.0, nullptr, nullptr, nullptr,
-                            /*nthuCost=*/true, &pr}, {edgeLayer, rootLayer, nsr});
-    tLayerBias = nullptr;
-    std::set<int> layers(edgeLayer.begin(), edgeLayer.end());
-    return ok ? layers : std::set<int>{-1};
-  };
+  auto assign = [&](const double *bias) { return layersWithBias({g, lp, viaCap, t}, ru, rvu, pr, bias); };
   testTimingLayerBiasPicksUpperMetalPart6(g, ru, t, built, assign);
   testTimingLayerBiasPicksUpperMetalPart7();
   testTimingLayerBiasPicksUpperMetalPart8();
@@ -458,18 +499,9 @@ inline void testLagrangeAndPortfolio() {
   std::vector<PortfolioResult> pr(3);
   testLagrangeAndPortfolioPart3(pr);
   Design d = parse("pd39route_selftest_lagrange.gr", kThreeOnOneRowGr);
-  auto fresh = [&]() {
-    std::vector<RoutedNet> nets(3);
-    for (int i = 0; i < 3; ++i) {
-      nets[i].net = &d.nets[i];
-      nets[i].segs = {{0, 1, 0, 7, 1, 0}};
-    }
-    prepareFor2DRefine(d, nets);
-    return nets;
-  };
   RegionSettings lr;
   testLagrangeAndPortfolioPart4(lr);
-  std::vector<RoutedNet> nl = fresh();
+  std::vector<RoutedNet> nl = rowNets(d, 1);
   RegionReport rl = regionNegotiate(d, nl, lr, false);
   bool conn = true;
   testLagrangeAndPortfolioPart5(nl, rl, conn);
@@ -477,11 +509,11 @@ inline void testLagrangeAndPortfolio() {
   testLagrangeAndPortfolioPart6(one);
   RefineSettings noRefine;
   testLagrangeAndPortfolioPart7(noRefine);
-  std::vector<RoutedNet> alone = fresh();
+  std::vector<RoutedNet> alone = rowNets(d, 1);
   RegionReport ra = regionNegotiate(d, alone, one, false);
   std::vector<std::string> saved = gPortfolio;
   testLagrangeAndPortfolioPart8();
-  std::vector<RoutedNet> np = fresh();
+  std::vector<RoutedNet> np = rowNets(d, 1);
   FallbackReport fr;
   testLagrangeAndPortfolioPart9(d, one, noRefine, ra, saved, np, fr);
 }
@@ -510,34 +542,8 @@ inline void testSlackOverrideFile() {
   check(badIdx && badNum && badExtra, "routed slack file: an index out of range, a non-number, a trailing field refused");
 }
 
-// Part 210: the price-seed file: listed edges get their price, the rest 0; a bad direction, an edge off the grid,
-// a negative or non-finite price, or a trailing field is refused; a seeded edge's present-demand cost rises by
-// scale x price x amount, an unseeded one is unchanged.
-inline void testPriceSeed() {
-  RoutingGrid g;
-  g.nx = 4;
-  g.ny = 3;
-  g.nLayers = 1;
-  const std::string path = "pd39route_selftest_seed.txt";
-  auto write = [&](const char *text) {
-    std::ofstream f(path);
-    f << text;
-  };
-  std::vector<float> h, v;
-  std::string err;
-  size_t listed = 0;
-  write("# seed\nH 2 1 0.5\nV 3 1 2\n");
-  bool ok = loadPriceSeed(path, g, h, v, listed, err) && h.size() == 9 && v.size() == 8 && listed == 2 &&
-            h[g.hIndex(2, 1, 0)] == 0.5f && v[g.vIndex(3, 1, 0)] == 2.0f && h[0] == 0.0f;
-  bool bad = true;
-  for (const char *text : {"H 3 0 1\n", "V 0 2 1\n", "D 0 0 1\n", "H 0 0 -1\n", "H 0 0 nan\n", "H 0 0 1 x\n",
-                           "H -1 0 1\n", "H 0 0\n"}) {
-    write(text);
-    bad = bad && !loadPriceSeed(path, g, h, v, listed, err);
-  }
-  std::remove(path.c_str());
-  check(ok, "price seed file: listed edges get their price, the rest 0");
-  check(bad, "price seed file: off-grid edges, a bad direction, a negative / NaN price, a trailing or missing field refused");
+/// A seeded edge's cost rises by scale x price x amount; an unseeded one is unchanged.
+inline void checkSeededCost() {
   // the cost seam: a seeded edge pays scale x price x amount more, an unseeded one nothing
   Design d = parse("pd1route_selftest_basic.gr", kBasicGr);
   const RoutingGrid &gb = d.grid;
@@ -563,6 +569,34 @@ inline void testPriceSeed() {
   check(std::fabs(h1 - (h0 + 2.0)) < 1e-12 && std::fabs(v1 - (v0 + 8.0)) < 1e-12 && h21 == h20 && counted,
         "price seed: a seeded edge's cost rises by scale x price x amount (h +2, v +8), an unseeded one is unchanged");
   check(wireCostH(pr, eh, 2) == h0, "price seed off: the cost is the inherited one exactly");
+}
+
+// Part 210: the price-seed file: listed edges get their price, the rest 0; a bad direction, an edge off the grid,
+// a negative or non-finite price, or a trailing field is refused; a seeded edge's present-demand cost rises by
+// scale x price x amount, an unseeded one is unchanged.
+inline void testPriceSeed() {
+  RoutingGrid g;
+  g.nx = 4;
+  g.ny = 3;
+  g.nLayers = 1;
+  const std::string path = "pd39route_selftest_seed.txt";
+  const auto write = writerTo(path);
+  std::vector<float> h, v;
+  std::string err;
+  size_t listed = 0;
+  write("# seed\nH 2 1 0.5\nV 3 1 2\n");
+  bool ok = loadPriceSeed(path, g, h, v, listed, err) && h.size() == 9 && v.size() == 8 && listed == 2 &&
+            h[g.hIndex(2, 1, 0)] == 0.5f && v[g.vIndex(3, 1, 0)] == 2.0f && h[0] == 0.0f;
+  bool bad = true;
+  for (const char *text : {"H 3 0 1\n", "V 0 2 1\n", "D 0 0 1\n", "H 0 0 -1\n", "H 0 0 nan\n", "H 0 0 1 x\n",
+                           "H -1 0 1\n", "H 0 0\n"}) {
+    write(text);
+    bad = bad && !loadPriceSeed(path, g, h, v, listed, err);
+  }
+  std::remove(path.c_str());
+  check(ok, "price seed file: listed edges get their price, the rest 0");
+  check(bad, "price seed file: off-grid edges, a bad direction, a negative / NaN price, a trailing or missing field refused");
+  checkSeededCost();
 }
 
 // pd39route (Part 212): PD39ROUTE_SKIP_GIANT -- dropGiantNets removes exactly the nets above kGiantNetPins and

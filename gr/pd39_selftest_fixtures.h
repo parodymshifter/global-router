@@ -74,6 +74,35 @@ inline bool sameSegLists(const std::vector<std::vector<Seg>> &a, const std::vect
   });
 }
 
+/// The nets' segments, net by net.
+inline std::vector<std::vector<Seg>> segsOf(const std::vector<RoutedNet> &nets) {
+  std::vector<std::vector<Seg>> out;
+  for (const RoutedNet &rn : nets) {
+    out.push_back(rn.segs);
+  }
+  return out;
+}
+
+/// Whether one of the net's segments lies along row y.
+inline bool usesRow(const RoutedNet &rn, int y) {
+  return std::any_of(rn.segs.begin(), rn.segs.end(), [&](const Seg &sg) { return sg.y1 == y && sg.y2 == y; });
+}
+
+/// A function that writes a text over the file at path.
+inline auto writerTo(const std::string &path) {
+  return [path](const char *text) {
+    std::ofstream f(path);
+    f << text;
+  };
+}
+
+/// A file's whole text.
+inline std::string fileText(const std::string &path) {
+  std::stringstream text;
+  text << std::ifstream(path).rdbuf();
+  return text.str();
+}
+
 /// What a union-find pass over a graph's edges says about it.
 struct TreeCheck {
   bool cycle = false, connected = true; ///< whether a cycle was found, and whether all is connected

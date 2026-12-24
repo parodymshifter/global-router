@@ -3,6 +3,26 @@
 #pragma once
 
 
+/// The tile edges a route's wires cross, each as (horizontal, row or column, position).
+inline std::set<std::tuple<bool, int, int>> tileEdges(const std::vector<Seg> &segs) {
+  std::set<std::tuple<bool, int, int>> out;
+  for (const Seg &sg : segs) {
+    if (sg.l1 != sg.l2) {
+      continue;
+    }
+    if (sg.y1 == sg.y2) {
+      for (int x = std::min(sg.x1, sg.x2); x < std::max(sg.x1, sg.x2); ++x) {
+        out.insert({true, sg.y1, x});
+      }
+    } else {
+      for (int y = std::min(sg.y1, sg.y2); y < std::max(sg.y1, sg.y2); ++y) {
+        out.insert({false, sg.x1, y});
+      }
+    }
+  }
+  return out;
+}
+
 // End to end, nthu mode: route() -> nthu layer assignment on the
 // multi-net, multi-layer fixture. Every net is connected in 3D, real
 // overflow is zero when 2D overflow is, and projecting the written solution
@@ -11,24 +31,6 @@
 inline void testNthuLayerAssignmentEndToEndAndRoundTrip() {
   Design d = parse("pd3route_selftest_e2e.gr", kMultiNetMultiLayerGr);
   RunReport rep = route(d, {30, 5, 0.02, {1.0, HistMode::kAdditive, 1.0}});
-  auto tileEdges = [](const std::vector<Seg> &segs) {
-    std::set<std::tuple<bool, int, int>> out;
-    for (const Seg &sg : segs) {
-      if (sg.l1 != sg.l2) {
-        continue;
-      }
-      if (sg.y1 == sg.y2) {
-        for (int x = std::min(sg.x1, sg.x2); x < std::max(sg.x1, sg.x2); ++x) {
-          out.insert({true, sg.y1, x});
-        }
-      } else {
-        for (int y = std::min(sg.y1, sg.y2); y < std::max(sg.y1, sg.y2); ++y) {
-          out.insert({false, sg.x1, y});
-        }
-      }
-    }
-    return out;
-  };
   std::vector<std::set<std::tuple<bool, int, int>>> twoD;
   for (const RoutedNet &rn : rep.nets) {
     twoD.push_back(tileEdges(rn.segs));
@@ -265,6 +267,44 @@ inline void testRegionNegotiationClearsTheThreeOnOneRowFixture() {
         "bad enable flag, negative expand, zero box init rejected");
 }
 
+/// Wiring in two pieces: the piece reroute refuses it and leaves the usage alone.
+inline void checkLooseWiringIsRefused(Design &d, Prices &pr) {
+  const RoutingGrid &g = d.grid;
+  LayerPlan lp(g);
+  SearchRegion region;
+  std::vector<RoutedNet> loose(1);
+  loose[0].net = &d.nets[0];
+  loose[0].segs = {{0, 0, 0, 3, 0, 0}, {0, 4, 0, 3, 4, 0}};
+  prepareFor2DRefine(d, loose);
+  Usage u2 = usageFromCharges(g, loose);
+  Usage u2copy = u2;
+  PieceStats bad = rerouteNetPieces({g, u2, pr, lp, region}, loose[0], 10, AcceptMode::kKeep, nullptr);
+  check(!bad.ok && u2.h == u2copy.h, "wiring that is not a tree: not ok, usage untouched (caller falls back)");
+}
+
+/// Whether one of the net's row segments starts at tile edge (x, y).
+inline bool usesRowEdge(const RoutedNet &rn, int x, int y) {
+  return std::any_of(rn.segs.begin(), rn.segs.end(), [&](const Seg &sg) {
+    return sg.y1 == y && sg.y2 == y && std::min(sg.x1, sg.x2) == x;
+  });
+}
+
+/// Whether the net has a segment covering exactly the tile edge from (x, y) to (x + 1, y).
+inline bool hasUnitRowEdge(const RoutedNet &rn, int x, int y) {
+  return std::any_of(rn.segs.begin(), rn.segs.end(), [&](const Seg &sg) {
+    return sg.y1 == y && sg.y2 == y && std::min(sg.x1, sg.x2) == x && std::max(sg.x1, sg.x2) == x + 1;
+  });
+}
+
+/// Whether the live usage is exactly the nets' charges plus the other nets' horizontal usage.
+inline bool usageIsSum(const Usage &u, const Usage &charges, const Usage &other) {
+  bool same = u.v == charges.v;
+  for (size_t i = 0; i < u.h.size(); ++i) {
+    same = same && u.h[i] == charges.h[i] + other.h[i];
+  }
+  return same;
+}
+
 // pd6route: 2-pin-piece reroutes.
 // A T-shaped net -- pins (0,2), (10,2), (5,4); wire (0,2)-(10,2) and
 // (5,2)-(5,4) -- has three pieces meeting at the branch tile (5,2). Other
@@ -295,38 +335,12 @@ inline void testPieceRerouteMovesOnlyTheOverflowedPiece() {
   PieceStats ps = rerouteNetPieces({g, u, pr, lp, region}, nets[0], 10, AcceptMode::kKeep, nullptr);
   check(ps.ok && ps.pieces == 1, "exactly one piece rerouted (" + std::to_string(ps.pieces) + ")");
   check(totalOverflow(g, u) == 0, "zero overflow after");
-  bool leftKept = true;
-  for (int x = 0; x < 5; ++x) {
-    bool has = false;
-    for (const Seg &sg : nets[0].segs) {
-      has = has || (sg.y1 == 2 && sg.y2 == 2 && std::min(sg.x1, sg.x2) == x && std::max(sg.x1, sg.x2) == x + 1);
-    }
-    leftKept = leftKept && has;
-  }
-  check(leftKept, "the left piece (0,2)-(5,2) is untouched, tile edge by tile edge");
-  bool usesHot = false;
-  for (const Seg &sg : nets[0].segs) {
-    usesHot = usesHot || (sg.y1 == 2 && sg.y2 == 2 && std::min(sg.x1, sg.x2) == 7);
-  }
-  check(!usesHot, "the rerouted piece avoids the full tile edge");
+  const std::array<int, 5> left = {0, 1, 2, 3, 4};
+  check(std::all_of(left.begin(), left.end(), [&](int x) { return hasUnitRowEdge(nets[0], x, 2); }), "the left piece (0,2)-(5,2) is untouched, tile edge by tile edge");
+  check(!usesRowEdge(nets[0], 7, 2), "the rerouted piece avoids the full tile edge");
   check(segsConnected(nets[0].segs), "the net is still one connected tree");
-  Usage expect = usageFromCharges(g, nets);
-  bool same = true;
-  for (size_t i = 0; i < u.h.size(); ++i) {
-    same = same && u.h[i] == expect.h[i] + other.h[i];
-  }
-  for (size_t i = 0; i < u.v.size(); ++i) {
-    same = same && u.v[i] == expect.v[i];
-  }
-  check(same, "live usage = this net's charges + the other nets', exactly");
-  std::vector<RoutedNet> loose(1);
-  loose[0].net = &d.nets[0];
-  loose[0].segs = {{0, 0, 0, 3, 0, 0}, {0, 4, 0, 3, 4, 0}};
-  prepareFor2DRefine(d, loose);
-  Usage u2 = usageFromCharges(g, loose);
-  Usage u2copy = u2;
-  PieceStats bad = rerouteNetPieces({g, u2, pr, lp, region}, loose[0], 10, AcceptMode::kKeep, nullptr);
-  check(!bad.ok && u2.h == u2copy.h, "wiring that is not a tree: not ok, usage untouched (caller falls back)");
+  check(usageIsSum(u, usageFromCharges(g, nets), other), "live usage = this net's charges + the other nets', exactly");
+  checkLooseWiringIsRefused(d, pr);
 }
 
 // The box heuristic (distance to the sinks' bounding box) must find paths
@@ -359,6 +373,84 @@ inline void testBoxLimitSignalAndEvidenceRulePart1() {
   }
 }
 
+/// Puts usage at level / 4 of the capacity, and history to match, on every edge within r tiles of a centre.
+inline void raiseHotSpot(const RoutingGrid &g, Usage &u, Prices &pr, int f, Point centre, int r, int level) {
+  const int cx = centre.x, cy = centre.y;
+  for (int y = std::max(0, cy - r); y <= std::min(g.ny - 1, cy + r); ++y) {
+    for (int x = std::max(0, cx - r); x + 1 < g.nx && x <= cx + r; ++x) {
+      const size_t e = g.hIndex(x, y, 0);
+      u.h[e] = u.capH[e] * level / 4;
+      pr.pdHistH[e] = 1 + (x + y + f) % 6;
+    }
+  }
+  for (int y = std::max(0, cy - r); y + 1 < g.ny && y <= cy + r; ++y) {
+    for (int x = std::max(0, cx - r); x <= std::min(g.nx - 1, cx + r); ++x) {
+      const size_t e = g.vIndex(x, y, 0);
+      u.v[e] = u.capV[e] * level / 4;
+      pr.pdHistV[e] = 1 + (x * 3 + y + f) % 6;
+    }
+  }
+}
+
+/// Fixture f's terminals, with one or two hot spots raised between them.
+inline std::pair<std::vector<PathNode>, std::vector<Point>> hotSpotTerminals(const RoutingGrid &g, Usage &u, Prices &pr, int f) {
+  const int sx = 4 + (f * 7) % 20, sy = 4 + (f * 11) % 20;
+  const int tx = 4 + (f * 13 + 9) % 20, ty = 4 + (f * 5 + 3) % 20;
+  raiseHotSpot(g, u, pr, f, {(sx + tx) / 2, (sy + ty) / 2}, 1 + f % 3, 5 + f % 4);
+  if (f % 2) {
+    raiseHotSpot(g, u, pr, f, {(sx + tx) / 2 + 3, (sy + ty) / 2 - 2}, 1, 7);
+  }
+  std::vector<PathNode> src = {{sx, sy, 0}};
+  std::vector<Point> snk = {{tx, ty}};
+  if (f % 3 == 0) {
+    snk.push_back({(tx + 5) % g.nx, ty});
+  }
+  return {src, snk};
+}
+
+/// What the box-limit signal said over the fixtures, against searches of the whole grid.
+struct BoxLimitCounts {
+  int notLimited = 0;     ///< searches signalled as not limited by the box
+  int sameWhenNot = 0;    ///< of those, the ones with the whole grid's cost (same when not limited)
+  int limitedCheaper = 0; ///< limited searches with a cheaper path outside the box
+  int cases = 0;          ///< fixtures (cases) where both searches found a path
+};
+
+/// The cost of a search's path at its end; 0 without a path.
+inline double foundCost(const MSMVResult &r, SearchRegion &region) {
+  return r.found ? region.distAt(region.idx(r.path.back().x, r.path.back().y, 0)) : 0;
+}
+
+/// One box-limit case, fixture f: a boxed search against one of the whole grid, counted.
+inline void countBoxLimitCase(const RoutingGrid &g, int f, BoxLimitCounts &n) {
+  LayerPlan lp(g);
+  SearchRegion region;
+  Usage u = usageFromCharges(g, std::vector<RoutedNet>{});
+  Prices pr(g);
+  CostSettings cs;
+  cs.model = CostModel::kPresentDemand;
+  configureCostModel(pr, u, cs);
+  pr.pdIter = 40; // a late region round: the WL term has decayed to ~0.07
+  pr.pdFactor = pdFactorForIter(pr.pdIter);
+  const auto [src, snk] = hotSpotTerminals(g, u, pr, f);
+  const int margin = 1 + f % 4;
+  const bool boxH = f % 2 == 0;
+  MSMVResult a = multiSourceDijkstra({g, pr, lp, region}, src, snk, 1, margin, boxH);
+  const double ca = foundCost(a, region);
+  MSMVResult b = multiSourceDijkstra({g, pr, lp, region}, src, snk, 1, 100, boxH);
+  const double cb = foundCost(b, region);
+  if (!a.found || !b.found) {
+    return;
+  }
+  ++n.cases;
+  if (!a.boxLimited) {
+    ++n.notLimited;
+    n.sameWhenNot += std::abs(ca - cb) <= 1e-9 * std::max(1.0, cb);
+  } else if (cb < ca - 1e-9 * std::max(1.0, ca)) {
+    ++n.limitedCheaper;
+  }
+}
+
 // testBoxLimitSignalAndEvidenceRule, part 2: the next statements of the test
 inline void testBoxLimitSignalAndEvidenceRulePart2() {
   {
@@ -367,66 +459,42 @@ inline void testBoxLimitSignalAndEvidenceRulePart2() {
                      "num net 1\nn0 0 2 1\n5 5 1\n15 5 1\n0\n";
     Design d = parse("pd39route_selftest_boxlimit_pd.gr", gr.c_str());
     const RoutingGrid &g = d.grid;
-    LayerPlan lp(g);
-    SearchRegion region;
-    int notLimited = 0, sameWhenNot = 0, limitedCheaper = 0, cases = 0;
+    BoxLimitCounts n;
     for (int f = 0; f < 80; ++f) {
-      Usage u = usageFromCharges(g, std::vector<RoutedNet>{});
-      Prices pr(g);
-      CostSettings cs;
-      cs.model = CostModel::kPresentDemand;
-      configureCostModel(pr, u, cs);
-      pr.pdIter = 40; // a late region round: the WL term has decayed to ~0.07
-      pr.pdFactor = pdFactorForIter(pr.pdIter);
-      auto hot = [&](int cx, int cy, int r, int level) {
-        for (int y = std::max(0, cy - r); y <= std::min(g.ny - 1, cy + r); ++y) {
-          for (int x = std::max(0, cx - r); x + 1 < g.nx && x <= cx + r; ++x) {
-            const size_t e = g.hIndex(x, y, 0);
-            u.h[e] = u.capH[e] * level / 4;
-            pr.pdHistH[e] = 1 + (x + y + f) % 6;
-          }
-        }
-        for (int y = std::max(0, cy - r); y + 1 < g.ny && y <= cy + r; ++y) {
-          for (int x = std::max(0, cx - r); x <= std::min(g.nx - 1, cx + r); ++x) {
-            const size_t e = g.vIndex(x, y, 0);
-            u.v[e] = u.capV[e] * level / 4;
-            pr.pdHistV[e] = 1 + (x * 3 + y + f) % 6;
-          }
-        }
-      };
-      const int sx = 4 + (f * 7) % 20, sy = 4 + (f * 11) % 20;
-      const int tx = 4 + (f * 13 + 9) % 20, ty = 4 + (f * 5 + 3) % 20;
-      hot((sx + tx) / 2, (sy + ty) / 2, 1 + f % 3, 5 + f % 4);
-      if (f % 2) {
-        hot((sx + tx) / 2 + 3, (sy + ty) / 2 - 2, 1, 7);
-      }
-      std::vector<PathNode> src = {{sx, sy, 0}};
-      std::vector<Point> snk = {{tx, ty}};
-      if (f % 3 == 0) {
-        snk.push_back({(tx + 5) % g.nx, ty});
-      }
-      const int margin = 1 + f % 4;
-      const bool boxH = f % 2 == 0;
-      MSMVResult a = multiSourceDijkstra({g, pr, lp, region}, src, snk, 1, margin, boxH);
-      const double ca = a.found ? region.distAt(region.idx(a.path.back().x, a.path.back().y, 0)) : 0;
-      MSMVResult b = multiSourceDijkstra({g, pr, lp, region}, src, snk, 1, 100, boxH);
-      const double cb = b.found ? region.distAt(region.idx(b.path.back().x, b.path.back().y, 0)) : 0;
-      if (!a.found || !b.found) {
-        continue;
-      }
-      ++cases;
-      if (!a.boxLimited) {
-        ++notLimited;
-        sameWhenNot += std::abs(ca - cb) <= 1e-9 * std::max(1.0, cb);
-      } else if (cb < ca - 1e-9 * std::max(1.0, ca)) {
-        ++limitedCheaper;
-      }
+      countBoxLimitCase(g, f, n);
     }
-    check(cases == 80 && notLimited >= 10 && sameWhenNot == notLimited && limitedCheaper >= 1,
+    check(n.cases == 80 && n.notLimited >= 10 && n.sameWhenNot == n.notLimited && n.limitedCheaper >= 1,
           "box-limit signal is sound on 80 present-demand fixtures: every 'not limited' search (" +
-              std::to_string(sameWhenNot) + "/" + std::to_string(notLimited) +
-              ") has the whole-grid cost; " + std::to_string(limitedCheaper) + " limited ones were cheaper outside");
+              std::to_string(n.sameWhenNot) + "/" + std::to_string(n.notLimited) +
+              ") has the whole-grid cost; " + std::to_string(n.limitedCheaper) + " limited ones were cheaper outside");
   }
+}
+
+/// The region stage's WL floor, on one price vector and on the row fixture.
+inline void checkRegionWlFloor() {
+  // The region WL floor: a late round's decayed factor is held at the floor, the heuristic's scale with
+  // it (so every edge still costs at least the scale), and the stage still clears the row fixture.
+  Design d = parse("pd39route_selftest_wlfloor_row.gr", kThreeOnOneRowGr);
+  Usage u = usageFromCharges(d.grid, std::vector<RoutedNet>{});
+  Prices pr(d.grid);
+  CostSettings cs;
+  cs.model = CostModel::kPresentDemand;
+  cs.wlFloor = 0.2;
+  configureCostModel(pr, u, cs);
+  pr.pdIter = 100;
+  pr.pdFactor = pdFactorForIter(pr.pdIter);
+  double minCost = std::numeric_limits<double>::infinity();
+  for (size_t e = 0; e < u.h.size(); ++e) {
+    minCost = std::min(minCost, wireCostH(pr, e, 2));
+  }
+  check(pr.pdFactor < 0.001 && heuristicScale(pr) == 0.2 && minCost >= 0.2,
+        "region WL floor: a decayed factor is held at the floor, as is the heuristic's scale");
+  std::vector<RoutedNet> nets = rowNets(d, 1);
+  RegionSettings rs;
+  rs.enabled = true;
+  rs.wlFloor = 0.2;
+  RegionReport rr = regionNegotiate(d, nets, rs, false);
+  check(rr.after == 0, "region stage with a WL floor of 0.2: zero overflow on the row fixture");
 }
 
 // testBoxLimitSignalAndEvidenceRule, part 3: The region WL floor: a late round's decayed factor is held at the floor, the heuristic's scale with
@@ -442,31 +510,7 @@ inline void testBoxLimitSignalAndEvidenceRulePart3() {
     check(rr.after == 0 && conn && rr.evReroutes > 0 && rr.evMeanMargin >= rs.boxInit,
           "region stage with the evidence rule: zero overflow, every net connected, margins from boxInit");
   }
-  {
-    // The region WL floor: a late round's decayed factor is held at the floor, the heuristic's scale with
-    // it (so every edge still costs at least the scale), and the stage still clears the row fixture.
-    Design d = parse("pd39route_selftest_wlfloor_row.gr", kThreeOnOneRowGr);
-    Usage u = usageFromCharges(d.grid, std::vector<RoutedNet>{});
-    Prices pr(d.grid);
-    CostSettings cs;
-    cs.model = CostModel::kPresentDemand;
-    cs.wlFloor = 0.2;
-    configureCostModel(pr, u, cs);
-    pr.pdIter = 100;
-    pr.pdFactor = pdFactorForIter(pr.pdIter);
-    double minCost = std::numeric_limits<double>::infinity();
-    for (size_t e = 0; e < u.h.size(); ++e) {
-      minCost = std::min(minCost, wireCostH(pr, e, 2));
-    }
-    check(pr.pdFactor < 0.001 && heuristicScale(pr) == 0.2 && minCost >= 0.2,
-          "region WL floor: a decayed factor is held at the floor, as is the heuristic's scale");
-    std::vector<RoutedNet> nets = rowNets(d, 1);
-    RegionSettings rs;
-    rs.enabled = true;
-    rs.wlFloor = 0.2;
-    RegionReport rr = regionNegotiate(d, nets, rs, false);
-    check(rr.after == 0, "region stage with a WL floor of 0.2: zero overflow on the row fixture");
-  }
+  checkRegionWlFloor();
 }
 
 // testBoxLimitSignalAndEvidenceRule, part 4: Part 167: the batched stage's sequential rerun. On the row fixture as path A: with a fallback gain no
@@ -507,6 +551,50 @@ inline void testBoxLimitSignalAndEvidenceRulePart4() {
   }
 }
 
+/// The row fixture's routes after the region stage, its dump on or off.
+inline std::vector<std::vector<Seg>> rowRegionRoutes(bool on) {
+  Design d = parse("pd39route_selftest_dump_row.gr", kThreeOnOneRowGr);
+  std::vector<RoutedNet> nets = rowNets(d, 1);
+  RegionSettings rs;
+  rs.enabled = true;
+  const std::string saved = gRegionDumpPrefix;
+  gRegionDumpPrefix = on ? "pd39route_selftest_dump" : "";
+  regionNegotiate(d, nets, rs, false);
+  gRegionDumpPrefix = saved;
+  std::vector<std::vector<Seg>> out;
+  for (const RoutedNet &rn : nets) {
+    out.push_back(rn.segs);
+  }
+  return out;
+}
+
+/// Whether two sets of routes have the same wire ends, layers aside.
+inline bool sameWires(const std::vector<std::vector<Seg>> &a, const std::vector<std::vector<Seg>> &b) {
+  auto sameEnds = [](const Seg &p, const Seg &q) {
+    return p.x1 == q.x1 && p.y1 == q.y1 && p.x2 == q.x2 && p.y2 == q.y2;
+  };
+  return std::equal(a.begin(), a.end(), b.begin(), b.end(), [&](const std::vector<Seg> &p, const std::vector<Seg> &q) {
+    return std::equal(p.begin(), p.end(), q.begin(), q.end(), sameEnds);
+  });
+}
+
+/// The region dump writes a header and round lines, and changes no route.
+inline void checkRegionDumpChangesNothing() {
+  // The dump changes nothing: the region stage on the row fixture, dump on and off.
+  const auto off = rowRegionRoutes(false), on = rowRegionRoutes(true);
+  std::ifstream df("pd39route_selftest_dump.A.txt");
+  std::string first;
+  std::getline(df, first);
+  int rLines = 0;
+  for (std::string ln; std::getline(df, ln);) {
+    rLines += ln.rfind("R ", 0) == 0;
+  }
+  df.close();
+  std::remove("pd39route_selftest_dump.A.txt");
+  check(sameWires(off, on) && first.rfind("G 8 3 members 3 start 28", 0) == 0 && rLines >= 1,
+        "region dump: same routes with it on; a header and one R line per round");
+}
+
 // testBoxLimitSignalAndEvidenceRule, part 5: Part 140: the halo. A 6 x 3 grid, one-track horizontal edges (capacity 2, a net needs 2), all full but
 inline void testBoxLimitSignalAndEvidenceRulePart5() {
   {
@@ -531,43 +619,7 @@ inline void testBoxLimitSignalAndEvidenceRulePart5() {
     check(hh[g6.hIndex(4, 1, 0)] == 0 && hh[g6.hIndex(3, 1, 0)] == 1 && hh[g6.hIndex(4, 0, 0)] == 1 &&
               hh[g6.hIndex(0, 0, 0)] == 5 && hh[g6.hIndex(0, 2, 0)] == 5 && vRoom,
           "halo: distance to the nearest same-direction edge with room (0 there, 5 at the far corner)");
-    // The dump changes nothing: the region stage on the row fixture, dump on and off.
-    auto runRow = [&](bool on, std::vector<std::vector<Seg>> &out) {
-      Design d = parse("pd39route_selftest_dump_row.gr", kThreeOnOneRowGr);
-      std::vector<RoutedNet> nets = rowNets(d, 1);
-      RegionSettings rs;
-      rs.enabled = true;
-      const std::string saved = gRegionDumpPrefix;
-      gRegionDumpPrefix = on ? "pd39route_selftest_dump" : "";
-      regionNegotiate(d, nets, rs, false);
-      gRegionDumpPrefix = saved;
-      out.clear();
-      for (const RoutedNet &rn : nets) {
-        out.push_back(rn.segs);
-      }
-    };
-    std::vector<std::vector<Seg>> off, on;
-    runRow(false, off);
-    runRow(true, on);
-    std::ifstream df("pd39route_selftest_dump.A.txt");
-    std::string first;
-    std::getline(df, first);
-    int rLines = 0;
-    for (std::string ln; std::getline(df, ln);) {
-      rLines += ln.rfind("R ", 0) == 0;
-    }
-    df.close();
-    std::remove("pd39route_selftest_dump.A.txt");
-    bool same = off.size() == on.size();
-    for (size_t i = 0; same && i < off.size(); ++i) {
-      same = off[i].size() == on[i].size();
-      for (size_t k = 0; same && k < off[i].size(); ++k) {
-        same = off[i][k].x1 == on[i][k].x1 && off[i][k].y1 == on[i][k].y1 && off[i][k].x2 == on[i][k].x2 &&
-               off[i][k].y2 == on[i][k].y2;
-      }
-    }
-    check(same && first.rfind("G 8 3 members 3 start 28", 0) == 0 && rLines >= 1,
-          "region dump: same routes with it on; a header and one R line per round");
+    checkRegionDumpChangesNothing();
   }
 }
 
@@ -588,6 +640,17 @@ inline void testBoxLimitSignalAndEvidenceRule() {
   RegionSettings v;
   std::string err;
   testBoxLimitSignalAndEvidenceRulePart6(v, err);
+}
+
+/// The summed wire cost of a found path.
+inline double pathWireCost(const RoutingGrid &g, const Prices &pr, const MSMVResult &r) {
+  double c = 0;
+  for (size_t i = 1; i < r.path.size(); ++i) {
+    c += r.path[i].y == r.path[i - 1].y
+             ? wireCostH(pr, g.hIndex(std::min(r.path[i].x, r.path[i - 1].x), r.path[i].y, 0), 2)
+             : wireCostV(pr, g.vIndex(r.path[i].x, std::min(r.path[i].y, r.path[i - 1].y), 0), 2);
+  }
+  return c;
 }
 
 inline void testBoxHeuristicFindsTheSameCost() {
@@ -612,18 +675,9 @@ inline void testBoxHeuristicFindsTheSameCost() {
     for (int k = 0; k < 12; ++k) {
       snk.push_back({18 + (k * 7 + f) % 9, 15 + (k * 5 + f) % 11});
     }
-    auto cost = [&](const MSMVResult &r) {
-      double c = 0;
-      for (size_t i = 1; i < r.path.size(); ++i) {
-        c += r.path[i].y == r.path[i - 1].y
-                 ? wireCostH(pr, g.hIndex(std::min(r.path[i].x, r.path[i - 1].x), r.path[i].y, 0), 2)
-                 : wireCostV(pr, g.vIndex(r.path[i].x, std::min(r.path[i].y, r.path[i - 1].y), 0), 2);
-      }
-      return c;
-    };
     MSMVResult a = multiSourceDijkstra({g, pr, lp, region}, src, snk, 1, 40, false);
     MSMVResult b = multiSourceDijkstra({g, pr, lp, region}, src, snk, 1, 40, true);
-    same += a.found && b.found && std::abs(cost(a) - cost(b)) < 1e-9;
+    same += a.found && b.found && std::abs(pathWireCost(g, pr, a) - pathWireCost(g, pr, b)) < 1e-9;
   }
   check(same == 20, "box heuristic: same optimal cost as nearest-sink on 20 multi-sink fixtures (" +
                         std::to_string(same) + "/20)");

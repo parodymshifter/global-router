@@ -102,16 +102,21 @@ inline void testStageReport() {
   gStages = saved;
 }
 
-// pd36route: the loss table returns bit for bit what g24Loss computes,
-// through scoreMarginal, on every edge of a 7 x 3 x 5 grid with mixed
-// capacity indices, for demands inside the table and past it.
-inline void testScoreLossTableIsExact() {
-  const char *gr = "grid 7 3 5\nvertical capacity 0 0 40 0 40\nhorizontal capacity 0 4 0 40 0\n"
-                   "minimum width 1 1 1 1 1\nminimum spacing 1 1 1 1 1\nvia spacing 0 0 0 0 0\n"
-                   "0 0 10 10\nnum net 0\n0\n";
-  Design d = parse("pd36route_selftest_loss.gr", gr);
-  const RoutingGrid &g = d.grid;
-  ScoreModel saved = gScore;
+/// Whether the loss table equals g24Loss bit for bit on one edge, for demands inside the table and past it.
+inline bool lossExactOn(const RoutingGrid &g, bool h, size_t idx) {
+  const double c = gScore.capOf(h, idx);
+  bool exact = true;
+  for (long long cur : {0LL, 1LL, 7LL, 40LL, 509LL, 510LL, 511LL, 700LL}) {
+    for (int amount : {1, 2, 3, 6}) {
+      const double want = gScore.w[edgeLayerOf(g, h, idx)] * (g24Loss(cur + amount, c) - g24Loss(cur, c));
+      exact = exact && scoreMarginal(g, h, idx, cur, amount) == want && edgeLoss(h, idx, cur) == g24Loss(cur, c);
+    }
+  }
+  return exact;
+}
+
+/// Sets a score model with mixed capacity indices on every edge and builds its loss table.
+inline void setLossTableScore(const RoutingGrid &g) {
   gScore.w = {5, 4, 3, 2, 1};
   gScore.capH.clear();
   gScore.capV.clear();
@@ -125,20 +130,26 @@ inline void testScoreLossTableIsExact() {
     gScore.capIdxV[i] = static_cast<uint8_t>((i * 3) % 5);
   }
   buildLossTable();
+}
+
+// pd36route: the loss table returns bit for bit what g24Loss computes,
+// through scoreMarginal, on every edge of a 7 x 3 x 5 grid with mixed
+// capacity indices, for demands inside the table and past it.
+inline void testScoreLossTableIsExact() {
+  const char *gr = "grid 7 3 5\nvertical capacity 0 0 40 0 40\nhorizontal capacity 0 4 0 40 0\n"
+                   "minimum width 1 1 1 1 1\nminimum spacing 1 1 1 1 1\nvia spacing 0 0 0 0 0\n"
+                   "0 0 10 10\nnum net 0\n0\n";
+  Design d = parse("pd36route_selftest_loss.gr", gr);
+  const RoutingGrid &g = d.grid;
+  ScoreModel saved = gScore;
+  setLossTableScore(g);
   bool built = gScore.lossTable.size() == 5 * (ScoreModel::kLossMaxDh + 1);
   bool exact = true;
   for (int hv = 0; hv < 2; ++hv) {
     bool h = hv == 0;
     size_t n = h ? g.hCount() : g.vCount();
     for (size_t idx = 0; idx < n; ++idx) {
-      for (long long cur : {0LL, 1LL, 7LL, 40LL, 509LL, 510LL, 511LL, 700LL}) {
-        for (int amount : {1, 2, 3, 6}) {
-          double c = gScore.capOf(h, idx);
-          double want = gScore.w[edgeLayerOf(g, h, idx)] * (g24Loss(cur + amount, c) - g24Loss(cur, c));
-          exact = exact && scoreMarginal(g, h, idx, cur, amount) == want &&
-                  edgeLoss(h, idx, cur) == g24Loss(cur, c);
-        }
-      }
+      exact = exact && lossExactOn(g, h, idx);
     }
   }
   check(built, "loss table: one row of kLossMaxDh + 1 values per capacity");
@@ -172,6 +183,53 @@ inline void testScoreCapTableIsExact() {
   gScore = saved;
 }
 
+/// Whether the streamed design's nets have the ids and pins of the in-memory one's, and no names.
+inline bool sameNetsUnnamed(const Design &streamed, const Design &inMemory) {
+  return std::equal(streamed.nets.begin(), streamed.nets.end(), inMemory.nets.begin(), inMemory.nets.end(), [](const Net &a, const Net &b) {
+    return a.name.empty() && a.id == b.id &&
+           std::equal(a.pins.begin(), a.pins.end(), b.pins.begin(), b.pins.end(),
+                      [](const auto &p, const auto &q) { return p.x == q.x && p.y == q.y && p.layer == q.layer; });
+  });
+}
+
+/// The threaded writer against the text `ta` and report `ra` of the plain one, streamed and in memory.
+inline void checkThreadedWriter(G24Input &mem, G24Input &st, const std::vector<RoutedNet> &rm, const std::vector<RoutedNet> &rs,
+                                const std::string &ta, const g24::SolutionReport &ra) {
+  // pd37route: the threaded writer (slices formatted on the pool) writes
+  // the same text and report, streamed and in memory.
+  std::string c = "pd37route_selftest_stream_c.sol", e = "pd37route_selftest_stream_e.sol";
+  int savedT = gThreads;
+  gThreads = 4;
+  g24::SolutionReport rc = writeG24Solution(c, st, rs), re = writeG24Solution(e, mem, rm);
+  gThreads = savedT;
+  const std::string tc = fileText(c), te = fileText(e);
+  check(tc == ta && te == ta && rc.nets == ra.nets && rc.pinFixes == ra.pinFixes &&
+            rc.wires == ra.wires && rc.vias == ra.vias && re.unroutedNets == ra.unroutedNets,
+        "threaded writer: the same solution text and report at 4 threads");
+  std::remove(c.c_str());
+  std::remove(e.c_str());
+}
+
+/// The same routes written from the streamed and the in-memory netlist: the same solution text.
+inline void checkStreamedSolution(G24Input &mem, G24Input &st, const Design &dm, const Design &ds) {
+  // the same routes written both ways
+  std::vector<RoutedNet> rm(2), rs(2);
+  rm[0].net = &dm.nets[0];
+  rs[0].net = &ds.nets[0];
+  rm[0].segs = rs[0].segs = {{2, 1, 0, 2, 1, 1}, {2, 1, 1, 3, 1, 1}, {3, 1, 1, 3, 1, 2}, {3, 1, 2, 3, 2, 2}};
+  rm[1].net = &dm.nets[2];
+  rs[1].net = &ds.nets[2];
+  rm[1].segs = rs[1].segs = {{0, 1, 0, 0, 1, 2}, {0, 1, 2, 0, 3, 2}};
+  std::string a = "pd35route_selftest_stream_a.sol", b = "pd35route_selftest_stream_b.sol";
+  g24::SolutionReport ra = writeG24Solution(a, mem, rm), rb = writeG24Solution(b, st, rs);
+  const std::string ta = fileText(a), tb = fileText(b);
+  check(ta == tb && !ta.empty() && ra.nets == 3 && rb.nets == 3 && ra.pinFixes == rb.pinFixes,
+        "g24 streaming: the same solution text, the netlist re-read while writing");
+  checkThreadedWriter(mem, st, rm, rs, ta, ra);
+  std::remove(a.c_str());
+  std::remove(b.c_str());
+}
+
 // pd35route (Part 111): the streamed 2024 path equals the in-memory one --
 // the same Design pins (with access-point choice on) and the same solution
 // text, with the netlist read back from its file while writing.
@@ -199,48 +257,11 @@ inline void testG24StreamingMatchesInMemory() {
   G24Input st;
   Design ds;
   readG24Streaming(capPath, netPath, /*align=*/true, st, ds);
-  bool same = ds.nets.size() == dm.nets.size() && st.nNets == 3 && ds.grid.hcap == dm.grid.hcap &&
-              ds.grid.vcap == dm.grid.vcap;
-  for (size_t i = 0; same && i < ds.nets.size(); ++i) {
-    same = ds.nets[i].id == dm.nets[i].id && ds.nets[i].pins.size() == dm.nets[i].pins.size() &&
-           ds.nets[i].name.empty();
-    for (size_t k = 0; same && k < ds.nets[i].pins.size(); ++k) {
-      same = ds.nets[i].pins[k].x == dm.nets[i].pins[k].x && ds.nets[i].pins[k].y == dm.nets[i].pins[k].y &&
-             ds.nets[i].pins[k].layer == dm.nets[i].pins[k].layer;
-    }
-  }
+  const bool same = st.nNets == 3 && ds.grid.hcap == dm.grid.hcap && ds.grid.vcap == dm.grid.vcap && sameNetsUnnamed(ds, dm);
   check(same, "g24 streaming: the same Design (access points chosen, no names kept)");
-  // the same routes written both ways
-  std::vector<RoutedNet> rm(2), rs(2);
-  rm[0].net = &dm.nets[0];
-  rs[0].net = &ds.nets[0];
-  rm[0].segs = rs[0].segs = {{2, 1, 0, 2, 1, 1}, {2, 1, 1, 3, 1, 1}, {3, 1, 1, 3, 1, 2}, {3, 1, 2, 3, 2, 2}};
-  rm[1].net = &dm.nets[2];
-  rs[1].net = &ds.nets[2];
-  rm[1].segs = rs[1].segs = {{0, 1, 0, 0, 1, 2}, {0, 1, 2, 0, 3, 2}};
-  std::string a = "pd35route_selftest_stream_a.sol", b = "pd35route_selftest_stream_b.sol";
-  g24::SolutionReport ra = writeG24Solution(a, mem, rm), rb = writeG24Solution(b, st, rs);
-  std::stringstream ta, tb;
-  ta << std::ifstream(a).rdbuf();
-  tb << std::ifstream(b).rdbuf();
-  check(ta.str() == tb.str() && !ta.str().empty() && ra.nets == 3 && rb.nets == 3 && ra.pinFixes == rb.pinFixes,
-        "g24 streaming: the same solution text, the netlist re-read while writing");
-  // pd37route: the threaded writer (slices formatted on the pool) writes
-  // the same text and report, streamed and in memory.
-  std::string c = "pd37route_selftest_stream_c.sol", e = "pd37route_selftest_stream_e.sol";
-  int savedT = gThreads;
-  gThreads = 4;
-  g24::SolutionReport rc = writeG24Solution(c, st, rs), re = writeG24Solution(e, mem, rm);
-  gThreads = savedT;
-  std::stringstream tc, te;
-  tc << std::ifstream(c).rdbuf();
-  te << std::ifstream(e).rdbuf();
-  check(tc.str() == ta.str() && te.str() == ta.str() && rc.nets == ra.nets && rc.pinFixes == ra.pinFixes &&
-            rc.wires == ra.wires && rc.vias == ra.vias && re.unroutedNets == ra.unroutedNets,
-        "threaded writer: the same solution text and report at 4 threads");
-  for (const std::string &f : {capPath, netPath, a, b, c, e}) {
-    std::remove(f.c_str());
-  }
+  checkStreamedSolution(mem, st, dm, ds);
+  std::remove(capPath.c_str());
+  std::remove(netPath.c_str());
 }
 
 // Part 215 (2026-11-24): the settings table and the checks on it (pd39_settings.h).
@@ -385,6 +406,69 @@ template <class T0> void testSettingsRegistryPart14(T0 &clean) {
         "settings: prefixes are grouped and recognised");
 }
 
+/// Whether any of the texts starts with a prefix.
+inline bool anyStartsWith(const std::vector<std::string> &v, const std::string &pre) {
+  for (const std::string &x : v) {
+    if (x.rfind(pre, 0) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// The settings that cannot act are named, per contest format.
+inline void checkIgnoredSettings() {
+  char g1[] = "PD39ROUTE_REGION_BATCH_MAX=1000", g2[] = "PD39ROUTE_PORTFOLIO_WHEN=speculative",
+       g3[] = "PD39ROUTE_TIMING_ROWS=/x/r", g4[] = "PD39ROUTE_POWER_LAYERS=1", g5[] = "PD39ROUTE_LAYER_C=1,2",
+       g6[] = "PD39ROUTE_PORTFOLIO=over=0", g7[] = "VROUTE_EPS=0.1", g8[] = "PD39ROUTE_REGION_BATCH=";
+  char *envI[] = {g1, g2, g3, g4, g5, g6, g7, g8, nullptr};
+  const std::vector<std::string> i24 = settings::ignored(envI, 1), i08 = settings::ignored(envI, 0),
+                                 iNo = settings::ignored(envI, -1);
+  testSettingsRegistryPart8(i24, i08, iNo, anyStartsWith);
+}
+
+/// The slow tier's and the wirelength pass's settings that cannot act are named.
+inline void checkIgnoredSlowSettings() {
+  char h1[] = "VROUTE_SLOW_ROUNDS=0", h2[] = "PD38ROUTE_SLOW_SPREAD=64", h3[] = "PD38ROUTE_SLOW_LPT=1",
+       h4[] = "PD7ROUTE_WL=0", h5[] = "PD7ROUTE_WL_BEND=2", h6[] = "PD7ROUTE_WL_PASSES=3";
+  char *envS[] = {h1, h2, h3, h4, h5, h6, nullptr};
+  const std::vector<std::string> iS = settings::ignored(envS, 0);
+  testSettingsRegistryPart9(anyStartsWith, iS);
+  char h7[] = "PD8ROUTE_REBUILD=0";
+  char *envS2[] = {h4, h5, h7, nullptr};
+  testSettingsRegistryPart10(envS2);
+}
+
+/// The seal: a leaked, unknown or missing setting is a problem, a sealed environment passes.
+inline void checkSettingsSeal() {
+  char s1[] = "VROUTE_EPS=0.1", s2[] = "PD37ROUTE_THREADS=8", s3[] = "GR_SETTINGS_SEAL=PD37ROUTE_THREADS,VROUTE_EPS",
+       s4[] = "PATH=/bin", s5[] = "PD39ROUTE_SLOW_PLATEAU=3,1,0", s6[] = "GR_SETTINGS_SEAL=PD37ROUTE_THREADS,VROUTE_EPS,NOPE_X",
+       s7[] = "GR_SETTINGS_SEAL=PD37ROUTE_THREADS,VROUTE_EPS,VROUTE_TRACE", s8[] = "GR_SETTINGS_SEAL=";
+  char *envOk[] = {s1, s2, s3, s4, nullptr}, *envLeak[] = {s1, s2, s3, s5, nullptr}, *envOdd[] = {s1, s2, s6, nullptr},
+       *envMiss[] = {s1, s2, s7, nullptr}, *envNone[] = {s4, s8, nullptr}, *envNoneLeak[] = {s5, s8, nullptr},
+       *envUnsealed[] = {s1, s5, nullptr};
+  testSettingsRegistryPart11(envOk, envNone, envUnsealed);
+  const std::vector<std::string> pl = settings::problems(envLeak), po = settings::problems(envOdd),
+                                 pm = settings::problems(envMiss), pn = settings::problems(envNoneLeak);
+  testSettingsRegistryPart12(pl, po, pm, pn);
+}
+
+/// Values out of a setting's range are problems; a clean environment has none.
+inline void checkSettingValues() {
+  char e1[] = "PD39ROUTE_SKIP_GIANT=1", e3[] = "PATH=/bin", e7[] = "VROUTE_FAST_ROUNDS=12", e8[] = "VROUTE_EPS=0.1",
+       e10[] = "PD39ROUTE_PORTFOLIO=over=0;over=0.075";
+  char f1[] = "PD38ROUTE_SLOW_DAG=2", f2[] = "VROUTE_TRACE=0", f3[] = "VROUTE_HIST_MODE=mul", f4[] = "VROUTE_HIST_MODE=ratio",
+       f5[] = "VROUTE_MSMV=0", f6[] = "VROUTE_TRACE=1", f7[] = "PD34ROUTE_2D_COST=score";
+  char *env2[] = {f1, f2, f3, f4, f5, f6, f7, nullptr};
+  const std::vector<std::string> want2 = {"PD38ROUTE_SLOW_DAG must be 0 or 1 (got '2')",
+                                          "VROUTE_TRACE is on when set: set it to 1, or leave it unset for off (got '0')",
+                                          "VROUTE_HIST_MODE must be one of add/mult/ratio (got 'mul')"};
+  const std::vector<std::string> p2 = settings::problems(env2);
+  testSettingsRegistryPart13(want2, p2);
+  char *clean[] = {e1, e3, e7, e8, e10, f4, f5, f6, f7, nullptr};
+  testSettingsRegistryPart14(clean);
+}
+
 inline void testSettingsRegistry() {
   bool sorted = true;
   testSettingsRegistryPart1(sorted);
@@ -409,49 +493,41 @@ inline void testSettingsRegistry() {
   testSettingsRegistryPart6(p, want);
   bool needsKnown = true;
   testSettingsRegistryPart7(needsKnown);
-  char g1[] = "PD39ROUTE_REGION_BATCH_MAX=1000", g2[] = "PD39ROUTE_PORTFOLIO_WHEN=speculative",
-       g3[] = "PD39ROUTE_TIMING_ROWS=/x/r", g4[] = "PD39ROUTE_POWER_LAYERS=1", g5[] = "PD39ROUTE_LAYER_C=1,2",
-       g6[] = "PD39ROUTE_PORTFOLIO=over=0", g7[] = "VROUTE_EPS=0.1", g8[] = "PD39ROUTE_REGION_BATCH=";
-  char *envI[] = {g1, g2, g3, g4, g5, g6, g7, g8, nullptr};
-  const std::vector<std::string> i24 = settings::ignored(envI, 1), i08 = settings::ignored(envI, 0),
-                                 iNo = settings::ignored(envI, -1);
-  const auto has = [](const std::vector<std::string> &v, const std::string &pre) {
-    for (const std::string &x : v) {
-      if (x.rfind(pre, 0) == 0) {
-        return true;
-      }
-    }
-    return false;
-  };
-  testSettingsRegistryPart8(i24, i08, iNo, has);
-  char h1[] = "VROUTE_SLOW_ROUNDS=0", h2[] = "PD38ROUTE_SLOW_SPREAD=64", h3[] = "PD38ROUTE_SLOW_LPT=1",
-       h4[] = "PD7ROUTE_WL=0", h5[] = "PD7ROUTE_WL_BEND=2", h6[] = "PD7ROUTE_WL_PASSES=3";
-  char *envS[] = {h1, h2, h3, h4, h5, h6, nullptr};
-  const std::vector<std::string> iS = settings::ignored(envS, 0);
-  testSettingsRegistryPart9(has, iS);
-  char h7[] = "PD8ROUTE_REBUILD=0";
-  char *envS2[] = {h4, h5, h7, nullptr};
-  testSettingsRegistryPart10(envS2);
-  char s1[] = "VROUTE_EPS=0.1", s2[] = "PD37ROUTE_THREADS=8", s3[] = "GR_SETTINGS_SEAL=PD37ROUTE_THREADS,VROUTE_EPS",
-       s4[] = "PATH=/bin", s5[] = "PD39ROUTE_SLOW_PLATEAU=3,1,0", s6[] = "GR_SETTINGS_SEAL=PD37ROUTE_THREADS,VROUTE_EPS,NOPE_X",
-       s7[] = "GR_SETTINGS_SEAL=PD37ROUTE_THREADS,VROUTE_EPS,VROUTE_TRACE", s8[] = "GR_SETTINGS_SEAL=";
-  char *envOk[] = {s1, s2, s3, s4, nullptr}, *envLeak[] = {s1, s2, s3, s5, nullptr}, *envOdd[] = {s1, s2, s6, nullptr},
-       *envMiss[] = {s1, s2, s7, nullptr}, *envNone[] = {s4, s8, nullptr}, *envNoneLeak[] = {s5, s8, nullptr},
-       *envUnsealed[] = {s1, s5, nullptr};
-  testSettingsRegistryPart11(envOk, envNone, envUnsealed);
-  const std::vector<std::string> pl = settings::problems(envLeak), po = settings::problems(envOdd),
-                                 pm = settings::problems(envMiss), pn = settings::problems(envNoneLeak);
-  testSettingsRegistryPart12(pl, po, pm, pn);
-  char f1[] = "PD38ROUTE_SLOW_DAG=2", f2[] = "VROUTE_TRACE=0", f3[] = "VROUTE_HIST_MODE=mul", f4[] = "VROUTE_HIST_MODE=ratio",
-       f5[] = "VROUTE_MSMV=0", f6[] = "VROUTE_TRACE=1", f7[] = "PD34ROUTE_2D_COST=score";
-  char *env2[] = {f1, f2, f3, f4, f5, f6, f7, nullptr};
-  const std::vector<std::string> want2 = {"PD38ROUTE_SLOW_DAG must be 0 or 1 (got '2')",
-                                          "VROUTE_TRACE is on when set: set it to 1, or leave it unset for off (got '0')",
-                                          "VROUTE_HIST_MODE must be one of add/mult/ratio (got 'mul')"};
-  const std::vector<std::string> p2 = settings::problems(env2);
-  testSettingsRegistryPart13(want2, p2);
-  char *clean[] = {e1, e3, e7, e8, e10, f4, f5, f6, f7, nullptr};
-  testSettingsRegistryPart14(clean);
+  checkIgnoredSettings();
+  checkIgnoredSlowSettings();
+  checkSettingsSeal();
+  checkSettingValues();
+}
+
+/// Reads a command line: whether it is accepted, and the problems found.
+inline std::pair<bool, std::vector<std::string>> readCommandLine(std::vector<std::string> args) {
+  args.insert(args.begin(), "pd39route");
+  std::vector<char *> av;
+  for (std::string &a : args) {
+    av.push_back(a.data());
+  }
+  av.push_back(nullptr);
+  RouterRun r;
+  r.commandLine(static_cast<int>(args.size()), av.data());
+  return std::make_pair(r.commandLineOk, r.problems);
+}
+
+/// Whether any of the texts holds the needle.
+inline bool anyHolds(const std::vector<std::string> &ps, const std::string &needle) {
+  return std::any_of(ps.begin(), ps.end(), [&](const std::string &p) { return p.find(needle) != std::string::npos; });
+}
+
+/// Outputs and inputs that are folders or would overwrite an input are refused, and the path checks say why.
+inline void checkPathProblems(const std::string &dir, const std::string &gr, const std::string &cap, const std::string &net) {
+  auto a = readCommandLine({gr, dir});
+  check(anyHolds(a.second, "cannot write the solution " + dir + ": it is a folder"), "command line: an output that is a folder");
+  a = readCommandLine({cap, net, net});
+  check(!a.first && anyHolds(a.second, "is the .net file (it would be overwritten)"), "command line: an output that is an input");
+  a = readCommandLine({dir, dir + "/o"});
+  check(!a.first && anyHolds(a.second, "it is a folder"), "command line: an input that is a folder");
+  check(outputProblem("").size() && folderProblem(gr) == "it is not a folder" && folderProblem(dir).empty() &&
+            inputProblem(gr).empty(),
+        "command line: the path checks name what is wrong");
 }
 
 // Part 216 (2026-11-24): the command-line checks -- every problem found and worded, and a good command line passes.
@@ -462,48 +538,26 @@ inline void testRunCommandLine() {
   for (const std::string &f : {gr, cap, net}) {
     std::ofstream(f) << "x\n";
   }
-  auto run = [&](std::vector<std::string> args) {
-    args.insert(args.begin(), "pd39route");
-    std::vector<char *> av;
-    for (std::string &a : args) {
-      av.push_back(a.data());
-    }
-    av.push_back(nullptr);
-    RouterRun r;
-    r.commandLine(static_cast<int>(args.size()), av.data());
-    return std::make_pair(r.commandLineOk, r.problems);
-  };
-  auto has = [](const std::vector<std::string> &ps, const std::string &needle) {
-    return std::any_of(ps.begin(), ps.end(), [&](const std::string &p) { return p.find(needle) != std::string::npos; });
-  };
-  auto a = run({gr, dir + "/out.route"});
+  auto a = readCommandLine({gr, dir + "/out.route"});
   check(a.first && a.second.empty(), "command line: a 2008 run with a readable design and a writable output passes");
-  a = run({cap, net, dir + "/out.sol"});
+  a = readCommandLine({cap, net, dir + "/out.sol"});
   check(a.first && a.second.empty(), "command line: a 2024 run passes");
-  a = run({"--bogus", gr, dir + "/o"});
-  check(!a.first && a.second.size() == 1 && has(a.second, "unknown option --bogus"), "command line: an unknown option");
-  a = run({gr});
-  check(!a.first && has(a.second, "1 argument given"), "command line: too few arguments");
-  a = run({dir + "/missing.gr", dir + "/nofolder/out.route"});
-  check(!a.first && a.second.size() == 2 && has(a.second, "cannot read the .gr file " + dir + "/missing.gr") &&
-            has(a.second, "folder " + dir + "/nofolder does not exist"),
+  a = readCommandLine({"--bogus", gr, dir + "/o"});
+  check(!a.first && a.second.size() == 1 && anyHolds(a.second, "unknown option --bogus"), "command line: an unknown option");
+  a = readCommandLine({gr});
+  check(!a.first && anyHolds(a.second, "1 argument given"), "command line: too few arguments");
+  a = readCommandLine({dir + "/missing.gr", dir + "/nofolder/out.route"});
+  check(!a.first && a.second.size() == 2 && anyHolds(a.second, "cannot read the .gr file " + dir + "/missing.gr") &&
+            anyHolds(a.second, "folder " + dir + "/nofolder does not exist"),
         "command line: a missing input and an unwritable output are both reported");
-  a = run({gr, dir});
-  check(has(a.second, "cannot write the solution " + dir + ": it is a folder"), "command line: an output that is a folder");
-  a = run({cap, net, net});
-  check(!a.first && has(a.second, "is the .net file (it would be overwritten)"), "command line: an output that is an input");
-  a = run({dir, dir + "/o"});
-  check(!a.first && has(a.second, "it is a folder"), "command line: an input that is a folder");
-  check(outputProblem("").size() && folderProblem(gr) == "it is not a folder" && folderProblem(dir).empty() &&
-            inputProblem(gr).empty(),
-        "command line: the path checks name what is wrong");
+  checkPathProblems(dir, gr, cap, net);
   for (const std::string &f : {gr, cap, net}) {
     std::remove(f.c_str());
   }
   rmdir(dir.c_str());
 }
 
-// The self-test calls 1 to 55 of 196, in order.
+// The self-test calls 1 to 29 of 197, in order.
 inline void runTests1() {
   testSettingsRegistry();
   testRunCommandLine();
@@ -534,6 +588,10 @@ inline void runTests1() {
   testExactSteinerMatchesHandVerifiedOptimaOnSmallFixtures();
   testExactSteinerOutputIsAlwaysAValidTree();
   testDegreeCapGatingExercisesFr3sFallbackExactly();
+}
+
+// The self-test calls 30 to 58 of 197, in order.
+inline void runTests2() {
   testDisablingExactSteinerAloneFallsBackToCheapPassNotPlainMst();
   testEndToEndExactSteinerizationReducesRealChargedWirelength();
   testTwoPinAndAlreadyOptimalNetsAreUntouchedByTheExactSolve();
@@ -560,13 +618,13 @@ inline void runTests1() {
   testViaHistoryRelaxationUndoesExactlyOneStepPerCleanRound();
   testSupervisedRevertPrimitivesDetectAndUndoAWorseningMove();
   testWireHistoryFixesRealOverflowASinglePassCannotFix();
-}
-
-// The self-test calls 56 to 110 of 196, in order.
-inline void runTests2() {
   testWireHistoryRelaxDisabledReproducesPermanentBehavior();
   testWireHistoryRelaxationUndoesExactlyOneStepPerCleanRound();
   testWireAwareOffReproducesNv1routesLimitAndIsNotADeadFlag();
+}
+
+// The self-test calls 59 to 87 of 197, in order.
+inline void runTests3() {
   testGiantNetJoinsFastTierAndEscapesAPermanentlyCongestedCorner();
   testRetunedCoefficientsProduceAMateriallyDifferentPricingCurve();
   testWiderBoxFindsDetourFixedMarginCannot();
@@ -596,6 +654,10 @@ inline void runTests2() {
   testRefineCostCountsOnlyFullEdges();
   testRefineDetoursAroundFullEdgesRegardlessOfLength();
   testRefineOrderMatchesNthu();
+}
+
+// The self-test calls 88 to 116 of 197, in order.
+inline void runTests4() {
   testPrepareFor2DRefineChargesExactlyTheWires();
   testRefine2DClearsTheThreeOnOneRowFixture();
   testParseRefineSettings();
@@ -619,16 +681,16 @@ inline void runTests2() {
   testPatternStageSeparatesTwoNetsOntoTheTwoLs();
   testPlateauStop();
   testStageMarginCap();
-}
-
-// The self-test calls 111 to 165 of 196, in order.
-inline void runTests3() {
   testRefineLowStop();
   testWorkGatedPlateau();
   testDetMathAccuracy();
   testBuiltWithoutContraction();
   testSlowTierBestStateIsKept();
   testDetourStats();
+}
+
+// The self-test calls 117 to 145 of 197, in order.
+inline void runTests5() {
   testDetourReclaim();
   testReclaimAvoidsOverflow();
   testSlowTierReclaim();
@@ -658,6 +720,10 @@ inline void runTests3() {
   testPattern3DKeepsAnEquallyGoodRoute();
   testPattern3DRemovesADetour();
   testPattern3D2008FlipsToRemoveOverflow();
+}
+
+// The self-test calls 146 to 174 of 197, in order.
+inline void runTests6() {
   testPattern3D2008RemovesADetour();
   testOpStacksIsASparseLifo();
   testNetDeltaMatchesAFullCopy();
@@ -678,10 +744,6 @@ inline void runTests3() {
   testLateralShifts();
   testEvictChains();
   testScoreCapTableIsExact();
-}
-
-// The self-test calls 166 to 196 of 196, in order.
-inline void runTests4() {
   testScoreLossTableIsExact();
   testStageReport();
   testLocalPatternBackendMatchesReference();
@@ -691,6 +753,10 @@ inline void runTests4() {
   testIspd25Format();
   testWorkerPoolReuse();
   testNetClock();
+}
+
+// The self-test calls 175 to 197 of 197, in order.
+inline void runTests7() {
   testEmitNetSolutionFastMatches();
   testPatternColorBatchesMatchesFirstFit();
   testCommutingDagOrder();
@@ -722,6 +788,9 @@ inline int run() {
   runTests2();
   runTests3();
   runTests4();
+  runTests5();
+  runTests6();
+  runTests7();
   std::cout << "\n" << (failures == 0 ? "SELF TEST PASS" : "SELF TEST FAIL") << "\n";
   return failures == 0 ? 0 : 1;
 }

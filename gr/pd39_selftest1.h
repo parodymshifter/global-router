@@ -458,6 +458,29 @@ inline void testHistoryRatioExponentSquaresTheRatio() {
         "decisive behavioral difference this parameter is supposed to buy");
 }
 
+/// Edge B of the escalation test: its history after two clean rounds relax its penalties and a fourth dirty round.
+inline Prices relaxedEdgeHistory(const RoutingGrid &g, size_t idx, const Usage &over, const Usage &under) {
+  // Edge B: same three dirty rounds, then two clean rounds (relaxes the
+  // stack from 3 down to 1), then a fourth dirty round.
+  constexpr double base = 1.0, escalation = 1.0;
+  Prices prB(g);
+  for (int i = 0; i < 3; ++i) {
+    updateHistory(prB, over, {0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation});
+  }
+  updateHistory(prB, under, {0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation});
+  updateHistory(prB, under, {0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation});
+  check(std::abs(prB.histH[idx] - 2.0) < 1e-6,
+        "two clean rounds after the same three dirty ones relax the stack "
+        "from size 3 down to 1 (64 -> /8 -> 8 -> /4 -> 2), exactly "
+        "mirroring testRelaxationFullyRestoresBaselineAfterEqualCleanRounds' "
+        "own LIFO-undo arithmetic");
+  updateHistory(prB, over, {0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation});
+  check(std::abs(prB.histH[idx] - 8.0) < 1e-6,
+        "edge B's fourth dirty round, with only 1 unrelaxed penalty on its "
+        "stack, uses effective exponent 1.0+1.0*1=2.0 (2^2=4, 2*4=8)");
+  return prB;
+}
+
 // VROUTE_HIST_EXPONENT_ESCALATION: the effective exponent for a round's
 // growth should climb with how many still-unrelaxed penalties are already
 // on the stack, and a relaxed edge should use a *lower* effective exponent
@@ -487,27 +510,10 @@ inline void testExponentEscalationTracksStackSizeAndRelaxesWithIt() {
         "2*4*8=64 (exponents 1,2,3 in turn) -- confirms escalation climbs "
         "with consecutive, unrelaxed penalties");
 
-  // Edge B: same three dirty rounds, then two clean rounds (relaxes the
-  // stack from 3 down to 1), then a fourth dirty round.
-  Prices prB(g);
-  for (int i = 0; i < 3; ++i) {
-    updateHistory(prB, over, {0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation});
-  }
-  updateHistory(prB, under, {0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation});
-  updateHistory(prB, under, {0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation});
-  check(std::abs(prB.histH[idx] - 2.0) < 1e-6,
-        "two clean rounds after the same three dirty ones relax the stack "
-        "from size 3 down to 1 (64 -> /8 -> 8 -> /4 -> 2), exactly "
-        "mirroring testRelaxationFullyRestoresBaselineAfterEqualCleanRounds' "
-        "own LIFO-undo arithmetic");
-  updateHistory(prB, over, {0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation});
-  check(std::abs(prB.histH[idx] - 8.0) < 1e-6,
-        "edge B's fourth dirty round, with only 1 unrelaxed penalty on its "
-        "stack, uses effective exponent 1.0+1.0*1=2.0 (2^2=4, 2*4=8)");
+  const Prices prB = relaxedEdgeHistory(g, idx, over, under);
 
-  Usage overStill(g); // fourth straight dirty round for edge A, no relax
-  overStill.h[idx] = 4;
-  updateHistory(prA, overStill, {0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation});
+  // fourth straight dirty round for edge A, no relax
+  updateHistory(prA, over, {0.0, HistMode::kRatio, 0.0, 1, false, true, base, escalation});
   check(std::abs(prA.histH[idx] - 1024.0) < 1e-3,
         "edge A's fourth dirty round, having never relaxed (stack still "
         "at 3), uses effective exponent 1.0+1.0*3=4.0 (2^4=16, 64*16=1024)");
@@ -602,6 +608,40 @@ inline void testTwoDRoutingClearsAnOverflowNoSingleLayerChoiceCanClear() {
   check(segsConnected(rep.nets[0].segs), "netWide is one connected component");
 }
 
+/// A congested design's .gr text: 250 small random nets on a 40 x 40 grid of capacity 2.
+inline std::string congestedSmallNetsGr() {
+  std::string gr = "grid 40 40 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
+                   "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\nnum net 250\n";
+  unsigned st = 777;
+  auto rnd = [&](int n) {
+    st = st * 1103515245u + 12345u;
+    return static_cast<int>((st >> 8) % static_cast<unsigned>(n));
+  };
+  for (int i = 0; i < 250; ++i) {
+    int np = 2 + rnd(3), cx = rnd(40), cy = rnd(40);
+    gr += "n" + std::to_string(i) + " " + std::to_string(i) + " " + std::to_string(np) + " 1\n";
+    for (int k = 0; k < np; ++k) {
+      int x = std::min(39, std::max(0, cx + rnd(15) - 7)), y = std::min(39, std::max(0, cy + rnd(15) - 7));
+      gr += std::to_string(x * 10 + 5) + " " + std::to_string(y * 10 + 5) + " 1\n";
+    }
+  }
+  gr += "0\n";
+  return gr;
+}
+
+/// The tiles a net's wires lie on.
+inline std::set<std::pair<int, int>> tilesUnder(const RoutedNet &rn) {
+  std::set<std::pair<int, int>> on;
+  for (const Seg &sg : rn.segs) {
+    for (int x = std::min(sg.x1, sg.x2); x <= std::max(sg.x1, sg.x2); ++x) {
+      for (int y = std::min(sg.y1, sg.y2); y <= std::max(sg.y1, sg.y2); ++y) {
+        on.insert({x, y});
+      }
+    }
+  }
+  return on;
+}
+
 // VROUTE_MSMV=0's inherited fixed-topology slow tier (routeNetSlow /
 // boundedDijkstra, not routeNetSlowMSMV / multiSourceDijkstra) must still
 // work correctly after the 2D collapse -- exercises the *other* search
@@ -622,22 +662,7 @@ inline void testFixedTopologySlowTierStillWorksAfterTheCollapse() {
   // with routeNetSlow, routeSegment and boundedDijkstra never run. A congested design (testSlowTierBestStateIsKept's
   // kind: 250 small nets on a 40 x 40 grid of capacity 2, with two fast rounds) escalates nets to the fixed-topology
   // tier; the counter shows its searches ran, and the routes must still be whole and no worse than the start.
-  std::string gr = "grid 40 40 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
-                   "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\nnum net 250\n";
-  unsigned st = 777;
-  auto rnd = [&](int n) {
-    st = st * 1103515245u + 12345u;
-    return static_cast<int>((st >> 8) % static_cast<unsigned>(n));
-  };
-  for (int i = 0; i < 250; ++i) {
-    int np = 2 + rnd(3), cx = rnd(40), cy = rnd(40);
-    gr += "n" + std::to_string(i) + " " + std::to_string(i) + " " + std::to_string(np) + " 1\n";
-    for (int k = 0; k < np; ++k) {
-      int x = std::min(39, std::max(0, cx + rnd(15) - 7)), y = std::min(39, std::max(0, cy + rnd(15) - 7));
-      gr += std::to_string(x * 10 + 5) + " " + std::to_string(y * 10 + 5) + " 1\n";
-    }
-  }
-  gr += "0\n";
+  const std::string gr = congestedSmallNetsGr();
   Design dc = parse("pd39route_selftest_fixedslow.gr", gr.c_str());
   RunReport fast = route(dc, {2, 0, 0.02, {1.0, HistMode::kAdditive, 1.0, 1, false, true, 1.0, 0.0}, false});
   const long long before = gFixedTopologySlowRoutes.load();
@@ -645,14 +670,7 @@ inline void testFixedTopologySlowTierStillWorksAfterTheCollapse() {
   const long long searches = gFixedTopologySlowRoutes.load() - before;
   bool whole = slow.nets.size() == fast.nets.size() && slow.nets.size() >= 240; // 248: two nets sit in one tile
   for (const RoutedNet &rn : slow.nets) { // connected, and on every pin tile (an empty route is "connected" too)
-    std::set<std::pair<int, int>> on;
-    for (const Seg &sg : rn.segs) {
-      for (int x = std::min(sg.x1, sg.x2); x <= std::max(sg.x1, sg.x2); ++x) {
-        for (int y = std::min(sg.y1, sg.y2); y <= std::max(sg.y1, sg.y2); ++y) {
-          on.insert({x, y});
-        }
-      }
-    }
+    const std::set<std::pair<int, int>> on = tilesUnder(rn);
     whole &= segsConnected(rn.segs) && rn.pts.size() >= 2;
     for (const Point &pt : rn.pts) {
       whole &= on.count({pt.x, pt.y}) == 1;
