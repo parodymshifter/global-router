@@ -130,10 +130,10 @@ inline void testRefineDetoursAroundFullEdgesRegardlessOfLength() {
   Prices refine(g);
   refine.model = CostModel::kRefine;
   refine.live = &u;
-  MSMVResult r = routeStepMSMV(g, refine, lp, region, src, snk, 1, 10);
+  MSMVResult r = routeStepMSMV({g, refine, lp, region}, src, snk, 1, 10);
   check(r.found && crossing(r) == 0, "refinement crosses the wall at the free row 0, a 10-tile detour");
   Prices lambda(g);
-  MSMVResult l = routeStepMSMV(g, lambda, lp, region, src, snk, 1, 10);
+  MSMVResult l = routeStepMSMV({g, lambda, lp, region}, src, snk, 1, 10);
   check(l.found && crossing(l) == 5, "the lambda search (no usage awareness at price 1) goes straight through");
 }
 
@@ -349,12 +349,12 @@ inline void testBoxLimitSignalAndEvidenceRulePart1() {
     raiseWall(g, pr);
     std::vector<PathNode> src = {{5, 20, -1}};
     std::vector<Point> snk = {{15, 20}};
-    MSMVResult narrow = multiSourceDijkstra(g, pr, lp, region, src, snk, 1, 6);
-    MSMVResult whole = multiSourceDijkstra(g, pr, lp, region, src, snk, 1, 100);
+    MSMVResult narrow = multiSourceDijkstra({g, pr, lp, region}, src, snk, 1, 6);
+    MSMVResult whole = multiSourceDijkstra({g, pr, lp, region}, src, snk, 1, 100);
     check(narrow.found && narrow.boxLimited, "box-limit signal: the wall's cheap gap outside a margin-6 box -> limited");
     check(whole.found && !whole.boxLimited, "box-limit signal: a box covering the whole grid is never limited");
     Prices flat(g);
-    MSMVResult open = multiSourceDijkstra(g, flat, lp, region, src, snk, 1, 6);
+    MSMVResult open = multiSourceDijkstra({g, flat, lp, region}, src, snk, 1, 6);
     check(open.found && !open.boxLimited, "box-limit signal: a straight route on an uncongested grid -> not limited");
   }
 }
@@ -407,9 +407,9 @@ inline void testBoxLimitSignalAndEvidenceRulePart2() {
       }
       const int margin = 1 + f % 4;
       const bool boxH = f % 2 == 0;
-      MSMVResult a = multiSourceDijkstra(g, pr, lp, region, src, snk, 1, margin, boxH);
+      MSMVResult a = multiSourceDijkstra({g, pr, lp, region}, src, snk, 1, margin, boxH);
       const double ca = a.found ? region.distAt(region.idx(a.path.back().x, a.path.back().y, 0)) : 0;
-      MSMVResult b = multiSourceDijkstra(g, pr, lp, region, src, snk, 1, 100, boxH);
+      MSMVResult b = multiSourceDijkstra({g, pr, lp, region}, src, snk, 1, 100, boxH);
       const double cb = b.found ? region.distAt(region.idx(b.path.back().x, b.path.back().y, 0)) : 0;
       if (!a.found || !b.found) {
         continue;
@@ -621,8 +621,8 @@ inline void testBoxHeuristicFindsTheSameCost() {
       }
       return c;
     };
-    MSMVResult a = multiSourceDijkstra(g, pr, lp, region, src, snk, 1, 40, false);
-    MSMVResult b = multiSourceDijkstra(g, pr, lp, region, src, snk, 1, 40, true);
+    MSMVResult a = multiSourceDijkstra({g, pr, lp, region}, src, snk, 1, 40, false);
+    MSMVResult b = multiSourceDijkstra({g, pr, lp, region}, src, snk, 1, 40, true);
     same += a.found && b.found && std::abs(cost(a) - cost(b)) < 1e-9;
   }
   check(same == 20, "box heuristic: same optimal cost as nearest-sink on 20 multi-sink fixtures (" +

@@ -5,358 +5,7 @@
 
 #pragma once
 
-// bidirMSMV, part 11: Part 199: with potentials an unsettled border node b has g(b) + p(b) - pS >= the forward top, and the rest of a
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13, class T14, class T15> void bidirMSMVPart11(T0 &region, T1 &result, T2 &foundCost, T3 &pS, T4 &nodeOf, T5 &growX0, T6 &growX1, T7 &growY0, T8 &growY1, T9 &mu, T10 &minEdgeG, T11 &topF, T12 &nodes, T13 &end, T14 &begin, T15 &simple) {
-  for (size_t k = begin; k <= end; ++k) {
-    const auto it = std::find(simple.begin(), simple.end(), nodes[k]);
-    if (it != simple.end()) {
-      simple.erase(it + 1, simple.end());
-    } else {
-      simple.push_back(nodes[k]);
-    }
-  }
-  result.found = true;
-  result.sinkIndex = region.sinkAt(simple.back());
-  for (int i : simple) {
-    result.path.push_back(nodeOf(i));
-  }
-  foundCost = mu;
-  // Part 199: with potentials an unsettled border node b has g(b) + p(b) - pS >= the forward top, and the rest of a
-  // route through it costs at least hScale x its distance to the sinks' box, which is >= max(0, 2 p(b)); so the
-  // route costs at least top + pS + |p(b)| >= top + pS.
-  result.boxLimited =
-      (growX0 || growX1 || growY0 || growY1) && std::min(minEdgeG, topF + pS) < mu - 1e-9 * std::max(1.0, mu);
-  if (result.boxLimited) {
-    gBoxLimited = true;
-  }
-}
-
-inline bool bidirMSMV(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp, SearchRegion &region,
-               const std::vector<PathNode> &sources, const std::vector<Point> &sinks, int width, int x0, int y0,
-               int x1, int y1, MSMVResult &result, double &foundCost) {
-  const double inf = std::numeric_limits<double>::infinity();
-  const int amount = width + g.minSpacing[0];
-  SearchHeap &pf = region.heap, &pb = region.heapB;
-  bidirMSMVPart1(region, pf, pb);
-  const double hHalf = gSearchBidirPotentials ? 0.5 * heuristicScale(prices) : 0.0;
-  int tx0 = 0, tx1 = 0, ty0 = 0, ty1 = 0, ux0 = 0, ux1 = 0, uy0 = 0, uy1 = 0; // the sinks' box, the sources' box
-  bool haveT = false, haveS = false;
-  bidirMSMVPart2(region, sources, sinks, tx0, tx1, ty0, ty1, ux0, ux1, uy0, uy1, haveT, haveS);
-  auto pot = [&](int x, int y) {
-    if (hHalf == 0.0 || !haveT || !haveS) {
-      return 0.0;
-    }
-    const int dt = std::max({0, tx0 - x, x - tx1}) + std::max({0, ty0 - y, y - ty1});
-    const int ds = std::max({0, ux0 - x, x - ux1}) + std::max({0, uy0 - y, y - uy1});
-    return hHalf * static_cast<double>(dt - ds);
-  };
-  double pS = inf, pT = -inf;
-  bidirMSMVPart3(region, sources, sinks, haveT, haveS, pot, pS, pT);
-  int same = -1; // a source tile that is a sink: the empty route, as the one-ended search finds at its first pop
-  bidirMSMVPart4(region, sources, pf, pot, pS, same);
-  auto nodeOf = [&](int i) {
-    int x, y;
-    region.coordsOf2D(i, x, y);
-    return PathNode{x, y, 0};
-  };
-  if (same >= 0) {
-    ++gSearchPops;
-    result.found = true;
-    result.sinkIndex = region.sinkAt(same);
-    result.path.push_back(nodeOf(same));
-    foundCost = 0.0;
-    return true;
-  }
-  bidirMSMVPart5(region, sinks, pb, pot, pT);
-  const bool growX0 = x0 > 0, growX1 = x1 < g.nx - 1, growY0 = y0 > 0, growY1 = y1 < g.ny - 1;
-  BidirLoop<decltype(pot)> loop{g, prices, region, pot, pS, pT, x0, y0, x1, y1, amount, lp.isH(0), lp.isV(0)};
-  loop.run();
-  bidirMSMVPart7(loop.nf, loop.nb);
-  if (loop.meetF < 0) {
-    return false;
-  }
-  std::vector<int> nodes;
-  bidirMSMVPart8(region, loop.meetF, loop.meetB, nodes);
-  size_t end = nodes.size() - 1;
-  bidirMSMVPart9(region, nodes, end);
-  size_t begin = 0;
-  bidirMSMVPart10(region, nodes, end, begin);
-  std::vector<int> simple;
-  bidirMSMVPart11(region, result, foundCost, pS, nodeOf, growX0, growX1, growY0, growY1, loop.mu, loop.minEdgeG, loop.topF, nodes, end, begin, simple);
-  return true;
-}
-
-// multiSourceDijkstra, part 1: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5> void multiSourceDijkstraPart1(T0 &sources, T1 &sinks, T2 &xa, T3 &xb, T4 &ya, T5 &yb) {
-  for (const PathNode &s : sources) {
-    xa = std::min(xa, s.x);
-    xb = std::max(xb, s.x);
-    ya = std::min(ya, s.y);
-    yb = std::max(yb, s.y);
-  }
-  for (const Point &s : sinks) {
-    xa = std::min(xa, s.x);
-    xb = std::max(xb, s.x);
-    ya = std::min(ya, s.y);
-    yb = std::max(yb, s.y);
-  }
-}
-
-// multiSourceDijkstra, part 2: O(1) "is this tile a sink, and which one" lookup, scoped to this call
-template <class T0, class T1, class T2, class T3, class T4, class T5> void multiSourceDijkstraPart2(T0 &region, T1 &sinks, T2 &x0, T3 &x1, T4 &y0, T5 &y1) {
-  region.reset(x0, y0, x1 - x0 + 1, y1 - y0 + 1, 1, gSearchBidir);
-
-  // O(1) "is this tile a sink, and which one" lookup, scoped to this call
-  // only -- sinks can number in the hundreds for a large net, and a linear
-  // scan per popped node would make this quadratic in the net's pin count.
-  // Part 154: a dense per-tile mark in the region instead of a hash map (later duplicates win, as they did).
-  for (size_t i = 0; i < sinks.size(); ++i) {
-    if (region.inRegion(sinks[i].x, sinks[i].y)) {
-      region.markSink(region.idx(sinks[i].x, sinks[i].y, 0), static_cast<int>(i));
-    }
-  }
-}
-
-// multiSourceDijkstra, part 3: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4> void multiSourceDijkstraPart3(T0 &sinks, T1 &sx0, T2 &sx1, T3 &sy0, T4 &sy1) {
-  for (const Point &s : sinks) {
-    sx0 = std::min(sx0, s.x);
-    sx1 = std::max(sx1, s.x);
-    sy0 = std::min(sy0, s.y);
-    sy1 = std::max(sy1, s.y);
-  }
-}
-
-// multiSourceDijkstra, part 4: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4> void multiSourceDijkstraPart4(T0 &x0, T1 &x1, T2 &y0, T3 &y1, T4 &wall) {
-  if (wall) {
-    wallPrefix(*wall, x0, y0, x1, y1);
-  }
-}
-
-// multiSourceDijkstraLambdaHeuristic: the body of the helper heuristic of multiSourceDijkstra.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> auto multiSourceDijkstraLambdaHeuristic(T0 &sinks, T1 &boxHeuristic, T2 &hScale, T3 &sx0, T4 &sx1, T5 &sy0, T6 &sy1, T7 &wall, T8 &colSum, T9 &rowSum, int x, int y) {
-  if (wall) {
-    if (boxHeuristic) {
-      return (x < sx0 ? colSum(x, sx0) : x > sx1 ? colSum(sx1, x) : 0.0) +
-             (y < sy0 ? rowSum(y, sy0) : y > sy1 ? rowSum(sy1, y) : 0.0);
-    }
-    double best = std::numeric_limits<double>::infinity();
-    for (const Point &s : sinks) {
-      best = std::min(best, colSum(x, s.x) + rowSum(y, s.y));
-    }
-    return best;
-  }
-  if (boxHeuristic) {
-    return hScale * static_cast<double>(std::max({0, sx0 - x, x - sx1}) + std::max({0, sy0 - y, y - sy1}));
-  }
-  int best = std::numeric_limits<int>::max();
-  for (const Point &s : sinks) {
-    best = std::min(best, std::abs(x - s.x) + std::abs(y - s.y));
-  }
-  return hScale * static_cast<double>(best);
-}
-
-// multiSourceDijkstraStep: one statement of multiSourceDijkstra that may end its run; true (or a value) when it did.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13> std::optional<MSMVResult> multiSourceDijkstraStep(T0 &g, T1 &prices, T2 &lp, T3 &region, T4 &sources, T5 &sinks, T6 &width, T7 &x0, T8 &x1, T9 &y0, T10 &y1, T11 &heuristic, T12 &result, T13 &foundCost) {
-if (gSearchBidir) { // Part 197
-  if (!bidirMSMV(g, prices, lp, region, sources, sinks, width, x0, y0, x1, y1, result, foundCost)) {
-    return std::optional<MSMVResult>(result);
-  }
-} else {
-  SearchHeap &pq = region.heap;
-  pq.start(region.heapPos.data());
-
-  for (const PathNode &s : sources) {
-    if (!region.inRegion(s.x, s.y)) {
-      continue;
-    }
-    // vroute's s.l<0 ("reachable at any layer") case collapses to the one
-    // synthetic layer, same as boundedDijkstra's own p1Layer -- there is
-    // no "any layer" to search among anymore.
-    {
-      int i = region.idx(s.x, s.y, 0);
-      region.distAt(i); // Part 154: a node's queue slot is valid once touched
-      region.setDist(i, 0.0, -1);
-      pq.push(heuristic(s.x, s.y), i, /*source=*/true);
-    }
-  }
-
-  int foundIdx = -1;
-  // Part 138: the smallest f = g + h of any popped node on a box edge that could grow (an edge on the
-  // grid border cannot) -- the proof below the loop.
-  const bool growX0 = x0 > 0, growX1 = x1 < g.nx - 1, growY0 = y0 > 0, growY1 = y1 < g.ny - 1;
-  double minEdgeF = std::numeric_limits<double>::infinity();
-  while (!pq.empty()) {
-    const SearchHeap::Item top = pq.top();
-    pq.pop();
-    const int i = top.index;
-    const double d = region.distAt(i); // Part 158: an entry's distance is its node's (decrease-key)
-    ++gSearchPops;
-    int x, y;
-    const int l = 0;
-    region.coordsOf2D(i, x, y);
-    if (gReadTiles) {
-      gReadTiles->push_back(y * gReadNx + x); // Part 236
-    }
-    if (const int sk = region.sinkAt(i); sk >= 0) {
-      foundIdx = i;
-      result.sinkIndex = sk;
-      break;
-    }
-    if ((x == x0 && growX0) || (x == x1 && growX1) || (y == y0 && growY0) || (y == y1 && growY1)) {
-      minEdgeF = std::min(minEdgeF, top.priority);
-    }
-    int amount = width + g.minSpacing[l];
-
-    relaxNeighbours(g, prices, lp, region, pq, heuristic, x, y, l, i, d, amount);
-    // No via block here -- see boundedDijkstra's own identical comment.
-  }
-
-  if (foundIdx < 0) {
-    return std::optional<MSMVResult>(result);
-  }
-
-  result.found = true;
-  // Part 138 (nv12route's proof, Part 54, for this cost model): every edge costs at least hScale (the
-  // present-demand cost is wl + hist * cong^5 + lambda * amount with wl = hScale; lambda pricing >= 1;
-  // refinement >= kRefineEps), and h is hScale x a Manhattan distance to the sinks (or to their box), so h
-  // is consistent: nodes pop in nondecreasing f, each popped node's g exact within the box. A route that
-  // leaves the box does so first at some growable edge node b, after a prefix inside the box, so it costs
-  // at least g(b) + hScale x dist(b, nearest sink) >= f(b). If b popped before the sink, minEdgeF <= f(b);
-  // if it never popped, f(b) >= C, the found cost. So unless minEdgeF < C, no route outside is cheaper.
-  {
-    const double found = region.distAt(foundIdx);
-    result.boxLimited = minEdgeF < found - 1e-9 * std::max(1.0, found);
-    if (result.boxLimited) {
-      gBoxLimited = true;
-    }
-  }
-  for (int i = foundIdx; i != -1; i = region.parent[i]) {
-    int x, y, l;
-    region.coordsOf(i, x, y, l);
-    result.path.push_back({x, y, l});
-  }
-  std::reverse(result.path.begin(), result.path.end());
-  foundCost = region.distAt(foundIdx);
-} // one-ended
-  return std::nullopt;
-}
-
-// multiSourceDijkstra, part 5: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13> void multiSourceDijkstraPart5(T0 &g, T1 &prices, T2 &lp, T3 &sources, T4 &sinks, T5 &width, T6 &x0, T7 &x1, T8 &y0, T9 &y1, T10 &hScale, T11 &result, T12 &foundCost, T13 &popsAtSearchStart) {
-  if ((gSearchDumpHere || gSearchDump.all) && gSearchDump.every > 0 &&
-      gSearchPops - popsAtSearchStart >= gSearchDump.minPops &&
-      gSearchDump.seen.fetch_add(1) % gSearchDump.every == 0) { // Part 153 (trace only)
-    const long long n = gSearchDump.written.fetch_add(1);
-    FILE *f = std::fopen((gSearchDump.prefix + "." + std::to_string(n) + ".bin").c_str(), "wb");
-    if (f) {
-      const int32_t hdr[6] = {x0, y0, x1 - x0 + 1, y1 - y0 + 1, static_cast<int32_t>(sources.size()),
-                              static_cast<int32_t>(sinks.size())};
-      std::fwrite(hdr, sizeof hdr, 1, f);
-      for (const PathNode &p : sources) {
-        const int32_t xy[2] = {p.x, p.y};
-        std::fwrite(xy, sizeof xy, 1, f);
-      }
-      for (const Point &p : sinks) {
-        const int32_t xy[2] = {p.x, p.y};
-        std::fwrite(xy, sizeof xy, 1, f);
-      }
-      const int amount = width + g.minSpacing[0];
-      std::vector<double> costs;
-      for (int y = y0; y <= y1; ++y) {
-        for (int x = x0; x < x1; ++x) {
-          costs.push_back(lp.isH(0) ? wireCostH(prices, g.hIndex(x, y, 0), amount) : -1.0);
-        }
-      }
-      for (int y = y0; y < y1; ++y) {
-        for (int x = x0; x <= x1; ++x) {
-          costs.push_back(lp.isV(0) ? wireCostV(prices, g.vIndex(x, y, 0), amount) : -1.0);
-        }
-      }
-      std::fwrite(costs.data(), sizeof(double), costs.size(), f);
-      const double tail[4] = {foundCost, static_cast<double>(gSearchPops - popsAtSearchStart), hScale,
-                              gSearchDumpHere || gRegionTaskHere ? 1.0 : gSlowTaskRoundHere >= 0 ? 2.0 : 0.0};
-      std::fwrite(tail, sizeof tail, 1, f);
-      std::fclose(f);
-    }
-  }
-  if (gSearchTraceOn) { // Part 138 (trace only)
-    const PathNode &a = result.path.front(), &b = result.path.back();
-    const double expect = hScale * static_cast<double>(std::abs(a.x - b.x) + std::abs(a.y - b.y));
-    const double cells = static_cast<double>(x1 - x0 + 1) * static_cast<double>(y1 - y0 + 1);
-    const long long p = gSearchPops - popsAtSearchStart;
-    const double found = foundCost;
-    gSearchTrace.add(expect > 0 ? found / expect : 0.0, !(expect > 0), static_cast<double>(p) / cells, p);
-  }
-}
-
-inline MSMVResult multiSourceDijkstra(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp,
-                                SearchRegion &region, const std::vector<PathNode> &sources,
-                                const std::vector<Point> &sinks, int width, int margin,
-                                bool boxHeuristic = false) {
-  int xa = sources[0].x, xb = sources[0].x, ya = sources[0].y, yb = sources[0].y;
-  multiSourceDijkstraPart1(sources, sinks, xa, xb, ya, yb);
-  int x0 = std::max(0, xa - margin), x1 = std::min(g.nx - 1, xb + margin);
-  int y0 = std::max(0, ya - margin), y1 = std::min(g.ny - 1, yb + margin);
-  if (gSearchLimitOn &&
-      (x0 < gSearchLimitX0 || x1 > gSearchLimitX1 || y0 < gSearchLimitY0 || y1 > gSearchLimitY1)) {
-    gSearchWantedOut = true; // pd38route: outside the net's region
-    return MSMVResult{};
-  }
-  multiSourceDijkstraPart2(region, sinks, x0, x1, y0, y1);
-  const double hScale = heuristicScale(prices);
-  int sx0 = sinks[0].x, sx1 = sinks[0].x, sy0 = sinks[0].y, sy1 = sinks[0].y;
-  multiSourceDijkstraPart3(sinks, sx0, sx1, sy0, sy1);
-  WallBound *const wall = gWall && gWall->B > 0 ? gWall : nullptr;
-  multiSourceDijkstraPart4(x0, x1, y0, y1, wall);
-  auto colSum = [&](int a, int b) { // columns between a and b (any order), within the box
-    a = std::clamp(a, x0, x1) - wall->x0;
-    b = std::clamp(b, x0, x1) - wall->x0;
-    return a < b ? wall->P[b] - wall->P[a] : wall->P[a] - wall->P[b];
-  };
-  auto rowSum = [&](int a, int b) {
-    a = std::clamp(a, y0, y1) - wall->y0;
-    b = std::clamp(b, y0, y1) - wall->y0;
-    return a < b ? wall->Q[b] - wall->Q[a] : wall->Q[a] - wall->Q[b];
-  };
-  auto heuristic = [&](int x, int y) { return multiSourceDijkstraLambdaHeuristic(sinks, boxHeuristic, hScale, sx0, sx1, sy0, sy1, wall, colSum, rowSum, x, y); };
-  MSMVResult result;
-  double foundCost = std::numeric_limits<double>::infinity();
-  const long long popsAtSearchStart = gSearchPops; // Part 138 (trace)
-  if (auto optPart = multiSourceDijkstraStep(g, prices, lp, region, sources, sinks, width, x0, x1, y0, y1, heuristic, result, foundCost)) {
-    return std::move(*optPart);
-  }
-  multiSourceDijkstraPart5(g, prices, lp, sources, sinks, width, x0, x1, y0, y1, hScale, result, foundCost, popsAtSearchStart);
-  return result;
-}
-
-// marginOverride >= 1 (this file's own mechanism: the net's own boxMargin)
-// replaces VROUTE_MAX_MARGIN as the starting margin; -1 reproduces
-// nv4route exactly. The no-path doubling retry is unchanged either way.
-inline MSMVResult routeStepMSMV(const RoutingGrid &g, const Prices &prices, const LayerPlan &lp,
-                          SearchRegion &region, const std::vector<PathNode> &sources,
-                          const std::vector<Point> &sinks, int width, int marginOverride = -1,
-                          bool boxHeuristic = false) {
-  static const int maxMargin = [] {
-    const char *m = settings::get("VROUTE_MAX_MARGIN");
-    return m ? settings::intValue("VROUTE_MAX_MARGIN", m) : 6;
-  }();
-  int margin = marginOverride >= 1 ? marginOverride : maxMargin;
-  for (int attempt = 0; attempt < 6; ++attempt) {
-    MSMVResult r = multiSourceDijkstra(g, prices, lp, region, sources, sinks, width, margin, boxHeuristic);
-    if (r.found) {
-      return r;
-    }
-    if (gSearchLimitOn) { // pd38route: a retry would widen the box -- defer instead
-      gSearchWantedOut = true;
-      return MSMVResult{};
-    }
-    gBoxLimited = true; // Part 138: no path inside the box at all
-    margin *= 2;
-  }
-  return MSMVResult{};
-}
+#include "pd39_multi_search.h"
 
 // Every tile currently occupied by this net's committed wire, one PathNode
 // per tile per layer it's actually on -- the full "already part of the
@@ -384,6 +33,36 @@ inline std::vector<PathNode> netFootprint(const std::vector<Seg> &segs) {
   return out;
 }
 
+/// Clears the net's route: takes its charges off the usage and empties it.
+inline void clearRoute(const RoutingGrid &g, Usage &usage, RoutedNet &rn) {
+  for (const ChargeRecord &c : rn.charges) {
+    undoCharge(g, usage, c);
+  }
+  rn.segs.clear();
+  rn.charges.clear();
+}
+
+/// Reconciles every pin's own layer with the layer its tile was reached on (the pins).
+inline void reconcilePins(std::vector<int> &nodeLayer, RoutedNet &rn) {
+  for (const Pin &p : rn.net->pins) {
+    for (size_t i = 0; i < rn.pts.size(); ++i) {
+      if (rn.pts[i].x == p.x && rn.pts[i].y == p.y) {
+        reconcile(nodeLayer, static_cast<int>(i), p.layer, rn.pts[i], rn.segs);
+        break;
+      }
+    }
+  }
+}
+
+/// Reconciles the layer of every point at `end`, where a path attached to the tree.
+inline void reconcileEnd(std::vector<int> &nodeLayer, const PathNode &end, RoutedNet &rn) {
+  for (size_t i = 0; i < rn.pts.size(); ++i) {
+    if (rn.pts[i].x == end.x && rn.pts[i].y == end.y) {
+      reconcile(nodeLayer, static_cast<int>(i), end.l, rn.pts[i], rn.segs);
+    }
+  }
+}
+
 // Grows the whole net incrementally via MSMV, replacing rn.mst's fixed
 // per-edge loop entirely -- the topology itself is decided by this
 // process, not read from a precomputed MST. Pin order (which pin starts
@@ -392,11 +71,7 @@ inline std::vector<PathNode> netFootprint(const std::vector<Seg> &segs) {
 inline void routeNetSlowMSMV(const RoutingGrid &g, Prices &prices, Usage &usage, const LayerPlan &lp,
                        SearchRegion &region, double epsilon, RoutedNet &rn) {
   NetClock netClock(rn.net, kNtMaze); // Part 131
-  for (const ChargeRecord &c : rn.charges) {
-    undoCharge(g, usage, c);
-  }
-  rn.segs.clear();
-  rn.charges.clear();
+  clearRoute(g, usage, rn);
   std::vector<int> nodeLayer(rn.pts.size(), -1);
 
   std::vector<size_t> remaining;
@@ -413,8 +88,7 @@ inline void routeNetSlowMSMV(const RoutingGrid &g, Prices &prices, Usage &usage,
       sinks.push_back(rn.pts[idx]);
     }
 
-    MSMVResult r = routeStepMSMV(g, prices, lp, region, sourceSet, sinks, rn.net->minWidth,
-                                 rn.boxMargin);
+    MSMVResult r = routeStepMSMV({g, prices, lp, region}, sourceSet, sinks, rn.net->minWidth, rn.boxMargin);
     if (!r.found) {
       if (gSearchWantedOut) {
         return; // pd38route: the caller puts the net back and defers it
@@ -423,31 +97,20 @@ inline void routeNetSlowMSMV(const RoutingGrid &g, Prices &prices, Usage &usage,
            "expansion -- this should not happen on a fully connected grid");
     }
 
-    commitPath(g, prices, usage, epsilon, rn.net->minWidth, r.path, rn.segs, rn.charges);
+    commitPath({g, prices, usage, epsilon}, rn.net->minWidth, r.path, rn.segs, rn.charges);
 
     size_t reachedIdx = remaining[r.sinkIndex];
     reconcile(nodeLayer, static_cast<int>(reachedIdx), r.path.back().l, rn.pts[reachedIdx], rn.segs);
     // The other end of this path attached somewhere in the existing
     // source set -- record that attachment's layer too, in case it lands
     // on a pin's own point rather than mid-wire.
-    for (size_t i = 0; i < rn.pts.size(); ++i) {
-      if (rn.pts[i].x == r.path.front().x && rn.pts[i].y == r.path.front().y) {
-        reconcile(nodeLayer, static_cast<int>(i), r.path.front().l, rn.pts[i], rn.segs);
-      }
-    }
+    reconcileEnd(nodeLayer, r.path.front(), rn);
 
     remaining.erase(remaining.begin() + r.sinkIndex);
     sourceSet = netFootprint(rn.segs);
   }
 
-  for (const Pin &p : rn.net->pins) {
-    for (size_t i = 0; i < rn.pts.size(); ++i) {
-      if (rn.pts[i].x == p.x && rn.pts[i].y == p.y) {
-        reconcile(nodeLayer, static_cast<int>(i), p.layer, rn.pts[i], rn.segs);
-        break;
-      }
-    }
-  }
+  reconcilePins(nodeLayer, rn);
 }
 
 // Part 215 (2026-11-24): fixed-topology slow-tier searches run (VROUTE_MSMV=0) -- the self-test's evidence that its
@@ -458,36 +121,23 @@ std::atomic<long long> gFixedTopologySlowRoutes{0};
 inline void routeNetSlow(const RoutingGrid &g, Prices &prices, Usage &usage, const LayerPlan &lp,
                    SearchRegion &region, double epsilon, RoutedNet &rn) {
   gFixedTopologySlowRoutes.fetch_add(1, std::memory_order_relaxed);
-  for (const ChargeRecord &c : rn.charges) {
-    undoCharge(g, usage, c);
-  }
-  rn.segs.clear();
-  rn.charges.clear();
+  clearRoute(g, usage, rn);
   std::vector<int> nodeLayer(rn.pts.size(), -1);
 
   for (auto &e : rn.mst) {
     Point p1 = rn.pts[e.first], p2 = rn.pts[e.second];
-    int p1Layer = nodeLayer[e.first];
-    DijkstraResult r = routeSegment(g, prices, lp, region, p1, p1Layer, p2, rn.net->minWidth,
-                                    rn.boxMargin);
+    DijkstraResult r = routeSegment({g, prices, lp, region}, p1, p2, rn.net->minWidth, rn.boxMargin);
     if (!r.found) {
       fail("vroute: no path found between tree points even after margin expansion -- "
            "this should not happen on a fully connected grid");
     }
 
-    commitPath(g, prices, usage, epsilon, rn.net->minWidth, r.path, rn.segs, rn.charges);
+    commitPath({g, prices, usage, epsilon}, rn.net->minWidth, r.path, rn.segs, rn.charges);
     reconcile(nodeLayer, e.first, r.path.front().l, p1, rn.segs);
     reconcile(nodeLayer, e.second, r.path.back().l, p2, rn.segs);
   }
 
-  for (const Pin &p : rn.net->pins) {
-    for (size_t i = 0; i < rn.pts.size(); ++i) {
-      if (rn.pts[i].x == p.x && rn.pts[i].y == p.y) {
-        reconcile(nodeLayer, static_cast<int>(i), p.layer, rn.pts[i], rn.segs);
-        break;
-      }
-    }
-  }
+  reconcilePins(nodeLayer, rn);
 }
 
 #include "giant_net_shared.h"

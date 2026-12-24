@@ -202,11 +202,6 @@ template <class T0> void testTimingTreePart5(T0 &e) {
   e.rdrv = 3;
 }
 
-// testTimingTree, part 6: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void testTimingTreePart6(T0 &T, T1 &e, T2 &order, T3 &parent, T4 &len, T5 &cap, T6 &crit, T7 &A, T8 &B) {
-  T.nodeAB(e, {order, parent, len, cap, crit}, A, B);
-}
-
 // testTimingTree, part 7: the next statements of the test
 template <class T0, class T1, class T2, class T3, class T4, class T5> void testTimingTreePart7(T0 &T, T1 &order, T2 &parent, T3 &len, T4 &st, T5 &lastStep) {
   for (int v : order) {
@@ -260,7 +255,9 @@ template <class T0, class T1, class T2, class T3, class T4, class T5> auto testT
 }
 
 // testTimingTree, part 8: the per-net row is the special case of one sink at the driver's end: A = R_drv, B = its C_down
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7> void testTimingTreePart8(T0 &T, T1 &e, T2 &A, T3 &B, T4 &st, T5 &D, T6 &d0, T7 &abOk) {
+template <class T0, class T1, class T2, class T3> void testTimingTreePart8(T0 &T, T1 &e, T2 &A, T2 &B, const std::vector<Step> &st, T3 &D) {
+  const double d0 = D(st);
+  bool abOk = true;
   for (int v = 1; v <= 3; ++v) {
     double sa = 0, sb = 0;
     int n = 0;
@@ -293,12 +290,26 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
   }
 }
 
-// testTimingTree, part 9: the next statements of the test
-template <class T0> void testTimingTreePart9(T0 &keepTree) {
-  std::swap(keepTree.of, gTimingTree.of);
-  std::swap(keepTree.entries, gTimingTree.entries);
-  std::swap(keepTree.sinks, gTimingTree.sinks);
-}
+/// The global timing tree's contents, kept while a test uses its own.
+struct KeptTimingTree {
+  TimingTree tree;                                          ///< the kept tree's entries
+  const double um = gTimingTree.um, kp = gTimingTree.kp;    ///< its scales (um, kp)
+  const std::vector<double> R = gTimingTree.R, C = gTimingTree.C; ///< its layers' resistances (R) and capacitances (C)
+
+  /// Swaps the entries with the global tree's.
+  void swapEntries() {
+    std::swap(tree.of, gTimingTree.of);
+    std::swap(tree.entries, gTimingTree.entries);
+    std::swap(tree.sinks, gTimingTree.sinks);
+  }
+  /// Gives the global tree its contents back (restore).
+  void restore() {
+    swapEntries();
+    gTimingTree.um = um;
+    gTimingTree.kp = kp;
+    gTimingTree.setLayers(R, C);
+  }
+};
 
 // testTimingTree, part 10: the next statements of the test
 inline void testTimingTreePart10() {
@@ -378,7 +389,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5> void testT
 }
 
 // testTimingTree, part 17: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8> void testTimingTreePart17(T0 &keepTree, T1 &keepUm, T2 &keepKp, T3 &keepR, T4 &keepC, T5 &t, T6 &n, T7 &keepBias, T8 &fb0) {
+template <class T0, class T1, class T2> void testTimingTreePart17(KeptTimingTree &kept, T0 &t, T1 &n, T2 &keepBias, size_t fb0) {
   n.pins[2].x = 9; // a sink off the tree
   {
     TreeRowsScope sc(&n, t, 3);
@@ -392,12 +403,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
     check(tEdgeRows == nullptr, "timing tree: an unbiased net (no tLayerBias) gets no rows");
   }
   tLayerBias = keepBias;
-  std::swap(keepTree.of, gTimingTree.of);
-  std::swap(keepTree.entries, gTimingTree.entries);
-  std::swap(keepTree.sinks, gTimingTree.sinks);
-  gTimingTree.um = keepUm;
-  gTimingTree.kp = keepKp;
-  gTimingTree.setLayers(keepR, keepC);
+  kept.restore();
 }
 
 inline void testTimingTree() {
@@ -424,18 +430,14 @@ inline void testTimingTree() {
   const std::vector<int> order = {0, 1, 2, 3}, parent = {-1, 0, 1, 1}, len = {0, 2, 1, 3};
   const std::vector<double> cap = {0, 0.5, 2, 1}, crit = {0, 0, 0.75, 0.25};
   std::vector<double> A, B;
-  testTimingTreePart6(T, e, order, parent, len, cap, crit, A, B);
+  T.nodeAB(e, {order, parent, len, cap, crit}, A, B);
   std::vector<Step> st;
   std::vector<int> lastStep(4, -1); // the last step into each node
   testTimingTreePart7(T, order, parent, len, st, lastStep);
   auto D = [&](const std::vector<Step> &s) { return testTimingTreeLambdaD(e, parent, cap, crit, st, lastStep, s); };
-  const double d0 = D(st);
-  bool abOk = true;
-  testTimingTreePart8(T, e, A, B, st, D, d0, abOk);
-  TimingTree keepTree;
-  testTimingTreePart9(keepTree);
-  const double keepUm = gTimingTree.um, keepKp = gTimingTree.kp;
-  const std::vector<double> keepR = gTimingTree.R, keepC = gTimingTree.C;
+  testTimingTreePart8(T, e, A, B, st, D);
+  KeptTimingTree kept;
+  kept.swapEntries();
   testTimingTreePart10();
   TimingTree::Entry ge = e;
   testTimingTreePart11(ge);
@@ -461,7 +463,7 @@ inline void testTimingTree() {
   bool scopeOk = true;
   testTimingTreePart16(A, B, ge, t, n, scopeOk);
   const size_t fb0 = gTimingTree.fellBack.load();
-  testTimingTreePart17(keepTree, keepUm, keepKp, keepR, keepC, t, n, keepBias, fb0);
+  testTimingTreePart17(kept, t, n, keepBias, fb0);
 }
 
 // Part 215: PD39ROUTE_TIMING_ROWS -- the file's rows reach the nets listed, the rest keep their class rows.

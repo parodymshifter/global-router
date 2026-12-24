@@ -3,215 +3,7 @@
 #pragma once
 
 
-// testLowMemFallbackMatchesLambdaRun: the body of the helper run of testLowMemFallbackMatches.
-template <class T0, class T1, class T2, class T3> auto testLowMemFallbackMatchesLambdaRun(T0 &gr, T1 &region, T2 &refine, T3 &rs, bool lowMem, long long aMax, FallbackReport &fr, std::vector<std::vector<Seg>> &out) {
-  bool saved = gLowMem;
-  gLowMem = lowMem;
-  Design d = parse("pd35route_selftest_lowmem.gr", gr);
-  std::vector<RoutedNet> nets = detourNets(d);
-  fr = reclaimWithFallback(d, nets, rs, region, refine, false, {false, aMax});
-  out.clear();
-  for (const RoutedNet &rn : nets) {
-    out.push_back(rn.segs);
-  }
-  gLowMem = saved;
-}
-
-// testLowMemFallbackMatches, part 4: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5> void testLowMemFallbackMatchesPart4(T0 &run, T1 &sameSegs, T2 &f0, T3 &f1, T4 &s0, T5 &s1) {
-  run(false, 0, f0, s0);
-  run(true, 0, f1, s1);
-  check(f1.ranB && f1.tookB == f0.tookB && f1.overflowA == f0.overflowA && f1.wireB == f0.wireB && sameSegs(s0, s1),
-        "low-memory fallback, B runs: same choice and the same kept routes");
-}
-
-// testLowMemFallbackMatchesLambdaRunRow: the body of the helper runRow of testLowMemFallbackMatches.
-template <class T0, class T1, class T2, class T3> auto testLowMemFallbackMatchesLambdaRunRow(T0 &region, T1 &refine, T2 &rs, T3 &row, bool lowMem, FallbackReport &fr, std::vector<std::vector<Seg>> &out) {
-  bool saved = gLowMem;
-  gLowMem = lowMem;
-  Design d = parse("pd35route_selftest_lowmem_row.gr", row);
-  std::vector<RoutedNet> nets(3);
-  for (int i = 0; i < 3; ++i) {
-    nets[i].net = &d.nets[i];
-    nets[i].segs = {{0, 0, 0, 7, 0, 0}};
-  }
-  prepareFor2DRefine(d, nets);
-  fr = reclaimWithFallback(d, nets, rs, region, refine, false, {false, 10});
-  out.clear();
-  for (const RoutedNet &rn : nets) {
-    out.push_back(rn.segs);
-  }
-  gLowMem = saved;
-}
-
-// testLowMemFallbackMatches, part 5: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5> void testLowMemFallbackMatchesPart5(T0 &sameSegs, T1 &s0, T2 &s1, T3 &runRow, T4 &g0, T5 &g1) {
-  runRow(false, g0, s0);
-  runRow(true, g1, s1);
-  check(!g1.ranB && !g1.tookB && g1.overflowA == g0.overflowA && g1.overflowA > 10 && sameSegs(s0, s1),
-        "low-memory fallback, A above the threshold: B never runs, the same A kept");
-}
-
-// testLowMemFallbackMatches, part 6: the next statements of the test
-inline void testLowMemFallbackMatchesPart6() {
-  gPortfolio = {"lagr=0.2", "rounds=3"};
-}
-
-// testLowMemFallbackMatches, part 7: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> void testLowMemFallbackMatchesPart7(T0 &sameSegs, T1 &s0, T2 &s1, T3 &runRow, T4 &p0, T5 &p1, T6 &p2, T7 &p3, T8 &s2, T9 &s3) {
-  gPortfolioAfter = false;
-  runRow(false, p0, s0);
-  runRow(true, p1, s1);
-  gPortfolioAfter = true;
-  runRow(false, p2, s2);
-  runRow(true, p3, s3);
-  check(p1.portfolio.size() == 3 && p0.portfolio.size() == 3 && p1.portfolioPick == p0.portfolioPick &&
-            p1.overflowA == p0.overflowA && sameSegs(s0, s1),
-        "low-memory fallback with a portfolio: every variant runs, the same pick and routes");
-}
-
-// testLowMemFallbackMatches, part 8: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7> void testLowMemFallbackMatchesPart8(T0 &sameSegs, T1 &s0, T2 &p0, T3 &p2, T4 &p3, T5 &s2, T6 &s3, T7 &sameRes) {
-  for (size_t i = 0; sameRes && i < 3; ++i) {
-    sameRes = p2.portfolio[i].overflow == p0.portfolio[i].overflow && p2.portfolio[i].wire == p0.portfolio[i].wire &&
-              p3.portfolio[i].overflow == p0.portfolio[i].overflow && p3.portfolio[i].wire == p0.portfolio[i].wire;
-  }
-  check(sameRes && p2.portfolioPick == p0.portfolioPick && p3.portfolioPick == p0.portfolioPick &&
-            !p2.portfolioSkipped && sameSegs(s0, s2) && sameSegs(s0, s3),
-        "gated portfolio, A above the threshold: the same variant results, pick and routes as always-on");
-}
-
-// testLowMemFallbackMatches, part 9: Part 168: the speculative portfolio -- variants started beside path A -- gives the gated portfolio's
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6> void testLowMemFallbackMatchesPart9(T0 &run, T1 &q0, T2 &q1, T3 &q2, T4 &t0, T5 &t1, T6 &t2) {
-  gPortfolio = {};
-  run(false, 0, q0, t0);
-  gPortfolio = {"lagr=0.2", "rounds=3"};
-  run(false, 0, q1, t1);
-  run(true, 0, q2, t2);
-  // Part 168: the speculative portfolio -- variants started beside path A -- gives the gated portfolio's
-  // results exactly: above the threshold the same variant results, pick and routes; at it, the variants are
-  // cancelled and the no-portfolio routes kept.
-  gPortfolioSpec = true;
-}
-
-// testLowMemFallbackMatches, part 10: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> void testLowMemFallbackMatchesPart10(T0 &run, T1 &runRow, T2 &v0, T3 &v1, T4 &w1, T5 &w2, T6 &sv0, T7 &sv1, T8 &tw1, T9 &tw2) {
-  runRow(false, v0, sv0);
-  runRow(true, v1, sv1);
-  run(false, 0, w1, tw1);
-  run(true, 0, w2, tw2);
-  gPortfolioSpec = false;
-}
-
-// testLowMemFallbackMatches, part 11: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13> void testLowMemFallbackMatchesPart11(T0 &sameSegs, T1 &s0, T2 &p0, T3 &q0, T4 &t0, T5 &v0, T6 &v1, T7 &w1, T8 &w2, T9 &sv0, T10 &sv1, T11 &tw1, T12 &tw2, T13 &sameSpec) {
-  for (size_t i = 0; sameSpec && i < 3; ++i) {
-    sameSpec = v0.portfolio[i].overflow == p0.portfolio[i].overflow && v0.portfolio[i].wire == p0.portfolio[i].wire &&
-               v1.portfolio[i].overflow == p0.portfolio[i].overflow && v1.portfolio[i].wire == p0.portfolio[i].wire;
-  }
-  check(sameSpec && v0.portfolioPick == p0.portfolioPick && v1.portfolioPick == p0.portfolioPick &&
-            !v0.portfolioSkipped && !v0.portfolioCancelled && sameSegs(s0, sv0) && sameSegs(s0, sv1),
-        "speculative portfolio, A above the threshold: the same variant results, pick and routes as gated");
-  check(w1.portfolioSkipped && w1.portfolioCancelled && w2.portfolioCancelled && w1.portfolio.empty() && w1.ranB &&
-            w1.tookB == q0.tookB && sameSegs(t0, tw1) && sameSegs(t0, tw2),
-        "speculative portfolio, A at the threshold: the variants cancelled, B runs, the no-portfolio routes kept");
-}
-
-// testLowMemFallbackMatches, part 12: Part 168: while path A's own variant runs it keeps its full thread share; the variants beside it split the rest.
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9, class T10, class T11, class T12, class T13> void testLowMemFallbackMatchesPart12(T0 &run, T1 &sameSegs, T2 &s0, T3 &runRow, T4 &savedPf, T5 &savedAfter, T6 &p0, T7 &q0, T8 &q1, T9 &q2, T10 &t0, T11 &t1, T12 &t2, T13 &sameDelay) {
-  for (const double delay : {1e9, 1e-9}) {
-    gPortfolioSpec = true;
-    gPortfolioDelay = delay;
-    FallbackReport x0, x1, y1, y2;
-    std::vector<std::vector<Seg>> sx0, sx1, ty1, ty2;
-    runRow(false, x0, sx0);
-    runRow(true, x1, sx1);
-    run(false, 0, y1, ty1);
-    run(true, 0, y2, ty2);
-    gPortfolioSpec = false;
-    gPortfolioDelay = 0.0;
-    bool same = x0.portfolio.size() == 3 && x1.portfolio.size() == 3;
-    for (size_t i = 0; same && i < 3; ++i) {
-      same = x0.portfolio[i].overflow == p0.portfolio[i].overflow && x0.portfolio[i].wire == p0.portfolio[i].wire &&
-             x1.portfolio[i].overflow == p0.portfolio[i].overflow && x1.portfolio[i].wire == p0.portfolio[i].wire;
-    }
-    same = same && x0.portfolioPick == p0.portfolioPick && x1.portfolioPick == p0.portfolioPick &&
-           sameSegs(s0, sx0) && sameSegs(s0, sx1) && (delay > 1.0 ? x0.portfolioStartedAt < 0.0 : true);
-    const bool atThr = delay > 1.0 ? y1.portfolioNotStarted && y2.portfolioNotStarted && !y1.portfolioCancelled
-                                   : y1.portfolioSkipped && (y1.portfolioCancelled || y1.portfolioNotStarted);
-    same = same && atThr && y1.portfolio.empty() && y1.ranB && y1.tookB == q0.tookB && sameSegs(t0, ty1) &&
-           sameSegs(t0, ty2);
-    sameDelay = sameDelay && same;
-  }
-  check(sameDelay, "PD39ROUTE_PORTFOLIO_DELAY: variants started late or after path A give the same results, pick "
-                   "and routes; at the threshold within the delay they never start");
-  gPortfolio = savedPf;
-  gPortfolioAfter = savedAfter;
-  check(q1.portfolioSkipped && q2.portfolioSkipped && q1.portfolio.empty() && q1.ranB && q1.tookB == q0.tookB &&
-            sameSegs(t0, t1) && sameSegs(t0, t2),
-        "gated portfolio, A at the threshold: no variants run, B runs, the no-portfolio routes kept");
-  // Part 168: while path A's own variant runs it keeps its full thread share; the variants beside it split the rest.
-  {
-    ThreadShare share;
-    share.running.store(4);
-    share.primary.store(1);
-    ThreadShare *const savedShare = tShare;
-    tShare = &share;
-    tPrimary = true;
-    const int own = batchThreads();
-    tPrimary = false;
-    const int other = batchThreads();
-    share.primary.store(0);
-    share.running.store(3);
-    const int after = batchThreads();
-    tShare = savedShare;
-    const int cores = shareCores();
-    check(own == std::max(1, std::min(gThreads, cores)) &&
-              other == std::max(1, std::min(gThreads, (cores - own) / 3)) &&
-              after == std::max(1, std::min(gThreads, cores / 3)),
-          "thread share: path A's own variant keeps its share beside speculative variants, which split the rest");
-  }
-}
-
-inline void testLowMemFallbackMatches() {
-  const char *gr = kDetourGr;
-  RegionSettings region;
-  testLowMemFallbackMatchesPart1(region);
-  RefineSettings refine;
-  testLowMemFallbackMatchesPart2(refine);
-  ReclaimSettings rs;
-  testLowMemFallbackMatchesPart3(rs);
-  auto run = [&](bool lowMem, long long aMax, FallbackReport &fr, std::vector<std::vector<Seg>> &out) { return testLowMemFallbackMatchesLambdaRun(gr, region, refine, rs, lowMem, aMax, fr, out); };
-  const auto &sameSegs = sameSegLists;
-  FallbackReport f0, f1;
-  std::vector<std::vector<Seg>> s0, s1;
-  testLowMemFallbackMatchesPart4(run, sameSegs, f0, f1, s0, s1);
-  const char *row = "grid 8 1 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
-                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\n"
-                    "num net 3\nnA 0 2 1\n5 5 1\n75 5 1\nnB 1 2 1\n5 5 1\n75 5 1\n"
-                    "nC 2 2 1\n5 5 1\n75 5 1\n0\n";
-  auto runRow = [&](bool lowMem, FallbackReport &fr, std::vector<std::vector<Seg>> &out) { return testLowMemFallbackMatchesLambdaRunRow(region, refine, rs, row, lowMem, fr, out); };
-  FallbackReport g0, g1;
-  testLowMemFallbackMatchesPart5(sameSegs, s0, s1, runRow, g0, g1);
-  const std::vector<std::string> savedPf = gPortfolio;
-  const bool savedAfter = gPortfolioAfter;
-  testLowMemFallbackMatchesPart6();
-  FallbackReport p0, p1, p2, p3;
-  std::vector<std::vector<Seg>> s2, s3;
-  testLowMemFallbackMatchesPart7(sameSegs, s0, s1, runRow, p0, p1, p2, p3, s2, s3);
-  bool sameRes = p2.portfolio.size() == 3 && p3.portfolio.size() == 3;
-  testLowMemFallbackMatchesPart8(sameSegs, s0, p0, p2, p3, s2, s3, sameRes);
-  FallbackReport q0, q1, q2;
-  std::vector<std::vector<Seg>> t0, t1, t2;
-  testLowMemFallbackMatchesPart9(run, q0, q1, q2, t0, t1, t2);
-  FallbackReport v0, v1, w1, w2;
-  std::vector<std::vector<Seg>> sv0, sv1, tw1, tw2;
-  testLowMemFallbackMatchesPart10(run, runRow, v0, v1, w1, w2, sv0, sv1, tw1, tw2);
-  bool sameSpec = v0.portfolio.size() == 3 && v1.portfolio.size() == 3;
-  testLowMemFallbackMatchesPart11(sameSegs, s0, p0, q0, t0, v0, v1, w1, w2, sv0, sv1, tw1, tw2, sameSpec);
-  bool sameDelay = true;
-  testLowMemFallbackMatchesPart12(run, sameSegs, s0, runRow, savedPf, savedAfter, p0, q0, q1, q2, t0, t1, t2, sameDelay);
-}
+#include "pd39_selftest_lowmem.h"
 
 // pd36route: the incremental pattern-stage refresh gives exactly the routes
 // of a full refresh before every batch. 40 x 40 grid, one track per edge,
@@ -565,16 +357,38 @@ template <class T0, class T1, class T2, class T3> void testIspd25FormatPart1(T0 
   }
 }
 
+/// A .cap file read by both readers.
+struct CapReadTwice {
+  g24::Resources a, b;             ///< the stream reader's resources (a) and the fast reader's (b)
+  std::string ea, eb;              ///< their errors (ea, eb)
+  bool okA = false, okB = false;   ///< whether each read it (ok)
+
+  /// Reads the file.
+  explicit CapReadTwice(const std::string &file) {
+    std::ifstream in(file);
+    okA = g24::readResources(in, a, ea);
+    g24::FastText t;
+    okB = t.open(file) && g24::readResourcesFast(t, b, eb);
+  }
+};
+
+/// One net read by both readers, and the pins wanted.
+struct NetReadTwice {
+  g24::Net a, b;                       ///< the stream reader's net (a) and the fast reader's (b)
+  std::vector<std::vector<int>> want;  ///< per pin: its access points wanted, layer, x and y of each
+};
+
 // testIspd25Format, part 2: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7> void testIspd25FormatPart2(T0 &a24, T1 &b24, T2 &a25, T3 &b25, T4 &e5, T5 &e6, T6 &rBad, T7 &sameCaps) {
+inline void testIspd25FormatPart2(const CapReadTwice &r24, const CapReadTwice &r25, const CapReadTwice &rBad, bool sameCaps) {
+  const g24::Resources &a24 = r24.a, &b24 = r24.b, &a25 = r25.a, &b25 = r25.b;
   check(sameCaps && !a24.ppa && !b24.ppa && a24.gcellDbu == 0,
         "2025 .cap: the same capacities as the 2024 file; the 2024 file has no weights");
   check(a25.ppa && b25.ppa && a25.ppaWeight[0] == -10 && a25.ppaWeight[1] == -100 && a25.ppaWeight[2] == 300 &&
             a25.ppaWeight[3] == 0.0000003 && b25.ppaWeight[3] == a25.ppaWeight[3] && a25.gcellDbu == 4200 &&
             b25.gcellDbu == 4200,
         "2025 .cap: the four PPA weights (both readers), GCells of 4200 units");
-  check(!rBad.first && !rBad.second && e5.find("4 PPA weights") != std::string::npos && e5 == e6,
-        "2025 .cap: two extra values on the cost line rejected by both readers (" + e5 + ")");
+  check(!rBad.okA && !rBad.okB && rBad.ea.find("4 PPA weights") != std::string::npos && rBad.ea == rBad.eb,
+        "2025 .cap: two extra values on the cost line rejected by both readers (" + rBad.ea + ")");
 }
 
 // testIspd25Format, part 3: the next statements of the test
@@ -589,7 +403,9 @@ template <class T0, class T1> void testIspd25FormatPart4(T0 &net, T1 &nf) {
 }
 
 // testIspd25Format, part 5: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7> void testIspd25FormatPart5(T0 &na, T1 &nb, T2 &ma, T3 &mb, T4 &okNets, T5 &pinsAre, T6 &alpha, T7 &beta) {
+template <class T0> void testIspd25FormatPart5(const NetReadTwice &first, const NetReadTwice &second, bool okNets, T0 &pinsAre) {
+  const g24::Net &na = first.a, &nb = first.b, &ma = second.a, &mb = second.b;
+  const std::vector<std::vector<int>> &alpha = first.want, &beta = second.want;
   check(okNets && na.name == "n_alpha" && nb.name == "n_alpha" && pinsAre(na, alpha) && pinsAre(nb, alpha) &&
             ma.name == "b2" && pinsAre(ma, beta) && pinsAre(mb, beta),
         "2025 .net: pin names and timing values skipped, access points as in 2024 (both readers; escaped brackets)");
@@ -627,10 +443,12 @@ template <class T0, class T1, class T2, class T3, class T4> void testIspd25Forma
 }
 
 // testIspd25Format, part 11: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7> void testIspd25FormatPart11(T0 &c24, T1 &c25, T2 &cBad, T3 &a25, T4 &net, T5 &w, T6 &l0, T7 &l0rep) {
+template <class T0, class T1> void testIspd25FormatPart11(const std::vector<std::string> &files, T0 &a25, T1 &w) {
+  std::string l0;
+  g24::SolutionReport l0rep;
   g24::emitNetSolutionFast(a25, w, {{0, 0, 0, 1, 0, 0}, {0, 0, 0, 0, 0, 1}, {1, 0, 0, 1, 0, 1}}, l0, l0rep);
   check(l0rep.layer0Wires == 1, "2025 solution: a wire on the bottom layer is counted (the evaluator rejects it)");
-  for (const std::string &f : {c24, c25, cBad, net}) {
+  for (const std::string &f : files) {
     std::remove(f.c_str());
   }
 }
@@ -642,19 +460,11 @@ inline void testIspd25Format() {
                            "Metal3 0 0.25\n6.15 9.78571 10 0\n1E2 0.001 12.5 -0\n7 7 7 7\n";
   const std::string c24 = "pd39route_selftest_24.cap", c25 = "pd39route_selftest_25.cap", cBad = "pd39route_selftest_bad.cap";
   testIspd25FormatPart1(body, c24, c25, cBad);
-  auto both = [](const std::string &f, g24::Resources &a, g24::Resources &b, std::string &ea, std::string &eb) {
-    std::ifstream in(f);
-    bool okA = g24::readResources(in, a, ea);
-    g24::FastText t;
-    bool okB = t.open(f) && g24::readResourcesFast(t, b, eb);
-    return std::make_pair(okA, okB);
-  };
-  g24::Resources a24, b24, a25, b25, aBad, bBad;
-  std::string e1, e2, e3, e4, e5, e6;
-  auto r24 = both(c24, a24, b24, e1, e2), r25 = both(c25, a25, b25, e3, e4), rBad = both(cBad, aBad, bBad, e5, e6);
-  bool sameCaps = r24.first && r24.second && r25.first && r25.second && a24.cap == a25.cap && b24.cap == b25.cap &&
+  CapReadTwice r24(c24), r25(c25), rBad(cBad);
+  g24::Resources &a24 = r24.a, &b24 = r24.b, &a25 = r25.a, &b25 = r25.b;
+  bool sameCaps = r24.okA && r24.okB && r25.okA && r25.okB && a24.cap == a25.cap && b24.cap == b25.cap &&
                   a25.cap == b25.cap && a24.overflowCost == a25.overflowCost && a25.xPitch == a24.xPitch;
-  testIspd25FormatPart2(a24, b24, a25, b25, e5, e6, rBad, sameCaps);
+  testIspd25FormatPart2(r24, r25, rBad, sameCaps);
   const std::string net = "pd39route_selftest_25.net";
   testIspd25FormatPart3(net);
   std::ifstream ni(net);
@@ -662,9 +472,9 @@ inline void testIspd25Format() {
   g24::FastText nf;
   testIspd25FormatPart4(net, nf);
   g24::FastNetStream sb(nf);
-  g24::Net na, nb, ma, mb;
+  NetReadTwice first{{}, {}, {{0, 1, 2, 1, 2, 2}, {0, 3, 1}}}, second{{}, {}, {{2, 0, 0, 1, 1, 1}}};
   std::string ea, eb;
-  bool okNets = sa.next(na, ea) && sb.next(nb, eb) && sa.next(ma, ea) && sb.next(mb, eb);
+  bool okNets = sa.next(first.a, ea) && sb.next(first.b, eb) && sa.next(second.a, ea) && sb.next(second.b, eb);
   auto pinsAre = [](const g24::Net &n, const std::vector<std::vector<int>> &want) {
     if (n.pins.size() != want.size()) {
       return false;
@@ -682,8 +492,7 @@ inline void testIspd25Format() {
     }
     return true;
   };
-  std::vector<std::vector<int>> alpha = {{0, 1, 2, 1, 2, 2}, {0, 3, 1}}, beta = {{2, 0, 0, 1, 1, 1}};
-  testIspd25FormatPart5(na, nb, ma, mb, okNets, pinsAre, alpha, beta);
+  testIspd25FormatPart5(first, second, okNets, pinsAre);
   g24::Net w;
   testIspd25FormatPart6(w);
   std::vector<g24::Seg> segs = {{0, 0, 1, 2, 0, 1}, {1, 0, 0, 1, 0, 2}};
@@ -698,75 +507,5 @@ inline void testIspd25Format() {
   std::string f24;
   g24::SolutionReport r24rep;
   testIspd25FormatPart10(a24, w, segs, f24, r24rep);
-  std::string l0;
-  g24::SolutionReport l0rep;
-  testIspd25FormatPart11(c24, c25, cBad, a25, net, w, l0, l0rep);
-}
-
-// pd38route: the slow tier on the dependency graph is the same at 1 and 4
-// threads, on a congested 40 x 40 fixture (one track per edge, 250 random
-// nets) where 40 slow rounds beat the pattern stage's best, so the routes
-// kept are the slow tier's.
-// testSlowDagSameAtAnyThreadCount, part 1: the next statements of the test
-template <class T0, class T1> void testSlowDagSameAtAnyThreadCountPart1(T0 &gr, T1 &rnd) {
-  for (int i = 0; i < 250; ++i) {
-    int np = 2 + rnd(3), cx = 0 + rnd(40), cy = 0 + rnd(40);
-    gr += "n" + std::to_string(i) + " " + std::to_string(i) + " " + std::to_string(np) + " 1\n";
-    for (int k = 0; k < np; ++k) {
-      int x = std::min(39, std::max(0, cx + rnd(15) - 7)), y = std::min(39, std::max(0, cy + rnd(15) - 7));
-      gr += std::to_string(x * 10 + 5) + " " + std::to_string(y * 10 + 5) + " 1\n";
-    }
-  }
-  gr += "0\n";
-}
-
-// testSlowDagSameAtAnyThreadCountLambdaRun: the body of the helper run of testSlowDagSameAtAnyThreadCount.
-template <class T0> auto testSlowDagSameAtAnyThreadCountLambdaRun(T0 &gr, int threads, long long &overflow, int &escalated, int batch = 0, std::vector<SlowRoundRecord> *history = nullptr) {
-  Design d = parse("pd38route_selftest_slow.gr", gr.c_str());
-  std::vector<SlowRoundRecord> h;
-  gSlowHistory = &h;
-  CostSettings cs;
-  cs.model = CostModel::kPresentDemand;
-  PatternStageSettings ps;
-  ps.rounds = 3;
-  int savedT = gThreads;
-  bool savedD = gSlowDag;
-  gThreads = threads;
-  gSlowDag = true;
-  int savedB = gSlowBatch;
-  gSlowBatch = batch;
-  gSlowBatchCheck = batch > 0;
-  BoxGrowth bx;
-  bx.mode = BoxMode::Round;
-  bx.init = 4;
-  bx.grow = 2;
-  bx.cap = 20;
-  RunReport rep = route(d, {60, 40, 0.02, {0.05, HistMode::kAdditive, 1.1, 1, false, true, 1.0, 0.0}, true, true, true,
-                        8, bx, cs, AcceptMode::kKeep, true, -1, &ps});
-  gSlowHistory = nullptr;
-  if (history) {
-    *history = std::move(h);
-  }
-  gThreads = savedT;
-  gSlowDag = savedD;
-  gSlowBatch = savedB;
-  gSlowBatchCheck = false;
-  overflow = rep.bestOverflow;
-  escalated = rep.escalatedCount;
-  std::vector<std::vector<Seg>> out;
-  for (const RoutedNet &rn : rep.nets) {
-    out.push_back(rn.segs);
-  }
-  return out;
-}
-
-// testSlowDagSameAtAnyThreadCount, part 2: the next statements of the test
-template <class T0, class T1, class T2> void testSlowDagSameAtAnyThreadCountPart2(T0 &a, T1 &b, T2 &same) {
-  for (size_t i = 0; same && i < a.size(); ++i) {
-    same = a[i].size() == b[i].size();
-    for (size_t j = 0; same && j < a[i].size(); ++j) {
-      same = a[i][j].x1 == b[i][j].x1 && a[i][j].y1 == b[i][j].y1 && a[i][j].x2 == b[i][j].x2 &&
-             a[i][j].y2 == b[i][j].y2 && a[i][j].l1 == b[i][j].l1 && a[i][j].l2 == b[i][j].l2;
-    }
-  }
+  testIspd25FormatPart11({c24, c25, cBad, net}, a25, w);
 }

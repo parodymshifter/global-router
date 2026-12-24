@@ -684,8 +684,15 @@ inline void testSearchHeapMatchesPriorityQueue() {
   testSearchHeapMatchesPriorityQueuePart2(mismatches, expansions, decodeBad, specials);
 }
 
+/// What the wall-aware heuristic's fixtures gave (a tally).
+struct WallTally {
+  int same = 0, cases = 0, consistentBad = 0;  ///< the cases with the same cost, all cases, and the consistency violations (bad)
+  long long popsPlain = 0, popsCoarse = 0;     ///< the expansions (pops) with the plain and with the coarse heuristic
+};
+
 // testWallAwareHeuristic, part 1: consistency over every edge, with the distances this search used
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7> void testWallAwareHeuristicPart1(T0 &g, T1 &lp, T2 &region, T3 &same, T4 &cases, T5 &consistentBad, T6 &popsPlain, T7 &popsCoarse) {
+template <class T0, class T1, class T2> void testWallAwareHeuristicPart1(T0 &g, T1 &lp, T2 &region, WallTally &tally) {
+  auto &[same, cases, consistentBad, popsPlain, popsCoarse] = tally;
   for (int f = 0; f < 40; ++f) {
     Usage u = usageFromCharges(g, std::vector<RoutedNet>{});
     Prices pr(g);
@@ -711,12 +718,12 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
     wb.amount = 2;
     wallBuild(wb, g, pr);
     const long long p0 = gSearchPops;
-    MSMVResult a = multiSourceDijkstra(g, pr, lp, region, src, snk, 1, 60);
+    MSMVResult a = multiSourceDijkstra({g, pr, lp, region}, src, snk, 1, 60);
     const double ca = a.found ? region.distAt(region.idx(a.path.back().x, a.path.back().y, 0)) : -1;
     const long long p1 = gSearchPops;
     WallBound *saved = gWall;
     gWall = &wb;
-    MSMVResult b = multiSourceDijkstra(g, pr, lp, region, src, snk, 1, 60);
+    MSMVResult b = multiSourceDijkstra({g, pr, lp, region}, src, snk, 1, 60);
     const double cbst = b.found ? region.distAt(region.idx(b.path.back().x, b.path.back().y, 0)) : -2;
     // consistency over every edge, with the distances this search used
     auto h = [&](int x, int y) { // the box is the whole grid here (margin 60), so P / Q start at 0
@@ -744,7 +751,8 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
 }
 
 // testWallAwareHeuristic, part 2: (3) a rip-up lowers what an edge costs; coarseLower must have lowered its boundary to at most that
-template <class T0, class T1, class T2, class T3, class T4, class T5> void testWallAwareHeuristicPart2(T0 &g, T1 &same, T2 &cases, T3 &consistentBad, T4 &popsPlain, T5 &popsCoarse) {
+template <class T0> void testWallAwareHeuristicPart2(T0 &g, const WallTally &tally) {
+  const auto &[same, cases, consistentBad, popsPlain, popsCoarse] = tally;
   check(cases == 40 && same == 40 && popsCoarse < popsPlain,
         "wall-aware heuristic: the same cheapest cost on 40 walled fixtures (" + std::to_string(same) +
             "/40), expansions " + std::to_string(popsCoarse) + " vs " + std::to_string(popsPlain));

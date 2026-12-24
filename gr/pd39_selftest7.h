@@ -285,7 +285,7 @@ inline void testVirtualCapSteersSearch() {
     }
     return false;
   };
-  MSMVResult plain = routeStepMSMV(g, pr, lp, region, sources, sinks, 1, 2);
+  MSMVResult plain = routeStepMSMV({g, pr, lp, region}, sources, sinks, 1, 2);
   check(plain.found && !leavesRow1(plain), "without virtual capacity the route goes straight along row 1");
   std::vector<int> redH(u.h.size(), 0), redV(u.v.size(), 0);
   for (int x = 0; x + 1 < g.nx; ++x) {
@@ -293,7 +293,7 @@ inline void testVirtualCapSteersSearch() {
   }
   pr.vredH = &redH;
   pr.vredV = &redV;
-  MSMVResult vc = routeStepMSMV(g, pr, lp, region, sources, sinks, 1, 2);
+  MSMVResult vc = routeStepMSMV({g, pr, lp, region}, sources, sinks, 1, 2);
   check(vc.found && leavesRow1(vc), "with row 1 priced 4 units lower the route leaves it");
 }
 

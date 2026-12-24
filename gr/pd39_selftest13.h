@@ -3,8 +3,21 @@
 #pragma once
 
 
+/// The 3D settings a test changes, as they were (saved).
+struct Saved3DSettings {
+  Pattern3DSettings pattern = gPattern3D;  ///< the 3D pattern stage's settings
+  ViaDemandModel demand = gViaDemand;      ///< the via demand's model
+  ScoreModel score = gScore;               ///< the score's model
+  /// Restores them.
+  void restore() const {
+    gPattern3D = pattern;
+    gViaDemand = demand;
+    gScore = score;
+  }
+};
+
 // testThreadedLayerAssignmentIsExact, part 8: pd38route: PD38ROUTE_P3D_SKIP -- three passes, with and without skipping
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7> void testThreadedLayerAssignmentIsExactPart8(T0 &run, T1 &same, T2 &savedP, T3 &savedV, T4 &savedS, T5 &seqS, T6 &parS, T7 &revS) {
+template <class T0, class T1, class T2> void testThreadedLayerAssignmentIsExactPart8(T0 &run, T1 &same, const Saved3DSettings &saved, T2 &seqS, T2 &parS, T2 &revS) {
   check(same(seqS, parS), "threaded layer assignment + 3D passes (2024 score, via demand): 4 threads = 1 thread");
   {
     // pd38route: PD38ROUTE_P3D_SKIP -- three passes, with and without skipping
@@ -34,9 +47,7 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
     check(same(ref, r4) && same(ref, skr4), "3D passes on the first pass's graph, with and without skipping: the same routes");
   }
   check(!same(seqS, revS), "control (2024 score): reversed order routes differently");
-  gViaDemand = savedV;
-  gScore = savedS;
-  gPattern3D = savedP;
+  saved.restore();
 }
 
 inline void testThreadedLayerAssignmentIsExact() {
@@ -58,17 +69,15 @@ inline void testThreadedLayerAssignmentIsExact() {
   const RoutingGrid &g = d.grid;
   auto run = [&](int threads, bool ignoreOverlap) { return testThreadedLayerAssignmentIsExactLambdaRun(base, g, threads, ignoreOverlap); };
   const auto &same = sameSegLists;
-  Pattern3DSettings savedP = gPattern3D;
+  const Saved3DSettings saved;
   testThreadedLayerAssignmentIsExactPart4();
   auto seq = run(1, false), par = run(4, false), rev = run(4, true);
   testThreadedLayerAssignmentIsExactPart5(same, seq, par);
   auto crit = run(4, false);
   testThreadedLayerAssignmentIsExactPart6(same, seq, rev, crit);
-  ViaDemandModel savedV = gViaDemand;
-  ScoreModel savedS = gScore;
   testThreadedLayerAssignmentIsExactPart7(g);
   auto seqS = run(1, false), parS = run(4, false), revS = run(4, true);
-  testThreadedLayerAssignmentIsExactPart8(run, same, savedP, savedV, savedS, seqS, parS, revS);
+  testThreadedLayerAssignmentIsExactPart8(run, same, saved, seqS, parS, revS);
 }
 
 // pd36route: the stage report counts wire and vias from segments (a 3-unit

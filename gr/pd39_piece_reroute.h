@@ -114,7 +114,7 @@ struct PieceReroute {
     });
     const bool probe = detourProbeSample(std::min(piece.endA, piece.endB), std::max(piece.endA, piece.endB)); // Part 235, trace only
     const auto tm0 = std::chrono::steady_clock::now();
-    const MSMVResult r = routeStepMSMV(c.g, c.prices, c.lp, c.region, sources, sinks, rn.net->minWidth, margin, true);
+    const MSMVResult r = routeStepMSMV({c.g, c.prices, c.lp, c.region}, sources, sinks, rn.net->minWidth, margin, true);
     std::vector<UnitEdge> fresh;
     if (!r.found) {
       return fresh;

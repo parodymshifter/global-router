@@ -83,7 +83,7 @@ inline void testMultiSourceDijkstraUsesCheapestSourceNotFirstInList() {
 
   std::vector<PathNode> sources = {{0, 0, 0}, {2, 0, 0}}; // far, then near
   std::vector<Point> sinks = {{3, 0}};
-  MSMVResult r = routeStepMSMV(g, pr, lp, region, sources, sinks, 1);
+  MSMVResult r = routeStepMSMV({g, pr, lp, region}, sources, sinks, 1);
   check(r.found, "a path exists between the sources and the sink (sanity)");
   check(r.path.front().x == 2 && r.path.front().y == 0,
         "the search used the near source (tile 2,0), not the far one "
@@ -109,7 +109,7 @@ inline void testMultiSourceDijkstraStopsAtCheapestSink() {
 
   std::vector<PathNode> sources = {{0, 0, 0}};
   std::vector<Point> sinks = {{3, 0}, {1, 0}}; // far, then near
-  MSMVResult r = routeStepMSMV(g, pr, lp, region, sources, sinks, 1);
+  MSMVResult r = routeStepMSMV({g, pr, lp, region}, sources, sinks, 1);
   check(r.found, "a path exists between the source and a sink (sanity)");
   check(r.sinkIndex == 1,
         "the search stopped at the near sink (index 1, tile 1,0), not the "

@@ -78,20 +78,20 @@ inline void testWiderBoxFindsDetourFixedMarginCannot() {
     return -1;
   };
 
-  MSMVResult narrow = routeStepMSMV(g, pr, lp, region, sources, sinks, 1, /*marginOverride=*/6);
+  MSMVResult narrow = routeStepMSMV({g, pr, lp, region}, sources, sinks, 1, /*marginOverride=*/6);
   check(narrow.found, "margin 6 still finds a path (through the wall) -- the doubling retry never fires");
   int narrowRow = wallCrossingRow(narrow);
   check(narrowRow >= 14 && narrowRow <= 26,
         "with margin 6 the route crosses the wall inside rows 14..26 (at a 1e6 edge) -- "
         "the cheap gap at row 5 is outside the search box");
 
-  MSMVResult wide = routeStepMSMV(g, pr, lp, region, sources, sinks, 1, /*marginOverride=*/16);
+  MSMVResult wide = routeStepMSMV({g, pr, lp, region}, sources, sinks, 1, /*marginOverride=*/16);
   check(wide.found, "margin 16 finds a path");
   check(wallCrossingRow(wide) == 5,
         "with margin 16 the route detours through the cheap gap at row 5 -- the "
         "structural limit a small fixed box imposes, removed by a wider one");
 
-  MSMVResult dflt = routeStepMSMV(g, pr, lp, region, sources, sinks, 1);
+  MSMVResult dflt = routeStepMSMV({g, pr, lp, region}, sources, sinks, 1);
   check(wallCrossingRow(dflt) == narrowRow,
         "no override (-1) behaves exactly like margin 6, VROUTE_MAX_MARGIN's default -- "
         "nv4route's behavior is unchanged when the mechanism is off");
@@ -278,7 +278,7 @@ inline void testPdCostFallsTheMomentDemandLeaves() {
     std::vector<Seg> segs;
     std::vector<ChargeRecord> charges;
     for (int k = 0; k < 3; ++k) { // 3 nets on a capacity-2 edge: overflowed
-      commitPath(g, pr, u, 0.5, 1, path, segs, charges);
+      commitPath({g, pr, u, 0.5}, 1, path, segs, charges);
     }
     during = wireCostH(pr, e, 1);
     for (const ChargeRecord &c : charges) {
@@ -373,7 +373,9 @@ template <class T0> auto testAStarStaysExactUnderPdPricingLambdaReference(T0 &g,
 }
 
 // testAStarStaysExactUnderPdPricing, part 1: the next statements of the test
-template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, class T7, class T8, class T9> void testAStarStaysExactUnderPdPricingPart1(T0 &g, T1 &lp, T2 &region, T3 &hsh, T4 &pathCost, T5 &reference, T6 &exact, T7 &unscaledWorse, T8 &overflowedEdges, T9 &kFixtures) {
+template <class T0, class T1, class T2, class T3, class T4, class T5> void testAStarStaysExactUnderPdPricingPart1(T0 &g, T1 &lp, T2 &region, T3 &hsh, T4 &pathCost, T5 &reference) {
+  int exact = 0, unscaledWorse = 0, overflowedEdges = 0;
+  const int kFixtures = 30;
   for (int f = 0; f < kFixtures; ++f) {
     Prices pr(g);
     Usage u(g);
@@ -406,12 +408,12 @@ template <class T0, class T1, class T2, class T3, class T4, class T5, class T6, 
       snk[1].y = (snk[1].y + 11) % 30;
     }
     double ref = reference(pr, src, snk);
-    MSMVResult a = multiSourceDijkstra(g, pr, lp, region, src, snk, 1, /*margin=*/60);
+    MSMVResult a = multiSourceDijkstra({g, pr, lp, region}, src, snk, 1, /*margin=*/60);
     if (a.found && std::abs(pathCost(pr, a.path) - ref) <= 1e-9 * std::max(1.0, ref)) {
       ++exact;
     }
     pr.heuristicScaleOverride = 1.0;
-    MSMVResult b = multiSourceDijkstra(g, pr, lp, region, src, snk, 1, /*margin=*/60);
+    MSMVResult b = multiSourceDijkstra({g, pr, lp, region}, src, snk, 1, /*margin=*/60);
     if (b.found && pathCost(pr, b.path) > ref * (1.0 + 1e-9) + 1e-12) {
       ++unscaledWorse;
     }
@@ -451,9 +453,7 @@ inline void testAStarStaysExactUnderPdPricing() {
     return c;
   };
   auto reference = [&](const Prices &pr, const std::vector<PathNode> &src, const std::vector<Point> &snk) { return testAStarStaysExactUnderPdPricingLambdaReference(g, pr, src, snk); };
-  int exact = 0, unscaledWorse = 0, overflowedEdges = 0;
-  const int kFixtures = 30;
-  testAStarStaysExactUnderPdPricingPart1(g, lp, region, hsh, pathCost, reference, exact, unscaledWorse, overflowedEdges, kFixtures);
+  testAStarStaysExactUnderPdPricingPart1(g, lp, region, hsh, pathCost, reference);
 }
 
 // End to end: three nets between the same two tiles of one row, which
