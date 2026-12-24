@@ -157,13 +157,13 @@ img.px { image-rendering: pixelated; }
 <body>
 <div class="wrap">
 <header class="snap">
-  <div class="eyebrow">Global router &middot; results write-up &middot; 16 December 2026</div>
+  <div class="eyebrow">Global router &middot; results write-up &middot; 16 December 2026, updated 24 December</div>
   <h1>Global Router Results</h1>
-  <p class="lede">A research global router built from 4 September to 16 December 2026: one negotiated-congestion core,
+  <p class="lede">A research global router built from 4 September to 24 December 2026: one negotiated-congestion core,
   run on the ISPD 2008, 2024 and 2025 contest benchmarks. This page collects what it scores against published results,
   what made the difference, what did not work, and what is still open.</p>
   <div class="meta">
-    <span><b>Source</b> <code>HISTORY_COST_SWEEP.md</code> Parts 1&ndash;278, commit <code>d6c7f49</code></span>
+    <span><b>Source</b> <code>HISTORY_COST_SWEEP.md</code> Parts 1&ndash;303, commit <code>065dcd2</code></span>
     <span><b>2008</b> legal; <code>gr_verify</code> and <code>eval2008.pl</code> agree</span>
     <span><b>2024 / 2025</b> the contest's evaluator and OpenROAD fork</span>
     <span><b>Not submitted</b> comparisons, not rankings</span>
@@ -189,8 +189,8 @@ img.px { image-rendering: pixelated; }
     <div class="tile"><div class="fig">12 of 16</div><div class="lab">ISPD 2008 designs at zero overflow, one setting for all</div></div>
     <div class="tile"><div class="fig">30,914</div><div class="lab">newblue3 overflow; best published 31,024</div></div>
     <div class="tile"><div class="fig">88</div><div class="lab">bigblue4 overflow; best published 160</div></div>
-    <div class="tile"><div class="fig">6 of 6</div><div class="lab">ISPD 2024 hidden designs below the contest's best raw score</div></div>
-    <div class="tile"><div class="fig">~4.01</div><div class="lab">ISPD 2025 blind six, contest score; 1st place 8.06 (lower is better)</div></div>
+    <div class="tile"><div class="fig">12 of 13</div><div class="lab">ISPD 2024 designs better than the best published score found, by 0.23% on average</div></div>
+    <div class="tile"><div class="fig">4.01</div><div class="lab">ISPD 2025 blind six, provisional; best paper 4.36, 1st place 8.06 (lower is better)</div></div>
   </div>
 </section>
 
@@ -245,7 +245,7 @@ img.px { image-rendering: pixelated; }
   twelve zero-overflow designs ours is &minus;0.7% to +1.7% against it: four shorter, two equal within that rounding. Lower bounds: at
   least 26,264 of newblue3's overflow and 54 of newblue7's are forced for any router (Parts 91, 213); newblue4's tightest
   cut is 98.4% pin-bound (Part 91); no bound could be certified for bigblue4 (Part 275). The records for bigblue4,
-  newblue3 and newblue7 include this week's reruns, which kept the overflow and found shorter routes (Parts 271&ndash;273).
+  newblue3 and newblue7 include the mid-December reruns, which kept the overflow and found shorter routes (Parts 271&ndash;273).
   The twelve zero-overflow designs take 3,328 s in all; the records are off-flow and take hours per round.</p>
 </section>
 
@@ -253,56 +253,70 @@ img.px { image-rendering: pixelated; }
   <h2>ISPD 2024</h2>
   <p>A weighted total of wirelength, vias and an exponential overflow cost, lower is better, scored by the contest's
   evaluator (our <code>g24_verify</code> agrees exactly). Ours: <code>pd39route</code> with the 2024 standard,
-  8 threads, on the M4 Pro Mac (Part 123, scores re-measured on 24 November).</p>
+  8 threads, on the M4 Pro Mac. All 13 designs that fit its 24 GB were rerun with one configuration on 17 December (Part 280);
+  every score equals Part 123's to the unit.</p>
   <h3>Hidden designs, against the contest's best raw score</h3>
   <div class="tablebox"><table>
-    <thead><tr><th>design</th><th class="num">ours</th><th class="num">contest's best</th><th>held by</th><th class="num">ours vs best</th><th class="num">our time (s)</th></tr></thead>
+    <thead><tr><th>design</th><th class="num">ours</th><th class="num">contest's best</th><th>held by</th><th class="num">ours vs best</th></tr></thead>
     <tbody>
-      <tr><td>ariane_68_rank</td><td class="num">22,499,096</td><td class="num">22,602,876</td><td>1st</td><td class="num"><b>&minus;0.46%</b></td><td class="num">4.3</td></tr>
-      <tr><td>bsg_chip_rank</td><td class="num">109,400,663</td><td class="num">110,986,781</td><td>2nd (best of the top three)</td><td class="num"><b>&minus;1.43%</b></td><td class="num">16.6</td></tr>
-      <tr><td>nvdla_rank</td><td class="num">42,950,544</td><td class="num">43,195,979</td><td>1st</td><td class="num"><b>&minus;0.57%</b></td><td class="num">5.7</td></tr>
-      <tr><td>mempool_tile_rank</td><td class="num">13,699,409</td><td class="num">13,827,142</td><td>1st</td><td class="num"><b>&minus;0.92%</b></td><td class="num">2.6</td></tr>
-      <tr><td>mempool_group_rank</td><td class="num">381,374,576</td><td class="num">383,637,652</td><td>1st</td><td class="num"><b>&minus;0.59%</b></td><td class="num">66</td></tr>
-      <tr><td>mempool_cluster_ranking</td><td class="num">1,771,989,624</td><td class="num">1,782,191,834</td><td>1st</td><td class="num"><b>&minus;0.57%</b></td><td class="num">490.3</td></tr>
+      <tr><td>ariane_68_rank</td><td class="num">22,499,096</td><td class="num">22,602,876</td><td>1st</td><td class="num"><b>&minus;0.46%</b></td></tr>
+      <tr><td>bsg_chip_rank</td><td class="num">109,400,663</td><td class="num">110,986,781</td><td>2nd (best of the top three)</td><td class="num"><b>&minus;1.43%</b></td></tr>
+      <tr><td>nvdla_rank</td><td class="num">42,950,544</td><td class="num">43,195,979</td><td>1st</td><td class="num"><b>&minus;0.57%</b></td></tr>
+      <tr><td>mempool_tile_rank</td><td class="num">13,699,409</td><td class="num">13,827,142</td><td>1st</td><td class="num"><b>&minus;0.92%</b></td></tr>
+      <tr><td>mempool_group_rank</td><td class="num">381,374,576</td><td class="num">383,637,652</td><td>1st</td><td class="num"><b>&minus;0.59%</b></td></tr>
+      <tr><td>mempool_cluster_ranking</td><td class="num">1,771,989,624</td><td class="num">1,782,191,834</td><td>1st</td><td class="num"><b>&minus;0.57%</b></td></tr>
     </tbody>
   </table></div>
-  <h3>Public designs</h3>
+  <h3>All 13 designs, against the best published score found</h3>
   <div class="tablebox"><table>
-    <thead><tr><th>design</th><th class="num">ours</th><th class="num">our time (s)</th></tr></thead>
+    <thead><tr><th>design</th><th class="num">ours</th><th class="num">best published</th><th>by</th><th class="num">difference</th><th class="num">our time (s)</th></tr></thead>
     <tbody>
-      <tr><td>mempool_tile</td><td class="num">15,106,426</td><td class="num">2.9</td></tr>
-      <tr><td>ariane133_68</td><td class="num">19,682,336</td><td class="num">2.9</td></tr>
-      <tr><td>ariane133_51</td><td class="num">22,386,813</td><td class="num">3.1</td></tr>
-      <tr><td>nvdla</td><td class="num">48,027,559</td><td class="num">5.8</td></tr>
-      <tr><td>bsg_chip</td><td class="num">111,837,415</td><td class="num">18.3</td></tr>
-      <tr><td>mempool_group</td><td class="num">396,208,042</td><td class="num">65.5</td></tr>
-      <tr><td>mempool_cluster</td><td class="num">1,615,288,061</td><td class="num">604.5</td></tr>
+      <tr><td>ariane133_51</td><td class="num">22,386,813</td><td class="num">22,484,547</td><td>HeLEM-GR</td><td class="num"><b>&minus;0.43%</b></td><td class="num">3.6</td></tr>
+      <tr><td>ariane133_68</td><td class="num">19,682,336</td><td class="num">19,714,965</td><td>GANGR</td><td class="num"><b>&minus;0.17%</b></td><td class="num">3.4</td></tr>
+      <tr><td>ariane_68_rank</td><td class="num">22,499,096</td><td class="num">22,539,569</td><td>GANGR</td><td class="num"><b>&minus;0.18%</b></td><td class="num">5.1</td></tr>
+      <tr><td>mempool_tile</td><td class="num">15,106,426</td><td class="num">15,124,499</td><td>InstantGR*</td><td class="num"><b>&minus;0.12%</b></td><td class="num">3.9</td></tr>
+      <tr><td>mempool_tile_rank</td><td class="num">13,699,409</td><td class="num">13,772,197</td><td>InstantGR*</td><td class="num"><b>&minus;0.53%</b></td><td class="num">3.1</td></tr>
+      <tr><td>nvdla</td><td class="num">48,027,559</td><td class="num">47,979,984</td><td>InstantGR*</td><td class="num">+0.10%</td><td class="num">8.1</td></tr>
+      <tr><td>nvdla_rank</td><td class="num">42,950,544</td><td class="num">43,031,318</td><td>HeLEM-GR</td><td class="num"><b>&minus;0.19%</b></td><td class="num">7.2</td></tr>
+      <tr><td>bsg_chip</td><td class="num">111,837,415</td><td class="num">112,463,498</td><td>GANGR</td><td class="num"><b>&minus;0.56%</b></td><td class="num">24.0</td></tr>
+      <tr><td>bsg_chip_rank</td><td class="num">109,400,663</td><td class="num">109,840,647</td><td>InstantGR*</td><td class="num"><b>&minus;0.40%</b></td><td class="num">23.3</td></tr>
+      <tr><td>mempool_group</td><td class="num">396,208,042</td><td class="num">396,514,188</td><td>HeLEM-GR</td><td class="num"><b>&minus;0.08%</b></td><td class="num">95.3</td></tr>
+      <tr><td>mempool_group_rank</td><td class="num">381,374,576</td><td class="num">381,952,598</td><td>HeLEM-GR</td><td class="num"><b>&minus;0.15%</b></td><td class="num">94.6</td></tr>
+      <tr><td>mempool_cluster</td><td class="num">1,615,288,061</td><td class="num">1,616,064,157</td><td>HeLEM-GR</td><td class="num"><b>&minus;0.05%</b></td><td class="num">630</td></tr>
+      <tr><td>mempool_cluster_ranking</td><td class="num">1,771,989,624</td><td class="num">1,775,052,604</td><td>HeLEM-GR</td><td class="num"><b>&minus;0.17%</b></td><td class="num">487</td></tr>
     </tbody>
   </table></div>
-  <p class="note">The contest's best raw scores are from Parts 104, 105 and 109 (on bsg_chip_rank the best of the top
-  three was 2nd place's). Part 115 measured the public designs 1.5&ndash;3.7% below the best beta-round score; the beta
-  scores are not re-checked here. The contest winner routed <code>mempool_cluster</code> in 217 s against our 605 s.</p>
+  <p class="note">* InstantGR as rerun by GANGR's authors. Published scores are from three papers: HeLEM-GR and InstantGR
+  (ICCAD 2024) and GANGR (arXiv 2511.17665); InstantGR's journal version could not be read. Against each paper, ours is better on 13 of
+  13, 11 of 12 and 12 of 12 designs. The margins are small, and this is quality only: GPU routers are much faster on large designs
+  (mempool_cluster: HeLEM-GR 74 s on an A100, ours 630 s on the Mac). Times are one run each. The two tera_cluster designs
+  were not run. The contest's best raw scores in the first table are from Parts 104, 105 and 109; the contest winner routed
+  <code>mempool_cluster</code> in 217 s.</p>
 </section>
 
 <section id="ispd25">
   <h2>ISPD 2025</h2>
   <p>The 2024 score plus timing (worst and total negative slack) and power, measured by the contest's OpenROAD fork.
-  Blind six, contest score, lower is better (from Recap 11):</p>
+  Blind six, contest score, lower is better; the best on each design is in bold:</p>
   <div class="tablebox"><table>
-    <thead><tr><th>design</th><th class="num">ours</th><th class="num">1st place</th><th class="num">2nd place</th></tr></thead>
+    <thead><tr><th>design</th><th class="num">ours</th><th class="num">Xiao et al., ISPD 2026</th><th class="num">1st place</th><th class="num">2nd place</th></tr></thead>
     <tbody>
-      <tr><td>ariane</td><td class="num">~1.4145</td><td class="num">1.7802</td><td class="num">1.6464</td></tr>
-      <tr><td>bsg_chip</td><td class="num">0.4382</td><td class="num">0.8604</td><td class="num">0.4258</td></tr>
-      <tr><td>NV_NVDLA_partition_c</td><td class="num">~1.3143</td><td class="num">1.4024</td><td class="num">1.6326</td></tr>
-      <tr><td>mempool_tile_wrap</td><td class="num">~&minus;0.2419</td><td class="num">0.3576</td><td class="num">2.0881</td></tr>
-      <tr><td>mempool_group</td><td class="num">~&minus;0.3478</td><td class="num">1.3327</td><td class="num">1.2335</td></tr>
-      <tr><td>mempool_cluster</td><td class="num">1.4372</td><td class="num">2.3273</td><td class="num">2.3707</td></tr>
-      <tr><td><b>sum</b></td><td class="num"><b>~4.01</b></td><td class="num">8.0604</td><td class="num">9.3971</td></tr>
+      <tr><td>ariane</td><td class="num"><b>1.4145</b></td><td class="num">1.462</td><td class="num">1.7802</td><td class="num">1.6464</td></tr>
+      <tr><td>bsg_chip</td><td class="num">0.4381</td><td class="num"><b>0.424</b></td><td class="num">0.8604</td><td class="num">0.4258</td></tr>
+      <tr><td>NV_NVDLA_partition_c</td><td class="num"><b>1.3143</b></td><td class="num">1.394</td><td class="num">1.4024</td><td class="num">1.6326</td></tr>
+      <tr><td>mempool_tile_wrap</td><td class="num"><b>&minus;0.2419</b></td><td class="num">1.172</td><td class="num">0.3576</td><td class="num">2.0881</td></tr>
+      <tr><td>mempool_group</td><td class="num"><b>&minus;0.3478</b></td><td class="num">0.235</td><td class="num">1.3327</td><td class="num">1.2335</td></tr>
+      <tr><td>mempool_cluster</td><td class="num">1.4373</td><td class="num"><b>&minus;0.332</b></td><td class="num">2.3273</td><td class="num">2.3707</td></tr>
+      <tr><td><b>sum</b></td><td class="num"><b>4.01</b></td><td class="num">4.36</td><td class="num">8.0604</td><td class="num">9.3971</td></tr>
     </tbody>
   </table></div>
-  <p class="note">"~" marks a score derived from the design's measured change (the contest score moves one for one with
-  it, checked in Part 217). Endpoint counts are the contest's published ones. 2nd place still beats us on bsg_chip.
-  mempool_cluster has not had the switching-activity term (it needs more memory than the 24 GB Mac).</p>
+  <p class="note">Our scores were recomputed on 24 December from each design's saved measurements with the contest's formula, weights
+  and published endpoint counts; they replace the first version's derived figures, and the total is the same. Each is the design's best of
+  many runs. Xiao et al. is the ISPD 2026 best paper; its figures are from the paper, not rerun here. It is ahead of us on bsg_chip,
+  and far ahead on mempool_cluster.</p>
+  <p class="note"><b>The total is provisional.</b> Our blind mempool_cluster result predates the switching-activity term, and its rerun has
+  not started. The visible version is being rerun on a cloud machine now: its first new candidate scores &minus;1.0765 against the record's
+  &minus;0.8166 on the loop's own scale. That counts as a record only after a fresh scoring at the end of the run (Part 301).</p>
 </section>
 
 <section id="mattered">
@@ -313,7 +327,10 @@ img.px { image-rendering: pixelated; }
     <li><b>Search breadth.</b> Growing the maze box (margin 6 &rarr; 48 tiles) took adaptec1 from 74,984 to 31,778 at a
       reduced budget (Part 51). Every router since <code>mroute</code> had inherited the small box without re-testing it.</li>
     <li><b>The negotiation model as a whole.</b> Present-demand pricing and keeping every reroute: &minus;86.5% total
-      overflow (Part 60b). Either half alone made things worse.</li>
+      overflow (Part 60b). On those early routers either half alone made things worse. Tested again on the current router (Part 303, three
+      designs), the acceptance rule has to match the price: under present demand, keeping every reroute left 0&ndash;94 overflow
+      against 4,736&ndash;31,684 when worse reroutes were put back; under a price that only rises, putting them back won, by about half.
+      <a href="recap-2026-12-24.html#rule">Charts in Recap 12</a>.</li>
     <li><b>Auditing the model against the contest's rules.</b> Nets over 1000 pins need not be routed; leaving them out
       took newblue1 from 36 to 0 and bigblue4 from 332 to 132 (Part 212), more than any late-stage mechanism had.</li>
     <li><b>Comparing stage by stage with the winner.</b> Keeping every refinement reroute above 1000 units, as
@@ -321,9 +338,11 @@ img.px { image-rendering: pixelated; }
     <li><b>Exact re-solving of the last hotspots.</b> Column generation, rounding and piecewise integer programs, with
       every outside net fixed: newblue3 31,402 &rarr; 30,914, bigblue4 90 &rarr; 88, newblue4 112 &rarr; 110.</li>
     <li><b>For timing, the contest's own engine in the loop.</b> Slack classes from OpenROAD, an Elmore model of the
-      layers, per-net switching activity and the score's timing gradient: the blind six went from 6.12 (Part 215) to ~4.01 (Part 254).</li>
-    <li><b>Verification first.</b> Every result cross-checked by an independent scorer; 41 of 43 documented records
-      replay exactly from their recorded build and settings (Part 260).</li>
+      layers, per-net switching activity and the score's timing gradient: the blind six went from 6.12 (Part 215) to 4.01 (Part 254).
+      The activity and gradient weights are adopted from Xiao et al. (ISPD 2026); the slack classes, the path-aware trees and the loop
+      are this project's.</li>
+    <li><b>Verification first.</b> Every result cross-checked by an independent scorer; 42 of 43 documented records
+      replay exactly from their recorded build and settings (Parts 260, 301).</li>
   </ol>
 </section>
 
@@ -341,6 +360,10 @@ img.px { image-rendering: pixelated; }
       <tr><td>A whole-chip lower bound for bigblue4</td><td>275</td><td>bound 0: the large nets' slack dwarfs it</td></tr>
       <tr><td>Placement guided by the router (ariane)</td><td>277</td><td>nothing beat the contest's placement</td></tr>
       <tr><td>Holding critical nets, rerouting the rest</td><td>278</td><td>recovers 8&ndash;12% of the bias's overflow; net &minus;0.008 / +0.18</td></tr>
+      <tr><td>Layer assignment ordered by critical-path count</td><td>279</td><td>at most 0.24%; random orders did as well</td></tr>
+      <tr><td>More than 8 threads on mempool_cluster (Mac)</td><td>281</td><td>same route; any speed gain is inside the noise</td></tr>
+      <tr><td>Finer cells for the pattern stage's dependency graph</td><td>288</td><td>slower, score within 0.01%</td></tr>
+      <tr><td>Exponential prices in the region stage (HeLEM-GR's rule)</td><td>289</td><td>newblue4 136 at best against a bar of 133; the stage took 1.3&ndash;3.3 times as long</td></tr>
     </tbody>
   </table></div>
 </section>
@@ -348,11 +371,14 @@ img.px { image-rendering: pixelated; }
 <section id="limits">
   <h2>Limits</h2>
   <ul>
-    <li>Nothing was submitted; the 2025 blind sum is partly derived (marked "~").</li>
+    <li><b>"Blind" and "hidden" designs were not held out from this project.</b> Those are the contests' names for designs kept from
+      entrants while a contest ran. The files are public, and the router was developed and tuned on them. There is no unseen test set.</li>
+    <li>Nothing was submitted; the 2025 total is provisional until blind mempool_cluster is rerun.</li>
+    <li>Part 303's four-way test is one run per combination, in a special configuration rather than the standard flow.</li>
     <li>Single runs carry noise: about 2 units of overflow on the 2008 residues and 1.6&ndash;3.6% of wirelength
       (Part 78). Nondeterministic ideas are judged over several runs.</li>
     <li>The 2008 records are off the standard flow and take hours per round; the residue designs take hours in the flow.</li>
-    <li>mempool_cluster needs a cloud machine; its blind record's replay is <b>unverified</b> (Part 260).</li>
+    <li>mempool_cluster needs a cloud machine; its blind record cannot be replayed exactly, because its logs were not kept, and is <b>unverified</b> (Part 301).</li>
     <li>Global routing only: detailed routing was never measured.</li>
   </ul>
 </section>
@@ -370,10 +396,13 @@ python3 gr/timing_loop.py DESIGN_DIR WORK_DIR --out SOLUTION                   #
 <section id="open">
   <h2>Still open</h2>
   <ul>
-    <li><b>mempool_cluster with the switching-activity term</b> (Oracle Cloud, from 24 December): the largest gain
-      not yet tried; the same term moved blind mempool_group from 0.65 to about &minus;0.35.</li>
-    <li><b>Replaying visible mempool_cluster's record</b>: the last record the settings audit has not replayed.</li>
-    <li>No other idea measured on the Mac shows a gain of 5% or more on any scoring parameter.</li>
+    <li><b>mempool_cluster with the switching-activity term.</b> The visible run is under way; the blind one follows. It is the largest
+      gain not yet tried on the blind six: the same term helped move blind mempool_group from 0.65 to &minus;0.35.</li>
+    <li><b>One fresh scoring of all six blind routes</b>, to replace the provisional total.</li>
+    <li><b>What each part of the 2025 flow is worth</b>, with our own parts measured separately from the adopted weights.</li>
+    <li><b>Smaller slow-tier batches</b> finished adaptec1 7&ndash;15% sooner in single runs (Part 288). Repeated runs, and the designs
+      that depend on the slow tier, are still to do.</li>
+    <li>Several ideas from the December literature search (Part 285) are untested.</li>
   </ul>
 </section>
 </div>
