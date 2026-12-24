@@ -292,6 +292,9 @@ template <class T0> auto buildNetTreeLambdaLookup(T0 &sc, long long k) -> int {
   return -1;
 }
 
+/// A tile's key in the tree builders: its column, then its row.
+inline constexpr auto treeKeyOf = [](int x, int y) { return (static_cast<long long>(x) << 32) ^ static_cast<unsigned>(y); };
+
 // buildNetTreeLambdaNodeFor: the body of the helper nodeFor of buildNetTree.
 template <class T0, class T1, class T2, class T3> auto buildNetTreeLambdaNodeFor(T0 &t, T1 &sc, T2 &keyOf, T3 &lookup, int x, int y) -> int {
   long long k = keyOf(x, y);
@@ -524,15 +527,14 @@ inline bool buildNetTree(const std::vector<Seg> &segs, NetTree &t, bool dropCycl
   buildNetTreePart1(t);
   static thread_local BuildNetTreeScratch sc;
   buildNetTreePart2(sc);
-  auto keyOf = [](int x, int y) { return (static_cast<long long>(x) << 32) ^ static_cast<unsigned>(y); };
   auto lookup = [&](long long k) -> int { return buildNetTreeLambdaLookup(sc, k); };
-  auto nodeFor = [&](int x, int y) -> int { return buildNetTreeLambdaNodeFor(t, sc, keyOf, lookup, x, y); };
+  auto nodeFor = [&](int x, int y) -> int { return buildNetTreeLambdaNodeFor(t, sc, treeKeyOf, lookup, x, y); };
   std::vector<const Seg *> &legs = sc.legs;
   buildNetTreePart3(segs, legs);
   if (legs.empty()) {
     return singleTileTree(segs, t, nodeFor);
   }
-  listNodeSightings(sc, pinTiles, keyOf);
+  listNodeSightings(sc, pinTiles, treeKeyOf);
   numberTreeNodes(t, sc);
   buildNetTreePart6(t, sc);
   std::vector<int> &uf = sc.uf;
@@ -684,9 +686,8 @@ inline bool buildNetTreeReference(const std::vector<Seg> &segs, NetTree &t, bool
   buildNetTreeReferencePart1(t);
   static thread_local BuildNetTreeReferenceScratch sc;
   buildNetTreeReferencePart2(sc);
-  auto keyOf = [](int x, int y) { return (static_cast<long long>(x) << 32) ^ static_cast<unsigned>(y); };
   auto lookup = [&](long long k) -> int { return referenceLookup(sc, k); };
-  auto nodeFor = [&](int x, int y) -> int { return buildNetTreeReferenceLambdaNodeFor(t, sc, keyOf, lookup, x, y); };
+  auto nodeFor = [&](int x, int y) -> int { return buildNetTreeReferenceLambdaNodeFor(t, sc, treeKeyOf, lookup, x, y); };
   std::vector<const Seg *> &legs = sc.legs;
   buildNetTreeReferencePart3(segs, legs);
   if (legs.empty()) {

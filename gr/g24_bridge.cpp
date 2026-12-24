@@ -54,61 +54,100 @@
 namespace selftest {
 #include "selftest_check.h"
 
-int run() {
-  std::cout << "g24_bridge self test\n";
-  using g24::Net;
-  using g24::Resources;
-  using g24::SolutionReport;
-  using g24::writeGr;
-  // 4 x 3 GCells, 3 layers: M1 (not routable), M2 horizontal, M3 vertical.
-  // M2 capacities 2 tracks everywhere but 1.5 at (1,1); M3 3 tracks
-  // everywhere but 0 at (2,0).
-  const char *cap = "3 4 3\n0.5 2 1 1 1\n100 100 100\n100 100\n"
-                    "M1 0 0\n9 9 9 9\n9 9 9 9\n9 9 9 9\n"
-                    "M2 0 0\n2 2 2 2\n2 1.5 2 2\n2 2 2 2\n"
-                    "M3 1 0\n3 3 0 3\n3 3 3 3\n3 3 3 3\n";
-  const char *net = "netA\n(\n[(0, 0, 0), (0, 0, 1)]\n[(0, 3, 2)]\n)\nnetB\n(\n[(0, 2, 2)]\n[(1, 2, 2)]\n)\n";
-  Resources r;
-  std::vector<Net> nets;
-  std::string err;
-  std::istringstream ci(cap), ni(net);
-  check(readResources(ci, r, err) && readNets(ni, nets, err) && nets.size() == 2, "fixture reads");
+// 4 x 3 GCells, 3 layers: M1 (not routable), M2 horizontal, M3 vertical.
+// M2 capacities 2 tracks everywhere but 1.5 at (1,1); M3 3 tracks
+// everywhere but 0 at (2,0).
+const char *kCap = "3 4 3\n0.5 2 1 1 1\n100 100 100\n100 100\n"
+                   "M1 0 0\n9 9 9 9\n9 9 9 9\n9 9 9 9\n"
+                   "M2 0 0\n2 2 2 2\n2 1.5 2 2\n2 2 2 2\n"
+                   "M3 1 0\n3 3 0 3\n3 3 3 3\n3 3 3 3\n";
+const char *kNet = "netA\n(\n[(0, 0, 0), (0, 0, 1)]\n[(0, 3, 2)]\n)\nnetB\n(\n[(0, 2, 2)]\n[(1, 2, 2)]\n)\n";
+
+void testToGr(const g24::Resources &r, const std::vector<g24::Net> &nets) {
   std::ostringstream gr;
-  writeGr(toDesign(r, nets), gr);
+  g24::writeGr(toDesign(r, nets), gr);
   std::string g = gr.str();
   check(g.find("vertical capacity 0 0 6\nhorizontal capacity 0 4 0\n") != std::string::npos,
         "defaults in half tracks along each layer's direction, 0 across and on M1");
   check(g.find("1 1 2 2 1 2 3\n") != std::string::npos, "M2 edge (1,1)-(2,1) at 1.5 tracks -> adjustment to 3");
   check(g.find("2 0 3 2 1 3 0\n") != std::string::npos, "M3 edge (2,0)-(2,1) at 0 tracks -> adjustment to 0");
   check(g.find("netA 0 2 1\n5 5 1\n35 25 1\n") != std::string::npos, "pins: first access point, GCell centres, z + 1");
+}
+
+void testReserve(const g24::Resources &r, const std::vector<g24::Net> &nets) {
   // Reservation 1 on M2: pins below M2 (first access point on M1) are
   // netA's at (0,0) and (3,2) and netB's first at (2,2); netB's second is on
   // M2 itself and does not count. M2 is horizontal: edge (0,0)-(1,0) loses 1,
   // (1,2)-(2,2) loses 1, (2,2)-(3,2) loses 2 (pins in both its GCells). M3
   // is untouched (only M2 reserved).
   std::ostringstream gr2;
-  writeGr(toDesign(r, nets, 1, 1), gr2);
+  g24::writeGr(toDesign(r, nets, 1, 1), gr2);
   std::string g2 = gr2.str();
   check(g2.find("0 0 2 1 0 2 3\n") != std::string::npos && g2.find("1 2 2 2 2 2 3\n") != std::string::npos &&
             g2.find("2 2 2 3 2 2 2\n") != std::string::npos && g2.find("1 1 2 2 1 2 3\n") != std::string::npos &&
             g2.find("horizontal capacity 0 4 0\n") != std::string::npos,
         "reservation: M2 edges beside pins below it lose 1 half track per pin; default and M3 unchanged");
+}
+
+void testFromRoute(const g24::Resources &r, const std::vector<g24::Net> &nets) {
   // A router solution for netA: via M1-M2 at (0,0), M2 wire to (3,0), via
   // up to M3, M3 wire to (3,2) -- ending on M3 while netA's second pin is on
   // M1 at (3,2): the bridge must add a via down to M1 there. netB is not in
   // the solution (both pins in GCell (2,2)): it gets a via stack M1-M2.
   std::istringstream sol("netA 0 4\n(5,5,1)-(5,5,2)\n(5,5,2)-(35,5,2)\n(35,5,2)-(35,5,3)\n(35,5,3)-(35,25,3)\n!\n");
   std::ostringstream out;
-  SolutionReport fr = convertSolution(r, nets, sol, out);
+  g24::SolutionReport fr = convertSolution(r, nets, sol, out);
   std::string s = out.str();
   check(s.find("netA\n(\n0 0 0 0 0 1\n0 0 1 3 0 1\n3 0 1 3 0 2\n3 0 2 3 2 2\n3 2 0 3 2 2\n)\n") != std::string::npos,
         "netA: segments converted, and a via M1-M3 added at (3,2) for the uncovered pin");
   check(s.find("netB\n(\n2 2 0 2 2 1\n)\n") != std::string::npos && fr.unroutedNets == 1 && fr.pinFixes == 1,
         "netB, unrouted: one via stack over its pins' layers (M1-M2); 1 pin fix, 1 unrouted net");
+}
+
+int run() {
+  std::cout << "g24_bridge self test\n";
+  g24::Resources r;
+  std::vector<g24::Net> nets;
+  std::string err;
+  std::istringstream ci(kCap), ni(kNet);
+  check(readResources(ci, r, err) && readNets(ni, nets, err) && nets.size() == 2, "fixture reads");
+  testToGr(r, nets);
+  testReserve(r, nets);
+  testFromRoute(r, nets);
   std::cout << "\n" << (failures == 0 ? "SELF TEST PASS" : "SELF TEST FAIL") << "\n";
   return failures == 0 ? 0 : 1;
 }
 } // namespace selftest
+
+/// to-gr: writes the design as .gr text, with the reservation the environment asks for; the exit status.
+int toGr(const g24::Resources &r, const std::vector<g24::Net> &nets, const char *path) {
+  std::ofstream o(path);
+  const char *rv = std::getenv("G24_BRIDGE_RESERVE"), *rl = std::getenv("G24_BRIDGE_RESERVE_LAYERS");
+  int reserve = rv ? std::atoi(rv) : 0, reserveLayers = rl ? std::atoi(rl) : 1;
+  if (reserve < 0 || reserveLayers < 1) {
+    std::cerr << "g24_bridge: G24_BRIDGE_RESERVE must be >= 0 and G24_BRIDGE_RESERVE_LAYERS >= 1\n";
+    return 2;
+  }
+  g24::writeGr(g24::toDesign(r, nets, reserve, reserveLayers), o);
+  std::cerr << "wrote " << path << ": " << r.xSize << " x " << r.ySize << " x " << r.nLayers << ", "
+            << nets.size() << " nets\n";
+  return 0;
+}
+
+/// from-route: converts the router's route to the 2024 solution format; the exit status.
+int fromRoute(const g24::Resources &r, const std::vector<g24::Net> &nets, const char *routePath, const char *outPath) {
+  std::ifstream si(routePath);
+  std::ofstream o(outPath);
+  if (!si || !o) {
+    std::cerr << "g24_bridge: cannot open the solution files\n";
+    return 1;
+  }
+  g24::SolutionReport fr = g24::convertSolution(r, nets, si, o);
+  std::cerr << "converted " << fr.nets << " nets: " << fr.wires << " wires, " << fr.vias << " vias, "
+            << fr.droppedZero << " zero-length pieces dropped, " << fr.pinFixes << " pins given a via, "
+            << fr.unroutedNets << " unrouted nets given a via stack\n";
+  return 0;
+}
 
 /// The main program: converts one route, or runs the self-test.
 int main(int argc, char **argv) {
@@ -130,28 +169,5 @@ int main(int argc, char **argv) {
     std::cerr << "g24_bridge: " << (err.empty() ? "cannot open input" : err) << "\n";
     return 1;
   }
-  if (mode == "to-gr") {
-    std::ofstream o(argv[4]);
-    const char *rv = std::getenv("G24_BRIDGE_RESERVE"), *rl = std::getenv("G24_BRIDGE_RESERVE_LAYERS");
-    int reserve = rv ? std::atoi(rv) : 0, reserveLayers = rl ? std::atoi(rl) : 1;
-    if (reserve < 0 || reserveLayers < 1) {
-      std::cerr << "g24_bridge: G24_BRIDGE_RESERVE must be >= 0 and G24_BRIDGE_RESERVE_LAYERS >= 1\n";
-      return 2;
-    }
-    g24::writeGr(g24::toDesign(r, nets, reserve, reserveLayers), o);
-    std::cerr << "wrote " << argv[4] << ": " << r.xSize << " x " << r.ySize << " x " << r.nLayers << ", "
-              << nets.size() << " nets\n";
-    return 0;
-  }
-  std::ifstream si(argv[4]);
-  std::ofstream o(argv[5]);
-  if (!si || !o) {
-    std::cerr << "g24_bridge: cannot open the solution files\n";
-    return 1;
-  }
-  g24::SolutionReport fr = g24::convertSolution(r, nets, si, o);
-  std::cerr << "converted " << fr.nets << " nets: " << fr.wires << " wires, " << fr.vias << " vias, "
-            << fr.droppedZero << " zero-length pieces dropped, " << fr.pinFixes << " pins given a via, "
-            << fr.unroutedNets << " unrouted nets given a via stack\n";
-  return 0;
+  return mode == "to-gr" ? toGr(r, nets, argv[4]) : fromRoute(r, nets, argv[4], argv[5]);
 }

@@ -481,5 +481,6 @@ void runOnThreads(int T, const std::function<void(size_t)> &f); // pd39route (Pa
 /// earlier commit in its batch touched any tile of its box (tiles of the old and new routes of every changed net).
 struct RunSlowBatchedDelta {
   std::vector<ChargeRecord> oldC; ///< oldC: the net's old charges
-  std::vector<ChargeRecord> newC; ///< newC: its new charges
+  /// The net's new charges (newC).
+  std::vector<ChargeRecord> newC;
 };

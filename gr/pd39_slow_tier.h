@@ -173,7 +173,8 @@ struct SlowRound {
     static const int envMaxMargin = settings::intOr("VROUTE_MAX_MARGIN", 6);
     std::vector<NetBox> regionOf;
     for (size_t i : cand) {
-      const int m = marginOf(s.nets[i], -1), me = m >= 1 ? m : std::max(6, envMaxMargin);
+      const int own = marginOf(s.nets[i], -1); // the net's own margin, or -1
+      const int me = own >= 1 ? own : std::max(6, envMaxMargin);
       const NetBox b = netBoxOf(s.g, s.nets[i]);
       regionOf.push_back({std::max(0, b.x0 - me), std::max(0, b.y0 - me), std::min(s.g.nx - 1, b.x1 + me),
                           std::min(s.g.ny - 1, b.y1 + me)});

@@ -457,7 +457,7 @@ inline void testSettingsRegistry() {
 // Part 216 (2026-11-24): the command-line checks -- every problem found and worded, and a good command line passes.
 inline void testRunCommandLine() {
   const std::string dir = "pd39route_selftest_cmdline";
-  mkdir(dir.c_str(), 0755);
+  mkdir(dir.c_str(), S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH);
   const std::string gr = dir + "/d.gr", cap = dir + "/d.cap", net = dir + "/d.net";
   for (const std::string &f : {gr, cap, net}) {
     std::ofstream(f) << "x\n";

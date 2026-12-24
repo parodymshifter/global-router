@@ -70,69 +70,54 @@ struct RoutedNet {
   std::vector<Segment> segs; ///< its segments (segs)
 };
 
+/// A line without the white space at its ends (trimmed).
+std::string trimmed(const std::string &line) {
+  size_t b = line.find_first_not_of(" \t\r\n");
+  if (b == std::string::npos) {
+    return "";
+  }
+  return line.substr(b, line.find_last_not_of(" \t\r\n") - b + 1);
+}
+
+/// Reads a segment line s, "(x1,y1,l1)-(x2,y2,l2)", into tile coordinates; stops the program on any other text.
+Segment parseSegment(const std::string &s, size_t lineNo, const RoutingGrid &g) {
+  long long x1, y1, l1, x2, y2, l2;
+  if (std::sscanf(s.c_str(), "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6) {
+    fail("malformed segment at line " + std::to_string(lineNo) + ": " + s);
+  }
+  return {g.colOf(x1), g.rowOf(y1), static_cast<int>(l1) - 1, g.colOf(x2), g.rowOf(y2), static_cast<int>(l2) - 1};
+}
+
 std::vector<RoutedNet> readSolution(const std::string &path,
                                     const RoutingGrid &g) {
   std::ifstream in(path);
   if (!in) {
     fail("cannot open " + path);
   }
-
   std::vector<RoutedNet> out;
   std::string line;
-  RoutedNet cur;
-  bool open = false;
-
-  auto flush = [&]() {
-    if (open) {
-      out.push_back(std::move(cur));
-      cur = RoutedNet();
-      open = false;
-    }
-  };
-
+  bool open = false; // whether out's last net is still being read
   size_t lineNo = 0;
   while (std::getline(in, line)) {
     ++lineNo;
-    // Trim.
-    size_t b = line.find_first_not_of(" \t\r\n");
-    if (b == std::string::npos) {
+    const std::string s = trimmed(line);
+    if (s.empty()) {
       continue;
     }
-    size_t e = line.find_last_not_of(" \t\r\n");
-    std::string s = line.substr(b, e - b + 1);
-
     if (s == "!") {
-      flush();
-      continue;
+      open = false;
+    } else if (s[0] != '(') { // a net header
+      out.emplace_back();
+      std::istringstream hs(s);
+      hs >> out.back().name >> out.back().id;
+      open = true;
+    } else if (open) {
+      out.back().segs.push_back(parseSegment(s, lineNo, g));
+    } else {
+      fail("segment before any net header at line " +
+           std::to_string(lineNo));
     }
-
-    if (s[0] == '(') {
-      if (!open) {
-        fail("segment before any net header at line " +
-             std::to_string(lineNo));
-      }
-      long long x1, y1, l1, x2, y2, l2;
-      if (std::sscanf(s.c_str(), "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6) {
-        fail("malformed segment at line " + std::to_string(lineNo) + ": " + s);
-      }
-      Segment sg;
-      sg.x1 = g.colOf(x1);
-      sg.y1 = g.rowOf(y1);
-      sg.l1 = static_cast<int>(l1) - 1;
-      sg.x2 = g.colOf(x2);
-      sg.y2 = g.rowOf(y2);
-      sg.l2 = static_cast<int>(l2) - 1;
-      cur.segs.push_back(sg);
-      continue;
-    }
-
-    // Net header.
-    flush();
-    std::istringstream hs(s);
-    hs >> cur.name >> cur.id;
-    open = true;
   }
-  flush();
   return out;
 }
 
@@ -324,6 +309,38 @@ void chargeUsage(const RoutingGrid &g, const NetTrace &tr, int width, std::vecto
 }
 
 /** Checks that all pins of a net lie in one component of its routed subgraph. */
+/** The connected parts of a net's route. */
+class RouteParts {
+public:
+  /** Joins the traced nodes by their links. */
+  explicit RouteParts(const NetTrace &tr) : nodes_(tr.nodes.begin(), tr.nodes.end()) {
+    std::sort(nodes_.begin(), nodes_.end());
+    for (size_t i = 0; i < nodes_.size(); ++i) {
+      ds_.add();
+    }
+    for (auto &lk : tr.links) {
+      int a = idOf(lk.first), b = idOf(lk.second);
+      if (a >= 0 && b >= 0) {
+        ds_.unite(a, b);
+      }
+    }
+  }
+  /** The part (its root) that holds the node with key k, or -1 when the route does not reach it. */
+  int partOf(long long k) {
+    const int id = idOf(k);
+    return id < 0 ? -1 : ds_.find(id);
+  }
+
+private:
+  std::vector<long long> nodes_;
+  DisjointSet ds_;
+
+  int idOf(long long k) const {
+    auto it = std::lower_bound(nodes_.begin(), nodes_.end(), k);
+    return it == nodes_.end() || *it != k ? -1 : static_cast<int>(it - nodes_.begin());
+  }
+};
+
 void checkConnectivity(const RoutingGrid &g, const Net &net, const std::string &netName, const NetTrace &tr,
                        Report &rep) {
   if (net.pins.size() <= 1) {
@@ -334,25 +351,7 @@ void checkConnectivity(const RoutingGrid &g, const Net &net, const std::string &
     rep.note("net " + netName + ": multi pin net with no route");
     return;
   }
-  std::vector<long long> nodeList(tr.nodes.begin(), tr.nodes.end());
-  std::sort(nodeList.begin(), nodeList.end());
-  auto idOf = [&](long long k) -> int {
-    auto it = std::lower_bound(nodeList.begin(), nodeList.end(), k);
-    if (it == nodeList.end() || *it != k) {
-      return -1;
-    }
-    return static_cast<int>(it - nodeList.begin());
-  };
-  DisjointSet ds;
-  for (size_t i = 0; i < nodeList.size(); ++i) {
-    ds.add();
-  }
-  for (auto &lk : tr.links) {
-    int a = idOf(lk.first), b = idOf(lk.second);
-    if (a >= 0 && b >= 0) {
-      ds.unite(a, b);
-    }
-  }
+  RouteParts parts(tr);
   int root = -1;
   bool missing = false, split = false;
   for (const Pin &p : net.pins) {
@@ -361,15 +360,12 @@ void checkConnectivity(const RoutingGrid &g, const Net &net, const std::string &
     // this way (eval2008.pl does the BFS keyed on the pin's own layer with
     // no fallback), so a looser check here would pass solutions the real
     // scorer rejects.
-    int pid = idOf(tileKey(g, p.x, p.y, p.layer));
-    if (pid < 0) {
+    const int part = parts.partOf(tileKey(g, p.x, p.y, p.layer));
+    if (part < 0) {
       missing = true;
-      continue;
-    }
-    int r = ds.find(pid);
-    if (root < 0) {
-      root = r;
-    } else if (r != root) {
+    } else if (root < 0) {
+      root = part;
+    } else if (part != root) {
       split = true;
     }
   }
@@ -606,12 +602,7 @@ void check(bool cond, const std::string &what) {
   }
 }
 
-int run() {
-  const std::string gr = "selftest.gr";
-  write(gr, kGr);
-  Design d = readGr(gr);
-
-  std::cout << "self test\n";
+void testDesign(const Design &d) {
   check(d.grid.nx == 4 && d.grid.ny == 4 && d.grid.nLayers == 2,
         "grid dimensions parsed");
   check(d.nets.size() == 3, "three nets parsed");
@@ -621,7 +612,9 @@ int run() {
   check(d.nets[0].pins[1].x == 3, "second pin maps to column 3");
   check(d.grid.hcap[d.grid.hIndex(0, 0, 0)] == 2, "layer 1 h capacity is 2");
   check(d.grid.vcap[d.grid.vIndex(0, 0, 1)] == 2, "layer 2 v capacity is 2");
+}
 
+void testSolutions(const Design &d) {
   auto runCase = [&](const char *sol, const char *name) {
     const std::string p = std::string("selftest_") + name + ".route";
     write(p, sol);
@@ -644,7 +637,15 @@ int run() {
   Report diag = runCase(kDiagonal, "diagonal");
   check(diag.malformedSegments == 1, "diagonal segment is detected");
   check(!diag.clean(), "diagonal solution fails");
+}
 
+int run() {
+  const std::string gr = "selftest.gr";
+  write(gr, kGr);
+  Design d = readGr(gr);
+  std::cout << "self test\n";
+  testDesign(d);
+  testSolutions(d);
   std::cout << "\n" << (failures == 0 ? "SELF TEST PASS" : "SELF TEST FAIL")
             << "\n";
   return failures == 0 ? 0 : 1;

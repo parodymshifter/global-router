@@ -22319,5 +22319,30 @@ new build retired 0.1% more instructions and took 0.9% more cycles, at 3.63-3.72
 set of speed runs, of steps 1 and 2 alone, was discarded: a wait looked for the wrong process name, and builds ran beside them.
 
 **Teamscale:** 923 -> 818 after b8826d3, none red: long methods 248 -> 180, deep nesting 124 -> 90, clones 6 -> 2. None of either is left in the router outside its self-tests.
+810 after the commit of this write-up (a9b8422).
 
 Evidence: `GlobalRouterRuns/p299_router_functions/`.
+
+## Part 300: the checking and design-reading tools in short functions, and a bug in `routability` (2026-12-23)
+
+The user, 2026-12-23: split the long or deeply nested functions of the tools that check results and read designs, fix the small leftovers, and push once old and new outputs match.
+
+**What changed:** `g24_convert.h`, `g24_io.h`, `g24_verify.cpp`, `gr_verify.cpp`, `input_check.cpp`, `routability.cpp`, `routability_extra.h` and `g24_bridge.cpp`, their functions brought
+to about 30 source lines and nesting depth 3; in the router, a handful of small findings. The rules, the scores and the messages are the same.
+
+**Bug found and fixed:** `routability` did not check that a 2024 / 2025 netlist's access points lie inside the grid. On a bad netlist it read and wrote outside its arrays (the address sanitizer shows it in
+the old build too), so it crashed or printed features from stray memory. It now refuses the file with the message `input_check` gives; a self-test covers it. The router and `input_check` always refused such
+files. Any earlier feature computed from a design that `input_check` accepts is unaffected.
+
+**Checks** against a9b8422's builds
+- 7182 runs of the five tools on random designs, their routes, and randomly damaged routes, designs, netlists and command lines: the same exit status, text and written files, but for 27 runs of `routability`
+  on netlists with a pin outside the grid, which the new build refuses (the old `input_check` refuses all 27).
+- Full size: adaptec1 and newblue1 routes, one of them with 400 lines cut out, and the 2024 and 2025 test designs' solutions, whole and cut: the same output. The contest's `eval2008.pl` agrees with the new
+  `gr_verify` on adaptec1 (0, 0, 5393807) and newblue1 (0, 0, 4673330).
+- The five self-tests print what they printed (`routability`: two checks more); no compiler warnings on the Mac or with g++-16; no sanitizer reports on the self-tests or on 1400 runs over damaged files.
+- The router: 123 small cases, the 85 end-to-end routes and the recorded 2024 and 2025 routes identical, `e2e_settings.py` 74 of 74, instructions on the 2024 test design equal within 0.3%.
+
+**Part 298's unverified cause, now shown:** the two-ended search's counts differ between runs because path B is stopped at a time that depends on the threads. On one case seven runs of the old build gave seven
+different counts; with `PD22ROUTE_FALLBACK_PARALLEL=0` three runs each of the old and the new build, and one on a single thread, all gave the same count. The routes were the same in all 22 runs.
+
+Evidence: `GlobalRouterRuns/p300_checking_tools/`.

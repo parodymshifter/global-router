@@ -268,6 +268,53 @@ inline bool checkCapacity(double c, int z, int x, int y, std::string &err) {
   return false;
 }
 
+/// Reads the pieces of an access list from a line, blanks allowed before each.
+struct AccessListReader {
+  const std::string &l; ///< the line (l)
+  size_t i;             ///< the place in it, an index (i)
+
+  /// Skips blanks: white space (ws).
+  void ws() {
+    while (i < l.size() && (l[i] == ' ' || l[i] == '\t')) {
+      ++i;
+    }
+  }
+  /// Reads an integer number (num) into v; false when there is none or it is too large.
+  bool num(int &v) {
+    ws();
+    bool neg = false;
+    if (i < l.size() && (l[i] == '+' || l[i] == '-')) {
+      neg = l[i] == '-';
+      ++i;
+    }
+    if (i >= l.size() || l[i] < '0' || l[i] > '9') {
+      return false;
+    }
+    long long r = 0;
+    while (i < l.size() && l[i] >= '0' && l[i] <= '9') {
+      r = r * 10 + (l[i++] - '0');
+      if (r > INT_MAX) {
+        return false;
+      }
+    }
+    v = static_cast<int>(neg ? -r : r);
+    return true;
+  }
+  /// Reads the literal (lit) character c; false when it is not next.
+  bool lit(char c) {
+    ws();
+    if (i < l.size() && l[i] == c) {
+      ++i;
+      return true;
+    }
+    return false;
+  }
+  /// Reads a comma, then a number (num).
+  bool commaNum(int &v) { return lit(',') && num(v); }
+  /// Reads an access point, "(z, x, y)".
+  bool point(Access &a) { return lit('(') && num(a.z) && commaNum(a.x) && commaNum(a.y) && lit(')'); }
+};
+
 // Part 155: the .net grammar, strict, shared by NetStream and FastNetStream (so the verifier and the routers
 // accept the same files). A net is its name on a line of its own (the evaluator's rule: no '(' or ')' and more
 // than one character), then a line "(", then one line per pin -- "[(z, x, y), ...]", after "pin_name, value, "
@@ -277,67 +324,30 @@ inline bool checkCapacity(double c, int z, int x, int y, std::string &err) {
 // what came before); a file ending inside a net; a net name used twice (found at the end of the file:
 // names are compared by a 128-bit hash, so a large netlist's names need not be kept).
 inline bool parseAccessList(const std::string &l, size_t i, std::vector<Access> &pin, std::string &why) {
-  const size_t n = l.size();
-  auto ws = [&]() {
-    while (i < n && (l[i] == ' ' || l[i] == '\t')) {
-      ++i;
-    }
-  };
-  auto num = [&](int &v) {
-    ws();
-    bool neg = false;
-    if (i < n && (l[i] == '+' || l[i] == '-')) {
-      neg = l[i] == '-';
-      ++i;
-    }
-    if (i >= n || l[i] < '0' || l[i] > '9') {
-      return false;
-    }
-    long long r = 0;
-    while (i < n && l[i] >= '0' && l[i] <= '9') {
-      r = r * 10 + (l[i++] - '0');
-      if (r > INT_MAX) {
-        return false;
-      }
-    }
-    v = static_cast<int>(neg ? -r : r);
-    return true;
-  };
-  auto lit = [&](char c) {
-    ws();
-    if (i < n && l[i] == c) {
-      ++i;
-      return true;
-    }
-    return false;
-  };
-  if (!lit('[')) {
+  AccessListReader in{l, i};
+  if (!in.lit('[')) {
     why = "an access list must start with '['";
     return false;
   }
-  if (lit(']')) {
+  if (in.lit(']')) {
     why = "pin with no access points";
     return false;
   }
-  for (;;) {
-    int x, y, z;
-    if (!lit('(') || !num(z) || !lit(',') || !num(x) || !lit(',') || !num(y) || !lit(')')) {
-      why = "malformed access point (expected '(z, x, y)' with integers) at column " + std::to_string(i + 1);
+  do {
+    Access a;
+    if (!in.point(a)) {
+      why = "malformed access point (expected '(z, x, y)' with integers) at column " + std::to_string(in.i + 1);
       return false;
     }
-    pin.push_back({x, y, z});
-    if (lit(',')) {
-      continue;
-    }
-    if (lit(']')) {
-      break;
-    }
-    why = "expected ',' or ']' after an access point at column " + std::to_string(i + 1);
+    pin.push_back(a);
+  } while (in.lit(','));
+  if (!in.lit(']')) {
+    why = "expected ',' or ']' after an access point at column " + std::to_string(in.i + 1);
     return false;
   }
-  ws();
-  if (i != n) {
-    why = "unexpected text after the access list at column " + std::to_string(i + 1);
+  in.ws();
+  if (in.i != l.size()) {
+    why = "unexpected text after the access list at column " + std::to_string(in.i + 1);
     return false;
   }
   return true;
@@ -357,18 +367,8 @@ public:
     if (b == l.size()) {
       return 0; // blank
     }
-    const bool paren = l.find('(') != std::string::npos || l.find(')') != std::string::npos;
     if (state_ == kName) {
-      if (paren || l.length() <= 1) {
-        return fault(err, l.find('[') != std::string::npos ? "pin line before any net name"
-                                                            : "expected a net name, found '" + l + "'");
-      }
-      out.name = l;
-      out.pins.clear();
-      out.timing.clear();
-      nameLine_ = lineNo_;
-      state_ = kOpen;
-      return 0;
+      return nameLine(l, out, err);
     }
     if (state_ == kOpen) {
       if (l.compare(b, std::string::npos, "(") != 0) {
@@ -377,28 +377,7 @@ public:
       state_ = kPins;
       return 0;
     }
-    if (l.compare(b, std::string::npos, ")") == 0) {
-      if (out.pins.empty()) {
-        return fault(err, "net " + out.name + " has no pins");
-      }
-      names_.push_back({hashName(out.name), nameLine_});
-      state_ = kName;
-      return 1;
-    }
-    if (l.find('[') == std::string::npos) {
-      return fault(err, "net " + out.name + ": expected a pin line or ')', found '" + l + "'");
-    }
-    bool hasValue = false;
-    double value = 0;
-    const size_t from = pinLinePrefix(l, hasValue, value); // ISPD 2025: skip "name, value, "
-    std::vector<Access> pin;
-    std::string why;
-    if (!parseAccessList(l, from, pin, why)) {
-      return fault(err, "net " + out.name + ": " + why);
-    }
-    out.pins.push_back(std::move(pin));
-    notePinTiming(out, hasValue, value);
-    return 0;
+    return l.compare(b, std::string::npos, ")") == 0 ? closeLine(out, err) : pinLine(l, out, err);
   }
   /// At the end of the file: false (err set) if it ends inside a net or a name was used twice.
   bool end(const Net &out, std::string &err) {
@@ -427,6 +406,45 @@ private:
       b ^= b >> 29;
     }
     return {a, b ^ (s.size() * 0xc4ceb9fe1a85ec53ULL)};
+  }
+  /// A line where a net's name belongs: starts the net.
+  int nameLine(const std::string &l, Net &out, std::string &err) {
+    if (l.find('(') != std::string::npos || l.find(')') != std::string::npos || l.length() <= 1) {
+      return fault(err, l.find('[') != std::string::npos ? "pin line before any net name"
+                                                          : "expected a net name, found '" + l + "'");
+    }
+    out.name = l;
+    out.pins.clear();
+    out.timing.clear();
+    nameLine_ = lineNo_;
+    state_ = kOpen;
+    return 0;
+  }
+  /// The line that closes a net, ")": the net is complete.
+  int closeLine(const Net &out, std::string &err) {
+    if (out.pins.empty()) {
+      return fault(err, "net " + out.name + " has no pins");
+    }
+    names_.push_back({hashName(out.name), nameLine_});
+    state_ = kName;
+    return 1;
+  }
+  /// A pin's line: adds the pin to the net.
+  int pinLine(const std::string &l, Net &out, std::string &err) {
+    if (l.find('[') == std::string::npos) {
+      return fault(err, "net " + out.name + ": expected a pin line or ')', found '" + l + "'");
+    }
+    bool hasValue = false;
+    double value = 0;
+    const size_t from = pinLinePrefix(l, hasValue, value); // ISPD 2025: skip "name, value, "
+    std::vector<Access> pin;
+    std::string why;
+    if (!parseAccessList(l, from, pin, why)) {
+      return fault(err, "net " + out.name + ": " + why);
+    }
+    out.pins.push_back(std::move(pin));
+    notePinTiming(out, hasValue, value);
+    return 0;
   }
   int fault(std::string &err, const std::string &what) {
     err = "line " + std::to_string(lineNo_) + ": " + what;

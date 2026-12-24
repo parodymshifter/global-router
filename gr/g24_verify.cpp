@@ -151,61 +151,90 @@ public:
     gr.ny = (r_.ySize + bs - 1) / bs;
     gr.ratio.assign(static_cast<size_t>(gr.nx) * gr.ny, 0.0f);
     gr.cls.assign(static_cast<size_t>(gr.nx) * gr.ny, 6);
-    auto rank = [](int c) { return c == 6 ? -1 : c; }; // blocked is the least informative
-    std::vector<double> sum(mean ? gr.ratio.size() : 0, 0.0);
-    std::vector<int> cnt(mean ? gr.ratio.size() : 0, 0);
-    for (int x = 0; x < r_.xSize; ++x) {
-      for (int y = 0; y < r_.ySize; ++y) {
-        int cls = 6;
-        float ratio = 0;
-        for (int z = 1; z < r_.nLayers; ++z) {
-          size_t i = idx(z, x, y);
-          double d = (2.0 * wire_[i] + viaDemand_[i]) / 2.0, c = r_.capacity(z, x, y);
-          int k;
-          float q;
-          if (c > 0.001) {
-            q = static_cast<float>(d / c);
-            k = d > c + 1e-9 ? 5 : d > c - 1e-9 ? 4 : q >= 0.9f ? 3 : q > 0.75f ? 2 : q > 0.5f ? 1 : 0;
-          } else if (d > 0) {
-            q = 3.0f;
-            k = 5;
-          } else {
-            continue;
-          }
-          if (rank(k) > rank(cls) || (k == cls && q > ratio)) {
-            cls = k;
-            ratio = q;
-          }
-        }
-        size_t o = static_cast<size_t>(y / bs) * gr.nx + x / bs;
-        if (mean) {
-          if (cls != 6) {
-            sum[o] += std::min(3.0f, ratio);
-            ++cnt[o];
-          }
-          continue;
-        }
-        if (rank(cls) > rank(gr.cls[o]) || (cls == gr.cls[o] && ratio > gr.ratio[o])) {
-          gr.cls[o] = static_cast<uint8_t>(cls);
-          gr.ratio[o] = ratio;
-        }
-      }
-    }
     if (mean) {
-      for (size_t o = 0; o < gr.ratio.size(); ++o) {
-        if (cnt[o] == 0) {
-          continue; // blocked
-        }
-        double q = sum[o] / cnt[o];
-        gr.ratio[o] = static_cast<float>(q);
-        gr.cls[o] = q > 1 + 1e-9 ? 5 : q > 1 - 1e-9 ? 4 : q >= 0.9 ? 3 : q > 0.75 ? 2 : q > 0.5 ? 1 : 0;
-      }
+      poolMean(gr, bs);
+    } else {
+      poolWorst(gr, bs);
     }
     return gr;
   }
 
 private:
   const Resources &r_;
+
+  /** How congested one GCell is. */
+  struct Use {
+    int cls = 6;     ///< its class (cls): 0 to 4 by use, 5 over capacity, 6 blocked
+    float ratio = 0; ///< its ratio of demand to capacity
+
+    /** Whether this use is worse than b; blocked is the least informative. */
+    bool worseThan(const Use &b) const {
+      const int rank = cls == 6 ? -1 : cls, rankB = b.cls == 6 ? -1 : b.cls;
+      return rank > rankB || (cls == b.cls && ratio > b.ratio);
+    }
+  };
+
+  /** The use of GCell (x, y) on layer z. */
+  Use layerUse(int z, int x, int y) const {
+    const size_t i = idx(z, x, y);
+    const double d = (2.0 * wire_[i] + viaDemand_[i]) / 2.0, c = r_.capacity(z, x, y);
+    if (c > 0.001) {
+      const float q = static_cast<float>(d / c);
+      return {d > c + 1e-9 ? 5 : d > c - 1e-9 ? 4 : q >= 0.9f ? 3 : q > 0.75f ? 2 : q > 0.5f ? 1 : 0, q};
+    }
+    return d > 0 ? Use{5, 3.0f} : Use{};
+  }
+
+  /** The worst use of GCell (x, y) over the routable layers. */
+  Use worstUse(int x, int y) const {
+    Use worst;
+    for (int z = 1; z < r_.nLayers; ++z) {
+      const Use u = layerUse(z, x, y);
+      if (u.worseThan(worst)) {
+        worst = u;
+      }
+    }
+    return worst;
+  }
+
+  /** Fills the grid with the worst use in each block of bs x bs GCells. */
+  void poolWorst(Grid &gr, int bs) const {
+    for (int x = 0; x < r_.xSize; ++x) {
+      for (int y = 0; y < r_.ySize; ++y) {
+        const size_t o = static_cast<size_t>(y / bs) * gr.nx + x / bs;
+        const Use u = worstUse(x, y);
+        if (u.worseThan({gr.cls[o], gr.ratio[o]})) {
+          gr.cls[o] = static_cast<uint8_t>(u.cls);
+          gr.ratio[o] = u.ratio;
+        }
+      }
+    }
+  }
+
+  /** Fills the grid with the mean use in each block of bs x bs GCells; a block with only blocked GCells stays blocked. */
+  void poolMean(Grid &gr, int bs) const {
+    std::vector<double> sum(gr.ratio.size(), 0.0);
+    std::vector<int> cnt(gr.ratio.size(), 0);
+    for (int x = 0; x < r_.xSize; ++x) {
+      for (int y = 0; y < r_.ySize; ++y) {
+        const size_t o = static_cast<size_t>(y / bs) * gr.nx + x / bs;
+        const Use u = worstUse(x, y);
+        if (u.cls != 6) {
+          sum[o] += std::min(3.0f, u.ratio);
+          ++cnt[o];
+        }
+      }
+    }
+    for (size_t o = 0; o < gr.ratio.size(); ++o) {
+      if (cnt[o] == 0) {
+        continue; // blocked
+      }
+      double q = sum[o] / cnt[o];
+      gr.ratio[o] = static_cast<float>(q);
+      gr.cls[o] = q > 1 + 1e-9 ? 5 : q > 1 - 1e-9 ? 4 : q >= 0.9 ? 3 : q > 0.75 ? 2 : q > 0.5 ? 1 : 0;
+    }
+  }
+
   std::vector<int> flag_, wire_, viaDemand_;
 
   /** What one pass over a solution file carries from line to line, and the report it fills. */
@@ -299,6 +328,18 @@ private:
     return x >= 0 && x < r_.xSize && y >= 0 && y < r_.ySize && z >= 0 && z < r_.nLayers;
   }
 
+  /** Handles a segment that changes layers: a via stack, or a problem. */
+  static void scanVia(const Net &net, const SegLine &s, const std::string &line, Scan &sc) {
+    if (s.xl != s.xh || s.yl != s.yh || s.zl > s.zh) {
+      sc.badSegment("net " + net.name + ": malformed via '" + line + "'");
+      return;
+    }
+    for (int z = s.zl; z < s.zh; ++z) {
+      ++sc.viasPerLayer[z];
+      sc.viaLoc.push_back({s.xl, s.yl, z});
+    }
+  }
+
   /** Handles one segment line of the current net: a via stack or a wire, or a problem. */
   void scanSegment(const Net &net, const std::string &line, Scan &sc) {
     std::istringstream ss(line);
@@ -312,14 +353,7 @@ private:
       return;
     }
     if (s.zl != s.zh) {
-      if (s.xl != s.xh || s.yl != s.yh || s.zl > s.zh) {
-        sc.badSegment("net " + net.name + ": malformed via '" + line + "'");
-        return;
-      }
-      for (int z = s.zl; z < s.zh; ++z) {
-        ++sc.viasPerLayer[z];
-        sc.viaLoc.push_back({s.xl, s.yl, z});
-      }
+      scanVia(net, s, line, sc);
       return;
     }
     if (s.zl == 0) {
@@ -435,6 +469,19 @@ private:
     return (static_cast<size_t>(z) * r_.xSize + x) * r_.ySize + y;
   }
 
+  /** Adds a via's demand on layer z: half a track on each of its GCell's two edges along the layer, or both halves on the one it has. */
+  void chargeVia(int x, int y, int z) {
+    const bool h = r_.layers[z].dir == 0;
+    const int at = h ? x : y, last = (h ? r_.xSize : r_.ySize) - 1;
+    const bool before = at > 0, after = at < last; // whether it has an edge on either side
+    if (before) {
+      viaDemand_[h ? idx(z, x - 1, y) : idx(z, x, y - 1)] += after ? 1 : 2;
+    }
+    if (after) {
+      viaDemand_[idx(z, x, y)] += before ? 1 : 2;
+    }
+  }
+
   // The evaluator's update_stacked_via_counter: a via at (x, y) from layer z
   // adds demand on layer z unless the net already covers (z, x, y); then
   // every via's two ends are marked as covered.
@@ -448,29 +495,36 @@ private:
       if (z == 0) {
         continue; // layer 0 is not routable; its demand is never scored
       }
-      if (r_.layers[z].dir == 0) {
-        if (x > 0 && x < r_.xSize - 1) {
-          ++viaDemand_[idx(z, x - 1, y)];
-          ++viaDemand_[idx(z, x, y)];
-        } else if (x > 0) {
-          viaDemand_[idx(z, x - 1, y)] += 2;
-        } else if (x < r_.xSize - 1) {
-          viaDemand_[idx(z, x, y)] += 2;
-        }
-      } else {
-        if (y > 0 && y < r_.ySize - 1) {
-          ++viaDemand_[idx(z, x, y - 1)];
-          ++viaDemand_[idx(z, x, y)];
-        } else if (y > 0) {
-          viaDemand_[idx(z, x, y - 1)] += 2;
-        } else if (y < r_.ySize - 1) {
-          viaDemand_[idx(z, x, y)] += 2;
-        }
-      }
+      chargeVia(x, y, z);
     }
     for (const auto &p : viaLoc) {
       flag_[idx(p[2], p[0], p[1])] = net;
       flag_[idx(p[2] + 1, p[0], p[1])] = net;
+    }
+  }
+
+  /** Floods from GCell (x, y, z) over the GCells flagged `net`, each marked `traced`. */
+  void flood(const Access &from, int net, int traced) {
+    std::vector<std::array<int, 3>> stack;
+    auto visit = [&](int x, int y, int z) {
+      if (inGrid(x, y, z) && flag_[idx(z, x, y)] == net) {
+        flag_[idx(z, x, y)] = traced;
+        stack.push_back({x, y, z});
+      }
+    };
+    visit(from.x, from.y, from.z);
+    while (!stack.empty()) {
+      auto [x, y, z] = stack.back();
+      stack.pop_back();
+      if (z > 0 && r_.layers[z].dir == 0) {
+        visit(x - 1, y, z);
+        visit(x + 1, y, z);
+      } else if (z > 0) {
+        visit(x, y - 1, z);
+        visit(x, y + 1, z);
+      }
+      visit(x, y, z - 1);
+      visit(x, y, z + 1);
     }
   }
 
@@ -482,58 +536,12 @@ private:
       return true;
     }
     int traced = net + nNets;
-    std::vector<std::array<int, 3>> stack;
-    auto visit = [&](int x, int y, int z) {
-      size_t i = idx(z, x, y);
-      if (flag_[i] == net) {
-        flag_[i] = traced;
-        stack.push_back({x, y, z});
-      }
-    };
     for (const Access &a : n.pins[0]) {
-      if (a.x >= 0 && a.x < r_.xSize && a.y >= 0 && a.y < r_.ySize && a.z >= 0 && a.z < r_.nLayers) {
-        visit(a.x, a.y, a.z);
-      }
+      flood(a, net, traced);
     }
-    while (!stack.empty()) {
-      auto [x, y, z] = stack.back();
-      stack.pop_back();
-      if (z > 0 && r_.layers[z].dir == 0) {
-        if (x > 0) {
-          visit(x - 1, y, z);
-        }
-        if (x < r_.xSize - 1) {
-          visit(x + 1, y, z);
-        }
-      } else if (z > 0) {
-        if (y > 0) {
-          visit(x, y - 1, z);
-        }
-        if (y < r_.ySize - 1) {
-          visit(x, y + 1, z);
-        }
-      }
-      if (z > 0) {
-        visit(x, y, z - 1);
-      }
-      if (z < r_.nLayers - 1) {
-        visit(x, y, z + 1);
-      }
-    }
-    for (size_t p = 1; p < n.pins.size(); ++p) {
-      bool ok = false;
-      for (const Access &a : n.pins[p]) {
-        if (a.x >= 0 && a.x < r_.xSize && a.y >= 0 && a.y < r_.ySize && a.z >= 0 && a.z < r_.nLayers &&
-            flag_[idx(a.z, a.x, a.y)] == traced) {
-          ok = true;
-          break;
-        }
-      }
-      if (!ok) {
-        return false;
-      }
-    }
-    return true;
+    return std::all_of(n.pins.begin() + 1, n.pins.end(), [&](const std::vector<Access> &pin) {
+      return std::any_of(pin.begin(), pin.end(), [&](const Access &a) { return inGrid(a.x, a.y, a.z) && flag_[idx(a.z, a.x, a.y)] == traced; });
+    });
   }
 };
 
@@ -620,7 +628,7 @@ Report run(const char *cap, const char *net, const std::string &sol) {
   return sc.score(nets, s);
 }
 
-void testHandComputedFixture() {
+void testFixtureParses() {
   Resources r;
   std::vector<Net> nets;
   std::string err;
@@ -632,6 +640,9 @@ void testHandComputedFixture() {
   check(readNets(n, nets, err) && nets.size() == 2 && nets[0].pins.size() == 2 && nets[0].pins[1].size() == 2 &&
             nets[0].pins[1][1].x == 3 && nets[0].pins[1][1].y == 1 && nets[0].pins[1][1].z == 0,
         "nets parse exactly (z, x, y order; a pin can list several access points)");
+}
+
+void testHandComputedFixture() {
   Report rep = run(kCap, kNet, kSol);
   // Hand computation (see ISPD24_FORMAT.md): vias 2 (netA, layer 0) + 2 + 2
   // (netB, layers 0 and 1) = 6, cost 24. Wire: M2 row 0 x 0-2 = 5+6+7 = 18;
@@ -649,21 +660,23 @@ void testHandComputedFixture() {
   check(std::fabs(rep.total - 469.0728130381069) < 1e-9 && rep.legal(), "total 469.0728..., legal");
   check(rep.overflowedGcells == 1 && std::fabs(rep.maxOverflowTracks - 0.5) < 1e-12,
         "one GCell over capacity -- the zero-capacity one -- by half a track");
-  {
-    // Part 278: the demand rows. M2: netA's wire on x 0-2 of row 0 (x 3 is the run's end, [lo, hi)), netB's
-    // uncovered layer-1 vias half a track on x 0 and 1 of rows 1 and 2. M3: netB's wire on column 1, y 1.
-    Resources r2;
-    std::vector<Net> n2;
-    std::istringstream c2(kCap), nn(kNet), s2(kSol);
-    readResources(c2, r2, err);
-    readNets(nn, n2, err);
-    Scorer sc(r2);
-    sc.score(n2, s2);
-    check(sc.demandText() == "0 0 0 0\n0 0 0 0\n0 0 0 0\n"
-                             "1 1 1 0\n0.5 0.5 0 0\n0.5 0.5 0 0\n"
-                             "0 0 0 0\n0 1 0 0\n0 0 0 0\n",
-          "demand rows in tracks, laid out as the .cap's capacity rows (got:\n" + sc.demandText() + ")");
-  }
+}
+
+void testDemandRows() {
+  // Part 278: the demand rows. M2: netA's wire on x 0-2 of row 0 (x 3 is the run's end, [lo, hi)), netB's
+  // uncovered layer-1 vias half a track on x 0 and 1 of rows 1 and 2. M3: netB's wire on column 1, y 1.
+  Resources r2;
+  std::vector<Net> n2;
+  std::string err;
+  std::istringstream c2(kCap), nn(kNet), s2(kSol);
+  readResources(c2, r2, err);
+  readNets(nn, n2, err);
+  Scorer sc(r2);
+  sc.score(n2, s2);
+  check(sc.demandText() == "0 0 0 0\n0 0 0 0\n0 0 0 0\n"
+                           "1 1 1 0\n0.5 0.5 0 0\n0.5 0.5 0 0\n"
+                           "0 0 0 0\n0 1 0 0\n0 0 0 0\n",
+        "demand rows in tracks, laid out as the .cap's capacity rows (got:\n" + sc.demandText() + ")");
 }
 
 void testBrokenSolutionsAreCaught() {
@@ -788,7 +801,9 @@ void testCongestionGrid() {
 int run() {
   std::cout << "g24_verify self test\n";
   testCongestionGrid();
+  testFixtureParses();
   testHandComputedFixture();
+  testDemandRows();
   testBrokenSolutionsAreCaught();
   testZeroCapacityAndViaEdgeRules();
   testParserRejectsBadInput();
@@ -798,38 +813,76 @@ int run() {
 
 } // namespace selftest
 
-/// The main program: verifies one solution, or runs the self-test.
-int main(int argc, char **argv) {
-  if (argc == 2 && std::string(argv[1]) == "--selftest") {
-    return selftest::run();
+/// What the command line asks for.
+struct Options {
+  std::string gridPath;   ///< the congestion grid's file, or ""
+  int maxSide = 0;        ///< the grid's most blocks a side (max side)
+  bool meanPool = false;  ///< whether the grid is pooled by the mean
+  std::string demandPath; ///< the demand rows' file, or "" (Part 278)
+};
+
+/// Reads the options after the three files; an exit status, or 0 to go on.
+int parseOptions(int argc, char **argv, Options &o) {
+  const std::string what = argc >= 6 ? argv[4] : "";
+  if (what == "--demand" && argc == 6) {
+    o.demandPath = argv[5];
+    return 0;
   }
-  std::string gridPath;
-  int maxSide = 0;
-  bool meanPool = false;
-  std::string demandPath;
-  if (argc == 6 && std::string(argv[4]) == "--demand") { // Part 278
-    demandPath = argv[5];
-    argc = 4;
-  }
-  if (argc >= 6 && argc <= 8 && std::string(argv[4]) == "--grid") {
-    gridPath = argv[5];
-    if (argc >= 7) {
-      maxSide = std::atoi(argv[6]);
+  if (what == "--grid" && argc <= 8) {
+    o.gridPath = argv[5];
+    o.maxSide = argc >= 7 ? std::atoi(argv[6]) : 0;
+    const std::string pool = argc == 8 ? argv[7] : "max";
+    if (pool != "max" && pool != "mean") {
+      std::cerr << "pooling must be max or mean (got '" << pool << "')\n";
+      return 2;
     }
-    if (argc == 8) {
-      std::string m = argv[7];
-      if (m != "max" && m != "mean") {
-        std::cerr << "pooling must be max or mean (got '" << m << "')\n";
-        return 2;
-      }
-      meanPool = m == "mean";
-    }
-    argc = 4;
+    o.meanPool = pool == "mean";
+    return 0;
   }
   if (argc != 4) {
     std::cerr << "usage: " << argv[0] << " <design.cap> <design.net> <solution> [--grid out.grid [max_side [max|mean]] | "
                  "--demand out.txt]\n       " << argv[0] << " --selftest\n";
     return 2;
+  }
+  return 0;
+}
+
+/// Writes the demand rows to a file; false when it cannot.
+bool writeDemand(const g24::Scorer &sc, const std::string &path) {
+  std::ofstream o(path);
+  o << sc.demandText();
+  if (!o) {
+    std::cerr << "cannot write " << path << "\n";
+    return false;
+  }
+  std::printf("demand rows written to %s\n", path.c_str());
+  return true;
+}
+
+/// Writes the congestion grid to a file and prints its blocks per class; false when it cannot.
+bool writeCongestion(const g24::Scorer &sc, const Options &o) {
+  g24::Scorer::Grid gr = sc.congestionGrid(o.maxSide, o.meanPool);
+  if (!g24::writeGrid(gr, o.gridPath)) {
+    std::cerr << "cannot write " << o.gridPath << "\n";
+    return false;
+  }
+  std::array<long long, 7> k{};
+  for (uint8_t c : gr.cls) {
+    ++k[c];
+  }
+  std::printf("grid %d x %d written to %s: violet %lld, blue %lld, green %lld, yellow %lld, full %lld, over %lld, "
+              "blocked %lld\n", gr.nx, gr.ny, o.gridPath.c_str(), k[0], k[1], k[2], k[3], k[4], k[5], k[6]);
+  return true;
+}
+
+/// The main program: verifies one solution, or runs the self-test.
+int main(int argc, char **argv) {
+  if (argc == 2 && std::string(argv[1]) == "--selftest") {
+    return selftest::run();
+  }
+  Options o;
+  if (const int status = parseOptions(argc, argv, o); status != 0) {
+    return status;
   }
   g24::Resources r;
   std::vector<g24::Net> nets;
@@ -847,27 +900,8 @@ int main(int argc, char **argv) {
   g24::Scorer sc(r);
   g24::Report rep = sc.score(nets, sf);
   g24::print(rep);
-  if (!demandPath.empty()) {
-    std::ofstream o(demandPath);
-    o << sc.demandText();
-    if (!o) {
-      std::cerr << "cannot write " << demandPath << "\n";
-      return 2;
-    }
-    std::printf("demand rows written to %s\n", demandPath.c_str());
-  }
-  if (!gridPath.empty()) {
-    g24::Scorer::Grid gr = sc.congestionGrid(maxSide, meanPool);
-    if (!g24::writeGrid(gr, gridPath)) {
-      std::cerr << "cannot write " << gridPath << "\n";
-      return 2;
-    }
-    long long k[7] = {0, 0, 0, 0, 0, 0, 0};
-    for (uint8_t c : gr.cls) {
-      ++k[c];
-    }
-    std::printf("grid %d x %d written to %s: violet %lld, blue %lld, green %lld, yellow %lld, full %lld, over %lld, "
-                "blocked %lld\n", gr.nx, gr.ny, gridPath.c_str(), k[0], k[1], k[2], k[3], k[4], k[5], k[6]);
+  if ((!o.demandPath.empty() && !writeDemand(sc, o.demandPath)) || (!o.gridPath.empty() && !writeCongestion(sc, o))) {
+    return 2;
   }
   return rep.legal() ? 0 : 1;
 }

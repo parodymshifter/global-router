@@ -108,6 +108,21 @@ void checkLargeSpectra() {
   check(hg.ok && hg.scale == 5 && !hg.smallOk, "spectrum: averaged by 5, wavelengths under 8 GCells are not reported");
 }
 
+/// Part 300: a 2024 design reads; the same design with an access point outside the grid is refused.
+static void testPinOutsideGridIsRefused() {
+  const std::string cap = "routability_selftest.cap", net = "routability_selftest.net";
+  std::ofstream(cap) << "2 3 2\n1 4 10 20\n5 6\n8\nM1 0 0\n0 0 0\n0 0 0\nM2 0 1\n1 1 1\n1 1 1\n";
+  auto reads = [&](const char *lastPin) {
+    std::ofstream(net) << "netA\n(\n[(0, 0, 0)]\n[" << lastPin << "]\n)\n";
+    Design d;
+    return readContestDesign(cap.c_str(), net.c_str(), d) && d.nets.size() == 1;
+  };
+  check(reads("(0, 2, 1)"), "2024 reader: a design whose pins are on the grid reads");
+  check(!reads("(0, 3, 1)") && !reads("(0, 2, 2)") && !reads("(0, -1, 0)"), "2024 reader: a pin outside the grid is refused");
+  std::remove(cap.c_str());
+  std::remove(net.c_str());
+}
+
 int run() {
   std::cout << "routability self test\n";
   const Design d = tinyDesign();
@@ -115,6 +130,7 @@ int run() {
   checkPredictors(d);
   checkSmallSpectra(); // Part 139: the spectrum on fields whose answer is known
   checkLargeSpectra();
+  testPinOutsideGridIsRefused();
   std::cout << "\n" << (failures == 0 ? "SELF TEST PASS" : "SELF TEST FAIL") << "\n";
   return failures == 0 ? 0 : 1;
 }

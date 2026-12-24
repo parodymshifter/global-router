@@ -188,7 +188,7 @@ static inline bool guardedFlush(const std::function<void()> &f, const char *what
 
 namespace detmath {
 inline double exp(double x) {
-  if (x != x) {
+  if (std::isnan(x)) {
     return x;
   }
   if (x > 709.782712893384) {

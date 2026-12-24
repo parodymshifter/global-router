@@ -92,12 +92,10 @@ Adjacency primTree(const std::vector<Pt> &pts) {
       adj[static_cast<size_t>(from[static_cast<size_t>(u)])].push_back(u);
     }
     for (size_t v = 0; v < k; ++v) {
-      if (!in[v]) {
-        long long w = manhattan(pts[static_cast<size_t>(u)], pts[v]);
-        if (w < best[v]) {
-          best[v] = w;
-          from[v] = u;
-        }
+      const long long w = in[v] ? LLONG_MAX : manhattan(pts[static_cast<size_t>(u)], pts[v]);
+      if (w < best[v]) {
+        best[v] = w;
+        from[v] = u;
       }
     }
   }
@@ -202,22 +200,8 @@ struct Kept {
   long long pins; ///< its pin count
 };
 
-/** Tracks per direction (capacity over unit width, summed over layers) and the layers that carry capacity. */
-void countTracks(const RoutingGrid &g, Extra &e, double &hTracks, double &vTracks) {
-  const double unit = 1 + g.minSpacing[0];
-  hTracks = vTracks = 0;
-  for (int l = 0; l < g.nLayers; ++l) {
-    for (int y = 0; y < g.ny; ++y) {
-      for (int x = 0; x + 1 < g.nx; ++x) {
-        hTracks += g.hcap[g.hIndex(x, y, l)] / unit;
-      }
-    }
-    for (int y = 0; y + 1 < g.ny; ++y) {
-      for (int x = 0; x < g.nx; ++x) {
-        vTracks += g.vcap[g.vIndex(x, y, l)] / unit;
-      }
-    }
-  }
+/** Counts the layers that carry capacity, in each direction and in either. */
+void countLayers(const RoutingGrid &g, Extra &e) {
   for (int l = 0; l < g.nLayers; ++l) {
     bool h = false, v = false;
     for (int y = 0; y < g.ny && !h; ++y) {
@@ -234,6 +218,25 @@ void countTracks(const RoutingGrid &g, Extra &e, double &hTracks, double &vTrack
     e.layersV += v;
     e.layers += h || v;
   }
+}
+
+/** Tracks per direction (capacity over unit width, summed over layers), and the count of the layers that carry capacity. */
+void countTracks(const RoutingGrid &g, Extra &e, double &hTracks, double &vTracks) {
+  const double unit = 1 + g.minSpacing[0];
+  hTracks = vTracks = 0;
+  for (int l = 0; l < g.nLayers; ++l) {
+    for (int y = 0; y < g.ny; ++y) {
+      for (int x = 0; x + 1 < g.nx; ++x) {
+        hTracks += g.hcap[g.hIndex(x, y, l)] / unit;
+      }
+    }
+    for (int y = 0; y + 1 < g.ny; ++y) {
+      for (int x = 0; x < g.nx; ++x) {
+        vTracks += g.vcap[g.vIndex(x, y, l)] / unit;
+      }
+    }
+  }
+  countLayers(g, e);
   const double nT = static_cast<double>(static_cast<size_t>(g.nx) * static_cast<size_t>(g.ny));
   e.tracksH = hTracks / nT;
   e.tracksV = vTracks / nT;
@@ -246,6 +249,11 @@ struct NetScan {
   std::vector<Kept> kept; ///< the nets kept
   long long rsmtAll = 0, nAll = 0; ///< Steiner tree length of all nets (rsmt all), and their number (n all)
   double keptRsmt = 0; ///< Steiner tree length of the kept nets (kept rsmt)
+
+  /// A scan of a design on grid g, nothing counted yet.
+  explicit NetScan(const RoutingGrid &g)
+      : perTile(static_cast<size_t>(g.nx) * static_cast<size_t>(g.ny), 0), rows(static_cast<size_t>(g.ny), 0),
+        cols(static_cast<size_t>(g.nx), 0) {}
 };
 
 /** Builds a net's Kept record (pin tiles sorted and made distinct, bounding box) and counts its pins per tile. */
@@ -270,10 +278,7 @@ Kept keepNet(const RoutingGrid &g, const gr_io::Net &n, NetScan &sc) {
 NetScan scanNets(const Design &d, Extra &e, std::vector<std::pair<size_t, long long>> *perNet) {
   const RoutingGrid &g = d.grid;
   const size_t nT = static_cast<size_t>(g.nx) * static_cast<size_t>(g.ny);
-  NetScan sc;
-  sc.perTile.assign(nT, 0);
-  sc.rows.assign(static_cast<size_t>(g.ny), 0);
-  sc.cols.assign(static_cast<size_t>(g.nx), 0);
+  NetScan sc(g);
   for (size_t ni = 0; ni < d.nets.size(); ++ni) {
     const gr_io::Net &n = d.nets[ni];
     if (n.pins.size() < 2) {
@@ -355,40 +360,52 @@ std::vector<int> coverCounts(const RoutingGrid &g, const std::vector<Kept> &kept
   return cover;
 }
 
+/** Labels the covered GCells joined edge to edge: a flood per region. */
+struct RegionLabels {
+  const RoutingGrid &g;          ///< the grid (g)
+  const std::vector<int> &cover; ///< the cover counts
+  std::vector<int> label;        ///< the label of each GCell, -1 uncovered
+  std::vector<size_t> stack = {}; ///< the GCells still to look around from, a stack
+
+  /** Gives GCell (x, y) the label id when it is covered and has none; true when it did. */
+  bool take(int x, int y, int id) {
+    if (x < 0 || y < 0 || x >= g.nx || y >= g.ny) {
+      return false;
+    }
+    const size_t t = static_cast<size_t>(y) * static_cast<size_t>(g.nx) + static_cast<size_t>(x);
+    if (label[t] >= 0 || cover[static_cast<size_t>(y) * (static_cast<size_t>(g.nx) + 1) + static_cast<size_t>(x)] <= 0) {
+      return false;
+    }
+    label[t] = id;
+    stack.push_back(t);
+    return true;
+  }
+  /** Labels everything joined to the GCells on the stack. */
+  void flood(int id) {
+    while (!stack.empty()) {
+      const size_t c = stack.back();
+      stack.pop_back();
+      const int x = static_cast<int>(c % static_cast<size_t>(g.nx)), y = static_cast<int>(c / static_cast<size_t>(g.nx));
+      take(x + 1, y, id);
+      take(x - 1, y, id);
+      take(x, y + 1, id);
+      take(x, y - 1, id);
+    }
+  }
+};
+
 /** Labels the connected covered GCells (edge to edge); returns the label of each GCell (-1 uncovered) and the region count. */
 std::vector<int> labelRegions(const RoutingGrid &g, const std::vector<int> &cover, size_t &count) {
-  const size_t nT = static_cast<size_t>(g.nx) * static_cast<size_t>(g.ny), W = static_cast<size_t>(g.nx) + 1;
-  auto covered = [&](int x, int y) { return cover[static_cast<size_t>(y) * W + static_cast<size_t>(x)] > 0; };
-  std::vector<int> label(nT, -1);
-  std::vector<size_t> stack;
+  RegionLabels r{g, cover, std::vector<int>(static_cast<size_t>(g.nx) * static_cast<size_t>(g.ny), -1)};
   count = 0;
-  for (size_t t = 0; t < nT; ++t) {
-    int tx = static_cast<int>(t % static_cast<size_t>(g.nx)), ty = static_cast<int>(t / static_cast<size_t>(g.nx));
-    if (label[t] >= 0 || !covered(tx, ty)) {
-      continue;
-    }
-    int id = static_cast<int>(count++);
-    label[t] = id;
-    stack.assign(1, t);
-    while (!stack.empty()) {
-      size_t c = stack.back();
-      stack.pop_back();
-      int cx = static_cast<int>(c % static_cast<size_t>(g.nx)), cy = static_cast<int>(c / static_cast<size_t>(g.nx));
-      const int dx[4] = {1, -1, 0, 0}, dy[4] = {0, 0, 1, -1};
-      for (int q = 0; q < 4; ++q) {
-        int x2 = cx + dx[q], y2 = cy + dy[q];
-        if (x2 < 0 || y2 < 0 || x2 >= g.nx || y2 >= g.ny) {
-          continue;
-        }
-        size_t nt = static_cast<size_t>(y2) * static_cast<size_t>(g.nx) + static_cast<size_t>(x2);
-        if (label[nt] < 0 && covered(x2, y2)) {
-          label[nt] = id;
-          stack.push_back(nt);
-        }
+  for (int y = 0; y < g.ny; ++y) {
+    for (int x = 0; x < g.nx; ++x) {
+      if (r.take(x, y, static_cast<int>(count))) {
+        r.flood(static_cast<int>(count++));
       }
     }
   }
-  return label;
+  return std::move(r.label);
 }
 
 /** Regions: the union of the kept nets' boxes, GCells joined edge to edge; the share of kept pins in the top region. */
@@ -421,9 +438,9 @@ double spanShare(const std::vector<Kept> &kept, long long k, const RoutingGrid &
       size_t r = reg(t.first, t.second);
       if (std::find(seen.begin(), seen.end(), r) == seen.end()) {
         seen.push_back(r);
-        if (seen.size() > 2) {
-          break;
-        }
+      }
+      if (seen.size() > 2) {
+        break;
       }
     }
     span += seen.size() > 2;
@@ -497,8 +514,8 @@ Extra analyzeExtra(const Design &d, std::vector<std::pair<size_t, long long>> *p
   return e;
 }
 
-// Part 131: per-net routing time against each net's Steiner length.
-bool netTimeStats(const char *path, size_t nNets, const std::vector<std::pair<size_t, long long>> &perNet, std::string &out) {
+/** Reads a per-net times file for nNets nets into t, four times (seconds) per net; false when missing, malformed or of another count. */
+bool readNetTimes(const char *path, size_t nNets, std::vector<float> &t) {
   std::FILE *f = std::fopen(path, "rb");
   if (!f) {
     return false;
@@ -506,59 +523,90 @@ bool netTimeStats(const char *path, size_t nNets, const std::vector<std::pair<si
   char magic[6];
   uint64_t n = 0;
   bool ok = std::fread(magic, 1, 6, f) == 6 && std::memcmp(magic, "GRNT1\n", 6) == 0 && std::fread(&n, sizeof n, 1, f) == 1 && n == nNets;
-  std::vector<float> t;
   if (ok) {
     t.resize(static_cast<size_t>(n) * 4);
     ok = std::fread(t.data(), sizeof(float), t.size(), f) == t.size();
   }
   std::fclose(f);
-  if (!ok) {
+  return ok;
+}
+
+/** The correlation of two series, from running sums. */
+struct Correlation {
+  double sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0; ///< the sums (s) of x, y, x x, y y and x y
+  long long m = 0; ///< the number of pairs (m)
+
+  /** Adds a pair. */
+  void add(double x, double y) {
+    sx += x;
+    sy += y;
+    sxx += x * x;
+    syy += y * y;
+    sxy += x * y;
+    ++m;
+  }
+  /** Its value, 0 for fewer than three pairs or a series that does not vary. */
+  double value() const {
+    if (m <= 2) {
+      return 0;
+    }
+    double mm = static_cast<double>(m), vx = sxx - sx * sx / mm, vy = syy - sy * sy / mm;
+    return vx > 0 && vy > 0 ? (sxy - sx * sy / mm) / std::sqrt(vx * vy) : 0;
+  }
+};
+
+/** The routing times of the listed nets. */
+struct NetTimes {
+  std::vector<double> total = {}; ///< each net's total time
+  std::vector<double> step = {};  ///< each net's time per step of its Steiner length
+  double pattern = 0, maze = 0, layer = 0, p3d = 0; ///< the time in the pattern, maze, layer assignment and 3D (p3d) stages
+  Correlation logs = {};          ///< the correlation of the logs of length and time
+
+  /** Adds a net of Steiner length len with its four times r. */
+  void add(const float *r, long long len) {
+    const double v = static_cast<double>(r[0]) + r[1] + r[2] + r[3];
+    pattern += r[0];
+    maze += r[1];
+    layer += r[2];
+    p3d += r[3];
+    total.push_back(v);
+    step.push_back(len > 0 ? v / static_cast<double>(len) : 0);
+    if (v > 0 && len > 0) {
+      logs.add(std::log(static_cast<double>(len)), std::log(v));
+    }
+  }
+};
+
+/** The sum of the largest hundredth of the values, at least one: the top; they must be sorted. */
+double topSum(const std::vector<double> &sorted) {
+  const size_t top = std::max<size_t>(1, sorted.size() / 100);
+  return std::accumulate(sorted.end() - static_cast<long>(top), sorted.end(), 0.0);
+}
+
+// Part 131: per-net routing time against each net's Steiner length.
+bool netTimeStats(const char *path, size_t nNets, const std::vector<std::pair<size_t, long long>> &perNet, std::string &out) {
+  std::vector<float> t;
+  if (!readNetTimes(path, nNets, t) || perNet.empty()) {
     return false;
   }
-  std::vector<double> tt, step;
-  double kind[4] = {0, 0, 0, 0}, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
-  long long m = 0;
+  NetTimes nt;
   for (const auto &pl : perNet) {
-    const float *r = &t[pl.first * 4];
-    double v = static_cast<double>(r[0]) + r[1] + r[2] + r[3];
-    for (int k = 0; k < 4; ++k) {
-      kind[k] += r[k];
-    }
-    tt.push_back(v);
-    step.push_back(pl.second > 0 ? v / static_cast<double>(pl.second) : 0);
-    if (v > 0 && pl.second > 0) {
-      double x = std::log(static_cast<double>(pl.second)), y = std::log(v);
-      sx += x;
-      sy += y;
-      sxx += x * x;
-      syy += y * y;
-      sxy += x * y;
-      ++m;
-    }
+    nt.add(&t[pl.first * 4], pl.second);
   }
-  if (tt.empty()) {
-    return false;
-  }
-  double total = std::accumulate(tt.begin(), tt.end(), 0.0), mean = total / static_cast<double>(tt.size());
-  double stepMean = std::accumulate(step.begin(), step.end(), 0.0) / static_cast<double>(step.size());
+  const std::vector<double> &tt = nt.total;
   std::vector<double> sorted = tt;
   std::sort(sorted.begin(), sorted.end());
-  size_t top = std::max<size_t>(1, sorted.size() / 100);
-  double topSum = std::accumulate(sorted.end() - static_cast<long>(top), sorted.end(), 0.0);
-  double corr = 0;
-  if (m > 2) {
-    double mm = static_cast<double>(m), vx = sxx - sx * sx / mm, vy = syy - sy * sy / mm;
-    corr = vx > 0 && vy > 0 ? (sxy - sx * sy / mm) / std::sqrt(vx * vy) : 0;
-  }
+  const double total = std::accumulate(tt.begin(), tt.end(), 0.0), n = static_cast<double>(tt.size());
+  const double stepMean = std::accumulate(nt.step.begin(), nt.step.end(), 0.0) / n;
+  auto share = [&](double part) { return total > 0 ? part / total : 0; };
   char buf[640];
   std::snprintf(buf, sizeof buf,
                 " nt_nets=%zu nt_total_s=%.3f nt_mean_us=%.3f nt_cv=%.4f nt_p50_us=%.3f nt_p90_us=%.3f nt_p99_us=%.3f "
                 "nt_max_ms=%.3f nt_top1_share=%.4f nt_step_mean_us=%.4f nt_step_cv=%.4f nt_loglen_corr=%.4f "
                 "nt_share_pattern=%.4f nt_share_maze=%.4f nt_share_layer=%.4f nt_share_3d=%.4f",
-                tt.size(), total, mean * 1e6, cv(tt), pct(tt, 0.5) * 1e6, pct(tt, 0.9) * 1e6, pct(tt, 0.99) * 1e6,
-                sorted.back() * 1e3, total > 0 ? topSum / total : 0, stepMean * 1e6, cv(step), corr,
-                total > 0 ? kind[0] / total : 0, total > 0 ? kind[1] / total : 0, total > 0 ? kind[2] / total : 0,
-                total > 0 ? kind[3] / total : 0);
+                tt.size(), total, total / n * 1e6, cv(tt), pct(tt, 0.5) * 1e6, pct(tt, 0.9) * 1e6, pct(tt, 0.99) * 1e6,
+                sorted.back() * 1e3, share(topSum(sorted)), stepMean * 1e6, cv(nt.step), nt.logs.value(),
+                share(nt.pattern), share(nt.maze), share(nt.layer), share(nt.p3d));
   out = buf;
   return true;
 }

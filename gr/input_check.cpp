@@ -132,6 +132,10 @@ void selftest2008Nets() {
   expectGrError("a net width of zero", with(good(), "n1 1 2 1", "n1 1 2 0"), "net n1: minimum width 0 is out of range");
   expectGrError("a repeated net name", with(good(), "n1 1 2 1", "n0 1 2 1"), "net name n0 appears twice");
   expectGrError("a repeated net id", with(good(), "n1 1 2 1", "n1 0 2 1"), "net n1: id 0 is used by another net");
+}
+
+// 2008 reader: several problems in one file, all reported.
+void selftest2008Several() {
   { // Part 216 (2026-11-24): problems that leave the structure intact are all reported, each with its line; a
     // structural one after them stops reading there and is reported last
     std::string t = with(with(with(good(), "n1 1 2 1", "n0 1 2 1"), "35 25 2", "45 25 2"), "1 1 2 1 2 2 0", "1 1 2 1 2 2 50");
@@ -146,6 +150,10 @@ void selftest2008Nets() {
               m.find("expected net n0: pin 2 of 2") != std::string::npos,
           "2008: a structural problem after a noted one stops reading, both reported -- " + m);
   }
+}
+
+// 2008 reader: pins off the grid, and a net count that is too large.
+void selftest2008Pins() {
   expectGrError("a pin past the grid's right edge", with(good(), "35 25 2", "45 25 2"),
                 "net n0: pin (45, 25) is outside the grid");
   // floor, not truncation: x = -5 is tile -1 (it used to land in tile 0)
@@ -157,7 +165,7 @@ void selftest2008Nets() {
                 "expected net 3 of 3: a net header (name id numPins minWidth) (4 values on the line), found 1");
 }
 
-// 2008 reader: capacity adjustments, trailing text and the line number in an error.
+// 2008 reader: capacity adjustments.
 void selftest2008Adjustments() {
   expectGrError("an adjustment between layers", with(good(), "0 0 1 1 0 1 10", "0 0 1 0 0 2 10"),
                 "capacity adjustment joins layers 1 and 2");
@@ -183,6 +191,10 @@ void selftest2008Adjustments() {
     check(m.empty() && w.size() == 1 && w[0].find("appears twice") != std::string::npos,
           "2008: the same adjustment twice reads, with a warning");
   }
+}
+
+// 2008 reader: trailing text, a layer used in both directions, and the line number in an error.
+void selftest2008Rest() {
   expectGrError("text after the last adjustment", good() + "7\n", "unexpected '7' after the end of the design");
   expectGrError("text after the last net, with no adjustments", std::string(kHeader) + kNets + "0\nextra\n",
                 "unexpected 'extra' after the end of the design");
@@ -202,7 +214,10 @@ void selftest2008() {
   selftest2008Good();
   selftest2008Header();
   selftest2008Nets();
+  selftest2008Several();
+  selftest2008Pins();
   selftest2008Adjustments();
+  selftest2008Rest();
 }
 
 int main2008(const std::string &path) {
@@ -255,44 +270,48 @@ void writeFile(const std::string &path, const std::string &text) {
   std::fclose(f);
 }
 
+// A reader's message for a rejected input: never empty.
+std::string rejection(const std::string &err) { return err.empty() ? "(rejected without a message)" : err; }
+
+// What the verifier's reader (iostream) says of the texts: its error, or "".
+std::string readSlow24(const std::string &cap, const std::string &net) {
+  std::string err;
+  g24::Resources r;
+  std::vector<g24::Net> nets;
+  std::istringstream c(cap), n(net);
+  if (!g24::readResources(c, r, err) || !g24::readNets(n, nets, err) || !g24::checkAccessPoints(r, nets, err)) {
+    return rejection(err);
+  }
+  return err;
+}
+
+// What the routers' reader (FastText) says of the texts: its error, or ""; the design goes into out.
+std::string readFast24(const std::string &cap, const std::string &net, Read24 &out) {
+  const std::string cp = "input_check_selftest.cap", np = "input_check_selftest.net";
+  writeFile(cp, cap);
+  writeFile(np, net);
+  g24::FastText cf, nf;
+  cf.open(cp);
+  nf.open(np);
+  std::string err;
+  if (!g24::readResourcesFast(cf, out.res, err)) {
+    err = rejection(err);
+  } else {
+    g24::FastNetStream ns(nf);
+    g24::Net n;
+    while (ns.next(n, err) && g24::checkAccessPointsNet(out.res, n, err)) {
+      out.nets.push_back(n);
+    }
+  }
+  std::remove(cp.c_str());
+  std::remove(np.c_str());
+  return err;
+}
+
 // Reads with both readers, the verifier's (iostream) and the routers' (FastText), on the same text.
 Read24 read24(const std::string &cap, const std::string &net) {
   Read24 out;
-  std::string e1, e2;
-  {
-    g24::Resources r;
-    std::vector<g24::Net> nets;
-    std::istringstream c(cap), n(net);
-    if (!g24::readResources(c, r, e1) || !g24::readNets(n, nets, e1) || !g24::checkAccessPoints(r, nets, e1)) {
-      if (e1.empty()) {
-        e1 = "(rejected without a message)";
-      }
-    }
-  }
-  {
-    const std::string cp = "input_check_selftest.cap", np = "input_check_selftest.net";
-    writeFile(cp, cap);
-    writeFile(np, net);
-    g24::FastText cf, nf;
-    cf.open(cp);
-    nf.open(np);
-    if (!g24::readResourcesFast(cf, out.res, e2)) {
-      if (e2.empty()) {
-        e2 = "(rejected without a message)";
-      }
-    } else {
-      g24::FastNetStream ns(nf);
-      g24::Net n;
-      while (ns.next(n, e2)) {
-        if (!g24::checkAccessPointsNet(out.res, n, e2)) {
-          break;
-        }
-        out.nets.push_back(n);
-      }
-    }
-    std::remove(cp.c_str());
-    std::remove(np.c_str());
-  }
+  const std::string e1 = readSlow24(cap, net), e2 = readFast24(cap, net, out);
   out.err = e1;
   out.agree = e1 == e2;
   if (!out.agree) {
@@ -307,8 +326,8 @@ void expect24Error(const std::string &rule, const std::string &cap, const std::s
         "2024: " + rule + " is rejected" + (r.err.empty() ? std::string(" (it was accepted)") : " -- " + r.err));
 }
 
-void selftest2024() {
-  const std::string cap = kCap, net = kNet;
+// 2024 readers: good designs.
+void selftest2024Good(const std::string &cap, const std::string &net) {
   {
     Read24 r = read24(cap, net);
     check(r.agree && r.err.empty() && r.nets.size() == 2 && r.nets[0].pins[1].size() == 2 &&
@@ -323,7 +342,10 @@ void selftest2024() {
               c.nets[0].pins[1].size() == 2,
           "2025: pin lines with names and timing values read" + (c.err.empty() ? std::string() : " -- " + c.err));
   }
-  // .cap
+}
+
+// 2024 readers: broken .cap files.
+void selftest2024Cap(const std::string &cap, const std::string &net) {
   expect24Error("text after the header's three values", with(cap, "3 4 3\n", "3 4 3 7\n"), net,
                 "unexpected '7' after nLayers xSize ySize");
   expect24Error("a negative via cost", with(cap, "1 4 10", "1 -4 10"), net, "unit costs must be finite and >= 0");
@@ -338,7 +360,10 @@ void selftest2024() {
                 "short capacity table on layer 2");
   expect24Error("text after the last capacity table", cap + "1\n", net,
                 "unexpected '1' after the last layer's capacity table");
-  // .net
+}
+
+// 2024 readers: broken .net files.
+void selftest2024Net(const std::string &cap, const std::string &net) {
   {
     Read24 r = read24(cap, "[(0, 0, 0)]\n" + net);
     check(r.agree && r.err.find("line 1: pin line before any net name") != std::string::npos,
@@ -366,17 +391,27 @@ void selftest2024() {
                 "net netB: access point outside the grid");
 }
 
+void selftest2024() {
+  selftest2024Good(kCap, kNet);
+  selftest2024Cap(kCap, kNet);
+  selftest2024Net(kCap, kNet);
+}
+
+// Reports a rejected input; the exit status for it.
+int rejected(const std::string &why) {
+  std::cout << "REJECTED " << why << "\n";
+  return 1;
+}
+
 int main2024(const std::string &capPath, const std::string &netPath) {
   g24::FastText cf, nf;
   if (!cf.open(capPath) || !nf.open(netPath)) {
-    std::cout << "REJECTED cannot open " << capPath << " or " << netPath << "\n";
-    return 1;
+    return rejected("cannot open " + capPath + " or " + netPath);
   }
   g24::Resources r;
   std::string err;
   if (!g24::readResourcesFast(cf, r, err)) {
-    std::cout << "REJECTED " << capPath << ": " << err << "\n";
-    return 1;
+    return rejected(capPath + ": " + err);
   }
   g24::FastNetStream ns(nf);
   g24::Net n;
@@ -392,8 +427,7 @@ int main2024(const std::string &capPath, const std::string &netPath) {
     }
   }
   if (!err.empty()) {
-    std::cout << "REJECTED " << netPath << ": " << err << "\n";
-    return 1;
+    return rejected(netPath + ": " + err);
   }
   std::cout << "OK " << capPath << " + " << netPath << ": " << r.nLayers << " layers, " << r.xSize << " x " << r.ySize
             << " GCells" << (r.ppa ? " (ISPD 2025)" : "") << ", " << nets << " nets, " << pins << " pins, " << access

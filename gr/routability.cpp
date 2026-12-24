@@ -288,29 +288,34 @@ EdgeRatios edgeRatios(const RoutingGrid &g, const Caps2D &caps, const RudyFields
 }
 
 /** Part 139: the per-GCell congestion ratio and its excess over capacity, the fields whose spectra are features. */
+/** The mean use, demand over capacity, of the edges that meet a GCell in one direction; edges without capacity do not count. */
+struct MeanUse {
+  double sum = 0; ///< the sum of their uses
+  int n = 0;      ///< their number (n)
+
+  /** Adds an edge. */
+  void add(double demand, double cap) {
+    if (cap > 0) {
+      sum += demand / cap;
+      ++n;
+    }
+  }
+  /** The mean, 0 without edges. */
+  double mean() const { return n ? sum / n : 0.0; }
+};
+
 void congestionSpectra(const RoutingGrid &g, const Caps2D &caps, const RudyFields &rf, Features &f) {
   std::vector<double> ratio(static_cast<size_t>(g.nx) * g.ny, 0), excessF(ratio.size(), 0);
   for (int y = 0; y < g.ny; ++y) {
     for (int x = 0; x < g.nx; ++x) {
-      double hs = 0, vs = 0;
-      int hn = 0, vn = 0;
-      for (int ex : {x - 1, x}) {
-        if (ex >= 0 && ex + 1 < g.nx) {
-          const double c = caps.h[static_cast<size_t>(y) * (g.nx - 1) + ex];
-          if (c > 0) {
-            hs += rf.dH[static_cast<size_t>(y) * (g.nx + 1) + ex] / c, ++hn;
-          }
-        }
+      MeanUse h, v;
+      for (int ex = std::max(0, x - 1); ex <= x && ex + 1 < g.nx; ++ex) {
+        h.add(rf.dH[static_cast<size_t>(y) * (g.nx + 1) + ex], caps.h[static_cast<size_t>(y) * (g.nx - 1) + ex]);
       }
-      for (int ey : {y - 1, y}) {
-        if (ey >= 0 && ey + 1 < g.ny) {
-          const double c = caps.v[static_cast<size_t>(ey) * g.nx + x];
-          if (c > 0) {
-            vs += rf.dV[static_cast<size_t>(ey) * (g.nx + 1) + x] / c, ++vn;
-          }
-        }
+      for (int ey = std::max(0, y - 1); ey <= y && ey + 1 < g.ny; ++ey) {
+        v.add(rf.dV[static_cast<size_t>(ey) * (g.nx + 1) + x], caps.v[static_cast<size_t>(ey) * g.nx + x]);
       }
-      const double r = std::max(hn ? hs / hn : 0.0, vn ? vs / vn : 0.0);
+      const double r = std::max(h.mean(), v.mean());
       ratio[static_cast<size_t>(y) * g.nx + x] = r;
       excessF[static_cast<size_t>(y) * g.nx + x] = std::max(0.0, r - 1.0);
     }
@@ -320,30 +325,42 @@ void congestionSpectra(const RoutingGrid &g, const Caps2D &caps, const RudyField
 }
 
 /** Escape demand per side x side block: a net with pin tiles inside and outside the block must cross its boundary. */
-std::vector<double> blockDemand(const RoutingGrid &g, const std::vector<NetBox> &nb, int side) {
-  std::vector<double> dem(static_cast<size_t>(g.nx) * g.ny, 0);
-  std::vector<int> stamp(dem.size(), -1);
-  for (size_t k = 0; k < nb.size(); ++k) {
-    const NetBox &b = nb[k];
-    // Each block (anchored at its lower-left tile) that contains at least
-    // one of the net's pin tiles but not its whole bounding box.
-    for (const auto &t : b.tiles) {
-      for (int ay = std::max(0, t.second - side + 1); ay <= std::min(g.ny - side, t.second); ++ay) {
-        for (int ax = std::max(0, t.first - side + 1); ax <= std::min(g.nx - side, t.first); ++ax) {
-          size_t a = static_cast<size_t>(ay) * g.nx + ax;
-          if (stamp[a] == static_cast<int>(k)) {
-            continue;
-          }
-          stamp[a] = static_cast<int>(k);
-          bool inside = b.x0 >= ax && b.x1 <= ax + side - 1 && b.y0 >= ay && b.y1 <= ay + side - 1;
-          if (!inside) {
-            dem[a] += static_cast<double>(b.amount);
-          }
+/** The escape demand of the side x side blocks, each anchored at its lower-left tile. */
+struct BlockDemand {
+  const RoutingGrid &g;       ///< the grid (g)
+  const int side;             ///< the blocks' side
+  std::vector<double> dem;    ///< the demand per block (dem)
+  std::vector<int> stamp;     ///< per block: the last net that met it, its stamp
+
+  /** No demand yet. */
+  BlockDemand(const RoutingGrid &grid, int s) : g(grid), side(s), dem(static_cast<size_t>(g.nx) * g.ny, 0), stamp(dem.size(), -1) {}
+
+  /** Whether the block at (ax, ay) holds the whole box of net b. */
+  bool holds(const NetBox &b, int ax, int ay) const {
+    return b.x0 >= ax && b.x1 <= ax + side - 1 && b.y0 >= ay && b.y1 <= ay + side - 1;
+  }
+  /** Charges net k, once each, the blocks that contain its pin tile (tx, ty) but not its whole bounding box. */
+  void addTile(int k, const NetBox &b, int tx, int ty) {
+    for (int ay = std::max(0, ty - side + 1); ay <= std::min(g.ny - side, ty); ++ay) {
+      for (int ax = std::max(0, tx - side + 1); ax <= std::min(g.nx - side, tx); ++ax) {
+        const size_t a = static_cast<size_t>(ay) * g.nx + ax;
+        if (stamp[a] != k && !holds(b, ax, ay)) {
+          dem[a] += static_cast<double>(b.amount);
         }
+        stamp[a] = k;
       }
     }
   }
-  return dem;
+};
+
+std::vector<double> blockDemand(const RoutingGrid &g, const std::vector<NetBox> &nb, int side) {
+  BlockDemand bd(g, side);
+  for (size_t k = 0; k < nb.size(); ++k) {
+    for (const auto &t : nb[k].tiles) {
+      bd.addTile(static_cast<int>(k), nb[k], t.first, t.second);
+    }
+  }
+  return std::move(bd.dem);
 }
 
 /** Capacity of the boundary edges of the side x side block anchored at (ax, ay). */
@@ -421,7 +438,6 @@ Features analyze(const Design &d) {
 } // namespace rt
 
 #include "routability_extra.h"
-#include "routability_selftest.h"
 
 /** Reads the ISPD 2024 / 2025 design (each pin at its first access point); returns false after printing why not. */
 bool readContestDesign(const char *capPath, const char *netPath, Design &d) {
@@ -440,7 +456,7 @@ bool readContestDesign(const char *capPath, const char *netPath, Design &d) {
   g24::FastNetStream ns(nf);
   std::vector<g24::Net> nets;
   g24::Net n;
-  while (ns.next(n, err)) {
+  while (ns.next(n, err) && g24::checkAccessPointsNet(r, n, err)) { // Part 300: a pin outside the grid is refused, not read past the arrays
     g24::chooseAccessPointsNet(n);
     n.timing.clear();
     nets.push_back(std::move(n));
@@ -453,6 +469,8 @@ bool readContestDesign(const char *capPath, const char *netPath, Design &d) {
   d = g24::toDesign(r, nets);
   return true;
 }
+
+#include "routability_selftest.h"
 
 /** Prints the congestion features and the spectra, two lines. */
 void printFeatures(const rt::Features &f) {
@@ -496,6 +514,24 @@ void printExtra(const rt::Extra &x) {
               x.rsmtPerNetAll * static_cast<double>(x.nets), x.layers, x.layersH, x.layersV, x.tracksH, x.tracksV);
 }
 
+/// Analyses a design and prints its lines; netTimes: a file of per-net routing times, or null. The exit status.
+int analyzeAndPrint(const Design &d, const char *netTimes) {
+  rt::Features f = rt::analyze(d);
+  std::vector<std::pair<size_t, long long>> perNet;
+  rt::Extra x = rt::analyzeExtra(d, netTimes ? &perNet : nullptr);
+  std::string nt;
+  if (netTimes && !rt::netTimeStats(netTimes, d.nets.size(), perNet, nt)) {
+    std::cerr << "cannot use " << netTimes << " (missing, malformed, or not this design's net count)\n";
+    return 1;
+  }
+  printFeatures(f);
+  printExtra(x);
+  if (!nt.empty()) {
+    std::printf("%s\n", nt.c_str());
+  }
+  return 0;
+}
+
 int main(int argc, char **argv) {
   if (argc == 2 && std::string(argv[1]) == "--selftest") {
     return selftest::run();
@@ -516,18 +552,5 @@ int main(int argc, char **argv) {
   } else if (!readContestDesign(argv[1], argv[2], d)) { // ISPD 2024 / 2025
     return 1;
   }
-  rt::Features f = rt::analyze(d);
-  std::vector<std::pair<size_t, long long>> perNet;
-  rt::Extra x = rt::analyzeExtra(d, netTimes ? &perNet : nullptr);
-  std::string nt;
-  if (netTimes && !rt::netTimeStats(netTimes, d.nets.size(), perNet, nt)) {
-    std::cerr << "cannot use " << netTimes << " (missing, malformed, or not this design's net count)\n";
-    return 1;
-  }
-  printFeatures(f);
-  printExtra(x);
-  if (!nt.empty()) {
-    std::printf("%s\n", nt.c_str());
-  }
-  return 0;
+  return analyzeAndPrint(d, netTimes);
 }

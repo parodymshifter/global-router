@@ -31,6 +31,81 @@ inline bool checkAccessPoints(const Resources &r, const std::vector<Net> &nets, 
   return true;
 }
 
+/// The center of the box around all of a net's access points.
+struct AccessCenter {
+  int cx2, cy2; ///< twice the center's x and y (cx2, cy2)
+
+  /// The center of net n, which has a pin.
+  explicit AccessCenter(const Net &n) {
+    int x0 = n.pins[0][0].x, x1 = x0, y0 = n.pins[0][0].y, y1 = y0;
+    for (const auto &p : n.pins) {
+      for (const Access &a : p) {
+        x0 = std::min(x0, a.x);
+        x1 = std::max(x1, a.x);
+        y0 = std::min(y0, a.y);
+        y1 = std::max(y1, a.y);
+      }
+    }
+    cx2 = x0 + x1;
+    cy2 = y0 + y1;
+  }
+  /// Twice the distance (dist) of an access point to the center.
+  int dist(const Access &a) const { return std::abs(2 * a.x - cx2) + std::abs(2 * a.y - cy2); }
+};
+
+/// The cost of one combination idx of access points: the pin pairs that differ in x plus those that differ in y, then the
+/// summed distance to the center.
+inline std::pair<long long, long long> combinationCost(const Net &n, const std::vector<size_t> &idx, const AccessCenter &center) {
+  std::pair<long long, long long> cost{0, 0};
+  for (size_t i = 0; i < idx.size(); ++i) {
+    const Access &ai = n.pins[i][idx[i]];
+    cost.second += center.dist(ai);
+    for (size_t j = 0; j < i; ++j) {
+      const Access &aj = n.pins[j][idx[j]];
+      cost.first += (ai.x != aj.x) + (ai.y != aj.y);
+    }
+  }
+  return cost;
+}
+
+/// Steps idx to the next combination, the last pin fastest, as a nested loop would; false after the last one.
+inline bool nextCombination(const Net &n, std::vector<size_t> &idx) {
+  for (size_t i = idx.size(); i-- > 0;) {
+    if (++idx[i] < n.pins[i].size()) {
+      return true;
+    }
+    idx[i] = 0;
+  }
+  return false;
+}
+
+/// The best combination of access points over all of them; the first found wins ties.
+inline std::vector<size_t> bestCombination(const Net &n, const AccessCenter &center) {
+  std::vector<size_t> idx(n.pins.size(), 0), best = idx;
+  std::pair<long long, long long> bestCost = combinationCost(n, idx, center);
+  while (nextCombination(n, idx)) {
+    const std::pair<long long, long long> cost = combinationCost(n, idx, center);
+    if (cost < bestCost) {
+      bestCost = cost;
+      best = idx;
+    }
+  }
+  return best;
+}
+
+/// Each pin's access point nearest the center; the first of equals.
+inline std::vector<size_t> nearestToCenter(const Net &n, const AccessCenter &center) {
+  std::vector<size_t> pick(n.pins.size(), 0);
+  for (size_t i = 0; i < n.pins.size(); ++i) {
+    for (size_t j = 1; j < n.pins[i].size(); ++j) {
+      if (center.dist(n.pins[i][j]) < center.dist(n.pins[i][pick[i]])) {
+        pick[i] = j;
+      }
+    }
+  }
+  return pick;
+}
+
 // Access-point choice (Part 105): returns the nets with each pin's chosen
 // access point moved to the front (toDesign and convertSolution route to
 // and fix at the first one; any access point still counts as covered).
@@ -42,70 +117,13 @@ inline bool checkAccessPoints(const Resources &r, const std::vector<Net> &nets, 
 //     then the smallest summed distance to the center; first found wins ties;
 //   more pins: each pin's access point nearest the center (first wins ties).
 inline void chooseAccessPointsNet(Net &n) {
-  {
-    const size_t k = n.pins.size();
-    if (k == 0) {
-      return;
-    }
-    int x0 = n.pins[0][0].x, x1 = x0, y0 = n.pins[0][0].y, y1 = y0;
-    for (const auto &p : n.pins) {
-      for (const Access &a : p) {
-        x0 = std::min(x0, a.x);
-        x1 = std::max(x1, a.x);
-        y0 = std::min(y0, a.y);
-        y1 = std::max(y1, a.y);
-      }
-    }
-    const int cx2 = x0 + x1, cy2 = y0 + y1;
-    auto dist = [&](const Access &a) { return std::abs(2 * a.x - cx2) + std::abs(2 * a.y - cy2); };
-    std::vector<size_t> pick(k, 0);
-    if (k <= 4) {
-      std::vector<size_t> idx(k, 0);
-      long long bestDiff = -1, bestMetric = 0;
-      for (;;) {
-        long long diff = 0, metric = 0;
-        for (size_t i = 0; i < k; ++i) {
-          const Access &ai = n.pins[i][idx[i]];
-          metric += dist(ai);
-          for (size_t j = 0; j < i; ++j) {
-            const Access &aj = n.pins[j][idx[j]];
-            diff += (ai.x != aj.x) + (ai.y != aj.y);
-          }
-        }
-        if (bestDiff < 0 || diff < bestDiff || (diff == bestDiff && metric < bestMetric)) {
-          bestDiff = diff;
-          bestMetric = metric;
-          pick = idx;
-        }
-        // next combination (last pin varies fastest, as a nested loop would)
-        size_t i = k;
-        while (i > 0) {
-          --i;
-          if (++idx[i] < n.pins[i].size()) {
-            break;
-          }
-          idx[i] = 0;
-          if (i == 0) {
-            i = k + 1; // done
-            break;
-          }
-        }
-        if (i == k + 1) {
-          break;
-        }
-      }
-    } else {
-      for (size_t i = 0; i < k; ++i) {
-        for (size_t j = 1; j < n.pins[i].size(); ++j) {
-          if (dist(n.pins[i][j]) < dist(n.pins[i][pick[i]])) {
-            pick[i] = j;
-          }
-        }
-      }
-    }
-    for (size_t i = 0; i < k; ++i) {
-      std::swap(n.pins[i][0], n.pins[i][pick[i]]);
-    }
+  if (n.pins.empty()) {
+    return;
+  }
+  const AccessCenter center(n);
+  const std::vector<size_t> pick = n.pins.size() <= 4 ? bestCombination(n, center) : nearestToCenter(n, center);
+  for (size_t i = 0; i < pick.size(); ++i) {
+    std::swap(n.pins[i][0], n.pins[i][pick[i]]);
   }
 }
 inline std::vector<Net> chooseAccessPoints(const std::vector<Net> &nets) {
@@ -135,11 +153,48 @@ inline void appendDesignNet(gr_io::Design &d, const Net &net, size_t id, bool ke
   d.nets.push_back(std::move(n));
 }
 
-// The router's Design for a 2024 design (see the header for the mapping).
-inline gr_io::Design toDesign(const Resources &r, const std::vector<Net> &nets, int reserve = 0,
-                              int reserveLayers = 1) {
-  gr_io::Design d;
-  gr_io::RoutingGrid &g = d.grid;
+/// Per layer 1 to reserveLayers: the pins below it in each GCell; empty for the other layers.
+inline std::vector<std::vector<int>> countPinsBelow(const Resources &r, const std::vector<Net> &nets, int reserveLayers) {
+  std::vector<std::vector<int>> below(r.nLayers);
+  for (int z = 1; z <= reserveLayers && z < r.nLayers; ++z) {
+    below[z].assign(static_cast<size_t>(r.xSize) * r.ySize, 0);
+  }
+  for (const Net &n : nets) {
+    for (const std::vector<Access> &p : n.pins) {
+      for (int z = std::max(1, p[0].z + 1); z <= reserveLayers && z < r.nLayers; ++z) {
+        ++below[z][static_cast<size_t>(p[0].y) * r.xSize + p[0].x];
+      }
+    }
+  }
+  return below;
+}
+
+/// Calls f(x, y) for each edge of layer z, by its lower-left GCell, row by row.
+template <class F> void forLayerEdges(const Resources &r, int z, const F &f) {
+  const bool h = r.layers[z].dir == 0;
+  for (int y = 0; y < (h ? r.ySize : r.ySize - 1); ++y) {
+    for (int x = 0; x < (h ? r.xSize - 1 : r.xSize); ++x) {
+      f(x, y);
+    }
+  }
+}
+
+/// The capacity most edges have, of those above 0; the least of equals, 0 when there is none. count: edges per capacity.
+inline int commonestCapacity(const std::map<int, long long> &count) {
+  long long best = -1;
+  int def = 0;
+  for (const auto &kv : count) {
+    if (kv.first > 0 && kv.second > best) {
+      best = kv.second;
+      def = kv.first;
+    }
+  }
+  return def;
+}
+
+/// A design's grid for the resources r, its layers' values set and its capacities still 0.
+inline gr_io::RoutingGrid emptyGrid(const Resources &r) {
+  gr_io::RoutingGrid g;
   g.nx = r.xSize;
   g.ny = r.ySize;
   g.nLayers = r.nLayers;
@@ -148,19 +203,18 @@ inline gr_io::Design toDesign(const Resources &r, const std::vector<Net> &nets, 
   g.minWidth.assign(r.nLayers, 1);
   g.minSpacing.assign(r.nLayers, 1);
   g.viaSpacing.assign(r.nLayers, 0);
-  std::vector<std::vector<int>> pinsBelow(r.nLayers);
-  if (reserve > 0) {
-    for (int z = 1; z <= reserveLayers && z < r.nLayers; ++z) {
-      pinsBelow[z].assign(static_cast<size_t>(r.xSize) * r.ySize, 0);
-      for (const Net &n : nets) {
-        for (const std::vector<Access> &p : n.pins) {
-          if (p[0].z < z) {
-            ++pinsBelow[z][static_cast<size_t>(p[0].y) * r.xSize + p[0].x];
-          }
-        }
-      }
-    }
-  }
+  g.hCapLayer.assign(r.nLayers, 0);
+  g.vCapLayer.assign(r.nLayers, 0);
+  return g;
+}
+
+// The router's Design for a 2024 design (see the header for the mapping).
+inline gr_io::Design toDesign(const Resources &r, const std::vector<Net> &nets, int reserve = 0,
+                              int reserveLayers = 1) {
+  gr_io::Design d;
+  gr_io::RoutingGrid &g = d.grid;
+  g = emptyGrid(r);
+  const std::vector<std::vector<int>> pinsBelow = countPinsBelow(r, nets, reserve > 0 ? reserveLayers : 0);
   auto edgeCap = [&](int z, int x, int y) {
     int c = halfTracks(r.capacity(z, x, y));
     if (pinsBelow[z].empty()) {
@@ -171,34 +225,15 @@ inline gr_io::Design toDesign(const Resources &r, const std::vector<Net> &nets, 
                pinsBelow[z][static_cast<size_t>(h ? y : y + 1) * r.xSize + (h ? x + 1 : x)];
     return std::max(0, c - reserve * pins);
   };
-  g.hCapLayer.assign(r.nLayers, 0);
-  g.vCapLayer.assign(r.nLayers, 0);
   for (int z = 1; z < r.nLayers; ++z) {
     std::map<int, long long> count;
-    bool h = r.layers[z].dir == 0;
-    for (int y = 0; y < (h ? r.ySize : r.ySize - 1); ++y) {
-      for (int x = 0; x < (h ? r.xSize - 1 : r.xSize); ++x) {
-        ++count[edgeCap(z, x, y)];
-      }
-    }
-    long long best = -1;
-    int def = 0;
-    for (const auto &kv : count) {
-      if (kv.first > 0 && kv.second > best) {
-        best = kv.second;
-        def = kv.first;
-      }
-    }
-    (h ? g.hCapLayer : g.vCapLayer)[z] = def;
+    forLayerEdges(r, z, [&](int x, int y) { ++count[edgeCap(z, x, y)]; });
+    (r.layers[z].dir == 0 ? g.hCapLayer : g.vCapLayer)[z] = commonestCapacity(count);
   }
   g.allocate();
   for (int z = 1; z < r.nLayers; ++z) {
-    bool h = r.layers[z].dir == 0;
-    for (int y = 0; y < (h ? r.ySize : r.ySize - 1); ++y) {
-      for (int x = 0; x < (h ? r.xSize - 1 : r.xSize); ++x) {
-        (h ? g.hcap[g.hIndex(x, y, z)] : g.vcap[g.vIndex(x, y, z)]) = edgeCap(z, x, y);
-      }
-    }
+    const bool h = r.layers[z].dir == 0;
+    forLayerEdges(r, z, [&](int x, int y) { (h ? g.hcap[g.hIndex(x, y, z)] : g.vcap[g.vIndex(x, y, z)]) = edgeCap(z, x, y); });
   }
   d.nets.reserve(nets.size());
   for (size_t i = 0; i < nets.size(); ++i) {
@@ -211,6 +246,31 @@ inline gr_io::Design toDesign(const Resources &r, const std::vector<Net> &nets, 
 // with appendDesignNet (Part 111). The same as toDesign's grid with no
 // reservation.
 inline gr_io::Design designGrid(const Resources &r) { return toDesign(r, {}); }
+
+/// Writes the adjustments' count, then one adjustment per edge that differs from its layer's nominal capacity.
+inline void writeAdjustments(const gr_io::RoutingGrid &g, std::ostream &o) {
+  std::ostringstream adj;
+  long long count = 0;
+  auto adjust = [&](int x, int y, int x2, int y2, int l, int cap, int nominal) {
+    if (cap != nominal) {
+      adj << x << " " << y << " " << l + 1 << " " << x2 << " " << y2 << " " << l + 1 << " " << cap << "\n";
+      ++count;
+    }
+  };
+  for (int l = 0; l < g.nLayers; ++l) {
+    for (int y = 0; y < g.ny; ++y) {
+      for (int x = 0; x + 1 < g.nx; ++x) {
+        adjust(x, y, x + 1, y, l, g.hcap[g.hIndex(x, y, l)], g.hCapLayer[l]);
+      }
+    }
+    for (int y = 0; y + 1 < g.ny; ++y) {
+      for (int x = 0; x < g.nx; ++x) {
+        adjust(x, y, x, y + 1, l, g.vcap[g.vIndex(x, y, l)], g.vCapLayer[l]);
+      }
+    }
+  }
+  o << count << "\n" << adj.str();
+}
 
 // A Design as .gr text: nominal capacities from hCapLayer / vCapLayer, an
 // adjustment for every edge that differs (layer by layer, horizontal edges
@@ -238,29 +298,7 @@ inline void writeGr(const gr_io::Design &d, std::ostream &o) {
         << "\n";
     }
   }
-  std::ostringstream adj;
-  long long count = 0;
-  for (int l = 0; l < g.nLayers; ++l) {
-    for (int y = 0; y < g.ny; ++y) {
-      for (int x = 0; x + 1 < g.nx; ++x) {
-        if (g.hcap[g.hIndex(x, y, l)] != g.hCapLayer[l]) {
-          adj << x << " " << y << " " << l + 1 << " " << x + 1 << " " << y << " " << l + 1 << " "
-              << g.hcap[g.hIndex(x, y, l)] << "\n";
-          ++count;
-        }
-      }
-    }
-    for (int y = 0; y + 1 < g.ny; ++y) {
-      for (int x = 0; x < g.nx; ++x) {
-        if (g.vcap[g.vIndex(x, y, l)] != g.vCapLayer[l]) {
-          adj << x << " " << y << " " << l + 1 << " " << x << " " << y + 1 << " " << l + 1 << " "
-              << g.vcap[g.vIndex(x, y, l)] << "\n";
-          ++count;
-        }
-      }
-    }
-  }
-  o << count << "\n" << adj.str();
+  writeAdjustments(g, o);
 }
 
 /// A segment (seg) of a solution.
@@ -576,13 +614,37 @@ inline void emitNetSolutionFast(const Resources &r, const Net &n, const std::vec
   appendNetSegs(r, n, out, o, rep);
 }
 
+/// Reads a route's segment line, "(x,y,layer)-(x,y,layer)" in real coordinates, into seg, low corner first; false on another text.
+inline bool parseRouteSegment(const std::string &s, Seg &seg) {
+  long long x1, y1, l1, x2, y2, l2;
+  if (std::sscanf(s.c_str(), "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6) {
+    return false;
+  }
+  auto tile = [](long long v) { return static_cast<int>(v / 10); };
+  const int ax = tile(x1), ay = tile(y1), az = static_cast<int>(l1) - 1, bx = tile(x2), by = tile(y2),
+            bz = static_cast<int>(l2) - 1;
+  seg = {std::min(ax, bx), std::min(ay, by), std::min(az, bz), std::max(ax, bx), std::max(ay, by), std::max(az, bz)};
+  return true;
+}
+
+/// The net of a route's net header, "name id ..."; stops the program when the netlist has no such net there.
+inline long long netOfHeader(const std::string &s, const std::vector<Net> &nets) {
+  std::istringstream hs(s);
+  std::string name;
+  long long id = -1;
+  hs >> name >> id;
+  if (id < 0 || id >= static_cast<long long>(nets.size()) || nets[static_cast<size_t>(id)].name != name) {
+    gr_io::fail("solution net header '" + s + "' does not match the netlist");
+  }
+  return id;
+}
+
 inline SolutionReport convertSolution(const Resources &r, const std::vector<Net> &nets, std::istream &sol,
                                       std::ostream &o) {
   SolutionReport rep;
   std::vector<std::vector<Seg>> segs(nets.size());
   std::string line;
   long long cur = -1;
-  auto tile = [](long long v) { return static_cast<int>(v / 10); };
   while (std::getline(sol, line)) {
     line = trimEnd(line);
     size_t b = line.find_first_not_of(" \t");
@@ -592,27 +654,11 @@ inline SolutionReport convertSolution(const Resources &r, const std::vector<Net>
     std::string s = line.substr(b);
     if (s == "!") {
       cur = -1;
-      continue;
+    } else if (s[0] != '(') {
+      cur = netOfHeader(s, nets);
+    } else if (Seg seg; cur >= 0 && parseRouteSegment(s, seg)) {
+      segs[static_cast<size_t>(cur)].push_back(seg);
     }
-    if (s[0] == '(') {
-      long long x1, y1, l1, x2, y2, l2;
-      if (cur < 0 || std::sscanf(s.c_str(), "(%lld,%lld,%lld)-(%lld,%lld,%lld)", &x1, &y1, &l1, &x2, &y2, &l2) != 6) {
-        continue;
-      }
-      int ax = tile(x1), ay = tile(y1), az = static_cast<int>(l1) - 1, bx = tile(x2), by = tile(y2),
-          bz = static_cast<int>(l2) - 1;
-      segs[static_cast<size_t>(cur)].push_back(
-          {std::min(ax, bx), std::min(ay, by), std::min(az, bz), std::max(ax, bx), std::max(ay, by), std::max(az, bz)});
-      continue;
-    }
-    std::istringstream hs(s);
-    std::string name;
-    long long id = -1;
-    hs >> name >> id;
-    if (id < 0 || id >= static_cast<long long>(nets.size()) || nets[static_cast<size_t>(id)].name != name) {
-      gr_io::fail("solution net header '" + s + "' does not match the netlist");
-    }
-    cur = id;
   }
   for (size_t ni = 0; ni < nets.size(); ++ni) {
     emitNetSolution(r, nets[ni], segs[ni], o, rep);

@@ -100,7 +100,8 @@ struct PieceReroute {
   /// there is none.
   std::vector<UnitEdge> findRoute(const Piece &piece, PieceCut &cut) {
     if (patternFirst) {
-      std::vector<UnitEdge> fresh = bestPatternPiece(PiecePricer{c.g, c.usage, c.prices, amount, piece.endA, piece.endB, cut.tiles});
+      const PiecePricer pricer{c.g, c.usage, c.prices, amount, piece.endA, piece.endB, cut.tiles};
+      std::vector<UnitEdge> fresh = bestPatternPiece(pricer);
       if (!fresh.empty()) {
         ++st.patterned;
         patternedTotal += gA1Dry ? 0 : 1;
