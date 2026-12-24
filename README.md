@@ -11,7 +11,7 @@ and shared resources carry prices that rise with use (CLAUDE.md, "What this is")
 |---|---|
 | ISPD 2008 | 12 of 16 designs at zero overflow (Part 212); newblue7 56 against at least 54 proven unavoidable; newblue3, newblue4 and bigblue4 above zero |
 | ISPD 2024 | all six of the contest's "hidden" designs below the contest's best raw score, 12-38x faster |
-| ISPD 2025 | contest score 5.4379 on the six "blind" designs, against 8.0604 for 1st place (lower is better; Part 229) |
+| ISPD 2025 | contest score 4.01, provisional, on the six "blind" designs, against 8.0604 for 1st place (lower is better; Parts 247 and 254; provisional until blind mempool_cluster is rerun with the current flow) |
 
 "Hidden" (2024) and "blind" (2025) are the contests' names for designs withheld from entrants while the contest ran. They were not
 withheld from this project: their files are in the public releases, the router was developed and tuned on them, and each 2025 score
