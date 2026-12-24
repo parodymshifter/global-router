@@ -22400,7 +22400,23 @@ than in a local variable. The version kept takes the same time as before.
 **Unexplained:** one address-sanitizer pass reported one use of freed memory, and only the message without its place was kept. It did not return in more than 1000 later runs, over 700 of them of the threaded tools. Which tool
 and whose code it was is **unverified** (`cgbound`'s solver library HiGHS runs threads of its own).
 
-**Teamscale:** 760 -> 670 after step 1 and 547 after step 2 (feb891f), none red: long methods 153 -> 1, deep nesting 70 -> 3. Step 3 splits those four and groups `chargeStraight`'s eight parameters; routes identical
+**Teamscale:** 760 -> 670 after step 1 and 547 after step 2 (feb891f), none red: long methods 153 -> 1, deep nesting 70 -> 3. Step 3 (2000cf1; 540 findings, no long method or deep nesting left) splits those four and groups `chargeStraight`'s eight parameters; routes identical
 in the same checks (123 cases, 85 end-to-end routes, the 2024 and 2025 routes, also with g++-16), without a new speed run.
 
 Evidence: `GlobalRouterRuns/p302_long_methods/`.
+
+## Part 303: does the acceptance rule have to match the price? The four-way test on three designs (started 2026-12-24)
+
+The user, 2026-12-24: "start the claim A four-way test". Claim A of the paper outline: under the present-demand price every slow-tier reroute should be kept, under the price that only rises a reroute that makes things worse
+should be put back. Its evidence is one design on early routers (Parts 59-60).
+
+**Why the standard flow cannot run it.** With `PD1ROUTE_COST=lambda` the batched pattern stage makes no progress (newblue1: 220598 in each of 30 rounds) and the batched slow tier refuses to start, since both read only the
+present-demand price. The late stages always price by present demand and could hide the difference. So all four arms run on `@standard.env` plus `GlobalRouterRuns/p303_claimA/claimA.env`: the one-net-at-a-time tiers, 30 fast,
+75 slow and 100 via rounds (Part 60's budget), the region stage, refinement and reclaim off, the exempt nets left out.
+
+**Short trial** (newblue1, 8 fast and 2 slow rounds): with either price, keep and revert agree up to the slow tier and differ from its first round.
+
+**Rule fixed before the full runs** (`PLAN.md` there): on best 2D overflow after the slow tier, the claim holds on a design if pd + keep is at least 5% below pd + revert and lambda + revert at least 5% below lambda + keep.
+Known asymmetry: revert stops after 5 slow rounds without a new best, keep runs its whole budget.
+
+Designs: newblue1, bigblue1, adaptec1. Router built from 2000cf1, SHA-256 5af87ac8a6aa628a. **Results: pending.**
