@@ -24,9 +24,9 @@ struct SlowThreadsTest {
   std::string gr = "grid 40 40 2\nvertical capacity 0 2\nhorizontal capacity 2 0\n"
                    "minimum width 1 1\nminimum spacing 1 1\nvia spacing 0 0\n0 0 10 10\nnum net 250\n"; ///< the design's text (gr)
   unsigned st = 777;    ///< the random numbers' state (st)
-  SlowRun one, batched; ///< batch 1 and batch 16, both at 1 thread
+  SlowRun one, batched; ///< the runs one net at a time (one) and batched by 16, both at 1 thread
 
-  /// A random number below n.
+  /// A random (rnd) number below n.
   int rnd(int n) {
     st = st * 1103515245u + 12345u;
     return static_cast<int>((st >> 8) % static_cast<unsigned>(n));
@@ -45,7 +45,7 @@ struct SlowThreadsTest {
     gr += "0\n";
   }
 
-  /// Routes the design with `threads` threads and batches of `batch` nets (0: no batches).
+  /// Runs the router on the design with `threads` threads and batches of `batch` nets (0: no batches).
   SlowRun run(int threads, int batch) const {
     Design d = parse("pd38route_selftest_slow.gr", gr.c_str());
     SlowRun out;

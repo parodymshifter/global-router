@@ -6,20 +6,20 @@
 
 /// The pattern stage's state, and its rounds.
 struct PatternStage {
-  using Clock = std::chrono::steady_clock; ///< the clock of its times
+  using Clock = std::chrono::steady_clock; ///< the clock its times are read from (Clock)
   const RoutingGrid &g;                 ///< the grid
   std::vector<RoutedNet> &nets;         ///< the nets
   Usage &usage;                         ///< the live usage
   Prices &prices;                       ///< the prices
   const PatternStageSettings &ps;       ///< the stage's settings (ps)
   const bool trace;                     ///< whether to write the trace
-  gpu::IPatternBackend *const backend;  ///< what solves the batches
+  gpu::IPatternBackend *const backend;  ///< the backend that solves the batches
   const bool onCpu;                     ///< whether that is the CPU's own solver
   const bool timed;                     ///< PD37ROUTE_BATCH_TRACE: whether the times are printed
   const int amount = 1 + g.minSpacing[0]; ///< the amount of capacity one net takes
   const int cw = (g.nx + ps.cell - 1) / ps.cell; ///< the coarse grid's width in cells (cw)
   const int ch = (g.ny + ps.cell - 1) / ps.cell; ///< the coarse grid's height in cells (ch)
-  PatternStageReport rep = {};          ///< the report
+  PatternStageReport rep = {};          ///< the report (rep)
   std::vector<PatternStage2DPiece> pieces = {}; ///< all the pieces
   std::vector<int> dirty = {};          ///< the edges whose usage changed since the last refresh (dirty)
   gpu::PatternGrid pg = {};             ///< the pattern grid (pg): every edge's quantized cost
@@ -29,7 +29,7 @@ struct PatternStage {
   PatternTimes times = {};              ///< the times by phase
   bool fullRefresh = true;              ///< whether the next refresh must cover every edge (full)
 
-  /// Cuts the nets into pieces and sizes the pattern grid.
+  /// Prepares the stage: cuts the nets into pieces and sizes the pattern grid.
   void prepare(Clock::time_point t0) {
     rep.backend = backend->name();
     for (int i = 0; i < static_cast<int>(nets.size()); ++i) {
@@ -77,7 +77,7 @@ struct PatternStage {
       cellBoxes.push_back({std::min(p.a.x, p.b.x) / ps.cell, std::min(p.a.y, p.b.y) / ps.cell, std::max(p.a.x, p.b.x) / ps.cell,
                            std::max(p.a.y, p.b.y) / ps.cell});
     }
-    const std::vector<std::vector<int>> pos = patternColorBatches(cellBoxes, cw, ch); // positions in todo
+    const std::vector<std::vector<int>> pos = patternColorBatches(cellBoxes, cw, ch); // positions in the list of pieces to do
     times.color += PatternTimes::lap(t);
     // pd36route: a full refresh once per round (the round boundary moves
     // every price), then only the edges whose usage changed -- the
@@ -173,7 +173,7 @@ struct PatternStage {
     refreshAll();
     dirty.clear();
     times.refresh += PatternTimes::lap(t);
-    std::vector<uint32_t> seq; // positions in todo, batch by batch
+    std::vector<uint32_t> seq; // positions in the list of pieces to do, batch by batch
     seq.reserve(todo.size());
     for (const std::vector<int> &bt : pos) {
       seq.insert(seq.end(), bt.begin(), bt.end());
@@ -230,7 +230,7 @@ struct PatternStage {
     pb.y2.push_back(p.b.y);
   }
 
-  /// Reroutes one batch of pieces (positions in todo) together: rip-up, costs, solve, commit.
+  /// Reroutes one batch of pieces (positions in the list of pieces to do) together: rip-up, costs, solve, commit.
   void solveBatch(const std::vector<int> &todo, const std::vector<int> &batch, bool incremental) {
     Clock::time_point t = Clock::now();
     for (int j : batch) {

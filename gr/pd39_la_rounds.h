@@ -72,7 +72,7 @@ struct LayerRounds {
   LayerNegotiation &n;                       ///< the state round 0 left
   const LayerNegotiationSettings &set;       ///< the settings
   const bool trace;                          ///< whether to write the trace
-  ViaNegotiationReport &rep;                 ///< the report
+  ViaNegotiationReport &rep;                 ///< the report (rep)
   const LayerFrames frames{n.g, n.ru, n.rvu}; ///< the congestion frames
   const bool keepBest = !gScore.on;          ///< whether to keep the round with the least overflow (the best)
   std::vector<NetCharge> bestCharges = {};   ///< the best round's charges
@@ -258,7 +258,7 @@ struct LayerRounds {
     }
   }
 
-  /// Puts the best round back if the last was worse, then runs the 3D pattern passes.
+  /// Finishes: puts the best round back if the last was worse, then runs the 3D pattern passes.
   void finish() {
     const bool restore = rep.bestRound >= 0 && rep.bestOverflow < finalOverflow && keepBest;
     for (size_t i = 0; restore && i < n.nets.size(); ++i) {

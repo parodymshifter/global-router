@@ -39,7 +39,7 @@ inline void tallySpecReroute(SpecWindow &w, const std::vector<int> &read, double
 struct RegionPlan {
   bool pathA = false;      ///< whether this is the fallback's path A
   bool batchEntry = false; ///< Part 165: whether the entering overflow is low enough for batched rounds
-  bool adaptive = false;   ///< Part 161: whether batched rounds give way to sequential ones once they stall
+  bool adaptive = false;   ///< Part 161: whether the batching is adaptive: batched rounds give way to sequential ones once they stall
   int budget = 0;          ///< the rounds' budget, in sequential rounds (Part 163)
   int roundCap = 0;        ///< the most (cap) rounds
 
@@ -73,9 +73,9 @@ struct RegionStage {
   const RegionSettings &rs;                  ///< the stage's settings (rs)
   const bool trace;                          ///< whether to write the trace
   Usage &usage;                              ///< the live usage
-  RegionReport &rep;                         ///< the stage's report
+  RegionReport &rep;                         ///< the stage's report (rep)
   const RegionPlan plan{rs, rep.before};     ///< the plan of its rounds
-  RegionProgress prog{{rep.after}};          ///< the rounds' progress
+  RegionProgress prog{{rep.after}};          ///< the rounds' progress (prog)
   std::vector<size_t> members = {};          ///< the members: the nets that touch the region's box
   Prices prices{g};                          ///< the edge prices
   std::vector<int> vredH = {}, vredV = {};   ///< the virtual capacity's reduction (vred) per edge
@@ -92,9 +92,9 @@ struct RegionStage {
   WallBound *const savedWall = gWall;        ///< the wall bound in force before, put back at the end
   const int evCap = rs.boxCap > 0 ? rs.boxCap : std::numeric_limits<int>::max(); ///< the evidence margins' cap
   std::vector<int> evMargin = {};            ///< Part 138: per member, its margin grown on evidence
-  std::vector<RoutedNet> entryRoutes = {};   ///< Part 167: the members as they entered, for a sequential rerun
+  std::vector<RoutedNet> entryRoutes = {};   ///< Part 167: the members' routes at entry, for a sequential rerun
 
-  /// Picks the members and sets the prices and the state up.
+  /// Prepares the stage: picks the members and sets the prices and the state up.
   void prepare() {
     for (size_t i = 0; i < nets.size(); ++i) {
       if (!nets[i].giant && nets[i].pts.size() >= 2 && netTouchesBox(nets[i], rep.box)) {
@@ -115,7 +115,7 @@ struct RegionStage {
     prepareBatches();
   }
 
-  /// The cost model, then what the settings add to it: virtual capacity, multipliers, the over-capacity cost and damping.
+  /// Prepares the prices: the cost model, then what the settings add to it: virtual capacity, multipliers, the over-capacity cost and damping.
   void preparePrices() {
     CostSettings cs;
     cs.model = CostModel::kPresentDemand;

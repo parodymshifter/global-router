@@ -8,7 +8,7 @@
 /// The layer negotiation's settings.
 struct LayerNegotiationSettings {
   int maxRounds = 60;                ///< the most (max) rounds after round 0
-  int patience = 20;                 ///< the rounds without improvement before it stops
+  int patience = 20;                 ///< its patience: the rounds without improvement before it stops
   double viaWeight = 1.0;            ///< the via cost's factor (weight)
   HistKnobs viaKnobs = {};           ///< the via history's knobs
   HistKnobs wireKnobs = {};          ///< the wire history's knobs

@@ -16,7 +16,7 @@ struct SearchIn {
 struct SearchBox {
   int x0, y0, x1, y1; ///< the corners (x0, y0) and (x1, y1)
 
-  /// The box and `margin` tiles around it, within the grid.
+  /// The box grown by `margin` tiles on every side, within the grid.
   SearchBox grown(const RoutingGrid &g, int margin) const {
     return {std::max(0, x0 - margin), std::max(0, y0 - margin), std::min(g.nx - 1, x1 + margin), std::min(g.ny - 1, y1 + margin)};
   }
@@ -86,7 +86,7 @@ inline std::vector<PathNode> tracePath(const SearchRegion &region, int found) {
   return path;
 }
 
-/// The cheapest path between two tiles within `margin` tiles of their box. One synthetic layer (see LayerPlan's own comment): every
+/// Dijkstra's search, bounded by a box: the cheapest path between two tiles within `margin` tiles of their box. One synthetic layer (see LayerPlan's own comment): every
 /// node lives at l = 0, and there is no via to consider -- layer assignment places the vias.
 inline DijkstraResult boundedDijkstra(const SearchIn &in, Point p1, Point p2, int width, int margin) {
   SearchRegion &region = in.region;

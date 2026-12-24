@@ -22234,3 +22234,46 @@ an earlier loop needs `--allow-changed scripts`. Their output is unchanged (belo
 
 **Teamscale:** 1,428 -> 1,361 after af0a106 (with the one red finding) -> 1,238 after 07c8162
 -> 1,187 after 7cdb318, none red: long methods 372 -> 294, deep nesting 251 -> 155, none of either left in the Python scripts. GitHub had a Mac for 07c8162: Linux and macOS routes are identical.
+
+## Part 298: long parameter lists grouped into named structures (2026-12-23)
+
+The user, 2026-12-23: group the router's long parameter lists, most of them left by the automatic splits of Part 286, into named structures, batch by batch, each batch
+pushed once its routes are identical and its speed unchanged. The router's algorithm and settings are untouched.
+
+**What changed:** functions that passed the same 8 to 37 values to one another are now methods of a structure that holds them. No function of `pd39route` or its self-test takes
+more than 7 parameters. 30 new `gr/pd39_*.h` files, each at most 300 source lines, hold the structures; they are included by the numbered parts where the code used to stand.
+
+| batch | commit | what it covers |
+|---|---|---|
+| 1 | b45bbaa | reclaim fallback and portfolio, route files, reports, settings texts |
+| 2, 3 | 10dc1ca | region stage, layer rounds, 2D pattern stage, `route()` and its slow tier |
+| 4 | a653c68 | batched executor, dependency graph's run, shifts, evictions, refinement, piece reroute |
+| 5, 6 | 6e69b77 | 3D pattern stage, layer assignment's entry points, tree builder, wirelength recovery, tree rebuild |
+| 7, 8 | f2baede | search loops (two-tile, two-ended, multi-source), self-tests |
+
+**Checks** of each group against the build of 8c6429e, the last commit before this Part:
+- Self-test: the same 907 result lines (one slow-tier run that repeated another is left out); no sanitizer reports; `e2e_settings.py` 74 of 74.
+- Routes: 123 small cases, the 85 end-to-end routes, the recorded 2024 and 2025 routes, adaptec1 (with and without three slow rounds) and newblue1 are all identical.
+- Dumps: 8462 3D pattern instances identical but for their times; over 130,000 dumped searches byte-identical.
+- What differs between two runs: recorded times, and counters that depend on thread timing. The slow graph's `pops` differs between two runs of the old build too. The two-ended
+  search's counts differed once in seven comparisons of one case and never again; path B runs beside path A there (`PD22ROUTE_FALLBACK_PARALLEL=1`) and is stopped when A ends
+  above the threshold, so its partial work is counted. On one thread without path B the counts are equal. That this was the cause of the one difference is **unverified**.
+- The lateral shifts' small cases examined 189 candidates and moved none: a shift that happens is covered by the self-test only.
+
+**Speed** (seconds, averages of two runs, old and new alternating in one session per row pair):
+
+| run | old | batches 1-4 | old | batches 1-8 |
+|---|---:|---:|---:|---:|
+| adaptec1 | 137.4 | 135.4 | 138.5 | 137.4 |
+| newblue1 | 111.1 | 111.0 | 111.7 | 110.2 |
+| adaptec1, three slow-tier rounds | 228.8 | 226.5 | 242.7 | 239.0 |
+| 2024 test design | 2.16 | 2.14 | 2.13 | 2.15 |
+| 2025 test design | 2.41 | 2.43 | 2.42 | 2.41 |
+
+Batch 3 by itself took 235.7 s with three slow rounds against 228.8 s for the old build (3% slower); with batch 4 the difference is gone, and the two were pushed together.
+
+**Teamscale:** Part 297 ended at 1,182 -> 1,167 after b45bbaa -> 1,070 after a653c68 -> 1,003 after f2baede, none red: long parameter lists 224 -> 18 (all in other tools), long
+methods 294 -> 248, deep nesting 155 -> 124. "Unrelated" comments rose 49 -> 149 with the new structures; 84 are reworded in the commit of this write-up, whose compiled router is
+byte-identical to f2baede's.
+
+Evidence: `GlobalRouterRuns/p298_parameter_lists/`.

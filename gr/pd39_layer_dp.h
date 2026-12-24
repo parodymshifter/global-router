@@ -23,7 +23,7 @@ struct LayerRootPick {
 /// One run of the dynamic program: its inputs, and its tables in the thread's scratch. Rooted at node 0; see the comment above
 /// kLaOverflowPenalty for what the tables hold.
 struct LayerDp {
-  static constexpr double kInf = std::numeric_limits<double>::max() / 4; ///< infinity: no such assignment
+  static constexpr double kInf = std::numeric_limits<double>::max() / 4; ///< infinity (kInf): no such assignment
 
   const RoutingGrid &g;                                ///< the grid
   const RealUsage &ru;                                 ///< ru: wire usage per layer

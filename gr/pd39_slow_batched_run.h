@@ -6,7 +6,7 @@
 /// One run of the batched executor.
 template <class Out, class Task, class Save> struct SlowBatchedRun {
   const SlowBatchJob &job;       ///< the job
-  const SlowBatchOptions &opt;   ///< the options
+  const SlowBatchOptions &opt;   ///< the options (opt)
   std::vector<Out> &outs;        ///< per position: what its task wrote (its out record)
   Task &task;                    ///< the task: reroutes one net
   Save &save;                    ///< called (save) before a net changes
@@ -15,8 +15,8 @@ template <class Out, class Task, class Save> struct SlowBatchedRun {
   const size_t needK = opt.needs ? static_cast<size_t>(std::max(0, gSlowBatchSearches)) : 0; ///< the searches a batch needs at least
   SlowBatchReport br = {};                    ///< the batches' report
   BatchDirt dirt{job.g};                      ///< what the current batch changed (its dirt)
-  std::vector<std::unique_ptr<Usage>> rep = {}; ///< per thread: its replica of the usage
-  std::vector<SearchRegion> regs = std::vector<SearchRegion>(T); ///< per thread: its search region
+  std::vector<std::unique_ptr<Usage>> rep = {}; ///< per thread: its replica (rep) of the usage
+  std::vector<SearchRegion> regs = std::vector<SearchRegion>(T); ///< per thread: its search region (regs)
   size_t nextFresh = 0;                       ///< the next fresh position of the order
   std::vector<size_t> carried = {};           ///< the positions carried to the next batch
   std::vector<RunSlowBatchedDelta> pendingSync = {}; ///< the changes the replicas have yet to apply (pending sync)
@@ -139,7 +139,7 @@ template <class Out, class Task, class Save> struct SlowBatchedRun {
     }
   }
 
-  /// Takes net k's result over from batch b.
+  /// Accepts net k's result from batch b.
   void accept(SlowBatch<Out> &b, size_t k) {
     const size_t pos = b.pending[k], i = job.order[pos];
     save(i);

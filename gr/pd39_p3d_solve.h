@@ -22,7 +22,7 @@ struct Pattern3DSolver {
   const double kInf = sc.kInf; ///< infinity (kInf)
   bool nonneg = true;          ///< whether the current key node's via demands are all at least 0 (nonnegative)
 
-  /// Solves the program: children before parents, so in reverse key order.
+  /// Runs the program: children before parents, so in reverse key order.
   void run() {
     sizeTables();
     for (int k = sc.K - 1; k > 0; --k) {
@@ -184,7 +184,7 @@ inline void emitPiece(const Pattern3DNetScratch &sc, int p, int lf, std::vector<
   }
 }
 
-/// The solved program's answer as segments.
+/// The segments (segs) chosen by the solved program.
 inline std::vector<Seg> chosenSegs(Pattern3DNetScratch &sc) {
   std::vector<Seg> segs;
   sc.todo.assign(1, {0, sc.L}); // (key, ref)

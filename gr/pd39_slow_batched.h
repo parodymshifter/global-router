@@ -13,7 +13,7 @@ struct BatchDirt {
   std::vector<int> passH = {}, passV = {}; ///< per edge: its usage's change in this pass over the batch
   int stamp = 0;                           ///< the current batch's stamp
 
-  /// Sizes the arrays: one entry per edge of `live`, and per tile when the box rule is on.
+  /// Resizes the arrays: one entry per edge of `live`, and per tile when the box rule is on.
   void resize(const Usage &live, bool boxRule) {
     tile.assign(boxRule ? static_cast<size_t>(g.nx) * g.ny : 0, -1);
     h.assign(live.h.size(), -1);
@@ -74,7 +74,7 @@ struct BatchDirt {
     }
   }
 
-  /// Records a net's change.
+  /// Adds a net's change to the record.
   void add(const RunSlowBatchedDelta &dl) {
     if (!tile.empty()) { // Part 160: every tile of the old and the new route
       markTiles(dl.oldC);
@@ -106,16 +106,16 @@ struct BatchDirt {
 template <class Out> struct SlowBatch {
   std::vector<size_t> pending;                  ///< the batch's (pending) positions in the order
   const size_t n = pending.size();              ///< their number (n)
-  std::vector<RoutedNet> res = std::vector<RoutedNet>(n);         ///< per net: the net as rerouted (its result)
+  std::vector<RoutedNet> res = std::vector<RoutedNet>(n);         ///< per net: its result (res): the net as rerouted
   std::vector<Out> o = std::vector<Out>(n);                       ///< per net: what its task wrote (its out record, o)
   std::vector<long long> pops = std::vector<long long>(n, 0);     ///< per net: its search pops
-  std::vector<double> dur = std::vector<double>(n, 0.0);          ///< per net: its task's duration in seconds
+  std::vector<double> dur = std::vector<double>(n, 0.0);          ///< per net: its task's duration (dur) in seconds
   std::vector<size_t> take = std::vector<size_t>(n);              ///< the order the workers take the nets in
   std::vector<char> outcome = std::vector<char>(n, 'c');          ///< Part 192 trace: per net: its outcome
   std::vector<RunSlowBatchedDelta> deltas = {}; ///< the committed changes (deltas)
   std::atomic<size_t> next{0};                  ///< the next entry of `take` to hand out
 
-  /// Orders the nets: the largest weight first, when there are weights.
+  /// Sorts the nets in the order they are taken (take): the largest weight first, when there are weights.
   void sortTake(const std::vector<double> *weight) {
     std::iota(take.begin(), take.end(), size_t{0});
     if (weight) {

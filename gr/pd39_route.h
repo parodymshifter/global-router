@@ -29,7 +29,7 @@ struct RouteRun {
   const RoutingGrid &g = d.grid;      ///< the grid
   const bool trace = settings::get("VROUTE_TRACE") != nullptr; ///< whether to write the trace
   const bool patternOn = set.pattern && set.pattern->enabled;  ///< whether the pattern stage runs (is on)
-  RunReport rep = {};                 ///< the report, with the final nets
+  RunReport rep = {};                 ///< the report (rep), with the final nets
   Prices prices{g};                   ///< the prices
   Usage usage{g};                     ///< the live usage
   LayerPlan lp{g};                    ///< the 2D layer plan (lp)
@@ -40,7 +40,7 @@ struct RouteRun {
   NetDelta slowBest = {};
   int sinceImprovement = 0;           ///< rounds since the last improvement
 
-  /// Builds every net's tree and routes the giant nets.
+  /// Prepares the run: builds every net's tree and routes the giant nets.
   void prepare() {
     configureCostModel(prices, usage, set.cost);
     for (const Net &n : d.nets) {
@@ -151,7 +151,7 @@ struct RouteRun {
     }
   }
 
-  /// Goes back to the best state and cleans it up; true when nothing overflows any more (the routes are then in rep.nets).
+  /// Settles the run: goes back to the best state and cleans it up; true when nothing overflows any more (the routes are then in rep.nets).
   bool settle() {
     if (!patternOn && rep.nets.empty()) {
       rep.nets = nets; // never improved on the initial max; still need output

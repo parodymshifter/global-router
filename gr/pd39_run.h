@@ -186,7 +186,7 @@ struct RouterRun {
   std::string slowTaskPath; ///< the path of the slow tier's task trace ("": none)
   // ---- t0, the start time; the inputs (readInputs) and the work ----
   std::chrono::steady_clock::time_point t0; ///< when the run started
-  G24Input g24In; ///< the ISPD 2024 / 2025 input
+  G24Input g24In; ///< the ISPD 2024 / 2025 input (g24, in)
   Design d; ///< the design (d)
   RunReport rep; ///< rep: the routing's report, with the nets' routes
 

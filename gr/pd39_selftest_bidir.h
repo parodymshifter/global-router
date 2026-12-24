@@ -135,7 +135,7 @@ struct BidirSearchTest {
   long long pocketOne = 0, pocketTwo = 0;             ///< the same with the sink in a pocket and the whole grid
   std::string firstBad = {};  ///< the first bad fixture
 
-  /// Sets fixture s's sources and sinks. kind 0: a wall (with or without a gap); 1: the sink in a pocket; 2: both ends in pockets.
+  /// Places fixture s's sources and sinks. kind 0: a wall (with or without a gap); 1: the sink in a pocket; 2: both ends in pockets.
   void place(SearchFixture &s, int f, int kind) const {
     s.src = {{3 + f % 5, 5 + (f * 3) % 30, 0}};
     s.snk = {{34 + f % 4, 4 + (f * 11) % 32}};

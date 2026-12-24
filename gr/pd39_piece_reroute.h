@@ -16,7 +16,7 @@ struct PieceReroute {
   std::set<long long> pins = {}; ///< the tiles of the net's pins
   std::set<std::pair<long long, long long>> tried = {}; ///< the pairs of ends tried in this call
 
-  /// Charges the usage of one edge's record c, `sign` times.
+  /// Applies one edge's record ch to the usage, `sign` times.
   void apply(const ChargeRecord &ch, int sign) const {
     if (ch.horizontal) {
       c.usage.h[c.g.hIndex(ch.a, ch.cross, 0)] += sign * ch.amount;

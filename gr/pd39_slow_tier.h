@@ -38,11 +38,11 @@ struct SlowRound {
   const int round;              ///< the round's number
   const bool quotaOn;           ///< Part 195: whether batches hold a quota of nets that need a search (is on)
   SlowTally tally = {};         ///< the round's tally
-  std::vector<size_t> cand = {}; ///< the candidates: the escalated nets
-  std::vector<SlowOut> outs = {}; ///< per candidate: its result
+  std::vector<size_t> cand = {}; ///< the candidates (cand): the escalated nets
+  std::vector<SlowOut> outs = {}; ///< per candidate: its result (outs)
   std::mutex saveM = {};        ///< the mutex that guards the saved best state
 
-  /// What each reroute reads.
+  /// The job of each reroute: what it reads.
   SlowReroute job() const {
     return SlowReroute{s.g, s.prices, s.lp, s.set.box, s.set.accept, s.set.epsilon, round, s.set.useMSMV, s.set.slowPieces};
   }
@@ -64,7 +64,7 @@ struct SlowRound {
   /// Whether a net needs its reroute now: every one in round 0, then the overflowed ones.
   bool needsSearch(const Usage &u, const RoutedNet &rn) const { return round == 0 || netOverflowed(s.g, u, rn); }
 
-  /// Net by net, each net escalated as soon as it is seen overflowed.
+  /// Runs in order, net by net, each net escalated as soon as it is seen overflowed.
   void runInOrder() {
     for (size_t i = 0; i < s.nets.size(); ++i) {
       RoutedNet &rn = s.nets[i];
@@ -150,7 +150,7 @@ struct SlowRound {
     slowRerouteNet(job(), u, reg, rn, o, false);
   }
 
-  /// pd38route: video trace -- search boxes and conflicts this round.
+  /// pd38route: paints the batches (video trace) -- search boxes and conflicts this round.
   void paintBatches() const {
     for (size_t k = 0; k < cand.size(); ++k) {
       if (outs[k].ran) {

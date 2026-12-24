@@ -184,7 +184,7 @@ struct RegionRounds {
     return false;
   }
 
-  /// Puts the best routes back, or the entry routes when a sequential rerun is due, and completes the report.
+  /// Finishes: puts the best routes back, or the entry routes when a sequential rerun is due, and completes the report.
   void finish() {
     gWall = s.savedWall; // Part 150
     s.rep.wallBuilds = s.wall.builds;

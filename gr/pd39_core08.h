@@ -144,7 +144,7 @@ struct SlowRoundRecord {
   bool operator==(const SlowRoundRecord &o) const {
     return overflow == o.overflow && accepted == o.accepted && rejected == o.rejected && routeHash == o.routeHash;
   }
-  /// The operator for records that differ.
+  /// The != operator: whether two records differ.
   bool operator!=(const SlowRoundRecord &o) const { return !(*this == o); }
 };
 std::vector<SlowRoundRecord> *gSlowHistory = nullptr;

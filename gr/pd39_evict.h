@@ -15,8 +15,8 @@ struct EvictLimits {
 struct EvictPass {
   const RouteContext &c;      ///< the routing state
   std::vector<RoutedNet> &nets; ///< every net
-  const EvictLimits lim;      ///< the limits
-  EvictOutcome out = {};      ///< the outcome
+  const EvictLimits lim;      ///< the limits (lim)
+  EvictOutcome out = {};      ///< the outcome (out)
   EvictIndex index{c.g, nets, std::vector<std::vector<int>>(c.usage.h.size()), std::vector<std::vector<int>>(c.usage.v.size())}; ///< which nets lie on each edge (the index)
 
   /// One chain: what it has done so far.
@@ -47,7 +47,7 @@ struct EvictPass {
     out.after = totalOverflow(c.g, c.usage);
   }
 
-  /// The overflowed nets to try: most overflow first, then the smallest box.
+  /// The candidates, overflowed nets to try: most overflow first, then the smallest box.
   std::vector<int> candidates() const {
     std::vector<std::tuple<long long, int, int>> cand; // (-overflow, box, id)
     for (size_t i = 0; i < nets.size(); ++i) {

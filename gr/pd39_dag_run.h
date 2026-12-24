@@ -26,7 +26,7 @@ struct DagRun {
   double sWork = 0, sWait = 0;           ///< trace: the seconds spent on work, and on waiting (wait)
   size_t sQueued = 0, sDirect = 0, sSleeps = 0; ///< trace: tasks from the queue (queued), handed on (direct), and sleeps
 
-  /// Queues the positions that wait for nothing.
+  /// Starts the run: queues the positions that wait for nothing.
   void start() {
     for (size_t k = 0; k < n; ++k) {
       waiting[k].store(plan.indeg[k], std::memory_order_relaxed);
@@ -52,7 +52,7 @@ struct DagRun {
 /// One worker of a dependency graph's run (DAG).
 struct DagWorker {
   DagRun &r;                       ///< the run
-  bool have = false;               ///< whether it has a position in hand
+  bool have = false;               ///< whether the worker holds (have) a position
   uint32_t k = 0;                  ///< that position (k)
   std::vector<uint32_t> freed = {}; ///< the positions its last task freed
   double tWork = 0, tWait = 0;     ///< trace: its seconds of work, and of waiting (wait)
@@ -167,7 +167,7 @@ struct DagWorker {
     return best;
   }
 
-  /// Queues the freed positions (the kept one first swaps with a more urgent queued one when swapTop), marks the run finished after
+  /// Publishes the freed positions in the queue (the kept one first swaps with a more urgent queued one when swapTop), marks the run finished after
   /// the last task, and wakes as many sleepers as there is work for.
   void publish(bool swapTop, bool last) {
     int wake = 0, asleep = 0;

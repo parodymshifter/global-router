@@ -8,7 +8,7 @@
 
 /// What a multi-source search connects.
 struct SearchEnds {
-  const std::vector<PathNode> &sources; ///< the tiles of the growing tree
+  const std::vector<PathNode> &sources; ///< the source tiles: the growing tree
   const std::vector<Point> &sinks;      ///< the pins still to connect
 };
 

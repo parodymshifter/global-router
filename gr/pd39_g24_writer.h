@@ -12,7 +12,7 @@
 struct G24SolutionWriter {
   const G24Input &in;                              ///< the design's input: resources and, if in memory, its netlist
   const std::vector<RoutedNet> &nets;              ///< the routed nets
-  std::ofstream out;                               ///< the solution file
+  std::ofstream out;                               ///< the output (out): the solution file
   size_t n = 0;                                    ///< the number of nets in the netlist (n)
   std::vector<int> routedOf = {};                  ///< each netlist net's index among the routed nets, or -1
   g24::SolutionReport rep = {};                    ///< the counts reported (rep)

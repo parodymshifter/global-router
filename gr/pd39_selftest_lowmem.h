@@ -41,7 +41,7 @@ struct LowMemFallbackTest {
     rs.minExcess = 2;
   }
 
-  /// Runs the fallback on `nets` of design d with threshold aMax.
+  /// What the fallback keeps of `nets` of design d, with threshold aMax.
   KeptRun keep(Design &d, std::vector<RoutedNet> &nets, bool lowMem, long long aMax) const {
     const bool saved = gLowMem;
     gLowMem = lowMem;
@@ -77,7 +77,7 @@ struct LowMemFallbackTest {
     return keep(d, nets, lowMem, 10);
   }
 
-  /// Without a portfolio.
+  /// The plain fallback, without a portfolio.
   void plain() const {
     const KeptRun f0 = atThreshold(false), f1 = atThreshold(true);
     check(f1.rep.ranB && f1.rep.tookB == f0.rep.tookB && f1.rep.overflowA == f0.rep.overflowA && f1.rep.wireB == f0.rep.wireB &&

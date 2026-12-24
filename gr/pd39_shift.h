@@ -38,12 +38,12 @@ struct ShiftPass {
   const RoutingGrid &g;                      ///< the grid
   Usage &usage;                              ///< the usage
   const int k;                               ///< how many rows (columns) a piece may move, k
-  ShiftOutcome out = {};                     ///< the outcome
+  ShiftOutcome out = {};                     ///< the outcome (out)
   std::vector<char> nearH = std::vector<char>(usage.h.size(), 0); ///< per horizontal edge: whether it is near overflow
   std::vector<char> nearV = std::vector<char>(usage.v.size(), 0); ///< per vertical edge: whether it is near overflow
   int amount = 0;                            ///< the current net's amount of usage per edge
   std::vector<Edge> ue = {};                 ///< the current net's unit edges (ue)
-  std::map<long long, std::vector<int>> adj = {}; ///< per tile of the net: its edges (the adjacency)
+  std::map<long long, std::vector<int>> adj = {}; ///< per tile of the net: its edges, the adjacency (adj)
   std::set<long long> pins = {};             ///< the tiles of the net's pins
   std::vector<char> done = {};               ///< per edge of the net: whether its piece is done
 
@@ -154,7 +154,7 @@ struct ShiftPass {
     return hasTarget && shiftRunAside(piece, run);
   }
 
-  /// Moves a straight piece to the nearest row (column) within k that takes it; true when it moved.
+  /// Shifts a straight run aside: to the nearest row (column) within k that takes it; true when it moved.
   bool shiftRunAside(const std::vector<int> &piece, const ShiftRun &run) {
     for (int m = 1; m <= k; ++m) {
       for (int c2 : {run.cross + m, run.cross - m}) {

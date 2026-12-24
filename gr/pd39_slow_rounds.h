@@ -137,7 +137,7 @@ struct SlowTier {
     }
   }
 
-  /// Whether the tier is done: nothing overflows, or (where worse reroutes are put back) nothing moves any more.
+  /// Whether the tier has converged: nothing overflows, or (where worse reroutes are put back) nothing moves any more.
   bool hasConverged(const SlowTally &t) {
     s.rep.convergedToZero = s.rep.bestOverflow == 0;
     s.rep.stalled = !s.rep.convergedToZero && s.set.accept == AcceptMode::kRevert &&
@@ -196,14 +196,14 @@ struct SlowTier {
     return true;
   }
 
-  /// Before the next round: the capacity cut, the over-capacity cost and the search quota.
+  /// Steps all that changes before the next round: the capacity cut, the over-capacity cost and the search quota.
   void stepAll(int round, long long overflow) {
     cut.step(s.g, s.usage, s.prices, round, overflow, s.trace); // Part 173
     stepOver(round + 1, overflow);                              // Part 186
     stepQuota(round + 1, overflow);                             // Part 195
   }
 
-  /// Leaves the best state in the report.
+  /// Finishes: leaves the best state in the report.
   void finish() {
     s.rep.slowCutRound = cut.startRound();
     if (s.patternOn) { // the best state, from the delta

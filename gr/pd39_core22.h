@@ -17,7 +17,7 @@ struct RouteReader2D {
   const Design &d;                          ///< the design whose nets the file routes
   std::map<long long, size_t> byId = {};    ///< each net's index by its id
   std::vector<RoutedNet> nets = {};         ///< the nets read
-  RoutedNet *cur = nullptr;                 ///< the net being read (current), or null
+  RoutedNet *cur = nullptr;                 ///< the current net (cur), being read, or null
   bool skipping = false;                    ///< whether the net being read is one that is skipped
   std::set<std::tuple<int, int, int, int>> seen = {}; ///< the 2D stretches of the current net seen so far
 

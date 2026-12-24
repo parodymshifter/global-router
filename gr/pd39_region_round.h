@@ -26,7 +26,7 @@ struct RegionChains {
     weight.assign(chain.size(), 0.0);
   }
 
-  /// Before a net's reroute: finds the longest chain into what it can read.
+  /// Enters a net's reroute: finds the longest chain into what it can read.
   void enter(const RoutedNet &rn, int margin) {
     NetBox b = netBoxOf(g, rn);
     b.x0 = std::max(0, b.x0 - margin);
@@ -45,7 +45,7 @@ struct RegionChains {
     old = rn.charges;
   }
 
-  /// After a net's reroute of p pops: every tile of its old and new routes carries its chain on.
+  /// Leaves a net's reroute of p pops: every tile of its old and new routes carries its chain on.
   void leave(const RoutedNet &rn, long long p) {
     const int c = in + 1;
     const double w = weightIn + static_cast<double>(p);
@@ -91,7 +91,7 @@ struct RegionSpeculation {
     }
   }
 
-  /// Before a net's reroute: its reads start with its own route (its overflow test reads it).
+  /// Enters a net's reroute: its reads start with its own route (its overflow test reads it).
   void enter(const RoutedNet &rn) {
     read.clear();
     old = rn.charges;
@@ -100,7 +100,7 @@ struct RegionSpeculation {
     gReadTiles = &read;
   }
 
-  /// After a net's reroute of p pops: did an earlier reroute of its window write a tile this one read?
+  /// Leaves a net's reroute of p pops: did an earlier reroute of its window write a tile this one read?
   void leave(const RoutedNet &rn, double p) {
     gReadTiles = nullptr;
     for (SpecWindow &w : windows) {

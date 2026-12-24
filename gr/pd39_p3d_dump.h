@@ -20,7 +20,7 @@ struct P3dNetDump {
     }
   }
 
-  /// Decides whether this net is dumped, and sizes its rows.
+  /// Starts the dump: decides whether this net is dumped, and sizes its rows.
   void start() {
     on = gP3dDump.every > 0 && gP3dDump.seen.fetch_add(1, std::memory_order_relaxed) % gP3dDump.every == 0;
     if (!on) {

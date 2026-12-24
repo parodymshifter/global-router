@@ -224,7 +224,7 @@ struct Pattern3DJudge {
     return t;
   }
 
-  /// Applies the new route `segs` if its cost is lower than the old one's; returns the gain, or 0 with the old route back in place.
+  /// Commits the new route `segs` if its cost is lower than the old one's; returns the gain, or 0 with the old route back in place.
   double commit(std::vector<Seg> segs) {
     NetCharge fresh;
     auto local = [&]() { return mode2008() ? localOverflow2008(s.g, s.ru, charge, fresh) : localScore(s.g, s.ru, charge, fresh); };

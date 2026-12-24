@@ -253,7 +253,7 @@ inline bool parseWlSettings(const char *enabled, const char *passes, const char 
 
 /// The bend-aware search over (tile, arrival direction) states of one box: its tables and queue.
 struct BendSearch {
-  using Entry = std::pair<double, int>; ///< queue entry: a state's estimated total cost, and the state
+  using Entry = std::pair<double, int>; ///< an entry of the queue: a state's estimated total cost, and the state
 
   int x0;                   ///< x0, the box's left column
   int y0;                   ///< y0, its bottom row

@@ -271,5 +271,5 @@ struct EvictOutcome {
 struct EvictChainsSaved {
   int id; ///< the net's id
   std::vector<ChargeRecord> charges; ///< its charges
-  std::vector<Seg> segs; ///< its segments (segs)
+  std::vector<Seg> segs; ///< the segments (segs) of the net
 };

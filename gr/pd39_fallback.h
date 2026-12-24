@@ -15,7 +15,7 @@ struct GatedPortfolio {
   const RefineSettings &refine;         ///< the refinement's settings
   bool trace;                           ///< whether path A writes its trace
   FallbackReport &fr;                   ///< the report filled in
-  long long aMax;                       ///< the threshold: a path A at or below it needs no variants
+  long long aMax;                       ///< path A's largest (max) overflow that needs no variants: the threshold
   NetSpill &start;                      ///< path A's start state, on disk
   const std::function<void()> &onAbove; ///< called when path A ends above the threshold (may be empty)
   std::vector<PortfolioResult> res = {};            ///< each variant's result; res[0] is path A's
@@ -29,7 +29,7 @@ struct GatedPortfolio {
   std::mutex mu = {};                               ///< guards aDone (mu)
   std::condition_variable cv = {};                  ///< wakes the launcher when path A is done (cv)
   bool aDone = false;                               ///< whether path A is done
-  std::thread launcher = {};                        ///< starts the variants after PD39ROUTE_PORTFOLIO_DELAY
+  std::thread launcher = {};                        ///< the launcher thread: starts the variants after PD39ROUTE_PORTFOLIO_DELAY
 
   /// Runs path A and, as the settings say, its variants; leaves the best in nets.
   void run(const RegionSettings &region) {
@@ -57,7 +57,7 @@ struct GatedPortfolio {
     keepBestVariant(nets, copies, res, fr);
   }
 
-  /// Part 168: the variants beside path A, cancelled if it ends at or below the threshold. Part 170: started only
+  /// Part 168: the speculative run: the variants beside path A, cancelled if it ends at or below the threshold. Part 170: started only
   /// PD39ROUTE_PORTFOLIO_DELAY seconds into it.
   void runSpeculative() {
     share.running.store(1);
@@ -98,7 +98,7 @@ struct GatedPortfolio {
     }
   }
 
-  /// Starts the speculative variants.
+  /// Launches the speculative variants.
   void launch() {
     copyStart();
     th = startPortfolioVariants(d, copies, rs, refine, res, share, {&cancel, &done});
@@ -260,13 +260,13 @@ struct FallbackRun {
     fr.wireB = totalWire2D(b);
   }
 
-  /// Reports that path B was not run or does not count.
+  /// Drops path B: reports that it was not run or does not count.
   void dropB() {
     fr.ranB = false;
     fr.tookB = false;
   }
 
-  /// pd22route: B on a second thread from the start; cancelled (and discarded) if A ends above the threshold. `nets`
+  /// pd22route: the parallel run: B on a second thread from the start; cancelled (and discarded) if A ends above the threshold. `nets`
   /// belongs to this thread, `b` to B's; `d` is read-only; each writes its own fields of fr.
   bool runParallel() {
     std::thread tb([this]() { runB(false, &cancelB); });
@@ -311,7 +311,7 @@ struct FallbackRun {
     return true;
   }
 
-  /// Compares the two paths and leaves the better one in nets.
+  /// Chooses between the two paths: leaves the better one in nets.
   void choose() {
     measureA();
     measureB();

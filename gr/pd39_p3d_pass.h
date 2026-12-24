@@ -72,7 +72,7 @@ struct Pattern3DPassRun {
     }
   }
 
-  /// Reroutes the net at position k of the run.
+  /// The task at position k of the run: reroutes its net.
   void task(size_t k, const NetBox &bx) {
     const size_t i = run[k];
     if (!examine(i, k, bx)) {

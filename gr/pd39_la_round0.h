@@ -19,7 +19,7 @@ static inline const std::vector<Seg> &negotiateViaAssignmentSegs2DOf(bool pack16
 
 /// Part 132 (trace only): one net's times -- tree, dynamic program, commit -- written to `out` when it goes; off without one.
 struct LaPhaseClock {
-  using Clock = std::chrono::steady_clock; ///< the clock that is read
+  using Clock = std::chrono::steady_clock; ///< the clock read (Clock)
   std::array<float, 3> *out;               ///< out: where the three times go, or null
   Clock::time_point start;                 ///< the start: when the net began
   Clock::time_point built;                 ///< when its tree was built
@@ -85,7 +85,7 @@ struct LayerNegotiation {
   std::vector<char> usesTreeDP;   ///< per net: whether the tree DP placed it
   std::atomic<long long> laFailTree{0};   ///< Part 213: trees that could not be built
   std::atomic<long long> laFailDp{0};     ///< Part 213: DP failures: built trees with no assignment
-  std::mutex laFailMu;            ///< the mutex that guards laFailNames
+  std::mutex laFailMu;            ///< guards the names of the failed nets (la, fail): a mutex (mu)
   std::vector<std::string> laFailNames;   ///< names of the first few nets that failed
   std::vector<size_t> order;      ///< the nets in assignment order
   std::vector<std::array<float, 3>> laPhase; ///< per net: its phase times (trace only)

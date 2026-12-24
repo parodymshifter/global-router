@@ -54,7 +54,7 @@ inline void laDumpViaTerms(LaDumpFile &out, const LayerAssignDPLaScratch &sc, in
 /// What the dynamic program was given besides the tree and its costs.
 struct LaDumpProblem {
   int L;          ///< the number of layers (L)
-  double kInf;    ///< the cost that stands for "not possible" (infinite)
+  double kInf;    ///< infinity (kInf): the cost that stands for "not possible"
   double viaUnit; ///< the cost of one via; -1 for usage-priced vias (not dumped)
   bool vdCache;   ///< whether the via-demand terms were cached
   const std::vector<std::pair<int, int>> *nodePinRange; ///< each node's pin layers (range), or null

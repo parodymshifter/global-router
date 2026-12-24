@@ -380,7 +380,7 @@ bool gLowMem = false;
 /// When and how the reclaim path B runs beside path A.
 struct FallbackPlan {
   bool bFirst = false;   ///< pd20route: B first; A is skipped when B reaches zero overflow
-  long long aMax = -1;   ///< pd21route: B counts only when A ends at or below this overflow; -1: always
+  long long aMax = -1;   ///< pd21route: path A's largest (max) overflow at which B counts; -1: any
   bool parallel = false; ///< pd22route: both paths at once (in parallel)
   bool vcapB = true;     ///< whether path B's region stage keeps the via-capacity reduction (vcap)
 };
@@ -480,5 +480,5 @@ void runOnThreads(int T, const std::function<void(size_t)> &f); // pd39route (Pa
 /// Part 160: `readBox` (per position in `order`, optional): the box conflict rule -- a net is carried when an
 /// earlier commit in its batch touched any tile of its box (tiles of the old and new routes of every changed net).
 struct RunSlowBatchedDelta {
-  std::vector<ChargeRecord> oldC, newC; ///< the net's old and new charges
+  std::vector<ChargeRecord> oldC, newC; ///< the net's old charges (oldC) and new ones (newC)
 };

@@ -16,7 +16,7 @@ struct Refinement {
   SearchRegion region = {};       ///< the searches' scratch region
   RouteContext c{g, usage, prices, lp, region}; ///< the routing state, as the reroutes take it (the context)
   long long total = totalOverflow(g, usage); ///< the total 2D overflow now
-  RefineReport rep = {};          ///< the report
+  RefineReport rep = {};          ///< the report (rep)
   std::vector<long long> bestAfter = {}; ///< the best overflow after each iteration
   NetDelta best = {};             ///< pd35route: the best state as a delta (was a full copy)
   AcceptMode accept = AcceptMode::kRevert; ///< whether worse reroutes are kept or put back (the accept rule)

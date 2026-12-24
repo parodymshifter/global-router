@@ -17,7 +17,7 @@ struct DetourProbe {
   const int y0 = std::max(0, std::min(a.y, b.y) - margin), y1 = std::min(g.ny - 1, std::max(a.y, b.y) + margin); ///< the box, y0 to y1
   const int W = x1 - x0 + 1, H = y1 - y0 + 1; ///< the box's width (W) and height (H)
   using Costs = std::vector<double>;          ///< running sums of costs
-  using Counts = std::vector<int>;            ///< running sums of counts
+  using Counts = std::vector<int>;            ///< counts, as running sums
   Costs ph = Costs(static_cast<size_t>(W) * H), pv = ph;   ///< the prices summed along each row (ph) and column (pv)
   Counts bh = Counts(static_cast<size_t>(W) * H), bv = bh; ///< the edges without room (blocked), summed the same way (bh, bv)
 
@@ -145,7 +145,7 @@ struct DetourProbe {
     return tiles;
   }
 
-  /// Whether the path repeats no tile and meets the net's tree at its two ends only.
+  /// Whether the path is valid: repeats no tile and meets the net's tree at its two ends only.
   bool valid(std::vector<long long> tiles) const {
     for (size_t i = 1; i + 1 < tiles.size(); ++i) {
       if (tree.count(tiles[i])) {
