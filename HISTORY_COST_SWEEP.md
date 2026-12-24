@@ -22277,3 +22277,8 @@ methods 294 -> 248, deep nesting 155 -> 124. "Unrelated" comments rose 49 -> 149
 byte-identical to f2baede's.
 
 Evidence: `GlobalRouterRuns/p298_parameter_lists/`.
+
+**Correction, the same evening:** f2baede and 3efd82e did not build on Linux: the new slow-tier self-test uses `std::exchange`, and `pd39route.cpp` did not include `<utility>`; the Mac's
+library brings it in through another header, so no check here saw it, while GitHub's quality checks and CodeQL failed on f2baede. 3efd82e was pushed all the same, because the push script waited for
+the checks to end and not for them to pass. Fixed by including `<utility>`, and `<numeric>` and `<iterator>`, which the code also used without including them. The Mac's build is byte-identical
+with and without the fix. Built with GNU's compiler (g++-16, Apple's tracing header switched off): no warnings, all 907 self-test lines, the recorded 2024 and 2025 routes.
