@@ -54,7 +54,7 @@
 namespace selftest {
 #include "selftest_check.h"
 
-// 4 x 3 GCells, 3 layers: M1 (not routable), M2 horizontal, M3 vertical.
+// The fixture's .cap text (kCap): 4 x 3 GCells, 3 layers: M1 (not routable), M2 horizontal, M3 vertical.
 // M2 capacities 2 tracks everywhere but 1.5 at (1,1); M3 3 tracks
 // everywhere but 0 at (2,0).
 const char *kCap = "3 4 3\n0.5 2 1 1 1\n100 100 100\n100 100\n"

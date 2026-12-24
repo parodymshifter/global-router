@@ -509,7 +509,7 @@ void printReport(const Report &r) {
 // Self test
 // ---------------------------------------------------------------------------
 
-// The self-test. The point of these cases is not to show the verifier working on good input. It is
+// The fixtures of the self-test (kGr: the design's .gr text). The point of these cases is not to show the verifier working on good input. It is
 // to show it failing on input that is broken in a specific way. A verifier that
 // only ever passes is indistinguishable from one that always passes.
 

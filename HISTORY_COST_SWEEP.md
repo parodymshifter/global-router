@@ -22345,4 +22345,7 @@ files. Any earlier feature computed from a design that `input_check` accepts is 
 **Part 298's unverified cause, now shown:** the two-ended search's counts differ between runs because path B is stopped at a time that depends on the threads. On one case seven runs of the old build gave seven
 different counts; with `PD22ROUTE_FALLBACK_PARALLEL=0` three runs each of the old and the new build, and one on a single thread, all gave the same count. The routes were the same in all 22 runs.
 
+**Teamscale:** 810 -> 766 after 370e6f0, none red: long methods 180 -> 153, deep nesting 90 -> 70, none of either left in these eight files. Left on purpose: the 13 lines the tree builder shares with
+its reference copy, which exists to check it independently.
+
 Evidence: `GlobalRouterRuns/p300_checking_tools/`.

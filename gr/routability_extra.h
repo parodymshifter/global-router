@@ -367,7 +367,7 @@ struct RegionLabels {
   std::vector<int> label;        ///< the label of each GCell, -1 uncovered
   std::vector<size_t> stack = {}; ///< the GCells still to look around from, a stack
 
-  /** Gives GCell (x, y) the label id when it is covered and has none; true when it did. */
+  /** Lets region id take GCell (x, y): labels it when it is covered and has none; true when it did. */
   bool take(int x, int y, int id) {
     if (x < 0 || y < 0 || x >= g.nx || y >= g.ny) {
       return false;

@@ -193,7 +193,7 @@ void selftest2008Adjustments() {
   }
 }
 
-// 2008 reader: trailing text, a layer used in both directions, and the line number in an error.
+// The rest of the 2008 rules: trailing text, a layer used in both directions, and the line number in an error.
 void selftest2008Rest() {
   expectGrError("text after the last adjustment", good() + "7\n", "unexpected '7' after the end of the design");
   expectGrError("text after the last net, with no adjustments", std::string(kHeader) + kNets + "0\nextra\n",
@@ -273,7 +273,7 @@ void writeFile(const std::string &path, const std::string &text) {
 // A reader's message for a rejected input: never empty.
 std::string rejection(const std::string &err) { return err.empty() ? "(rejected without a message)" : err; }
 
-// What the verifier's reader (iostream) says of the texts: its error, or "".
+// The slow way to read: what the verifier's reader (iostream) says of the texts: its error, or "".
 std::string readSlow24(const std::string &cap, const std::string &net) {
   std::string err;
   g24::Resources r;
@@ -285,7 +285,7 @@ std::string readSlow24(const std::string &cap, const std::string &net) {
   return err;
 }
 
-// What the routers' reader (FastText) says of the texts: its error, or ""; the design goes into out.
+// The fast way to read: what the routers' reader (FastText) says of the texts: its error, or ""; the design goes into out.
 std::string readFast24(const std::string &cap, const std::string &net, Read24 &out) {
   const std::string cp = "input_check_selftest.cap", np = "input_check_selftest.net";
   writeFile(cp, cap);
