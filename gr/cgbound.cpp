@@ -29,8 +29,8 @@
 // value: the fractional optimum, certified.
 //
 // Dependency: the HiGHS C++ library (MIT licence; Homebrew `highs`, /opt/homebrew), allowed by CLAUDE.md's
-// conventions for tools that need it -- this file only; no router links it. Build:
-//   g++ -std=c++17 -O2 -Wall -Wextra -pthread -isystem /opt/homebrew/include/highs -o cgbound cgbound.cpp \
+// conventions for tools that need it -- this file only; no router links it. Build (one command):
+//   g++ -std=c++17 -O2 -Wall -Wextra -pthread -isystem /opt/homebrew/include/highs -o cgbound cgbound.cpp
 //       -L/opt/homebrew/lib -lhighs -Wl,-rpath,/opt/homebrew/lib
 //
 // Usage: cgbound <benchmark.gr> <x0> <y0> <x1> <y1> [--rounds N] [--time S] [--exact K] [--threads T]

@@ -71,7 +71,7 @@ inline void testDropCyclesKeepsARingNetAndItsPin() {
   }
   check(pinNode >= 0 && !t.adj[pinNode].empty(), "the mid-side pin is a node, still attached");
   NetTree loose;
-  check(buildNetTree({{0, 0, 0, 4, 0, 0}, {0, 2, 0, 4, 2, 0}}, loose, true) == false,
+  check(!buildNetTree({{0, 0, 0, 4, 0, 0}, {0, 2, 0, 4, 2, 0}}, loose, true),
         "two disjoint wires are still rejected -- dropCycles never hides a real disconnection");
 }
 

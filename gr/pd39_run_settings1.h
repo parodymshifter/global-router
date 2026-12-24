@@ -56,24 +56,7 @@ inline void RouterRun::readSettingsGroup1c() {
     }
   });
   step([&] {
-    if (const char *v = settings::get("PD39ROUTE_SLOW_SEARCHES"); v) { // Part 193: K; Part 195: K,below
-      char *end = nullptr;
-      const long k = std::strtol(v, &end, 10);
-      long long below = std::numeric_limits<long long>::max();
-      bool ok = *v && end != v && k >= 0 && k <= 1000000;
-      if (ok && *end == ',') {
-        char *e2 = nullptr;
-        below = std::strtoll(end + 1, &e2, 10);
-        ok = e2 != end + 1 && !*e2 && below >= 0;
-      } else if (ok) {
-        ok = !*end;
-      }
-      if (!ok) {
-        fail(std::string("PD39ROUTE_SLOW_SEARCHES must be K[,below] with K 0..1000000 and below >= 0 (got '") + v + "')");
-      }
-      gSlowBatchSearches = static_cast<int>(k);
-      gSlowBatchSearchesBelow = below;
-    }
+    readSlowSearches();
   });
 }
 
@@ -158,34 +141,12 @@ inline void RouterRun::readSettingsGroup2b() {
   step([&] { readNotZero("FR4ROUTE_EXACT_STEINER", useExactSteiner); });
   step([&] { readInt("FR4ROUTE_EXACT_MAX_PINS", maxExactPins); });
   // This file's own mechanism: slow-tier search-box growth.
-  step([&] {
-    {
-      std::string err;
-      if (!parseBoxGrowth(settings::get("NV11ROUTE_BOX_MODE"), settings::get("NV11ROUTE_BOX_INIT"),
-                          settings::get("NV11ROUTE_BOX_GROW"), settings::get("NV11ROUTE_BOX_CAP"), box, err)) {
-        fail(err);
-      }
-    }
-  });
+  step([&] { readBoxGrowth(box); });
   // This file's own mechanism: the 2D pricing model.
-  step([&] {
-    {
-      std::string err;
-      if (!parseCostSettings(settings::get("PD1ROUTE_COST"), settings::get("PD1ROUTE_WL_FLOOR"), cost, err)) {
-        fail(err);
-      }
-    }
-  });
+  step([&] { readCostSettings(cost); });
   // pd3route's own mechanism: layer-assignment mode, and the
   // layer-assignment-only rerun from an existing route file.
-  step([&] {
-    {
-      std::string err;
-      if (!parseLaMode(settings::get("PD3ROUTE_LA"), laMode, err)) {
-        fail(err);
-      }
-    }
-  });
+  step([&] { readLaMode(laMode); });
   step([&] {
     laFrom = settings::get("PD3ROUTE_LA_FROM");
   });
@@ -209,76 +170,7 @@ inline void RouterRun::readSettingsGroup2c() {
 // Reads settings group 2d: 1 step, PD4ROUTE_REFINE.
 inline void RouterRun::readSettingsGroup2d() {
   // pd4route's own mechanism: the refinement stage.
-  step([&] {
-    {
-      std::string err;
-      if (!parseRefineSettings(settings::get("PD4ROUTE_REFINE"), settings::get("PD4ROUTE_REFINE_ITERS"),
-                               settings::get("PD4ROUTE_REFINE_BOX_INIT"), settings::get("PD4ROUTE_REFINE_BOX_INC"),
-                               settings::get("PD4ROUTE_REFINE_ACCEPT"), refine, err) ||
-          !parseRefineOrder(settings::get("PD5ROUTE_REFINE_ORDER"), settings::get("PD5ROUTE_SEED"), refine, err)) {
-        fail(err);
-      }
-      if (const char *v = settings::get("PD39ROUTE_REFINE_SHIFT"); v) { // Part 152: k[,radius]
-        int k = -1, r = 2;
-        char tail = 0;
-        const int n = std::sscanf(v, "%d,%d%c", &k, &r, &tail);
-        if (!(n == 1 || n == 2) || k < 0 || k > 1000 || r < 0 || r > 1000) {
-          fail(std::string("PD39ROUTE_REFINE_SHIFT must be k[,radius] (0-1000 each; got '") + v + "')");
-        }
-        refine.shiftK = k;
-        refine.shiftRadius = r;
-      }
-      if (const char *v = settings::get("PD39ROUTE_REFINE_EVICT"); v) { // Part 191: nets[,margin[,blockers[,passes]]]
-        int n = -1, m = 10, b = 8, p = 3;
-        char tail = 0;
-        const int got = std::sscanf(v, "%d,%d,%d,%d%c", &n, &m, &b, &p, &tail);
-        if (got < 1 || got > 4 || n < 0 || n > 10000000 || m < 0 || m > 10000 || b < 1 || b > 10000 || p < 1 ||
-            p > 1000) {
-          fail(std::string("PD39ROUTE_REFINE_EVICT must be nets[,margin[,blockers[,passes]]] (nets 0-1e7, margin "
-                           "0-1e4, blockers 1-1e4, passes 1-1000; got '") + v + "')");
-        }
-        refine.evictNets = n;
-        refine.evictMargin = m;
-        refine.evictBlockers = b;
-        refine.evictPasses = p;
-      }
-      if (const char *v = settings::get("PD39ROUTE_REFINE_KEEP_ABOVE"); v) { // Part 213: N
-        char *end = nullptr;
-        const long long x = std::strtoll(v, &end, 10);
-        if (!*v || *end || x < 0) {
-          fail(std::string("PD39ROUTE_REFINE_KEEP_ABOVE must be an integer >= 0 (got '") + v + "')");
-        }
-        refine.keepAbove = x;
-      }
-      if (const char *v = settings::get("PD39ROUTE_REFINE_STOP"); v) { // Part 168: W
-        char *end = nullptr;
-        const long x = std::strtol(v, &end, 10);
-        if (!*v || *end || x < 0 || x > 1000000) {
-          fail(std::string("PD39ROUTE_REFINE_STOP must be an integer >= 0 (got '") + v + "')");
-        }
-        refine.lowStop = static_cast<int>(x);
-        if (x > 0) {
-          std::cerr << "refinement: below PD12ROUTE_PLATEAU_MIN, stop after " << x
-                    << " iterations in a row without gain (PD39ROUTE_REFINE_STOP)\n";
-        }
-      }
-      if (const char *v = settings::get("PD39ROUTE_REFINE_ANNEAL"); v) { // Part 147: T0,alpha
-        double t0 = -1, alpha = -1;
-        char tail = 0;
-        if (std::sscanf(v, "%lf,%lf%c", &t0, &alpha, &tail) != 2 || !(t0 >= 0) || !(alpha > 0 && alpha <= 1)) {
-          fail(std::string("PD39ROUTE_REFINE_ANNEAL must be T0,alpha (T0 >= 0, 0 < alpha <= 1; got '") + v + "')");
-        }
-        refine.annealT0 = t0;
-        refine.annealAlpha = alpha;
-        if (t0 > 0 && refine.accept != AcceptMode::kRevert) {
-          fail("PD39ROUTE_REFINE_ANNEAL needs PD4ROUTE_REFINE_ACCEPT=revert (it softens the revert rule)");
-        }
-        if (t0 > 0) {
-          std::cerr << "refinement annealing: T0 " << t0 << ", x" << alpha << " per iteration\n";
-        }
-      }
-    }
-  });
+  step([&] { readRefine(refine); });
 }
 
 // Reads settings group 3: 26 steps, from PD12ROUTE_REGION_PLATEAU to PD39ROUTE_TIMING_REF.
@@ -293,46 +185,7 @@ inline void RouterRun::readSettingsGroup3() {
 // Reads settings group 3a: 2 steps, from PD12ROUTE_REGION_PLATEAU on.
 inline void RouterRun::readSettingsGroup3a() {
   // pd12route's own mechanism: the plateau stop for both stages.
-  step([&] {
-    {
-      std::string err;
-      double gain = 0.01;
-      long long minOverflow = 0;
-      if (!parsePlateauSettings({settings::get("PD12ROUTE_REGION_PLATEAU"), settings::get("PD12ROUTE_REFINE_PLATEAU"),
-                                settings::get("PD12ROUTE_PLATEAU_GAIN"), settings::get("PD12ROUTE_PLATEAU_MIN")},
-                                region.plateau, refine.plateau, gain, minOverflow, err)) {
-        fail(err);
-      }
-      region.plateauGain = refine.plateauGain = gain;
-      region.plateauMin = refine.plateauMin = minOverflow;
-      // pd13route's own mechanism: the stage margin caps.
-      if (!parseBoxCaps(settings::get("PD13ROUTE_REGION_BOX_CAP"), settings::get("PD13ROUTE_REFINE_BOX_CAP"),
-                        region.boxCap, refine.boxCap, err)) {
-        fail(err);
-      }
-      if (const char *v = settings::get("PD39ROUTE_REGION_BOX_CAP_B"); v) { // Part 141
-        char *end = nullptr;
-        const long x = std::strtol(v, &end, 10);
-        if (!*v || *end || x < 0 || x > 1000000) {
-          fail(std::string("PD39ROUTE_REGION_BOX_CAP_B must be an integer >= 0 (got '") + v + "')");
-        }
-        region.boxCapB = static_cast<int>(x);
-      }
-      // pd14route's own mechanism: the work-gated region plateau stop.
-      if (!parseCostPlateau(settings::get("PD14ROUTE_REGION_COST_WINDOW"), settings::get("PD14ROUTE_REGION_COST_POPS"),
-                            region.costWindow, region.costPops, err)) {
-        fail(err);
-      }
-      if (const char *v = settings::get("PD39ROUTE_REGION_COST_REROUTES"); v) { // Part 199
-        char *end = nullptr;
-        const long long n = std::strtoll(v, &end, 10);
-        if (!*v || *end || n < 0) {
-          fail(std::string("PD39ROUTE_REGION_COST_REROUTES must be an integer >= 0 (got '") + v + "')");
-        }
-        region.costReroutes = n;
-      }
-    }
-  });
+  step([&] { readPlateaus(region, refine); });
   step([&] {
     if (laFrom && !*laFrom) {
       fail("PD3ROUTE_LA_FROM is set but empty");
@@ -428,18 +281,7 @@ inline void RouterRun::readSettingsGroup3d() {
 inline void RouterRun::readSettingsGroup3e() {
   step([&] {
     if (g24Mode) {
-      if (const char *v = settings::get("PD39ROUTE_POWER_LAYERS"); v) { // Part 133
-        std::vector<double> pk;
-        if (!parseDoubleList(v, pk) || pk.size() != 1 || pk[0] < 0) {
-          fail(std::string("PD39ROUTE_POWER_LAYERS must be one number kp >= 0 (got '") + v + "')");
-        }
-        powerK = pk[0];
-        const char *c = settings::get("PD39ROUTE_LAYER_C");
-        if (!c || !parseDoubleList(c, layerC) || layerC.empty()) {
-          fail("PD39ROUTE_POWER_LAYERS needs PD39ROUTE_LAYER_C=c1,...,cL (one capacitance per layer)");
-        }
-        gTiming.on = true;
-      }
+      readPowerLayers(powerK, layerC);
     }
   });
   step([&] {

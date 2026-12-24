@@ -194,6 +194,12 @@ inline int intValue(const char *name, const char *v) {
   return static_cast<int>(x);
 }
 
+/// A setting's whole number, or `fallback` when it is unset.
+inline int intOr(const char *name, int fallback) {
+  const char *v = get(name);
+  return v ? intValue(name, v) : fallback;
+}
+
 inline double realValue(const char *name, const char *v) {
   double x = 0;
   if (!parseReal(v, x)) {
@@ -204,6 +210,16 @@ inline double realValue(const char *name, const char *v) {
 
 inline const char *envValue(char *const *envp, const char *name);
 
+/// The parts of text between separators sep, empty ones included (split at each).
+inline std::vector<std::string> splitAt(const std::string &text, char sep) {
+  std::vector<std::string> parts;
+  for (size_t a = 0, b; a <= text.size(); a = b + 1) {
+    b = std::min(text.find(sep, a), text.size());
+    parts.push_back(text.substr(a, b - a));
+  }
+  return parts;
+}
+
 // Part 258 (the user, 2026-12-12: no leaked settings): a launcher that builds the router's environment from nothing
 // (gr/settings_env.py) lists the settings it gave in GR_SETTINGS_SEAL. Every setting the run sees must be listed, and
 // every listed name must be a setting that is set -- anything else came from somewhere the launcher did not mean.
@@ -213,23 +229,9 @@ inline std::vector<std::string> sealProblems(char *const *envp) {
   if (!seal) {
     return out;
   }
-  std::vector<std::string> sealed;
-  for (std::string all = seal, w; !all.empty();) {
-    const size_t c = all.find(',');
-    w = all.substr(0, c);
-    all = c == std::string::npos ? std::string() : all.substr(c + 1);
-    if (!w.empty()) {
-      sealed.push_back(w);
-    }
-  }
-  const auto isSealed = [&](const char *n) {
-    for (const std::string &x : sealed) {
-      if (x == n) {
-        return true;
-      }
-    }
-    return false;
-  };
+  std::vector<std::string> sealed = splitAt(seal, ',');
+  sealed.erase(std::remove(sealed.begin(), sealed.end(), std::string()), sealed.end());
+  const auto isSealed = [&](const char *n) { return std::find(sealed.begin(), sealed.end(), n) != sealed.end(); };
   for (const Info &i : kTable) {
     if (std::strcmp(i.name, "GR_SETTINGS_SEAL") != 0 && envValue(envp, i.name) && !isSealed(i.name)) {
       out.push_back(std::string(i.name) + " is set but not in GR_SETTINGS_SEAL: the launcher did not give it (a "
@@ -244,6 +246,37 @@ inline std::vector<std::string> sealProblems(char *const *envp) {
     }
   }
   return out;
+}
+
+/// Whether text is a whole number that an int holds.
+inline bool isInt(const char *text) {
+  long long x = 0;
+  return parseInt(text, x) && x >= std::numeric_limits<int>::min() && x <= std::numeric_limits<int>::max();
+}
+
+/// Adds to out what is wrong with value v of setting i: its kind, or not one of its allowed words.
+inline void valueProblems(const Info &i, const char *v, std::vector<std::string> &out) {
+  const std::string val(v), name(i.name);
+  if (i.kind == Kind::Flag && val != "0" && val != "1") {
+    out.push_back(name + " must be 0 or 1 (got '" + val + "')");
+  }
+  if (i.kind == Kind::OnIfSet && val != "1") {
+    out.push_back(name + " is on when set: set it to 1, or leave it unset for off (got '" + val + "')");
+  }
+  if (i.allowed) {
+    const std::vector<std::string> words = splitAt(i.allowed, '|');
+    if (std::find(words.begin(), words.end(), val) == words.end()) {
+      std::string list = i.allowed;
+      std::replace(list.begin(), list.end(), '|', '/');
+      out.push_back(name + " must be one of " + list + " (got '" + val + "')");
+    }
+  }
+  double r = 0;
+  if (i.kind == Kind::Int && !isInt(v)) {
+    out.push_back(name + " must be a whole number (got '" + val + "')");
+  } else if (i.kind == Kind::Real && !parseReal(v, r)) {
+    out.push_back(name + " must be a number (got '" + val + "')");
+  }
 }
 
 // Every problem with an environment (an envp-style array): unknown names under a known prefix, Int / Real settings
@@ -264,39 +297,7 @@ inline std::vector<std::string> problems(char *const *envp) {
       }
       continue;
     }
-    const std::string val(eq + 1);
-    if (i->kind == Kind::Flag && val != "0" && val != "1") {
-      out.push_back(std::string(i->name) + " must be 0 or 1 (got '" + val + "')");
-    }
-    if (i->kind == Kind::OnIfSet && val != "1") {
-      out.push_back(std::string(i->name) + " is on when set: set it to 1, or leave it unset for off (got '" + val + "')");
-    }
-    if (i->allowed) {
-      bool ok = false;
-      const std::string words = i->allowed;
-      for (size_t a = 0, b; a <= words.size(); a = b + 1) {
-        b = words.find('|', a);
-        b = b == std::string::npos ? words.size() : b;
-        ok |= words.compare(a, b - a, val) == 0 && val.size() == b - a;
-      }
-      if (!ok) {
-        std::string list = words;
-        for (char &c : list) {
-          if (c == '|') {
-            c = '/';
-          }
-        }
-        out.push_back(std::string(i->name) + " must be one of " + list + " (got '" + val + "')");
-      }
-    }
-    long long x = 0;
-    double r = 0;
-    if (i->kind == Kind::Int &&
-        (!parseInt(eq + 1, x) || x < std::numeric_limits<int>::min() || x > std::numeric_limits<int>::max())) {
-      out.push_back(std::string(i->name) + " must be a whole number (got '" + (eq + 1) + "')");
-    } else if (i->kind == Kind::Real && !parseReal(eq + 1, r)) {
-      out.push_back(std::string(i->name) + " must be a number (got '" + (eq + 1) + "')");
-    }
+    valueProblems(*i, eq + 1, out);
   }
   return out;
 }
@@ -327,6 +328,25 @@ inline const char *envValue(char *const *envp, const char *name) {
   return nullptr;
 }
 
+/// Why setting n cannot act, from its parent settings: all switched off, or none set; empty when it can.
+inline std::string parentsProblem(char *const *envp, const Need &n) {
+  if (!n.parents) {
+    return "";
+  }
+  bool allOff = true, any = false;
+  std::string list;
+  for (const std::string &p : splitAt(n.parents, '|')) {
+    const char *pv = envValue(envp, p.c_str());
+    allOff &= pv && n.off && std::strcmp(pv, n.off) == 0;
+    any |= pv && *pv;
+    list += (list.empty() ? "" : n.off ? " and " : " or ") + p + (n.off ? std::string("=") + n.off : "");
+  }
+  if (n.off) { // a stage switched off: every parent set to `off`
+    return allOff ? "has no effect with " + list + " (" + n.why + ")" : "";
+  }
+  return any ? "" : "acts only when " + list + " is set, and it is not (" + n.why + ")";
+}
+
 // Every set setting the run will ignore, as "NAME=value: reason". format: 0 an ISPD 2008 design, 1 an ISPD 2024 /
 // 2025 one, -1 unknown (`--settings`: the format rule is then left out).
 inline std::vector<std::string> ignored(char *const *envp, int format) {
@@ -342,36 +362,8 @@ inline std::vector<std::string> ignored(char *const *envp, int format) {
                     n.why + ")");
       continue;
     }
-    if (n.parents && n.off) { // a stage switched off: every parent set to `off`
-      bool allOff = true;
-      std::string ps = n.parents, list;
-      for (size_t a = 0, b; a <= ps.size(); a = b + 1) {
-        b = ps.find('|', a);
-        b = b == std::string::npos ? ps.size() : b;
-        const std::string p = ps.substr(a, b - a);
-        const char *pv = envValue(envp, p.c_str());
-        allOff &= pv && std::strcmp(pv, n.off) == 0;
-        list += (list.empty() ? "" : " and ") + p + "=" + n.off;
-      }
-      if (allOff) {
-        out.push_back(head + "has no effect with " + list + " (" + n.why + ")");
-      }
-      continue;
-    }
-    if (n.parents) {
-      bool any = false;
-      std::string ps = n.parents, list;
-      for (size_t a = 0, b; a <= ps.size(); a = b + 1) {
-        b = ps.find('|', a);
-        b = b == std::string::npos ? ps.size() : b;
-        const std::string p = ps.substr(a, b - a);
-        const char *pv = envValue(envp, p.c_str());
-        any |= pv && *pv;
-        list += (list.empty() ? "" : " or ") + p;
-      }
-      if (!any) {
-        out.push_back(head + "acts only when " + list + " is set, and it is not (" + n.why + ")");
-      }
+    if (const std::string why = parentsProblem(envp, n); !why.empty()) {
+      out.push_back(head + why);
     }
   }
   return out;

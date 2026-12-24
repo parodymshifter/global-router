@@ -480,5 +480,6 @@ void runOnThreads(int T, const std::function<void(size_t)> &f); // pd39route (Pa
 /// Part 160: `readBox` (per position in `order`, optional): the box conflict rule -- a net is carried when an
 /// earlier commit in its batch touched any tile of its box (tiles of the old and new routes of every changed net).
 struct RunSlowBatchedDelta {
-  std::vector<ChargeRecord> oldC, newC; ///< the net's old charges (oldC) and new ones (newC)
+  std::vector<ChargeRecord> oldC; ///< oldC: the net's old charges
+  std::vector<ChargeRecord> newC; ///< newC: its new charges
 };

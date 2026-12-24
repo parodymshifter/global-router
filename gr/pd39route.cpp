@@ -1420,6 +1420,7 @@
 #include <vector>
 
 #include "gr_io.h"
+#include "layer_lists.h"
 #include "g24_io.h"
 #include "cut_bound.h" // Part 162: the forced-overflow report
 #include "gpu/pattern_kernel.h"

@@ -7,7 +7,9 @@ from NEW is an error: replacing cannot remove a route.
   python3 gr/route_diff.py OLD.route NEW.route OUT.route
   python3 gr/route_diff.py --selftest
 """
-import os, sys, tempfile
+import os
+import sys
+import tempfile
 
 
 def nets(path):

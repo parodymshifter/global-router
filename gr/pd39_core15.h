@@ -419,6 +419,44 @@ template <class T0, class T1, class T2> auto buildNetTreeLambdaAddEdge(T0 &t, T1
   return true;
 }
 
+/// A leg's place: its direction, the span lo to hi along it and the cross coordinate.
+struct LegSpan {
+  bool horizontal; ///< whether it is horizontal
+  int lo, hi;      ///< its ends along the axis, lo <= hi
+  int cross;       ///< its coordinate across the axis
+};
+
+/// Joins a leg's nodes in order: its low end, the nodes on it (coordinate, node), its high end. False at a cycle, unless
+/// cycles are dropped (dropCycles).
+template <class NodeFor, class AddEdge>
+bool joinLeg(const LegSpan &s, const std::vector<std::pair<int, int>> &onLine, NodeFor &nodeFor, AddEdge &addEdge, bool dropCycles) {
+  int prevNode = nodeFor(s.horizontal ? s.lo : s.cross, s.horizontal ? s.cross : s.lo);
+  int prevCoord = s.lo;
+  for (const auto &pr : onLine) {
+    if (!addEdge(prevNode, pr.second, s.horizontal, s.cross, prevCoord, pr.first) && !dropCycles) {
+      return false;
+    }
+    prevNode = pr.second;
+    prevCoord = pr.first;
+  }
+  const int lastNode = nodeFor(s.horizontal ? s.hi : s.cross, s.horizontal ? s.cross : s.hi);
+  return addEdge(prevNode, lastNode, s.horizontal, s.cross, prevCoord, s.hi) || dropCycles;
+}
+
+/// Whether the edges make one tree of all t's nodes; find gives a node's root.
+template <class Find> bool isOneTree(const NetTree &t, Find &find) {
+  if (t.edges.size() != t.nodes.size() - 1) {
+    return false;
+  }
+  const int root = find(0);
+  for (size_t i = 1; i < t.nodes.size(); ++i) {
+    if (find(static_cast<int>(i)) != root) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // buildNetTreeStep: one statement of buildNetTree that may end its run; true (or a value) when it did.
 template <class T0, class T1, class T2, class T3, class T4> std::optional<bool> buildNetTreeStep(T0 &dropCycles, T1 &sc, T2 &nodeFor, T3 &legs, T4 &addEdge) {
 for (const Seg *s : legs) {
@@ -436,17 +474,7 @@ for (const Seg *s : legs) {
     onLine.push_back({(*it)[1], (*it)[2]});
   }
 
-  int prevNode = nodeFor(horizontal ? lo : cross, horizontal ? cross : lo);
-  int prevCoord = lo;
-  for (auto &pr : onLine) {
-    if (!addEdge(prevNode, pr.second, horizontal, cross, prevCoord, pr.first) && !dropCycles) {
-      return std::optional<bool>(false);
-    }
-    prevNode = pr.second;
-    prevCoord = pr.first;
-  }
-  int lastNode = nodeFor(horizontal ? hi : cross, horizontal ? cross : hi);
-  if (!addEdge(prevNode, lastNode, horizontal, cross, prevCoord, hi) && !dropCycles) {
+  if (!joinLeg({horizontal, lo, hi, cross}, onLine, nodeFor, addEdge, dropCycles)) {
     return std::optional<bool>(false);
   }
 }
@@ -496,16 +524,7 @@ inline bool buildNetTree(const std::vector<Seg> &segs, NetTree &t, bool dropCycl
     return std::move(*optPart);
   }
   buildNetTreePart8(t);
-  if (t.edges.size() != t.nodes.size() - 1) {
-    return false;
-  }
-  int root = find(0);
-  for (size_t i = 1; i < t.nodes.size(); ++i) {
-    if (find(static_cast<int>(i)) != root) {
-      return false;
-    }
-  }
-  return true;
+  return isOneTree(t, find);
 }
 
 /// pd39route (Part 133): the pre-Part-133 tree builder, unchanged, kept only
@@ -618,36 +637,25 @@ for (const Seg *s : legs) {
   }
   std::sort(onLine.begin(), onLine.end());
 
-  int prevNode = nodeFor(horizontal ? lo : cross, horizontal ? cross : lo);
-  int prevCoord = lo;
-  for (auto &pr : onLine) {
-    if (!addEdge(prevNode, pr.second, horizontal, cross, prevCoord, pr.first) && !dropCycles) {
-      return std::optional<bool>(false);
-    }
-    prevNode = pr.second;
-    prevCoord = pr.first;
-  }
-  int lastNode = nodeFor(horizontal ? hi : cross, horizontal ? cross : hi);
-  if (!addEdge(prevNode, lastNode, horizontal, cross, prevCoord, hi) && !dropCycles) {
+  if (!joinLeg({horizontal, lo, hi, cross}, onLine, nodeFor, addEdge, dropCycles)) {
     return std::optional<bool>(false);
   }
 }
   return std::nullopt;
 }
 
-// buildNetTreeReference, part 6: the next statements of the test
-template <class T0> void buildNetTreeReferencePart6(T0 &t) {
-  if (t.adj.size() > t.nodes.size()) {
-    t.adj.resize(t.nodes.size());
+/// The node at key k in the reference's index or among its fresh nodes, or -1: its lookup.
+inline int referenceLookup(const BuildNetTreeReferenceScratch &sc, long long k) {
+  auto it = std::lower_bound(sc.index.begin(), sc.index.end(), std::make_pair(k, INT_MIN));
+  if (it != sc.index.end() && it->first == k) {
+    return it->second;
   }
-  for (std::vector<int> &a : t.adj) {
-    a.clear();
+  for (const auto &f : sc.fresh) {
+    if (f.first == k) {
+      return f.second;
+    }
   }
-  t.adj.resize(t.nodes.size());
-  for (int i = 0; i < static_cast<int>(t.edges.size()); ++i) {
-    t.adj[t.edges[i].a].push_back(i);
-    t.adj[t.edges[i].b].push_back(i);
-  }
+  return -1;
 }
 
 inline bool buildNetTreeReference(const std::vector<Seg> &segs, NetTree &t, bool dropCycles = false,
@@ -656,18 +664,7 @@ inline bool buildNetTreeReference(const std::vector<Seg> &segs, NetTree &t, bool
   static thread_local BuildNetTreeReferenceScratch sc;
   buildNetTreeReferencePart2(sc);
   auto keyOf = [](int x, int y) { return (static_cast<long long>(x) << 32) ^ static_cast<unsigned>(y); };
-  auto lookup = [&](long long k) -> int {
-    auto it = std::lower_bound(sc.index.begin(), sc.index.end(), std::make_pair(k, INT_MIN));
-    if (it != sc.index.end() && it->first == k) {
-      return it->second;
-    }
-    for (const auto &f : sc.fresh) {
-      if (f.first == k) {
-        return f.second;
-      }
-    }
-    return -1;
-  };
+  auto lookup = [&](long long k) -> int { return referenceLookup(sc, k); };
   auto nodeFor = [&](int x, int y) -> int { return buildNetTreeReferenceLambdaNodeFor(t, sc, keyOf, lookup, x, y); };
   std::vector<const Seg *> &legs = sc.legs;
   buildNetTreeReferencePart3(segs, legs);
@@ -681,36 +678,13 @@ inline bool buildNetTreeReference(const std::vector<Seg> &segs, NetTree &t, bool
   buildNetTreeReferencePart4(t, pinTiles, sc, nodeFor, legs);
   std::vector<int> &uf = sc.uf;
   buildNetTreeReferencePart5(t, uf);
-  auto find = [&](int a) {
-    while (uf[a] != a) {
-      uf[a] = uf[uf[a]];
-      a = uf[a];
-    }
-    return a;
-  };
-  auto addEdge = [&](int a, int b, bool horizontal, int cross, int lo, int hi) {
-    int ra = find(a), rb = find(b);
-    if (ra == rb) {
-      return false; // a cycle -- two legs already connect these nodes
-    }
-    uf[ra] = rb;
-    t.edges.push_back({a, b, horizontal, cross, lo, hi});
-    return true;
-  };
+  auto find = [&](int a) { return buildNetTreeLambdaFind(uf, a); };
+  auto addEdge = [&](int a, int b, bool horizontal, int cross, int lo, int hi) { return buildNetTreeLambdaAddEdge(t, uf, find, {a, b, horizontal, cross, lo, hi}); };
   if (auto optPart = buildNetTreeReferenceStep(t, dropCycles, sc, nodeFor, legs, addEdge)) {
     return std::move(*optPart);
   }
-  buildNetTreeReferencePart6(t);
-  if (t.edges.size() != t.nodes.size() - 1) {
-    return false;
-  }
-  int root = find(0);
-  for (size_t i = 1; i < t.nodes.size(); ++i) {
-    if (find(static_cast<int>(i)) != root) {
-      return false;
-    }
-  }
-  return true;
+  buildNetTreePart8(t);
+  return isOneTree(t, find);
 }
 
 // The tree DP itself, this generation's own fix (see the file header for

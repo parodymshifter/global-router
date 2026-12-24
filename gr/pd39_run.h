@@ -101,6 +101,10 @@ inline bool sameFile(const std::string &a, const std::string &b) {
 }
 
 #include "pd39_run_readers.h"
+#include "pd39_read_slow.h"
+#include "pd39_read_refine.h"
+#include "pd39_read_region.h"
+#include "pd39_read_g24.h"
 
 /// One run of the router: the command line, the settings, the inputs, the work.
 struct RouterRun {
@@ -192,6 +196,12 @@ struct RouterRun {
 
   /// Runs it all: the checks, then the work; returns the exit status.
   int run(int argc, char **argv);
+  /// Records a problem that makes the command line bad.
+  void badCommandLine(const std::string &m);
+  /// Names the files from the arguments a; false when there are not 2 or 3.
+  bool nameFiles(const std::vector<std::string> &a);
+  /// Checks the paths of the inputs and of the solution.
+  void checkPaths();
   /// Reads and checks the command line.
   void commandLine(int argc, char **argv);
   /// Reads the settings: runs the groups below in order (R4).
@@ -320,6 +330,8 @@ struct RouterRun {
   void readLaFirst();
   /// Reads the power multiplier of each net.
   void readPowerMult();
+  /// Sets the ISPD 2024 / 2025 cost models up.
+  void setUpG24Costs();
   /// Builds the ISPD 2024 score model.
   void buildG24ScoreModel();
   /// Reads the extra inputs: price seed, pin reserve, 2D routes.
@@ -354,23 +366,14 @@ struct RouterRun {
   int work();
 };
 
-inline void RouterRun::commandLine(int argc, char **argv) {
-  if (argc > 0 && argv[0]) {
-    prog = argv[0];
-  }
-  std::vector<std::string> a(argv + 1, argv + argc);
-  auto bad = [&](const std::string &m) {
-    problems.push_back(m);
-    commandLineOk = false;
-  };
-  for (const std::string &s : a) {
-    if (s.size() > 1 && s[0] == '-') {
-      bad("unknown option " + s + " (--selftest and --settings are given alone; a routing run takes file names only)");
-    }
-  }
-  if (!commandLineOk) {
-    return;
-  }
+// Records a problem that leaves the command line unusable.
+inline void RouterRun::badCommandLine(const std::string &m) {
+  problems.push_back(m);
+  commandLineOk = false;
+}
+
+// Takes the file names from the arguments a; false when there are not 2 or 3.
+inline bool RouterRun::nameFiles(const std::vector<std::string> &a) {
   if (a.size() == 2) {
     inGr = a[0];
     outPath = a[1];
@@ -380,17 +383,22 @@ inline void RouterRun::commandLine(int argc, char **argv) {
     inNet = a[1];
     outPath = a[2];
   } else {
-    bad(std::to_string(a.size()) + (a.size() == 1 ? " argument" : " arguments") + " given; a run takes 2 (ISPD 2008: "
+    badCommandLine(std::to_string(a.size()) + (a.size() == 1 ? " argument" : " arguments") + " given; a run takes 2 (ISPD 2008: "
         "design.gr solution.route) or 3 (ISPD 2024 / 2025: design.cap design.net solution)");
-    return;
+    return false;
   }
+  return true;
+}
+
+// Checks that the inputs can be read and the solution written, over none of them.
+inline void RouterRun::checkPaths() {
   const std::vector<std::pair<const char *, const std::string *>> ins =
       g24Mode ? std::vector<std::pair<const char *, const std::string *>>{{"the .cap file", &inCap},
                                                                          {"the .net file", &inNet}}
               : std::vector<std::pair<const char *, const std::string *>>{{"the .gr file", &inGr}};
   for (const auto &[what, path] : ins) {
     if (const std::string why = inputProblem(*path); !why.empty()) {
-      bad(std::string("cannot read ") + what + " " + *path + ": " + why);
+      badCommandLine(std::string("cannot read ") + what + " " + *path + ": " + why);
     }
   }
   if (const std::string why = outputProblem(outPath); !why.empty()) {
@@ -398,8 +406,26 @@ inline void RouterRun::commandLine(int argc, char **argv) {
   }
   for (const auto &[what, path] : ins) {
     if (sameFile(*path, outPath)) {
-      bad("the solution " + outPath + " is " + what + " (it would be overwritten)");
+      badCommandLine("the solution " + outPath + " is " + what + " (it would be overwritten)");
     }
+  }
+}
+
+inline void RouterRun::commandLine(int argc, char **argv) {
+  if (argc > 0 && argv[0]) {
+    prog = argv[0];
+  }
+  std::vector<std::string> a(argv + 1, argv + argc);
+  for (const std::string &s : a) {
+    if (s.size() > 1 && s[0] == '-') {
+      badCommandLine("unknown option " + s + " (--selftest and --settings are given alone; a routing run takes file names only)");
+    }
+  }
+  if (!commandLineOk) {
+    return;
+  }
+  if (nameFiles(a)) {
+    checkPaths();
   }
 }
 

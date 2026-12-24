@@ -979,9 +979,9 @@ struct LayerPlan {
   /// The layer plan of the 2D stage, the same for every grid.
   explicit LayerPlan(const RoutingGrid &) {}
   /// Whether the layer is horizontal: the collapsed one is both.
-  bool isH(int) const { return true; }
+  bool isH(int /*layer*/) const { return true; }
   /// Whether the layer is vertical: the collapsed one is both.
-  bool isV(int) const { return true; }
+  bool isV(int /*layer*/) const { return true; }
 };
 
 #include "point_tree_shared.h"

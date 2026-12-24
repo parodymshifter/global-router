@@ -28,26 +28,7 @@
 struct RealLayerPlan {
   std::vector<int> hLayers, vLayers; ///< the layers with horizontal, and with vertical, capacity
   /// Reads the real layer plan off the grid's capacities.
-  explicit RealLayerPlan(const RoutingGrid &g) {
-    for (int l = 0; l < g.nLayers; ++l) {
-      if (g.hCapLayer[l] > 0) {
-        hLayers.push_back(l);
-      }
-      if (g.vCapLayer[l] > 0) {
-        vLayers.push_back(l);
-      }
-    }
-    if (hLayers.empty()) {
-      for (int l = 0; l < g.nLayers; ++l) {
-        hLayers.push_back(l);
-      }
-    }
-    if (vLayers.empty()) {
-      for (int l = 0; l < g.nLayers; ++l) {
-        vLayers.push_back(l);
-      }
-    }
-  }
+  explicit RealLayerPlan(const RoutingGrid &g) { listLayers(g, hLayers, vLayers); }
 };
 
 /// Fresh, independent per-real-layer usage tracking -- this file's own

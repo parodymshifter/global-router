@@ -124,6 +124,7 @@
 #include <vector>
 
 #include "gr_io.h"
+#include "layer_lists.h"
 
 using gr_io::Design;
 using gr_io::fail;

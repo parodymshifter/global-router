@@ -49,19 +49,7 @@ inline void RouterRun::readSettingsGroup7c() {
 // Reads settings group 7d: 4 steps, from PD39ROUTE_REGION_A1 to PD39ROUTE_REGION_WL_FLOOR.
 inline void RouterRun::readSettingsGroup7d() {
   step([&] {
-    if (const char *v = settings::get("PD39ROUTE_REGION_A1"); v && *v) { // Part 157 (trace only): rounds r1,r2,...
-      std::stringstream ss(v);
-      std::string t;
-      while (std::getline(ss, t, ',')) {
-        char *end = nullptr;
-        const long k = std::strtol(t.c_str(), &end, 10);
-        if (t.empty() || *end || k < 0) {
-          fail(std::string("PD39ROUTE_REGION_A1 must be a list of round numbers r1,r2,... (got '") + v + "')");
-        }
-        gRegionA1Rounds.push_back(static_cast<int>(k));
-      }
-      std::cerr << "region A1 replay (trace only) at rounds " << v << "\n";
-    }
+    readRegionA1();
   });
   step([&] {
     if (const char *v = settings::get("PD39ROUTE_REGION_DUMP"); v && *v) { // Part 140 (trace only)
@@ -156,37 +144,7 @@ inline void RouterRun::readSettingsGroup8a() {
     }
   });
   step([&] {
-    if (const char *v = settings::get("PD39ROUTE_PORTFOLIO"); v && *v) {
-      std::stringstream ss(v);
-      std::string spec;
-      while (std::getline(ss, spec, ';')) {
-        RegionSettings probe = region;
-        std::string err;
-        if (!applyRegionVariant(spec, probe, err)) {
-          fail("PD39ROUTE_PORTFOLIO: " + err);
-        }
-        gPortfolio.push_back(spec);
-      }
-      if (const char *w = settings::get("PD39ROUTE_PORTFOLIO_WHEN"); w) {
-        const std::string sw(w);
-        if (sw != "after" && sw != "always" && sw != "speculative") {
-          fail("PD39ROUTE_PORTFOLIO_WHEN must be after, always or speculative (got '" + sw + "')");
-        }
-        gPortfolioAfter = sw != "always";
-        gPortfolioSpec = sw == "speculative";
-      }
-      if (const char *w = settings::get("PD39ROUTE_PORTFOLIO_DELAY"); w) { // Part 170
-        char *end = nullptr;
-        const double x = std::strtod(w, &end);
-        if (end == w || *end != '\0' || !(x >= 0.0) || x > 1e9) {
-          fail(std::string("PD39ROUTE_PORTFOLIO_DELAY must be a number of seconds >= 0 (got '") + w + "')");
-        }
-        if (x > 0.0 && !gPortfolioSpec) {
-          fail("PD39ROUTE_PORTFOLIO_DELAY needs PD39ROUTE_PORTFOLIO_WHEN=speculative");
-        }
-        gPortfolioDelay = x;
-      }
-    }
+    readPortfolio(region);
   });
 }
 
@@ -206,21 +164,7 @@ inline void RouterRun::readSettingsGroup8b() {
     }
   });
   step([&] {
-    if (gSearchBidir) { // Part 197: both rest on the one-ended search's heuristic
-      std::vector<std::string> specs = gPortfolio;
-      specs.insert(specs.begin(), std::string());
-      for (const std::string &spec : specs) {
-        RegionSettings v = region;
-        std::string err;
-        if (!spec.empty() && !applyRegionVariant(spec, v, err)) {
-          continue; // reported where the portfolio is parsed
-        }
-        if (v.wallB > 0 || v.evidenceStep > 0) {
-          fail("PD39ROUTE_SEARCH_BIDIR cannot be combined with PD39ROUTE_REGION_WALL_H or PD39ROUTE_REGION_BOX_EVIDENCE"
-               " (or the portfolio keys wall= / evidence=): both rest on the one-ended search's heuristic");
-        }
-      }
-    }
+    checkBidirVariants(region);
   });
   step([&] {
     if (region.batch > 0 && (region.evidenceStep > 0 || region.cooldown > 0 || region.damp > 0 || region.wallB > 0)) {
@@ -260,18 +204,7 @@ inline void RouterRun::readSettingsGroup8c() {
 
 // Reads settings group 8d: 4 steps, from PD16ROUTE_RECLAIM_RATIO on.
 inline void RouterRun::readSettingsGroup8d() {
-  step([&] {
-    {
-    std::string err;
-    if (!parseReclaimSettings({nullptr, settings::get("PD16ROUTE_RECLAIM_RATIO"),
-                              settings::get("PD16ROUTE_RECLAIM_MIN_EXCESS"), settings::get("PD16ROUTE_RECLAIM_MU"),
-                              settings::get("PD16ROUTE_RECLAIM_MARGIN"), settings::get("PD16ROUTE_RECLAIM_PASSES")},
-                              reclaimFb, err) ||
-        !parseReclaimAvoid(settings::get("PD17ROUTE_RECLAIM_AVOID"), reclaimFb, err)) {
-      fail(err);
-    }
-    }
-  });
+  step([&] { readFallbackReclaim(reclaimFb); });
   step([&] {
     if (const char *v = settings::get("PD20ROUTE_FALLBACK_ORDER"); v) {
       std::string sv(v);
@@ -300,18 +233,7 @@ inline void RouterRun::readSettingsGroup8d() {
 
 // Reads settings group 8e: 6 steps, from PD16ROUTE_RECLAIM to PD39ROUTE_FORCED_REPORT.
 inline void RouterRun::readSettingsGroup8e() {
-  step([&] {
-    {
-    std::string err;
-    if (!parseReclaimSettings({settings::get("PD16ROUTE_RECLAIM"), settings::get("PD16ROUTE_RECLAIM_RATIO"),
-                              settings::get("PD16ROUTE_RECLAIM_MIN_EXCESS"), settings::get("PD16ROUTE_RECLAIM_MU"),
-                              settings::get("PD16ROUTE_RECLAIM_MARGIN"), settings::get("PD16ROUTE_RECLAIM_PASSES")},
-                              reclaim, err) ||
-        !parseReclaimAvoid(settings::get("PD17ROUTE_RECLAIM_AVOID"), reclaim, err)) {
-      fail(err);
-    }
-    }
-  });
+  step([&] { readReclaim(reclaim); });
   step([&] {
     forcedReport = settings::get("PD39ROUTE_FORCED_REPORT");
   });

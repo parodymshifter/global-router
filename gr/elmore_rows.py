@@ -44,9 +44,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LIBERTY = os.path.join(HERE, 'bench', 'ispd25', 'ISPD2025_benchmarks', 'NanGate45', 'lib',
                        'NangateOpenCellLibrary_typical.lib')
 WEIGHT = {1: 0.25, 2: 0.5, 3: 1.0}
+STANDARD25 = os.path.join(HERE, 'standard25.env')
 
 
-def layer_rc(env_path=os.path.join(HERE, 'standard25.env')):
+def layer_rc(env_path=STANDARD25):
     """Each layer's resistance and capacitance, read from the settings file."""
     vals = {}
     for line in open(env_path):

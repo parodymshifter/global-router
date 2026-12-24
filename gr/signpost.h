@@ -65,8 +65,8 @@ inline void event(const char *what, long long n) {
 }
 #else
 inline void stageBegin() {}
-inline void stageEnd(const char *) {}
-inline void event(const char *, long long) {}
+inline void stageEnd(const char * /*name*/) {}
+inline void event(const char * /*what*/, long long /*n*/) {}
 #endif
 
 } // namespace grprof

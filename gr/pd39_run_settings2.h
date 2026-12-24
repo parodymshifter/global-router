@@ -7,22 +7,7 @@
 inline void RouterRun::readSettingsGroup4a() {
   step([&] {
     if (g24Mode) {
-      if (const char *v = settings::get("PD39ROUTE_TIMING_LAYERS"); v) {
-        if (!parseDoubleList(v, timingK) || timingK.size() != 3) {
-          fail(std::string("PD39ROUTE_TIMING_LAYERS must be three numbers k1,k2,k3 (got '") + v + "')");
-        }
-        const char *r = settings::get("PD39ROUTE_LAYER_R");
-        if (!r || !parseDoubleList(r, layerR) || layerR.empty()) {
-          fail("PD39ROUTE_TIMING_LAYERS needs PD39ROUTE_LAYER_R=r1,...,rL (one resistance per layer)");
-        }
-        gTiming.on = true;
-        if (const char *gv = settings::get("PD39ROUTE_TIMING_GATE"); gv) {
-          if (std::strcmp(gv, "0") && std::strcmp(gv, "1")) {
-            fail(std::string("PD39ROUTE_TIMING_GATE must be 0 or 1 (got '") + gv + "')");
-          }
-          gTiming.gate = gv[0] == '1';
-        }
-      }
+      readTimingLayers(timingK, layerR);
     }
   });
   step([&] {
@@ -34,13 +19,7 @@ inline void RouterRun::readSettingsGroup4a() {
     }
   });
   step([&] {
-      if (const char *km = settings::get("PD39ROUTE_TIMING_KMIN"); km) { // Part 133 calibration
-        std::vector<double> v;
-        if (!parseDoubleList(km, v) || v.size() != 1 || v[0] < 0) {
-          fail(std::string("PD39ROUTE_TIMING_KMIN must be one number >= 0 (got '") + km + "')");
-        }
-        gTiming.kMin = v[0];
-      }
+      readTimingKmin();
   });
 }
 
@@ -57,13 +36,7 @@ inline void RouterRun::readSettingsGroup4b() {
   });
   step([&] {
     if (const char *bv = settings::get("PD39ROUTE_TIMING_BENEFIT"); bv && *bv) { // checked here; applied with the timing set-up
-        std::vector<double> v;
-        if (!parseDoubleList(bv, v) || v.empty() || v.size() > 4 || v[0] < 0 || v[0] > 4 ||
-            (v.size() > 1 && !(v[1] >= 1 && v[1] <= 1e6)) || (v.size() > 2 && !(v[2] >= 0 && v[2] <= 1e6)) ||
-            (v.size() > 3 && !(v[3] == -1 || (v[3] >= 0 && v[3] <= 1)))) {
-          fail(std::string("PD39ROUTE_TIMING_BENEFIT must be g[,M[,P[,q]]] with g 0-4, M >= 1, P >= 0, q -1 or 0-1 "
-                           "(got '") + bv + "')");
-        }
+      timingBenefit(bv);
     }
   });
   step([&] {
@@ -79,16 +52,7 @@ inline void RouterRun::readSettingsGroup4b() {
   });
   step([&] {
     if (g24Mode) {
-      if (const char *v = settings::get("PD33ROUTE_LA_COST"); v) {
-        std::string sv(v);
-        if (sv != "nthu" && sv != "score") {
-          fail("PD33ROUTE_LA_COST must be nthu or score (got '" + sv + "')");
-        }
-        if (sv == "score" && !gViaDemand.on) {
-          fail("PD33ROUTE_LA_COST=score needs PD33ROUTE_VIA_DEMAND=1 (the score counts via demand)");
-        }
-        gScore.on = sv == "score";
-      }
+      readLaCost();
     }
   });
 }
@@ -97,13 +61,7 @@ inline void RouterRun::readSettingsGroup4b() {
 inline void RouterRun::readSettingsGroup4c() {
   step([&] {
     if (g24Mode) {
-      if (const char *v = settings::get("PD34ROUTE_2D_COST"); v) {
-        std::string sv(v);
-        if (sv != "pd" && sv != "score") {
-          fail("PD34ROUTE_2D_COST must be pd or score (got '" + sv + "')");
-        }
-        gScore2D.on = sv == "score";
-      }
+      readScoreCost2D();
     }
   });
   step([&] {
@@ -120,15 +78,11 @@ inline void RouterRun::readSettingsGroup4c() {
   step([&] {
     if (g24Mode) {
       if (const char *v = settings::get("PD35ROUTE_PATTERN3D"); v) {
-        char *end = nullptr;
-        long k = std::strtol(v, &end, 10);
-        if (!*v || *end || k < 0 || k > 100) {
-          fail(std::string("PD35ROUTE_PATTERN3D must be a pass count 0..100 (got '") + v + "')");
-        }
+        const int k = pattern3DPasses(v);
         if (k > 0 && !gScore.on) {
           fail("PD35ROUTE_PATTERN3D needs PD33ROUTE_LA_COST=score (it prices with the score)");
         }
-        gPattern3D.passes = static_cast<int>(k);
+        gPattern3D.passes = k;
       }
     }
   });
@@ -167,12 +121,8 @@ inline void RouterRun::readSettingsGroup4d() {
   step([&] {
     if (!g24Mode) {
       if (const char *v = settings::get("PD35ROUTE_PATTERN3D"); v) {
-        char *end = nullptr;
-        long k = std::strtol(v, &end, 10);
-        if (!*v || *end || k < 0 || k > 100) {
-          fail(std::string("PD35ROUTE_PATTERN3D must be a pass count 0..100 (got '") + v + "')");
-        }
-        gPattern3D.passes = static_cast<int>(k);
+        const int k = pattern3DPasses(v);
+        gPattern3D.passes = k;
         gPattern3D.mode2008 = k > 0;
         if (k > 0) {
           std::cerr << "3D pattern reroute passes (ISPD 2008 cost): " << k << "\n";
@@ -308,38 +258,10 @@ inline void RouterRun::readSettingsGroup5d() {
 // Reads settings group 5e: 3 steps, from PD39ROUTE_SLOW_CUT to PD9ROUTE_STOP_AT.
 inline void RouterRun::readSettingsGroup5e() {
   step([&] {
-    if (const char *v = settings::get("PD39ROUTE_SLOW_CUT"); v) { // Part 173: tracks,radius,below,every,full
-      SlowCutSettings c;
-      int full = -1;
-      char tail = 0;
-      if (std::sscanf(v, "%d,%d,%lld,%d,%d%c", &c.tracks, &c.radius, &c.below, &c.every, &full, &tail) != 5 ||
-          c.tracks < 0 || c.tracks > 1000 || c.radius < 0 || c.radius > 1000 || c.below < 0 || c.every < 0 ||
-          (full != 0 && full != 1)) {
-        fail(std::string("PD39ROUTE_SLOW_CUT must be tracks,radius,below,every,full (tracks and radius 0-1000, below "
-                         "and every >= 0, full 0 or 1; got '") +
-             v + "')");
-      }
-      c.full = full == 1;
-      gSlowCut = c;
-    }
+    readSlowCut();
   });
   step([&] {
-    if (const char *v = settings::get("PD39ROUTE_SLOW_OVER"); v) { // Part 186: slack[,below]
-      SlowOverSettings o;
-      long long below = -1;
-      char tail = 0;
-      const int n = std::sscanf(v, "%lf,%lld%c", &o.slack, &below, &tail);
-      if (!((n == 1 && std::strchr(v, ',') == nullptr) || n == 2) || !(o.slack >= 0 && o.slack <= 1000) ||
-          (n == 2 && below < 0)) {
-        fail(std::string("PD39ROUTE_SLOW_OVER must be slack[,below] (slack 0-1000, below >= 0; got '") + v + "')");
-      }
-      if (n == 2) {
-        o.below = below;
-      }
-      gSlowOver = o;
-      std::cerr << "slow tier over-capacity cost set: slack " << o.slack << ", from the first slow round at or below "
-                << (n == 2 ? std::to_string(below) : std::string("any")) << " units of 2D overflow\n";
-    }
+    readSlowOver();
   });
   step([&] {
     if (const char *v = settings::get("PD9ROUTE_STOP_AT"); v) {
@@ -363,23 +285,7 @@ inline void RouterRun::readSettingsGroup6() {
 // Reads settings group 6a: 4 steps, from PD16ROUTE_RECLAIM_RATIO to PD39ROUTE_SKIP_GIANT.
 inline void RouterRun::readSettingsGroup6a() {
   // pd18route's own mechanism: the slow tier's reclaim settings.
-  step([&] {
-    {
-      std::string err;
-      ReclaimSettings rs;
-      if (!parseReclaimSettings({nullptr, settings::get("PD16ROUTE_RECLAIM_RATIO"),
-                                settings::get("PD16ROUTE_RECLAIM_MIN_EXCESS"), settings::get("PD16ROUTE_RECLAIM_MU"),
-                                settings::get("PD16ROUTE_RECLAIM_MARGIN"), settings::get("PD16ROUTE_RECLAIM_PASSES")},
-                                rs, err) ||
-          !parseReclaimAvoid(settings::get("PD17ROUTE_RECLAIM_AVOID"), rs, err) ||
-          !parseSlowReclaim(settings::get("PD18ROUTE_RECLAIM_AT_STOP"), settings::get("PD18ROUTE_RECLAIM_EVERY"),
-                            gSlowReclaim, err)) {
-        fail(err);
-      }
-      rs.enabled = true;
-      gSlowReclaim.settings = rs;
-    }
-  });
+  step([&] { readSlowReclaim(); });
   step([&] {
     {
       lowMem = settings::get("PD35ROUTE_LOWMEM") ? settings::get("PD35ROUTE_LOWMEM") : "auto";
@@ -410,71 +316,17 @@ inline void RouterRun::readSettingsGroup6a() {
 // Reads settings group 6b: 3 steps, from PD39ROUTE_PRICE_SEED to PD7ROUTE_LA_PINS.
 inline void RouterRun::readSettingsGroup6b() {
   step([&] {
-    if (const char *v = settings::get("PD39ROUTE_PRICE_SEED"); v && *v) { // Part 210: file[,scale]
-      std::string sv(v), path = sv;
-      const size_t comma = sv.rfind(',');
-      if (comma != std::string::npos) {
-        path = sv.substr(0, comma);
-        char *end = nullptr;
-        const std::string sc = sv.substr(comma + 1);
-        gSeedScale = std::strtod(sc.c_str(), &end);
-        if (sc.empty() || *end || !std::isfinite(gSeedScale) || gSeedScale < 0 || gSeedScale > 1e6) {
-          fail("PD39ROUTE_PRICE_SEED must be <file>[,scale] with scale in [0, 1e6] (got '" + sv + "')");
-        }
-      }
-      if (g24Mode) {
-        fail("PD39ROUTE_PRICE_SEED is for ISPD 2008 designs (the present-demand cost); not for the 2024 / 2025 flows");
-      }
-      priceSeedPath = path; // read with the design
-    }
+    readPriceSeed(g24Mode, priceSeedPath);
   });
   step([&] {
-    if (const char *v = settings::get("PD39ROUTE_PIN_RESERVE"); v && *v) { // Part 266: alpha[,p0]
-      const std::string sv(v);
-      const size_t comma = sv.find(',');
-      const std::string a = sv.substr(0, comma), b = comma == std::string::npos ? "0" : sv.substr(comma + 1);
-      char *e1 = nullptr, *e2 = nullptr;
-      const double alpha = std::strtod(a.c_str(), &e1), p0 = std::strtod(b.c_str(), &e2);
-      if (a.empty() || b.empty() || *e1 || *e2 || !std::isfinite(alpha) || !std::isfinite(p0) || alpha < 0 ||
-          alpha > 100 || p0 < 0 || p0 > 1e6) {
-        fail("PD39ROUTE_PIN_RESERVE must be <alpha>[,p0] with alpha (tracks per pin) in [0, 100] and p0 in [0, 1e6] "
-             "(got '" + sv + "')");
-      }
-      gPinResAlpha = alpha;
-      gPinResP0 = p0;
-    }
+    readPinReserve();
   });
   step([&] { readFlag("PD7ROUTE_LA_PINS", laPins); });
 }
 
 // Reads settings group 6c: 3 steps, from PD8ROUTE_REBUILD to PD6ROUTE_PIECES.
 inline void RouterRun::readSettingsGroup6c() {
-  step([&] {
-    {
-      auto flag = [&](const char *name, bool &dst) {
-        if (const char *v = settings::get(name); v) {
-          std::string sv(v);
-          if (sv != "0" && sv != "1") {
-            fail(std::string(name) + " must be 0 or 1 (got '" + sv + "')");
-          }
-          dst = sv == "1";
-        }
-      };
-      auto num = [&](const char *name, int lo, int &dst) {
-        if (const char *v = settings::get(name); v) {
-          char *end = nullptr;
-          long x = std::strtol(v, &end, 10);
-          if (end == v || *end != '\0' || x < lo || x > 1000000) {
-            fail(std::string(name) + " must be an integer >= " + std::to_string(lo) + " (got '" + v + "')");
-          }
-          dst = static_cast<int>(x);
-        }
-      };
-      flag("PD8ROUTE_REBUILD", rebuild.enabled);
-      num("PD8ROUTE_REBUILD_MARGIN", 0, rebuild.margin);
-      num("PD8ROUTE_REBUILD_MAX_PINS", 2, rebuild.maxPins);
-    }
-  });
+  step([&] { readRebuild(rebuild); });
   step([&] {
     {
       std::string err;
@@ -518,20 +370,7 @@ inline void RouterRun::readSettingsGroup7a() {
     }
   });
   step([&] {
-    if (const char *v = settings::get("PD39ROUTE_REGION_ABORT"); v) { // Part 146: above,rounds
-      long long above = -1;
-      int rounds = -1;
-      char tail = 0;
-      if (std::sscanf(v, "%lld,%d%c", &above, &rounds, &tail) != 2 || above < 0 || rounds < 1) {
-        fail(std::string("PD39ROUTE_REGION_ABORT must be above,rounds (above >= 0, rounds >= 1; got '") + v + "')");
-      }
-      region.abortAbove = above;
-      region.abortRounds = rounds;
-      if (above > 0) {
-        std::cerr << "region abort: above " << above << " units of entering overflow, no gain by round " << rounds
-                  << " -> stop\n";
-      }
-    }
+    readRegionAbort(region);
   });
   step([&] {
     if (const char *v = settings::get("PD39ROUTE_REGION_WALL_H"); v) { // Part 150: B[,from]

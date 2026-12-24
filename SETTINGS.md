@@ -486,15 +486,15 @@ Every setting below acts together with another one. Each entry says, in plain wo
 
 - **ISPD 2024 / 2025 designs only.** On an ISPD 2008 design it is ignored, and the log says so (`setting ignored:`) -- the power term's capacitances.
 - **Acts only when `PD39ROUTE_POWER_LAYERS` is set.** Without it, it is ignored, and the log says so (`setting ignored:`) -- the power term's capacitances.
-- **Refused combination** -- the run stops before any work with: "PD39ROUTE_TIMING_TREE needs PD39ROUTE_LAYER_R and PD39ROUTE_LAYER_C with one value per layer, and PD39ROUTE_TIMING_LAYERS and PD39ROUTE_POWER_LAYERS, which read them"
 - **Refused combination** -- the run stops before any work with: "PD39ROUTE_POWER_LAYERS needs PD39ROUTE_LAYER_C=c1,...,cL (one capacitance per layer)"
+- **Refused combination** -- the run stops before any work with: "PD39ROUTE_TIMING_TREE needs PD39ROUTE_LAYER_R and PD39ROUTE_LAYER_C with one value per layer, and PD39ROUTE_TIMING_LAYERS and PD39ROUTE_POWER_LAYERS, which read them"
 
 ### `PD39ROUTE_LAYER_R`
 
 - **ISPD 2024 / 2025 designs only.** On an ISPD 2008 design it is ignored, and the log says so (`setting ignored:`) -- the timing term's resistances.
 - **Acts only when `PD39ROUTE_TIMING_LAYERS` is set.** Without it, it is ignored, and the log says so (`setting ignored:`) -- the timing term's resistances.
-- **Refused combination** -- the run stops before any work with: "PD39ROUTE_TIMING_TREE needs PD39ROUTE_LAYER_R and PD39ROUTE_LAYER_C with one value per layer, and PD39ROUTE_TIMING_LAYERS and PD39ROUTE_POWER_LAYERS, which read them"
 - **Refused combination** -- the run stops before any work with: "PD39ROUTE_TIMING_LAYERS needs PD39ROUTE_LAYER_R=r1,...,rL (one resistance per layer)"
+- **Refused combination** -- the run stops before any work with: "PD39ROUTE_TIMING_TREE needs PD39ROUTE_LAYER_R and PD39ROUTE_LAYER_C with one value per layer, and PD39ROUTE_TIMING_LAYERS and PD39ROUTE_POWER_LAYERS, which read them"
 
 ### `PD39ROUTE_LA_FIRST`
 
@@ -520,9 +520,9 @@ Every setting below acts together with another one. Each entry says, in plain wo
 ### `PD39ROUTE_POWER_LAYERS`
 
 - **ISPD 2024 / 2025 designs only.** On an ISPD 2008 design it is ignored, and the log says so (`setting ignored:`) -- the ISPD 2025 power term.
+- **Refused combination** -- the run stops before any work with: "PD39ROUTE_POWER_LAYERS needs PD39ROUTE_LAYER_C=c1,...,cL (one capacitance per layer)"
 - **Refused combination** -- the run stops before any work with: "PD39ROUTE_TIMING_TREE needs PD39ROUTE_LAYER_R and PD39ROUTE_LAYER_C with one value per layer, and PD39ROUTE_TIMING_LAYERS and PD39ROUTE_POWER_LAYERS, which read them"
 - **Refused combination** -- the run stops before any work with: "PD39ROUTE_POWER_MULT needs a power term to scale: PD39ROUTE_POWER_LAYERS > 0 (or a PD39ROUTE_TIMING_TREE file whose kp is > 0)"
-- **Refused combination** -- the run stops before any work with: "PD39ROUTE_POWER_LAYERS needs PD39ROUTE_LAYER_C=c1,...,cL (one capacitance per layer)"
 - **Unlocks** `PD39ROUTE_LAYER_C` (the power term's capacitances): they act only when this setting is set, and are logged as ignored otherwise.
 - **Unlocks** `PD39ROUTE_LA_FIRST` (a setting of the timing flow): they act only when this setting is set, and are logged as ignored otherwise.
 - **Unlocks** `PD39ROUTE_POWER_MULT` (scales the power term): they act only when this setting is set, and are logged as ignored otherwise.
@@ -574,8 +574,8 @@ Every setting below acts together with another one. Each entry says, in plain wo
 
 ### `PD39ROUTE_REGION_BOX_EVIDENCE`
 
-- **Refused combination** -- the run stops before any work with: "PD39ROUTE_REGION_WALL_H cannot be combined with PD39ROUTE_REGION_BOX_EVIDENCE (the box-limit proof needs a bound that also holds outside the box)"
 - **Refused combination** -- the run stops before any work with: "PD39ROUTE_SEARCH_BIDIR cannot be combined with PD39ROUTE_REGION_WALL_H or PD39ROUTE_REGION_BOX_EVIDENCE (or the portfolio keys wall= / evidence=): both rest on the one-ended search's heuristic"
+- **Refused combination** -- the run stops before any work with: "PD39ROUTE_REGION_WALL_H cannot be combined with PD39ROUTE_REGION_BOX_EVIDENCE (the box-limit proof needs a bound that also holds outside the box)"
 - **Refused combination** -- the run stops before any work with: "PD39ROUTE_REGION_BATCH cannot be combined with PD39ROUTE_REGION_BOX_EVIDENCE, _COOLDOWN, _DAMP or _WALL_H (they keep per-net state the batched round does not carry)"
 
 ### `PD39ROUTE_REGION_COOLDOWN`
@@ -597,9 +597,9 @@ Every setting below acts together with another one. Each entry says, in plain wo
 
 ### `PD39ROUTE_REGION_WALL_H`
 
+- **Refused combination** -- the run stops before any work with: "PD39ROUTE_SEARCH_BIDIR cannot be combined with PD39ROUTE_REGION_WALL_H or PD39ROUTE_REGION_BOX_EVIDENCE (or the portfolio keys wall= / evidence=): both rest on the one-ended search's heuristic"
 - **Refused combination** -- the run stops before any work with: "PD39ROUTE_REGION_WALL_H cannot be combined with PD39ROUTE_REGION_DAMP (the bound would not hold)"
 - **Refused combination** -- the run stops before any work with: "PD39ROUTE_REGION_WALL_H cannot be combined with PD39ROUTE_REGION_BOX_EVIDENCE (the box-limit proof needs a bound that also holds outside the box)"
-- **Refused combination** -- the run stops before any work with: "PD39ROUTE_SEARCH_BIDIR cannot be combined with PD39ROUTE_REGION_WALL_H or PD39ROUTE_REGION_BOX_EVIDENCE (or the portfolio keys wall= / evidence=): both rest on the one-ended search's heuristic"
 - **Refused combination** -- the run stops before any work with: "PD39ROUTE_REGION_BATCH cannot be combined with PD39ROUTE_REGION_BOX_EVIDENCE, _COOLDOWN, _DAMP or _WALL_H (they keep per-net state the batched round does not carry)"
 
 ### `PD39ROUTE_SEARCH_BIDIR`
@@ -637,8 +637,8 @@ Every setting below acts together with another one. Each entry says, in plain wo
 ### `PD39ROUTE_TIMING_LAYERS`
 
 - **ISPD 2024 / 2025 designs only.** On an ISPD 2008 design it is ignored, and the log says so (`setting ignored:`) -- the ISPD 2025 timing term.
-- **Refused combination** -- the run stops before any work with: "PD39ROUTE_TIMING_TREE needs PD39ROUTE_LAYER_R and PD39ROUTE_LAYER_C with one value per layer, and PD39ROUTE_TIMING_LAYERS and PD39ROUTE_POWER_LAYERS, which read them"
 - **Refused combination** -- the run stops before any work with: "PD39ROUTE_TIMING_LAYERS needs PD39ROUTE_LAYER_R=r1,...,rL (one resistance per layer)"
+- **Refused combination** -- the run stops before any work with: "PD39ROUTE_TIMING_TREE needs PD39ROUTE_LAYER_R and PD39ROUTE_LAYER_C with one value per layer, and PD39ROUTE_TIMING_LAYERS and PD39ROUTE_POWER_LAYERS, which read them"
 - **Unlocks** `PD39ROUTE_LAYER_R` (the timing term's resistances): they act only when this setting is set, and are logged as ignored otherwise.
 - **Unlocks** `PD39ROUTE_LA_FIRST` (a setting of the timing flow): they act only when this setting is set, and are logged as ignored otherwise.
 - **Unlocks** `PD39ROUTE_POWER_MULT` (scales the power term): they act only when this setting is set, and are logged as ignored otherwise.

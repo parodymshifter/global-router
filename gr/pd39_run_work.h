@@ -303,6 +303,30 @@ inline void RouterRun::reportTraces() {
   }
 }
 
+/// Reports the refinement and its evictions.
+inline void reportRefinement(const RefineReport &refRep) {
+  std::cerr << "refinement: 2D overflow " << refRep.before << " -> " << refRep.after << " ("
+            << refRep.itersRun << " iterations run" << (refRep.plateaued ? ", plateau stop" : "")
+            << (refRep.lowStopped ? ", PD39ROUTE_REFINE_STOP" : "") << ", last gain at iteration "
+            << refRep.lastGain << ", longest wait before a gain " << refRep.longestWait << ", " << refRep.seconds
+            << "s)\n";
+  if (refRep.evictBefore >= 0) { // Part 191
+    std::cerr << "refine evict: 2D overflow " << refRep.evictBefore << " -> " << refRep.evictAfter << " ("
+              << refRep.evictKept << " of " << refRep.evictTried << " chains kept, " << refRep.evictMoved
+              << " blockers moved, +" << refRep.evictWire << " wire)\n";
+  }
+}
+
+/// Reports the speculative region rounds' totals.
+inline void reportRegionSpec() {
+  for (const auto &kv : gRegionSpecTotal) { // Part 236
+    std::cerr << "region spec total: B " << kv.first << ": pops " << std::fixed << std::setprecision(0) << kv.second.first
+              << ", ceiling " << std::setprecision(2) << (kv.second.second > 0 ? kv.second.first / kv.second.second : 0.0)
+              << "x on " << gThreads << " threads (sequential region rounds, speculative-exact)\n"
+              << std::defaultfloat << std::setprecision(6);
+  }
+}
+
 // The routing rounds, refinement, piece reroutes and region-spec totals.
 inline void RouterRun::reportRounds(const RefineReport &refRep) {
   std::cerr << "routed " << rep.nets.size() << " nets, " << rep.escalatedCount
@@ -328,16 +352,7 @@ inline void RouterRun::reportRounds(const RefineReport &refRep) {
                                                      : "hit the round cap\n");
   }
   if (refine.enabled) {
-    std::cerr << "refinement: 2D overflow " << refRep.before << " -> " << refRep.after << " ("
-              << refRep.itersRun << " iterations run" << (refRep.plateaued ? ", plateau stop" : "")
-              << (refRep.lowStopped ? ", PD39ROUTE_REFINE_STOP" : "") << ", last gain at iteration "
-              << refRep.lastGain << ", longest wait before a gain " << refRep.longestWait << ", " << refRep.seconds
-              << "s)\n";
-  }
-  if (refine.enabled && refRep.evictBefore >= 0) { // Part 191
-    std::cerr << "refine evict: 2D overflow " << refRep.evictBefore << " -> " << refRep.evictAfter << " ("
-              << refRep.evictKept << " of " << refRep.evictTried << " chains kept, " << refRep.evictMoved
-              << " blockers moved, +" << refRep.evictWire << " wire)\n";
+    reportRefinement(refRep);
   }
   if (piecesTotal > 0) {
     std::cerr << "piece reroutes: " << piecesTotal << ", by L/Z pattern (no maze): " << patternedTotal << "\n";
@@ -345,12 +360,7 @@ inline void RouterRun::reportRounds(const RefineReport &refRep) {
   if (gDetourProbe > 0) { // Part 235
     reportDetourProbe(std::cerr);
   }
-  for (const auto &kv : gRegionSpecTotal) { // Part 236
-    std::cerr << "region spec total: B " << kv.first << ": pops " << std::fixed << std::setprecision(0) << kv.second.first
-              << ", ceiling " << std::setprecision(2) << (kv.second.second > 0 ? kv.second.first / kv.second.second : 0.0)
-              << "x on " << gThreads << " threads (sequential region rounds, speculative-exact)\n"
-              << std::defaultfloat << std::setprecision(6);
-  }
+  reportRegionSpec();
 }
 
 // The real (wire + via) overflow the via negotiation reached.

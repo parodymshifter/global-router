@@ -15,7 +15,7 @@ Part 258 (the user, 2026-12-13: "for each setting that has a direct interaction 
 reading it will be able to grasp how combining settings will behave"): a section "How settings combine", one entry per
 setting, generated from what the router enforces, never written by hand:
   - kNeeds (gr/pd39_settings.h): when a set setting is ignored (its parent unset, its stage off, the wrong contest);
-  - every refusal in the router's source (`fail("...")` in gr/pd39_run*.h, gr/pd39_core*.h, gr/pd39route.cpp) that names two settings,
+  - every refusal in the router's source (`fail("...")` in gr/pd39_*.h but the self-tests and the settings table, gr/pd39route.cpp) that names two settings,
     or names one and a contest format -- the run stops with that message;
   - every `override` line in the standard settings files: which file replaces which value.
 """
@@ -108,7 +108,8 @@ def call_end(src, j):
 def fail_messages():
     """The text of every fail(...) call in the router's source: its string literals joined (variables dropped)."""
     # Part 286: the run's parts and the routing's parts (pd39_core01.h ...) are several files; the self-test's are left out (it feeds made-up names)
-    run_parts = sorted(f for f in os.listdir(HERE) if f.startswith(('pd39_run', 'pd39_core')) and f.endswith('.h'))
+    run_parts = sorted(f for f in os.listdir(HERE) if f.startswith('pd39_') and f.endswith('.h')
+                       and not f.startswith(('pd39_selftest', 'pd39_settings')))
     src = ''.join(open(os.path.join(HERE, f)).read() for f in run_parts + ['pd39route.cpp'])
     out = []
     for m in re.finditer(r'\bfail\(', src):

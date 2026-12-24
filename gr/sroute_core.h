@@ -86,26 +86,7 @@ inline double edgeCost(double lambda, double mu, bool longRange, int amount, dou
 struct LayerPlan {
   std::vector<int> hLayers, vLayers; ///< the horizontal (h) and vertical (v) layers
   /// The layer plan of g: by which direction has capacity.
-  explicit LayerPlan(const RoutingGrid &g) {
-    for (int l = 0; l < g.nLayers; ++l) {
-      if (g.hCapLayer[l] > 0) {
-        hLayers.push_back(l);
-      }
-      if (g.vCapLayer[l] > 0) {
-        vLayers.push_back(l);
-      }
-    }
-    if (hLayers.empty()) {
-      for (int l = 0; l < g.nLayers; ++l) {
-        hLayers.push_back(l);
-      }
-    }
-    if (vLayers.empty()) {
-      for (int l = 0; l < g.nLayers; ++l) {
-        vLayers.push_back(l);
-      }
-    }
-  }
+  explicit LayerPlan(const RoutingGrid &g) { listLayers(g, hLayers, vLayers); }
   /// Whether layer l is horizontal (is H).
   bool isH(int l) const { return std::find(hLayers.begin(), hLayers.end(), l) != hLayers.end(); }
   /// Whether layer l is vertical (is V).

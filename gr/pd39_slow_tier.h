@@ -170,10 +170,7 @@ struct SlowRound {
   void runGraph() {
     listCandidates();
     outs.resize(cand.size());
-    static const int envMaxMargin = [] {
-      const char *m = settings::get("VROUTE_MAX_MARGIN");
-      return m ? settings::intValue("VROUTE_MAX_MARGIN", m) : 6;
-    }();
+    static const int envMaxMargin = settings::intOr("VROUTE_MAX_MARGIN", 6);
     std::vector<NetBox> regionOf;
     for (size_t i : cand) {
       const int m = marginOf(s.nets[i], -1), me = m >= 1 ? m : std::max(6, envMaxMargin);
