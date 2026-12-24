@@ -249,6 +249,56 @@ Settings randomCaseSettings() {
   return st;
 }
 
+/// Random edge lengths for graph G, about a third of them zero, each raised by kEps as in pricing.
+std::vector<double> randomLengths(const Graph &G, SmallRandom &rnd) {
+  std::vector<double> len;
+  for (size_t e = 0; e < G.edges.size(); ++e) {
+    len.push_back((rnd(3) == 0 ? 0.0 : rnd(100) / 100.0) + kEps);
+  }
+  return len;
+}
+
+/// True when the edges of `tree` join all of terms.
+bool joinsAll(const Graph &G, const std::vector<int> &tree, const std::vector<int> &terms) {
+  std::vector<double> len(G.edges.size(), 1.0);
+  for (int e : tree) {
+    len[e] = 0.0;
+  }
+  return freeGroups(G, len, terms).size() == 1;
+}
+
+// Part 304: on random nets of 5 to 8 pins, the large-net bound is never above the exact tree, its tree joins every pin
+// and is never below it, and one pin per free group (exact 8) gives the exact cost.
+void testLargeNetBound() {
+  SmallRandom rnd{29};
+  bool below = true, joined = true, tight = true;
+  double sumBound = 0, sumExact = 0;
+  Scratch s;
+  for (int trial = 0; trial < 300; ++trial) {
+    const Graph G = randomCase("cgbound_selftest_large.gr", 1, rnd).G;
+    const std::vector<double> len = randomLengths(G, rnd);
+    std::vector<int> terms;
+    for (int want = 5 + rnd(4); static_cast<int>(terms.size()) < want;) {
+      const int t = rnd(G.nNodes - 1); // not O: the window is the whole chip, so O has no edges
+      if (std::find(terms.begin(), terms.end(), t) == terms.end()) {
+        terms.push_back(t);
+      }
+    }
+    std::vector<int> tree;
+    const double exact = dreyfusWagner(G, len, terms, s, nullptr);
+    const double bound = boundLargeNet(G, len, terms, 2, s, tree);
+    below = below && bound <= exact + 1e-9;
+    joined = joined && joinsAll(G, tree, terms) && treeCost(tree, len) >= exact - 1e-9;
+    tight = tight && std::fabs(boundLargeNet(G, len, terms, 8, s, tree) - exact) < 1e-8;
+    sumBound += bound;
+    sumExact += exact;
+  }
+  check(below, "the large-net bound is never above the exact tree (300 random nets; in sum " +
+                   std::to_string(sumBound / sumExact) + " of it)");
+  check(joined, "its tree joins every pin and costs no less than the exact tree");
+  check(tight, "with one pin per free group it equals the exact tree");
+}
+
 // Random small instances: the certified bound never exceeds the fractional routing's overflow (weak duality), and
 // with every net exact it reaches it at convergence.
 void testRandomTight() {

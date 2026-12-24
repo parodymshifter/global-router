@@ -22442,3 +22442,34 @@ overflow after layer assignment in brackets:
 `record:` lines (router pd39route_p303, sha256 5af87ac8a6aa628a, built 2026-12-24 11:44:19; source sha256 28413fb3e09c27e0, at 2000cf19a717, or at 879587fd350f for runs begun after that commit, which left the source unchanged), config
 `@standard.env @GlobalRouterRuns/p303_claimA/claimA.env` plus: `PD1ROUTE_COST=pd PD2ROUTE_ACCEPT=keep` (35 settings, sha256 b1b5a2e69c43106d); `pd revert` (f8b300a81c6934d0); `lambda keep` (ca06251b17e060d3); `lambda revert`
 (c79745b576de43fe). Logs: `GlobalRouterRuns/p303_claimA/logs/`.
+
+## Part 304: a lower limit for bigblue4 that means something -- bounds for large nets by dual ascent (2026-12-24)
+
+The user, 2026-12-24, after a search of recent mathematics and computer science papers: run "the bigblue4 bound test". Part 275 could not say whether bigblue4's record of 88 can be beaten: for nets with more than 7 pin nodes
+`cgbound` priced only a subset of the pins, the looseness (about 2000 units) dwarfed the total (about 135), and the certified bound was 0. The idea came from arXiv 2602.19879 (February 2026, abstract only read), which proves the
+bidirected cut relaxation of the Steiner tree problem is tighter than was known; the method used for it here is older (Wong's dual ascent, 1984).
+
+**`cgbound --big dual`** (new, `gr/cgbound_dual.h`; off by default). For a net above `--exact`: (1) pin nodes already joined by zero-length edges count as one; if at most `--exact` groups are left, the exact tree is found; (2) otherwise
+dual ascent gives a valid lower bound, and the edges it used up guide a second, cheaper tree. Self-test (300 random nets of 5-8 pins): the bound is never above the exact tree and averages 99.995% of it; the tree joins every pin; with one
+pin per group the cost is exact. Without the option, output and trace are identical to the committed build (17 x 19 window, 12 rounds). Clean with clang and g++-16 (compiled only), apart from a note in HiGHS's own header.
+
+**Results**, window x 187-226, y 120-159 (Part 275's w40: 1601 nodes, 17555 nets), outside free, so the bound holds for the whole chip:
+
+| Run | Certified lower bound | Best fractional routing | Time |
+|---|---:|---:|---:|
+| Part 275 | 0 | 131.9 | 457 s |
+| `--big dual`, seeded from the 88 record, `--exact 9` (first version of the second tree) | **60.2** | 76.1 | 163 s |
+| the same, `--exact 7`, final version | 53.8 | **74.6** | 109 s |
+
+Peak memory footprint 2.9-3.0 GB in each new run.
+
+- **No routing of bigblue4 can have less than 60.2 units of 2D overflow** (under the contest's rules, nets above 1000 pins left out); demand is 2 per net and edge, so with even capacities that means 62 -- the evenness is **unverified**.
+- The true optimum of this relaxation lies between 60.2 and 74.6. So 88 is not shown to be optimal: up to 32% is not ruled out. That is not evidence that a better chip routing exists, since outside the window nets run free.
+- An unseeded run converged worse (39.4 against 115.0, 23 rounds, 537 s): the seed matters because large nets' trees are still heuristic. The remaining gap comes mostly from those trees and from the bound's own looseness on nets above `--exact`.
+
+**A trap found on the way:** the December 15 binary `cgbound270` now stops with "master LP not solved (status 0)". It links Homebrew's HiGHS dynamically, and that moved from 1.16.0 to 1.16.1 on December 17; the committed source rebuilt
+today works. That the update is the cause is inferred, not proven. Rebuild `cgbound` before using it.
+
+Next: the larger window (x 177-236, y 110-169) is running; a rerun of Part 234's rounding with the better trees is proposed, not started.
+
+Evidence: `GlobalRouterRuns/p304/` (`w40seed`, `w40c`, `w40`). Binaries by SHA-256: `cgbound304` b331121b35a14a4b (w40, w40seed), `cgbound304c` 5fece28836fe4ffb (w40c, w60c; the committed source).

@@ -12,6 +12,7 @@ struct Settings {
   double timeLimit = 36000; ///< time limit, seconds
   int exact = 7; ///< exact: the most terminals for which a tree is found exactly
   int threads = 8; ///< worker threads
+  bool bigDual = false; ///< Part 304, --big dual: nets above exact by free groups and dual ascent, not a subset of their pins
   bool trace = true; ///< whether to write a trace line per round
   double gapTol = 0.5; ///< stop once the certificate is this close to the fractional routing
   bool ipm = true; ///< ipm: interior point without crossover: central duals, which stabilize column generation
@@ -296,6 +297,10 @@ void ColumnGen::priceNet(size_t k, const std::vector<double> &L, Scratch &s, Gra
     double v = dreyfusWagner(V, lenEps, T, s, &tree);
     lb[k] = std::max(0.0, v - kEps * V.nNodes);
     cost = treeCost(tree, L);
+  } else if (st.bigDual) {
+    lb[k] = boundLargeNet(V, lenEps, T, st.exact, s, tree);
+    cost = treeCost(tree, L);
+    slack[k] = std::max(0.0, cost - lb[k]);
   } else {
     std::vector<int> sub = spreadSubset(V, T, st.exact);
     double v = dreyfusWagner(V, lenEps, sub, s, nullptr);

@@ -34,7 +34,7 @@
 //       -L/opt/homebrew/lib -lhighs -Wl,-rpath,/opt/homebrew/lib
 //
 // Usage: cgbound <benchmark.gr> <x0> <y0> <x1> <y1> [--rounds N] [--time S] [--exact K] [--threads T]
-//                [--solver ipm|simplex] [--seed ROUTE] [--export FILE] [--smooth A] [--age N]
+//                [--big subset|dual] [--solver ipm|simplex] [--seed ROUTE] [--export FILE] [--smooth A] [--age N]
 //                [--sample N --sample-out PREFIX] [--repair-passes P] [--fix-outside 0|1]
 //                [--mip SECONDS [--mip-pool mix|all]] [--lns SECONDS [--lns-nets N] [--lns-piece-time S]]
 //                (Part 233, the piecewise exact choice: --lns frees N nets at a time around an over-capacity edge and
@@ -89,6 +89,7 @@ using gr_io::RoutingGrid;
 using gr_io::readGr;
 
 #include "cgbound_graph.h"
+#include "cgbound_dual.h"
 #include "cgbound_master.h"
 #include "cgbound_choose.h"
 #include "cgbound_selftest.h"
@@ -174,6 +175,8 @@ int applyOption(const std::string &a, const char *v, Options &o) {
     o.mipAll = sv == "all";
   } else if (a == "--fix-outside" && (sv == "0" || sv == "1")) {
     o.fixOutside = sv == "1";
+  } else if (a == "--big" && (sv == "subset" || sv == "dual")) {
+    o.st.bigDual = sv == "dual";
   } else if (a == "--solver" && (sv == "ipm" || sv == "simplex")) {
     o.st.ipm = sv == "ipm";
   } else {
@@ -259,7 +262,7 @@ int loadWindow(char **argv, const Options &o, Window &w) {
   std::cerr << "region x " << r.x0 << "-" << r.x1 << " y " << r.y0 << "-" << r.y1 << ": " << w.G.nNodes << " nodes, "
             << w.G.edges.size() << " edges, " << w.nets.size() << " nets with two or more nodes ("
             << bigNets(w.nets, o.st.exact) << " above --exact " << o.st.exact
-            << ": subset bound, heuristic trees)\n";
+            << (o.st.bigDual ? ": dual ascent bound, heuristic trees)\n" : ": subset bound, heuristic trees)\n");
   return 0;
 }
 
@@ -468,6 +471,7 @@ int runSelfTest() {
   testDetourZero();
   testOutsideMergeOnlyLowers();
   testSeed();
+  testLargeNetBound();
   testRandomTight();
   testStabilized();
   testRounding();
@@ -495,7 +499,7 @@ int main(int argc, char **argv) {
     return runSelfTest();
   }
   if (argc < 6) {
-    std::cerr << "usage: " << argv[0] << " <benchmark.gr> <x0> <y0> <x1> <y1> [--rounds N] [--time S] [--exact K] [--threads T] [--solver ipm|simplex] [--seed ROUTE] [--export FILE] [--smooth A] [--age N] [--sample N --sample-out PREFIX] [--repair-passes P] [--fix-outside 0|1] [--mip S [--mip-pool mix|all]] [--lns S [--lns-nets N] [--lns-piece-time S]]\n"
+    std::cerr << "usage: " << argv[0] << " <benchmark.gr> <x0> <y0> <x1> <y1> [--rounds N] [--time S] [--exact K] [--threads T] [--big subset|dual] [--solver ipm|simplex] [--seed ROUTE] [--export FILE] [--smooth A] [--age N] [--sample N --sample-out PREFIX] [--repair-passes P] [--fix-outside 0|1] [--mip S [--mip-pool mix|all]] [--lns S [--lns-nets N] [--lns-piece-time S]]\n"
               << "       " << argv[0] << " --selftest\n";
     return 2;
   }
