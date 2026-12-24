@@ -63,7 +63,7 @@ struct RelaxRun {
   const int T, W, H;                        ///< the threads (T) and the grid's size, W by H
   const long F;                             ///< edges per phase (F)
   const int phases;                         ///< phases to run
-  std::vector<std::atomic<uint64_t>> dist;  ///< each node's distance, as bits
+  std::vector<std::atomic<uint64_t>> dist;  ///< the distance (dist) of each node, as bits
   Barrier bar;                              ///< the barrier (bar) between phases
   std::atomic<bool> go{false};              ///< set when every thread is there (go)
   std::vector<std::vector<int>> bucket;     ///< each thread's bucket of nodes it improved
@@ -98,7 +98,7 @@ struct RelaxRun {
       }
     }
   }
-  /// Thread t's part of every phase; returns seconds per phase.
+  /// The work of thread t in every phase; returns seconds per phase.
   double work(int t) {
     uint64_t seed = 0x1234 + 977 * t;
     int local = 0;

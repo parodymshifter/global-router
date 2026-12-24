@@ -244,6 +244,15 @@ struct MipLoads {
   size_t freeNets = 0; ///< nets with a choice (free nets)
 };
 
+/// Marks every edge of a net's candidate trees as touched.
+void markTouched(const std::vector<std::vector<int>> &trees, std::vector<char> &touched) {
+  for (const auto &t : trees) {
+    for (int e : t) {
+      touched[e] = 1;
+    }
+  }
+}
+
 MipLoads mipLoads(const Graph &G, const std::vector<NetTerms> &nets, const TreeSets &c) {
   const size_t E = G.edges.size();
   MipLoads ld;
@@ -259,11 +268,7 @@ MipLoads mipLoads(const Graph &G, const std::vector<NetTerms> &nets, const TreeS
       addTreeLoad(c[k][0], nets[k].demand, ld.fixedLoad);
     } else {
       ++ld.freeNets;
-      for (const auto &t : c[k]) {
-        for (int e : t) {
-          ld.touched[e] = 1;
-        }
-      }
+      markTouched(c[k], ld.touched);
     }
   }
   return ld;
@@ -481,6 +486,7 @@ class Lns {
   void reload();
   std::vector<int> overCapacityEdges() const;
   std::vector<int> gatherPiece(int seedEdge) const;
+  void queueFullEdges(int k, std::vector<char> &seenE, std::vector<int> &queue) const; ///< adds a net's full edges to the queue
   TreeSets pieceCandidates(const std::vector<int> &piece, size_t &trees);
   bool runPiece(int seedEdge);
 
@@ -535,6 +541,16 @@ std::vector<std::vector<int>> netsByEdge(const Pick &p, size_t nEdges) {
   return onEdge;
 }
 
+/// The full or over-capacity edges of net k's tree that were not seen before, added to the queue.
+void Lns::queueFullEdges(int k, std::vector<char> &seenE, std::vector<int> &queue) const {
+  for (int e : p.tree[k]) {
+    if (!seenE[e] && load[e] >= G.edges[e].cap - 1e-9) {
+      seenE[e] = 1;
+      queue.push_back(e);
+    }
+  }
+}
+
 // The nets of the piece around seedEdge, breadth first: the nets whose tree crosses the edge, then the full or
 // over-capacity edges those trees use, and so on, up to pieceNets nets.
 std::vector<int> Lns::gatherPiece(int seedEdge) const {
@@ -550,12 +566,7 @@ std::vector<int> Lns::gatherPiece(int seedEdge) const {
       }
       inPiece[k] = 1;
       piece.push_back(k);
-      for (int e2 : p.tree[k]) {
-        if (!seenE[e2] && load[e2] >= G.edges[e2].cap - 1e-9) {
-          seenE[e2] = 1;
-          queue.push_back(e2);
-        }
-      }
+      queueFullEdges(k, seenE, queue);
     }
   }
   return piece;

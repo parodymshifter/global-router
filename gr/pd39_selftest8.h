@@ -738,18 +738,23 @@ inline int wallInconsistencies(const RoutingGrid &g, const Prices &pr, const Wal
   return bad;
 }
 
+/// The prices of one wall case f: present demand at iteration 40, with a congested wall raised.
+template <class T0> void setWallCase(T0 &g, Usage &u, Prices &pr, int f) {
+  CostSettings cs;
+  cs.model = CostModel::kPresentDemand;
+  configureCostModel(pr, u, cs);
+  pr.pdIter = 40;
+  pr.pdFactor = pdFactorForIter(pr.pdIter);
+  raiseCongestedWall(g, u, pr, f);
+}
+
 // testWallAwareHeuristic, part 1: consistency over every edge, with the distances this search used
 template <class T0, class T1, class T2> void testWallAwareHeuristicPart1(T0 &g, T1 &lp, T2 &region, WallTally &tally) {
   auto &[same, cases, consistentBad, popsPlain, popsCoarse] = tally;
   for (int f = 0; f < 40; ++f) {
     Usage u = usageFromCharges(g, std::vector<RoutedNet>{});
     Prices pr(g);
-    CostSettings cs;
-    cs.model = CostModel::kPresentDemand;
-    configureCostModel(pr, u, cs);
-    pr.pdIter = 40;
-    pr.pdFactor = pdFactorForIter(pr.pdIter);
-    raiseCongestedWall(g, u, pr, f);
+    setWallCase(g, u, pr, f);
     std::vector<PathNode> src = {{3 + f % 5, 5 + (f * 3) % 30, 0}};
     std::vector<Point> snk = {{34 + f % 4, 4 + (f * 11) % 32}};
     WallBound wb;

@@ -3,9 +3,17 @@
 // not a standalone header: it uses the types the code before it declares.
 #pragma once
 
-/// Charges a net's straight wire on layer l, from tile a to tile b along row or column `cross`.
-inline void chargeStraight(const RoutingGrid &g, Usage &usage, RoutedNet &rn, bool horizontal, int cross, int a, int b,
-                           int l) {
+/// A straight wire on one layer, along a row or a column.
+struct StraightWire {
+  bool horizontal; ///< whether the wire is horizontal
+  int cross;       ///< the row (column) it crosses at
+  int a, b;        ///< its ends, a before b
+  int layer;       ///< its layer
+};
+
+/// Charges a net's straight wire to the usage.
+inline void chargeStraight(const RoutingGrid &g, Usage &usage, RoutedNet &rn, const StraightWire &wire) {
+  const auto [horizontal, cross, a, b, l] = wire;
   if (a == b) {
     return;
   }
@@ -28,7 +36,7 @@ inline void routeGiantNet(const RoutingGrid &g, Usage &usage, const LayerPlan &l
     int ya = std::min(p1.y, p2.y), yb = std::max(p1.y, p2.y);
     int layerAtP1 = hl, layerAtP2 = vl;
     if (xa != xb) {
-      chargeStraight(g, usage, rn, true, p1.y, xa, xb, hl);
+      chargeStraight(g, usage, rn, {true, p1.y, xa, xb, hl});
       rn.segs.push_back({xa, p1.y, hl, xb, p1.y, hl});
     } else {
       layerAtP1 = layerAtP2 = (ya != yb) ? vl : hl;
@@ -37,7 +45,7 @@ inline void routeGiantNet(const RoutingGrid &g, Usage &usage, const LayerPlan &l
       if (xa != xb) {
         rn.segs.push_back({p2.x, p1.y, hl, p2.x, p1.y, vl});
       }
-      chargeStraight(g, usage, rn, false, p2.x, ya, yb, vl);
+      chargeStraight(g, usage, rn, {false, p2.x, ya, yb, vl});
       rn.segs.push_back({p2.x, ya, vl, p2.x, yb, vl});
     }
     reconcile(nodeLayer, e.first, layerAtP1, p1, rn.segs);

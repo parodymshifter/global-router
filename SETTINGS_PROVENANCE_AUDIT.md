@@ -226,9 +226,9 @@ It was built by `~/Code/GlobalRouterRuns/audit/step4.py` from `inventory.tsv`, `
 files; `report.tsv` there adds each record's step-1 checks.
 
 **Summary: 43 records.**
-- 41 replay exactly: 28 routes byte-identical (18 ISPD 2008, 10 ISPD 2025), plus 13 ISPD 2024 runs whose whole trace
+- 42 replay exactly (visible mempool_cluster since 2026-12-24, Part 301): 29 routes byte-identical (18 ISPD 2008, 11 ISPD 2025), plus 13 ISPD 2024 runs whose whole trace
   is identical (no route was kept for them).
-- 2 are not replayed: visible mempool_cluster (pending) and blind mempool_cluster (**unverified**).
+- 1 is not replayed: blind mempool_cluster (**unverified**).
 - No check flagged any record. No record differs, so no Part needs a correction.
 
 What each of Part 257's four failure modes comes to:
@@ -302,7 +302,7 @@ Still open:
 | 2025 visible NV_NVDLA_partition_c -6.4585 | 254 | F5 | final candidate, from its saved inputs | `pd39route.p248` | route byte-identical | none | none: the clean replay matches |
 | 2025 visible mempool_tile_wrap -2.5743 | 254 | F5 | final candidate, from its saved inputs | `pd39route.p248` | route byte-identical | none | none: the clean replay matches |
 | 2025 visible mempool_group -15.9740 | 247 | F5 | final candidate, from its saved inputs | `pd39route.p248` | route byte-identical | none | none: the clean replay matches |
-| 2025 visible mempool_cluster -0.8166 | 243 | F5 | - | - | pending: inputs on the stopped cloud instance (after 2026-12-24, on the user's yes) | none | none seen in the logs; not replayed |
+| 2025 visible mempool_cluster -0.8166 | 243 | F5 | - | - | exact, on the recorded build and on 7014df0 (Part 301, 2026-12-24) | none | none seen in the logs |
 | 2025 blind ariane -0.3011 | 254 | F5 | final candidate, from its saved inputs | `pd39route.p248` | route byte-identical | none | none: the clean replay matches |
 | 2025 blind bsg_chip -0.2359 | 247/253 | F5 | final candidate, from its saved inputs | `pd39route.p248` | route byte-identical | none | none: the clean replay matches |
 | 2025 blind NV_NVDLA_partition_c -1.4454 | 254 | F5 | final candidate, from its saved inputs | `pd39route.p248` | route byte-identical | none | none: the clean replay matches |
@@ -343,7 +343,7 @@ byte-identical (`GlobalRouterTemp/audit/sol_nvdla/`).
 The two restarts first failed at start-up: their unzipped merged routes had been deleted after step 3. They ran once
 the routes were unzipped again, and the unzipped copies were removed afterwards.
 
-**So: the current build reproduces all 41 replayable records under their documented settings.** The two
-mempool_cluster records stand as in step 4: visible pending, blind **unverified**. The residues' wall times
+**So: the current build reproduces all 41 replayable records under their documented settings**, and since 2026-12-24
+visible mempool_cluster too (Part 301); blind mempool_cluster stays **unverified**. The residues' wall times
 (1115-4377 s) are longer than step 2's because the four ran side by side.
 

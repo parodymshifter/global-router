@@ -22345,7 +22345,62 @@ files. Any earlier feature computed from a design that `input_check` accepts is 
 **Part 298's unverified cause, now shown:** the two-ended search's counts differ between runs because path B is stopped at a time that depends on the threads. On one case seven runs of the old build gave seven
 different counts; with `PD22ROUTE_FALLBACK_PARALLEL=0` three runs each of the old and the new build, and one on a single thread, all gave the same count. The routes were the same in all 22 runs.
 
-**Teamscale:** 810 -> 766 after 370e6f0, none red: long methods 180 -> 153, deep nesting 90 -> 70, none of either left in these eight files. Left on purpose: the 13 lines the tree builder shares with
+**Teamscale:** 810 -> 766 after 370e6f0 and 760 after 7014df0, none red: long methods 180 -> 153, deep nesting 90 -> 70, none of either left in these eight files. Left on purpose: the 13 lines the tree builder shares with
 its reference copy, which exists to check it independently.
 
 Evidence: `GlobalRouterRuns/p300_checking_tools/`.
+
+## Part 301: the visible mempool_cluster record replayed; option C started (2026-12-24)
+
+The user, 2026-12-24: start the Oracle machine, resize it to 8 cores (OCPUs) and 256 GB, and do three runs up to $35: replay the visible mempool_cluster record, then option C on the visible and on the blind design.
+
+**Replay.** The record's candidate k20im15e50t (Part 243, scaled score -0.8166) was routed again twice on the Oracle machine from the loop's saved inputs: with the original router build (736 s) and with
+7014df0 (733 s), on its documented settings. Both routes are byte-identical to the record (SHA-256 701b6b07d4421a17), with the same stage lines. So 42 of the 43 audited records replay exactly; blind mempool_cluster stays
+**unverified**, because its log files were not kept.
+
+**Option C, visible design:** running since 2026-12-24 01:24 EST on 7014df0 (router SHA-256 296280903ea55fb5), `timing_loop.py --refine 16` on a copy of Part 243's folder. The first two candidates with the
+new power setting (scaled score, lower is better; computed with the loop's weights, which reproduce its printed rows; the record is -0.8166):
+
+| candidate | worst slack | total slack | power | overflow cost | scaled score |
+|---|---:|---:|---:|---:|---:|
+| k20ip1 | -0.2748 | -62013.9 | 21.084 | 278070521 | **-1.0765** |
+| k20ip4 | -0.2760 | -60772.6 | 20.748 | 379183108 | -0.6789 |
+
+With the old power setting the same two scored -0.6046 and +0.5816 (Part 243). Refinement and the later stages are still running; a record is claimed only when the loop's fresh re-score of the leaders is in.
+
+The contest calls its second design set "blind", but those designs were not held out from this work.
+
+Evidence: `GlobalRouterRuns/p301/`.
+
+## Part 302: the remaining long methods: the router's self-tests and the other tools (2026-12-24)
+
+The user, 2026-12-24: shorten the 153 methods over 30 lines that Part 300 left, with the nesting findings.
+
+**What changed**
+- Step 1 (8d25fa9): the router's 13 self-test files and their helpers. The self-test prints the same text (907 checks).
+- Step 2: dwalk, hotring, labound, dgr, g24_gap, steiner_min, cutdetour, escape_diag, grdiag, grmap, cutbound, lpbound, cgbound, sroute, the pattern kernel's files in `gr/gpu/`, `perf/relax_microbench.cpp`, and the
+  headers several of them share with the router (`gr_io.h`, `cut_bound.h`, `fast_tier_shared.h`, `giant_net_shared.h`, `point_tree_shared.h`).
+
+**Two old bugs found and fixed** (both also in 7014df0's source, shown by the address sanitizer or by the old build's own output)
+- `cutbound` accepted a region outside the grid and read past the capacity arrays: the old build printed different results on repeated runs. It now refuses such a region; a self-test covers it.
+- `cutdetour`, `escape_diag`, `grmap` and `grdiag` did not check that a route's points lie inside the grid, so a damaged route made them read and write outside their arrays. They now stop with the line. Results on routes
+  that `gr_verify` accepts are unaffected.
+
+**A slowdown caught before it was pushed:** the first version of the pattern kernel's processor (CPU) code was 60% slower (0.098 s against 0.061 s on a million pieces), because it kept the best cost in the result array rather
+than in a local variable. The version kept takes the same time as before.
+
+**Checks** against 7014df0's builds
+- The router: 123 small cases, the 85 end-to-end routes, and the recorded 2024, 2025, newblue1 and adaptec1 routes identical; `e2e_settings.py` 74 of 74; the self-test prints the same text.
+- Speed, two runs each, old against new: newblue1 109.0 s and 107.6 s, adaptec1 (no slow rounds) 136.4 s and 135.8 s, the 2024 test design 2.09 s and 2.07 s, the 2025 one 2.36 s and 2.34 s.
+- The tools: 2355 runs on random designs, damaged files and bad command lines give the same exit status, text and written files, but for the inputs the two fixes now refuse and one `cgbound` search with a 2-second time
+  limit (same result file when given 45 seconds).
+- No compiler warnings on the Mac or with g++-16 (`cgbound` with g++-16 is compiled only, not linked); no address-sanitizer report left on the self-tests or on about 700 runs over random and damaged files.
+- The thread sanitizer on `cgbound`, `labound` and `dgr`: one race, in the old build too, between `cgbound`'s threads writing progress lines; now under a lock.
+
+**Unexplained:** one address-sanitizer pass reported one use of freed memory, and only the message without its place was kept. It did not return in more than 1000 later runs, over 700 of them of the threaded tools. Which tool
+and whose code it was is **unverified** (`cgbound`'s solver library HiGHS runs threads of its own).
+
+**Teamscale:** 760 -> 670 after step 1 and 547 after step 2 (feb891f), none red: long methods 153 -> 1, deep nesting 70 -> 3. Step 3 splits those four and groups `chargeStraight`'s eight parameters; routes identical
+in the same checks (123 cases, 85 end-to-end routes, the 2024 and 2025 routes, also with g++-16), without a new speed run.
+
+Evidence: `GlobalRouterRuns/p302_long_methods/`.

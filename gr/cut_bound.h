@@ -130,18 +130,23 @@ inline void countCrossing(const NetInfo &ni, Rect &r) {
   }
 }
 
+/// Counts the nets of one tile that rectangle r has not counted yet; stamp marks those counted, with stampId.
+inline void countTileNets(const RegionNets &rn, const std::vector<int> &ids, std::vector<int> &stamp, int stampId,
+                          Rect &r) {
+  for (int id : ids) {
+    if (stamp[id] != stampId) {
+      stamp[id] = stampId;
+      countCrossing(rn.info[id], r);
+    }
+  }
+}
+
 // Measures rectangle r: fills its crossing-net count, demand, boundary capacity and bound. stamp / stampId mark nets already counted.
 inline void measureRect(const gr_io::RoutingGrid &g, const RegionNets &rn, int rx0, int ry0, std::vector<int> &stamp,
                         int stampId, Rect &r) {
   for (int y = r.y0; y <= r.y1; ++y) {
     for (int x = r.x0; x <= r.x1; ++x) {
-      for (int id : rn.tileNets[static_cast<size_t>(y - ry0) * rn.W + (x - rx0)]) {
-        if (stamp[id] == stampId) {
-          continue;
-        }
-        stamp[id] = stampId;
-        countCrossing(rn.info[id], r);
-      }
+      countTileNets(rn, rn.tileNets[static_cast<size_t>(y - ry0) * rn.W + (x - rx0)], stamp, stampId, r);
     }
   }
   forBoundary(g, r, [&](bool hz, int x, int y) { r.capacity += hz ? hCap2(g, x, y) : vCap2(g, x, y); });
