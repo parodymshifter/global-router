@@ -110,26 +110,30 @@ double DualAscent::run() {
   return bound;
 }
 
+// Marks in `seen` every node that edges of at most kZeroLen join to `start`.
+void markFreeGroup(const Graph &G, const std::vector<double> &len, int start, std::vector<char> &seen) {
+  std::vector<int> todo(1, start);
+  seen[start] = 1;
+  while (!todo.empty()) {
+    const int v = todo.back();
+    todo.pop_back();
+    for (auto [u, e] : G.adj[v]) {
+      if (len[e] <= kZeroLen && !seen[u]) {
+        seen[u] = 1;
+        todo.push_back(u);
+      }
+    }
+  }
+}
+
 // One of `terms` per group joined by edges of at most kZeroLen, the first of each group in the order given.
 std::vector<int> freeGroups(const Graph &G, const std::vector<double> &len, const std::vector<int> &terms) {
   std::vector<char> seen(static_cast<size_t>(G.nNodes), 0);
-  std::vector<int> pick, todo;
+  std::vector<int> pick;
   for (int t : terms) {
-    if (seen[t]) {
-      continue;
-    }
-    pick.push_back(t);
-    seen[t] = 1;
-    todo.assign(1, t);
-    while (!todo.empty()) {
-      const int v = todo.back();
-      todo.pop_back();
-      for (auto [u, e] : G.adj[v]) {
-        if (len[e] <= kZeroLen && !seen[u]) {
-          seen[u] = 1;
-          todo.push_back(u);
-        }
-      }
+    if (!seen[t]) {
+      pick.push_back(t);
+      markFreeGroup(G, len, t, seen);
     }
   }
   return pick;

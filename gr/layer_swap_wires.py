@@ -39,7 +39,8 @@ def net_runs(lines, g):
 
 def net_pins(pin_lines, runs, vias):
     """{GCell: the pin layers the route reaches there}: per pin line of the .net, its first access point (layer, x, y)
-    that a wire or via of the net touches."""
+    that a wire or via of the net touches; and the ends of via stacks that lead to neither a wire nor a pin (kept, so
+    that a rewritten net loses nothing)."""
     pins = {}
     for line in pin_lines:
         for m in ACCESS.finditer(line.split(',', 1)[1]):
@@ -47,6 +48,11 @@ def net_pins(pin_lines, runs, vias):
             if z in covered(runs, (x, y)) or z in vias.get((x, y), ()):
                 pins.setdefault((x, y), set()).add(z)
                 break
+    for point, layers in vias.items():
+        used = covered(runs, point) | pins.get(point, set())
+        ends = {z for z in (min(layers), max(layers)) if not used or not min(used) <= z <= max(used)}
+        if ends:
+            pins.setdefault(point, set()).update(ends)
     return pins
 
 
@@ -64,7 +70,7 @@ class Wires:
     def add(self, net, run):
         """Adds one run of a net."""
         z, v, c, lo, hi = run
-        self.runs[self.next] = (net, z, v, c, lo, hi)
+        self.runs[self.next] = net, z, v, c, lo, hi
         self.by_net[net].add(self.next)
         for s in range(lo, hi):
             self.at[v, c, s, z].add(self.next)

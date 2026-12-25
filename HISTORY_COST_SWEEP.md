@@ -22546,6 +22546,10 @@ Evidence: `GlobalRouterRuns/p305/` (`bb4.sh`, `bb4_big.sh`, `bb4_*.err`, `p305_*
 
 ## Part 306: swapping wires between layers after routing -- large 2025 gains on three designs (2026-12-25)
 
+**RETRACTED (2026-12-25, Part 308): the gains in this Part are not real.** The tool wrote a moved net's wire as one long
+segment; OpenROAD joins segments only at their ends, so it silently dropped the wire hanging from the middle of one (blind
+ariane's `rst_ni`: 6289 fF -> 0), and nets without wire look fast and frugal. The corrected scores are in Part 308.
+
 The user, 2026-12-25: "run the layer-swap count on the Mac" (card N5 of Part 285, from TILA, ICCAD 2015): on a finished ISPD 2025 route, let a wire that matters for timing or power take a better layer from a neighbour that matters less.
 
 **Tool** (new, the router is unchanged): `gr/layer_swap_count.py` with `layer_swap_wires.py` and `layer_swap_route.py`. A swap exchanges the layers of two wires that run side by side, so each layer's wire demand stays as it was. A wire's cost
@@ -22575,6 +22579,10 @@ Evidence: `GlobalRouterRuns/p306/` (counts, scores, swapped routes, scripts). Ne
 
 ## Part 307: layer swaps on the other three small blind designs, and the Mac's OpenROAD repaired (2026-12-25)
 
+**RETRACTED (2026-12-25, Part 308): the gains in this Part are not real.** The tool wrote a moved net's wire as one long
+segment; OpenROAD joins segments only at their ends, so it silently dropped the wire hanging from the middle of one (blind
+ariane's `rst_ni`: 6289 fF -> 0), and nets without wire look fast and frugal. The corrected scores are in Part 308.
+
 The user, 2026-12-25: "yes" to repairing the OpenROAD launcher on the Mac and running Part 306's swaps on blind ariane, bsg_chip and NV_NVDLA_partition_c. Start: each design's best route (Part 254's for ariane and NVDLA, Part 253's for
 bsg_chip); activity from Part 247's loops, gradients from Part 253. Measured by the contest's evaluator and OpenROAD; the old routes' saved numbers were reproduced.
 
@@ -22596,3 +22604,36 @@ bsg_chip); activity from Part 247's loops, gradients from Part 253. Measured by 
 start and report Tcl 8.6.18; the runs above used the first. The old launchers are kept as `openroad.pinned.before-2026-12-25`. The long-lived session build was only started, not run on a design.
 
 Evidence: `GlobalRouterRuns/p307/`. New routes' SHA-256: ariane 72d8d95ad6311156, NVDLA 7cb5605b94a5726a, bsg_chip 84713b565f08edca.
+
+## Part 308: the layer-swap gains of Parts 306-307 withdrawn; measured timing, a corrected writer, true scores (2026-12-25)
+
+The user, 2026-12-25: "yes, switch to measured timing and run the five blind designs".
+
+**The error.** Two different swapped routes of blind ariane gave the same power to nine digits and exactly zero timing violation. Comparing every net's capacitance in OpenROAD (`activity_dump.tcl`) on the old and new routes showed moved nets that had lost
+most or all of their wire. The router splits a wire wherever something joins it; `layer_swap_route.py` did not. The contest's evaluator (0 open nets) and our connectivity checker (`conn.py`) both accept such a segment, so neither noticed.
+Parts 306-307 lacked a control that rewrites the nets without moving anything. Routes written by pd39route itself are not affected: they already have the splits.
+
+**The fix.** Wires are written in pieces that end at every via and pin, and via stubs are kept. The control is now an option (`layer_swap --rewrite`: every net written afresh, no swap). It gives the original's power to 9 digits on ariane and NVDLA and to 6e-8 W on
+bsg_chip and 6e-7 W on mempool_tile_wrap; worst slack within 0.00012 ns; score within 0.0022. On ariane 33 of 120366 nets differ, by at most 0.7 fF; the one opened up had overlapping segments in the original, which are merged.
+
+**Measured timing.** `routed_grad.py` has OpenROAD report every pin's slack on the finished route (`pin_slack.tcl`) and builds the same gradient from those. Pins still failing after routing: ariane 228 endpoints, bsg_chip 201, mempool_tile_wrap 5238, NVDLA 0.
+
+**True scores** (change of the contest score, lower is better; contest evaluator and OpenROAD, all routes of a design in one session):
+
+| Blind design | Reported before | Swaps, supplied timing | Swaps, measured timing | Rewrite only |
+|---|---:|---:|---:|---:|
+| mempool_tile_wrap | -0.5889 | -0.0418 | -0.0347 | -0.0022 |
+| ariane | -0.0637 | +0.0300 | +0.0168 | +0.0000 |
+| bsg_chip | -0.0095 | -0.0005 | -0.0153 | +0.0005 |
+| NV_NVDLA_partition_c | -0.0096 | +0.0006 | +0.0004 | +0.0006 |
+
+- Keeping only what improves, the blind six would go from 4.0145 to about 3.957 (1.4%), below the project's 5% bar, not 3.34.
+- Measured timing is better than supplied timing on ariane, bsg_chip and NVDLA, and worse on mempool_tile_wrap.
+- On ariane the swaps make the worst path worse (-0.385 to -0.451 ns): the cost model does not charge for the slack a demoted wire uses up.
+- bsg_chip's gain is a quirk of the delay tables, not speed: its one failing path goes through INV_X1 cells driving 843 and 512 pins (over 1 pF), far outside the library's tables, and its slack moved from -0.148 to +5.79 ns although the nets' wire
+  capacitance rose. No net lost its wire there (1227 differ, none below 60%).
+- The two visible designs of Part 306 were not rescored: their gains are withdrawn, not replaced.
+
+**Compiled version.** `layer_swap.cpp` (with `layer_swap_wires.h`, `layer_swap_io.h`) makes the same swaps for designs too large for the Python tool; on ariane its route is byte-identical to Python's, in about 1 s. CI builds it and runs its self-test.
+
+Evidence: `GlobalRouterRuns/p308/` (`*.fix`; the void results in `void/`; `cap.sh`, `capcmp.py`).

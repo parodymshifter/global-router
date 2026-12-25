@@ -67,6 +67,18 @@ jobs:
         working-directory: gr
         run: ./input_check --selftest
 
+  layer-swap-selftest:
+    name: Build + self-test layer_swap (Part 308)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build layer_swap
+        working-directory: gr
+        run: g++ -std=c++17 -O2 -ffp-contract=off -Wall -Wextra -o layer_swap layer_swap.cpp
+      - name: Run self-test
+        working-directory: gr
+        run: ./layer_swap --selftest
+
   python-selftests:
     name: Python self-tests (gr/*.py --selftest)
     # 2026-12-08 (HISTORY_COST_SWEEP.md Part 243): every gr/*.py with a --selftest runs here, found by name so a new one

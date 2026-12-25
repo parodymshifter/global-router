@@ -32,7 +32,8 @@ bash ~/Code/OpenROAD_ISPD25/logs/build.sh
 - `timing_loop.py` expects the binary at `~/Code/OpenROAD_ISPD25/build/src/openroad`. If an executable
   `openroad.pinned` sits beside it (same for the session build below), that is run instead: a two-line launcher that
   sets `DYLD_LIBRARY_PATH` to a folder holding the Homebrew libraries the build was linked against. A Homebrew upgrade
-  otherwise stops the binary loading (protobuf 36.2 to 37.0, 2026-12-17). Delete the launcher after a rebuild.
+  otherwise stops the binary loading (protobuf 36.2 to 37.0, 2026-12-17). It also sets `TCL_LIBRARY` to a copy of the
+  Tcl scripts kept there (Tcl 8.6.18 to 8.6.19, 2026-12-25). Delete the launcher after a rebuild.
 
 **Not checked:** a rebuild from these files on another machine. The patch, the OpenSTA edit and the build script
 are each checked against this machine's tree, as described above.

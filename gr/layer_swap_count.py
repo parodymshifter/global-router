@@ -3,14 +3,14 @@
 research/p285_literature/STAGE2.md; HISTORY_COST_SWEEP.md Part 306). An offline count: no route is changed. Standard
 library only.
 
-  python3 gr/layer_swap_count.py DESIGN_DIR ROUTE GRAD.arcs ACTIVITY.mult [--out ROUTE]   |   --selftest
+  python3 gr/layer_swap_count.py DESIGN_DIR ROUTE GRAD.arcs ACTIVITY.mult [--out ROUTE | --coef TABLE]   |   --selftest
 
 A swap exchanges the layers of two wires that run side by side, so every layer's wire demand stays as it was. What a
 wire costs the contest score per micron on layer l is modelled as
 
     a x C_l + b x R_l,   a = G x R_drv + P,   b = G x C_down
 
-G: the score's timing gradient for the net's delay (gr/grad_arcs.py, from the input slacks); R_drv, C_down: as in
+G: the score's timing gradient for the net's delay (gr/grad_arcs.py from the input slacks, or gr/routed_grad.py from a routed solution's); R_drv, C_down: as in
 gr/elmore_rows.py; P: the score's power weight x V^2 / 2 x the net's switching activity (gr/power_mult.py).
 
 Ceiling: at each GCell edge the layers in use are dealt out again, the lowest C to the largest a and, separately, the
@@ -19,6 +19,7 @@ swapping can gain more under this model; vias are free here.
 Swaps: two greedy passes over all wires, each exchange charged for the vias it adds at the .cap's via price. The 2025
 score charges vias only through the overflow of stacked vias, which is not modelled, nor is the slack a swap uses up:
 --out writes the swapped route (gr/layer_swap_route.py), and only the contest's own tools say what it is worth.
+--coef only writes the cost model's numbers, for gr/layer_swap.cpp: the same swaps, for designs too large for this.
 """
 import collections
 import os
@@ -66,7 +67,8 @@ def coefficients(design_dir, grad, mult, w_power, lib=elmore_rows.LIBERTY):
     for i in allnets:
         t = g.get(i, 0.0) * 1e-3  # per nanosecond -> per picosecond (kOhm x fF)
         r = rdrv.get(i)
-        out[i] = (t * (rmed if r is None else r) + w_power * HALF_V2 * m.get(i, 1.0) * a_ref, t * cdown.get(i, 0.0))
+        timing, power = t * (rmed if r is None else r), w_power * HALF_V2 * m.get(i, 1.0) * a_ref
+        out[i] = timing + power, t * cdown.get(i, 0.0)
     return out
 
 
@@ -171,6 +173,18 @@ def report(w, passes):
     print(f'swaps in all: {done:.5f}, {100 * done / before:.2f}% of the wire; check: wire now {w.total():.5f}')
 
 
+def write_table(path, design_dir, coef, rc, via_price):
+    """Writes gr/layer_swap.cpp's table: GCell size, grid side, microns, via price, layers, nets; R and C; a and b."""
+    cap = tree_depth.design_file(design_dir, '.cap')
+    with open(cap) as f:
+        side = max(int(x) for x in f.readline().split()[1:3])
+    head = [tree_depth.gcell_size(design_dir), side, elmore_rows.gcell_microns(cap), via_price, len(rc[1]), len(coef)]
+    with open(path, 'w') as f:
+        f.write(' '.join(repr(x) for x in head) + '\n')
+        f.writelines(f'{r!r} {c!r}\n' for r, c in zip(*rc))
+        f.writelines(f'{coef[i][0]!r} {coef[i][1]!r}\n' for i in range(len(coef)))
+
+
 def selftest():
     """Two hand-made wires: the swap is found, priced and refused when its vias cost more; the ceiling matches."""
     rc = [0.0] * 5, [9.0, 1.0, 5.0, 3.0, 5.0]
@@ -213,14 +227,18 @@ def main():
     a = sys.argv[1:]
     if a == ['--selftest']:
         sys.exit(0 if selftest() else 1)
-    out = None
-    if len(a) == 6 and a[4] == '--out':
-        out, a = a[5], a[:4]
+    out = table = None
+    if len(a) == 6 and a[4] in ('--out', '--coef'):
+        out, table = (a[5], None) if a[4] == '--out' else (None, a[5])
+        a = a[:4]
     if len(a) != 4 or not os.path.isdir(a[0]) or not all(os.path.isfile(x) for x in a[1:]):
         sys.exit(__doc__.split('\n\n')[1] + '\n(a missing file, or a wrong option)')
     via, w_power, w_of = score_weights(a[0])
-    coef = coefficients(a[0], a[2], a[3], w_power)
-    w = load(a[1], a[0], coef, elmore_rows.layer_rc(), via * w_of)
+    coef, rc = coefficients(a[0], a[2], a[3], w_power), elmore_rows.layer_rc()
+    if table:
+        write_table(table, a[0], coef, rc, via * w_of)
+        return
+    w = load(a[1], a[0], coef, rc, via * w_of)
     report(w, 2)
     if out:
         layer_swap_route.write(w, a[1], a[0], out)
