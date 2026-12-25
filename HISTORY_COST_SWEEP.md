@@ -22405,6 +22405,7 @@ full at the top of `k20ip1e25t.err`). Loop options: `--slack-bands 16 --lean --r
 **Option C, blind design: started 2026-12-25 01:00 EST** on the same machine and router: Part 189's folder reseeded (`activity_reseed.py --link`: 4 power candidates dropped, 20 of 32 score entries kept), then `run blind --resume
 --accept-unrecorded --refine 16 --elmore 15,25,35,50,70`. The ladder is moved down from the standard 35-140 because the visible design's best was 25 and blind's score already fell from 35 to 70 (Part 227). A November candidate (k20i) is
 rerouted beside it to check that today's router reproduces the scores the resume reuses.
+**Check passed (01:16 EST):** k20i's overflow cost is 228447934.4286 with 0 open nets, the same to every digit as November's, so the run goes on. (Overflow only: its timing and power were not measured again.)
 
 The contest calls its second design set "blind", but those designs were not held out from this work.
 
@@ -22542,3 +22543,32 @@ Restart runs, one `record:` line each in `p305_<window>.settings.log`: router pd
 @speed08.env PD3ROUTE_LA_FROM=<merged route> PD19ROUTE_RECLAIM_FALLBACK=0 PD5ROUTE_REGION=0`, 52 settings (sha256 c157818fda65e09a, e436a9405ff53795, 56b0dd57846dba52 in the table's order).
 
 Evidence: `GlobalRouterRuns/p305/` (`bb4.sh`, `bb4_big.sh`, `bb4_*.err`, `p305_*`). `cgbound305` sha256 893e563ea673a399.
+
+## Part 306: swapping wires between layers after routing -- large 2025 gains on three designs (2026-12-25)
+
+The user, 2026-12-25: "run the layer-swap count on the Mac" (card N5 of Part 285, from TILA, ICCAD 2015): on a finished ISPD 2025 route, let a wire that matters for timing or power take a better layer from a neighbour that matters less.
+
+**Tool** (new, the router is unchanged): `gr/layer_swap_count.py` with `layer_swap_wires.py` and `layer_swap_route.py`. A swap exchanges the layers of two wires that run side by side, so each layer's wire demand stays as it was. A wire's cost
+per micron is a x C_l + b x R_l, with a = G x R_drv + P and b = G x C_down (G: the arc gradient of Part 253, from the input slacks; P: the net's switching power in score, Part 245's activity). Two greedy passes, vias charged at the .cap's
+via price. `--out` writes the swapped route. Self-test PASS. About 10 s a design.
+
+**Count (the model), then the contest's own evaluator and OpenROAD on the old and new routes** (score change, lower is better; old routes: Part 253's best of each design, whose saved timing, power and overflow cost were reproduced exactly):
+
+| Design | Model: ceiling / swaps | Swaps | Worst slack | Total slack | Power | Overflow | **Measured change** |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| blind mempool_tile_wrap | 0.182 / 0.074 | 569 | -0.0948 | -0.4579 | -0.0735 | +0.0373 | **-0.5889** |
+| visible mempool_tile_wrap | 0.520 / 0.309 | 1213 | -0.0681 | -0.0842 | -0.3138 | +0.0239 | **-0.4422** |
+| visible ariane | 0.221 / 0.113 | 1074 | -0.1046 | -0.2569 | -0.0276 | +0.1438 | **-0.2452** |
+
+- **The new routes are legal by three checks:** the evaluator reports 0 open nets, OpenROAD accepts them, and a separate checker written for this (`p306/conn.py`, no shared code; it reports a net with one segment removed) finds every net
+  connected to all its pins and the same wire steps per layer, apart from 0-4 steps that were drawn twice before. The new routes have 0 to 2 closed loops.
+- **The measured timing gain is far above the model's.** So the model's "ceiling" is not a ceiling on the real score: G comes from the input slacks, not the routed ones, and is a linear estimate. The model finds good swaps; it does not price them.
+- **Against today's bests:** blind mempool_tile_wrap would go from -0.2419 to **-0.8308** in contest score, and the blind six (4.01, provisional) to about 3.43. visible ariane's old route is its record (-4.3212), so -4.5664; visible
+  mempool_tile_wrap's old route (-2.5527) is not (the record is -2.5743), so -2.9949.
+- These are single post-processed routes and are not yet entered as records: the step is not in the flow, and the other designs have not been run. The three designs were chosen because their gradient and activity files were already saved.
+- The contest calls its second set "blind", but those designs were not held out from this work.
+
+**OpenROAD on the Mac had stopped working:** Homebrew replaced Tcl 8.6.18 with 8.6.19, and the pinned contest build (Part 260) looks for 8.6.18's script folder. Worked around for these runs only, with a copy of the 8.6.19 scripts (its one
+exact-version line changed) named by `TCL_LIBRARY`; the exact reproduction of the old routes' numbers is the check. `timing_loop.py` on the Mac fails until the launcher does the same.
+
+Evidence: `GlobalRouterRuns/p306/` (counts, scores, swapped routes, scripts). New routes' SHA-256: 236715d5c7f5760c, f4895daaa66050ad, ad058dd545c3eea8 (table order).
