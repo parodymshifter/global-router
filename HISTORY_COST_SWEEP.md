@@ -22366,11 +22366,33 @@ new power setting (scaled score, lower is better; computed with the loop's weigh
 | k20ip1 | -0.2748 | -62013.9 | 21.084 | 278070521 | **-1.0765** |
 | k20ip4 | -0.2760 | -60772.6 | 20.748 | 379183108 | -0.6789 |
 
-With the old power setting the same two scored -0.6046 and +0.5816 (Part 243). Refinement and the later stages are still running; a record is claimed only when the loop's fresh re-score of the leaders is in.
+With the old power setting the same two scored -0.6046 and +0.5816 (Part 243). 
+
+**New record: visible mempool_cluster -0.8166 -> -1.1694** (loop ended 2026-12-24 22:01 EST, `exit 0`; 18 candidates, 74254 s). The winner is k20ip1e35t: timing strength 20, the activity-weighted power term at 1, then
+layer-delay pricing (the Elmore stage with path-aware trees) at strength 35. A fresh session of the contest's OpenROAD confirmed it: total slack -60848.84375 (session -60848.8359375), worst slack -0.27560112 (session -0.27559844,
+9.7e-06 relative, above the loop's 1e-6 tolerance, so it logged a warning and kept the fresh value; the score is the same to four places), power 21.0816002 in both, no opens.
+
+| candidate | worst slack | total slack | power | overflow cost | scaled score |
+|---|---:|---:|---:|---:|---:|
+| old record k20im15e50t (Part 243) | -0.2721 | -59348.5 | 23.4136 | 194468718 | -0.8166 |
+| refinement, 4 rounds (k20ip1m1 to m4) | -0.2747 | -61830.7 to -61845.2 | 21.084 | 278379065 to 278408762 | -1.0760 to -1.0761 |
+| **strength 35** | -0.2756 | -60848.8 | 21.0816 | 261050160 | **-1.1694** |
+| strength 50 | -0.2671 | -59542.4 | 21.0849 | 265448654 | -1.1639 |
+| strength 70 | -0.2657 | -58652.0 | 21.0898 | 270809195 | -1.1433 |
+| strength 100 | -0.2628 | -57673.1 | 21.0966 | 278510243 | -1.1124 |
+| strength 140 | -0.2579 | -56730.7 | 21.1067 | 288274761 | -1.0720 |
+
+- The gain comes from power: 10.0% lower, at the price of 34% more overflow cost and 2.5% more total slack violation. Refinement gave nothing.
+- The best strength is the lowest one tried, so strength 25 was started at 22:06 EST (the user's yes, 2026-12-24): the same folder resumed with `--elmore 25,35,50,70,100,140 --no-session --allow-changed router` (scored by a fresh session
+  directly; the router is rebuilt from 3049d92, whose changes since 7014df0 were proven byte-identical in Parts 299-302).
+
+`record: router pd39route sha256 296280903ea55fb5 built 2026-12-24 05:59:15 UTC; source 7014df0ad94c; sha256 a89d59fb609cfa07; config @standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=8 PD39ROUTE_LAYER_C / _R (the design's)
+PD39ROUTE_POWER_LAYERS=1 PD39ROUTE_POWER_MULT=activity.mult PD39ROUTE_TIMING_LAYERS=5.0,10.0,20 PD39ROUTE_TIMING_ROWS=k20ip1e35t.rows PD39ROUTE_TIMING_TREE=k20ip1e35t.tree -> 51 settings sha256 da5961c266b7539a` (paths shortened; in full
+at the top of `k20ip1e35t.err`). Loop options: `--slack-bands 16 --lean --resume --accept-unrecorded --refine 16`. activity.mult sha256 783c78c9f9d65d23. Route SHA-256 cdb156057cdf6a4e (10.4 GB).
 
 The contest calls its second design set "blind", but those designs were not held out from this work.
 
-Evidence: `GlobalRouterRuns/p301/`.
+Evidence: `GlobalRouterRuns/p301/`; the finished loop's tables, logs, router binary and record route in its `visible_end/`.
 
 ## Part 302: the remaining long methods: the router's self-tests and the other tools (2026-12-24)
 
