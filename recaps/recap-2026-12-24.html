@@ -268,7 +268,7 @@ img.px { image-rendering: pixelated; }
       <tr><td class="num">289</td><td>Exponential prices in the region stage</td><td><span class="pill bad">no gain</span> newblue4 ended at 136 at best against a bar of 133, and the region stage took 1.3 to 3.3 times as long.</td></tr>
       <tr><td class="num">290</td><td>Copied code merged</td><td><span class="pill good">faster</span> Same routes, 8-11% faster on the two designs timed.</td></tr>
       <tr><td class="num">291-300, 302</td><td>The code-quality pass</td><td><span class="pill good">done</span> No long methods or deep nesting left; routes identical. <a href="#code">Below</a>.</td></tr>
-      <tr><td class="num">301</td><td>The visible mempool_cluster record replayed</td><td><span class="pill good">exact</span> Byte-identical on the original build and the current one. The rerun with activity-weighted power is under way. <a href="#cloud">Below</a>.</td></tr>
+      <tr><td class="num">301</td><td>The visible mempool_cluster record replayed</td><td><span class="pill good">exact</span> Byte-identical on the original build and the current one. The rerun with activity-weighted power set a new record, −1.1737. <a href="#cloud">Below</a>.</td></tr>
       <tr><td class="num">303</td><td>Must the acceptance rule match the price?</td><td><span class="pill good">yes</span> On all three designs tested. <a href="#rule">Next section</a>.</td></tr>
     </tbody>
   </table></div>
@@ -318,10 +318,10 @@ img.px { image-rendering: pixelated; }
   <h2>mempool_cluster on the cloud machine (Part 301)</h2>
   <p>mempool_cluster is our weakest design: neither version had been run with activity-weighted power before today. First the visible
   record was replayed, and it came out byte-identical. Then the visible rerun started, at 01:24 on 24 December.</p>
-  <div class="callout"><p><b>Early sign:</b> the first new candidate scores <b>−1.0765</b> against the record's −0.8166 (lower is
-  better). It becomes a record only after a fresh scoring at the end of the run, which had not finished when this recap was written
-  (15:07 on 24 December).</p></div>
-  <p>The blind version follows. It is the one that counts in the table above.</p>
+  <div class="callout"><p><b>New record (added 25 December):</b> the visible design scores <b>−1.1737</b> against the old record's −0.8166
+  (lower is better), confirmed by a fresh scoring. Power is 10% lower, at the price of 33% more overflow cost and slightly worse
+  timing.</p></div>
+  <p>The blind version, the one that counts in the table above, started at 01:00 on 25 December.</p>
 </section>
 
 <section id="code">
@@ -389,8 +389,7 @@ img.px { image-rendering: pixelated; }
 <section id="next">
   <h2>Next</h2>
   <ol>
-    <li>Finish and record the visible mempool_cluster run.</li>
-    <li>Run blind mempool_cluster with the current flow, after checking one rerouted candidate against its November scores.</li>
+    <li>Finish and record the blind mempool_cluster run, started on 25 December, once one rerouted candidate has been checked against its November scores.</li>
     <li>Score all six blind routes in one fresh pass, and replace the provisional total.</li>
     <li>Measure what each part of the 2025 flow is worth: our own classes, trees and loop, separately from the adopted weights.</li>
   </ol>

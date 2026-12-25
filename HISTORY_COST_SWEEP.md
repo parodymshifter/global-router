@@ -22390,9 +22390,25 @@ layer-delay pricing (the Elmore stage with path-aware trees) at strength 35. A f
 PD39ROUTE_POWER_LAYERS=1 PD39ROUTE_POWER_MULT=activity.mult PD39ROUTE_TIMING_LAYERS=5.0,10.0,20 PD39ROUTE_TIMING_ROWS=k20ip1e35t.rows PD39ROUTE_TIMING_TREE=k20ip1e35t.tree -> 51 settings sha256 da5961c266b7539a` (paths shortened; in full
 at the top of `k20ip1e35t.err`). Loop options: `--slack-bands 16 --lean --resume --accept-unrecorded --refine 16`. activity.mult sha256 783c78c9f9d65d23. Route SHA-256 cdb156057cdf6a4e (10.4 GB).
 
+**Strength 25: -1.1737, the record now** (loop ended 2026-12-25 00:56 EST, `exit 0`; 19 candidates; the new one routed and scored in 9755 s with the resume). Scored by a fresh OpenROAD session, so no further confirmation is needed.
+
+| candidate | worst slack | total slack | power | overflow cost | scaled score |
+|---|---:|---:|---:|---:|---:|
+| strength 35 | -0.2756 | -60848.8 | 21.0816 | 261050160 | -1.1694 |
+| **strength 25** (k20ip1e25t) | -0.2798 | -62007.7 | 21.0793 | 257867144 | **-1.1737** |
+
+The step from 35 to 25 is worth 0.004, so the ladder is flat here and lower strengths were not run. The gain over the old record (-0.8166) is 0.357.
+
+`record: router pd39route sha256 03175ef584921219 built 2026-12-25 03:06:20 UTC; source 3049d928ba59; sha256 28413fb3e09c27e0; config` as strength 35's with k20ip1e25t's rows and tree `-> 51 settings sha256 3df67e4d0421add4` (in
+full at the top of `k20ip1e25t.err`). Loop options: `--slack-bands 16 --lean --resume --accept-unrecorded --allow-changed router --refine 16 --elmore 25,35,50,70,100,140 --no-session`. Route SHA-256 c7e79bdf8813f619.
+
+**Option C, blind design: started 2026-12-25 01:00 EST** on the same machine and router: Part 189's folder reseeded (`activity_reseed.py --link`: 4 power candidates dropped, 20 of 32 score entries kept), then `run blind --resume
+--accept-unrecorded --refine 16 --elmore 15,25,35,50,70`. The ladder is moved down from the standard 35-140 because the visible design's best was 25 and blind's score already fell from 35 to 70 (Part 227). A November candidate (k20i) is
+rerouted beside it to check that today's router reproduces the scores the resume reuses.
+
 The contest calls its second design set "blind", but those designs were not held out from this work.
 
-Evidence: `GlobalRouterRuns/p301/`; the finished loop's tables, logs, router binary and record route in its `visible_end/`.
+Evidence: `GlobalRouterRuns/p301/`; the finished loop's tables, logs, router binary and route in its `visible_end/`, strength 25's in `visible_25/`.
 
 ## Part 302: the remaining long methods: the router's self-tests and the other tools (2026-12-24)
 

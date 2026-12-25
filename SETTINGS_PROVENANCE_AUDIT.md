@@ -302,7 +302,7 @@ Still open:
 | 2025 visible NV_NVDLA_partition_c -6.4585 | 254 | F5 | final candidate, from its saved inputs | `pd39route.p248` | route byte-identical | none | none: the clean replay matches |
 | 2025 visible mempool_tile_wrap -2.5743 | 254 | F5 | final candidate, from its saved inputs | `pd39route.p248` | route byte-identical | none | none: the clean replay matches |
 | 2025 visible mempool_group -15.9740 | 247 | F5 | final candidate, from its saved inputs | `pd39route.p248` | route byte-identical | none | none: the clean replay matches |
-| 2025 visible mempool_cluster -0.8166 | 243 | F5 | - | - | exact, on the recorded build and on 7014df0 (Part 301, 2026-12-24) | none | none seen in the logs |
+| 2025 visible mempool_cluster -0.8166 | 243 | F5 | - | - | exact, on the recorded build and on 7014df0 (Part 301, 2026-12-24) | none | none seen in the logs; superseded by -1.1737 (Part 301, 2026-12-25), recorded with its `record:` line, not replayed |
 | 2025 blind ariane -0.3011 | 254 | F5 | final candidate, from its saved inputs | `pd39route.p248` | route byte-identical | none | none: the clean replay matches |
 | 2025 blind bsg_chip -0.2359 | 247/253 | F5 | final candidate, from its saved inputs | `pd39route.p248` | route byte-identical | none | none: the clean replay matches |
 | 2025 blind NV_NVDLA_partition_c -1.4454 | 254 | F5 | final candidate, from its saved inputs | `pd39route.p248` | route byte-identical | none | none: the clean replay matches |

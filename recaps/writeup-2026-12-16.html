@@ -157,7 +157,7 @@ img.px { image-rendering: pixelated; }
 <body>
 <div class="wrap">
 <header class="snap">
-  <div class="eyebrow">Global router &middot; results write-up &middot; 16 December 2026, updated 24 December</div>
+  <div class="eyebrow">Global router &middot; results write-up &middot; 16 December 2026, updated 25 December</div>
   <h1>Global Router Results</h1>
   <p class="lede">A research global router built from 4 September to 24 December 2026: one negotiated-congestion core,
   run on the ISPD 2008, 2024 and 2025 contest benchmarks. This page collects what it scores against published results,
@@ -314,9 +314,9 @@ img.px { image-rendering: pixelated; }
   and published endpoint counts; they replace the first version's derived figures, and the total is the same. Each is the design's best of
   many runs. Xiao et al. is the ISPD 2026 best paper; its figures are from the paper, not rerun here. It is ahead of us on bsg_chip,
   and far ahead on mempool_cluster.</p>
-  <p class="note"><b>The total is provisional.</b> Our blind mempool_cluster result predates the switching-activity term, and its rerun has
-  not started. The visible version is being rerun on a cloud machine now: its first new candidate scores &minus;1.0765 against the record's
-  &minus;0.8166 on the loop's own scale. That counts as a record only after a fresh scoring at the end of the run (Part 301).</p>
+  <p class="note"><b>The total is provisional.</b> Our blind mempool_cluster result predates the switching-activity term, and its rerun
+  started on 25 December. The visible version's rerun is finished: &minus;1.1737 against the old record's &minus;0.8166 on the loop's own
+  scale, confirmed by a fresh scoring (Part 301). The visible design is not part of this table.</p>
 </section>
 
 <section id="mattered">
@@ -396,8 +396,8 @@ python3 gr/timing_loop.py DESIGN_DIR WORK_DIR --out SOLUTION                   #
 <section id="open">
   <h2>Still open</h2>
   <ul>
-    <li><b>mempool_cluster with the switching-activity term.</b> The visible run is under way; the blind one follows. It is the largest
-      gain not yet tried on the blind six: the same term helped move blind mempool_group from 0.65 to &minus;0.35.</li>
+    <li><b>mempool_cluster with the switching-activity term.</b> The visible run is done (&minus;0.8166 to &minus;1.1737, Part 301); the blind one is running. It is the largest
+      gain not yet measured on the blind six: the same term helped move blind mempool_group from 0.65 to &minus;0.35.</li>
     <li><b>One fresh scoring of all six blind routes</b>, to replace the provisional total.</li>
     <li><b>What each part of the 2025 flow is worth</b>, with our own parts measured separately from the adopted weights.</li>
     <li><b>Smaller slow-tier batches</b> finished adaptec1 7&ndash;15% sooner in single runs (Part 288). Repeated runs, and the designs
