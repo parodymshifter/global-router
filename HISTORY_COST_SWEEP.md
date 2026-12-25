@@ -22572,3 +22572,27 @@ via price. `--out` writes the swapped route. Self-test PASS. About 10 s a design
 exact-version line changed) named by `TCL_LIBRARY`; the exact reproduction of the old routes' numbers is the check. `timing_loop.py` on the Mac fails until the launcher does the same.
 
 Evidence: `GlobalRouterRuns/p306/` (counts, scores, swapped routes, scripts). New routes' SHA-256: 236715d5c7f5760c, f4895daaa66050ad, ad058dd545c3eea8 (table order).
+
+## Part 307: layer swaps on the other three small blind designs, and the Mac's OpenROAD repaired (2026-12-25)
+
+The user, 2026-12-25: "yes" to repairing the OpenROAD launcher on the Mac and running Part 306's swaps on blind ariane, bsg_chip and NV_NVDLA_partition_c. Start: each design's best route (Part 254's for ariane and NVDLA, Part 253's for
+bsg_chip); activity from Part 247's loops, gradients from Part 253. Measured by the contest's evaluator and OpenROAD; the old routes' saved numbers were reproduced.
+
+| Design (contest score, lower is better) | Swaps | Worst slack | Total slack | Power | Overflow | Change | Before -> after |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| ariane | 322 | -0.0769 | -0.0032 | +0.0159 | +0.0005 | **-0.0637** | 1.4145 -> 1.3508 |
+| bsg_chip | 1156 | 0 | 0 | -0.0096 | +0.0000 | -0.0095 | 0.4381 -> 0.4286 |
+| NV_NVDLA_partition_c | 2636 | 0 | 0 | -0.0101 | +0.0006 | -0.0096 | 1.3143 -> 1.3047 |
+| mempool_tile_wrap (Part 306) | 569 | -0.0948 | -0.4579 | -0.0735 | +0.0373 | **-0.5889** | -0.2419 -> -0.8308 |
+
+- **ariane now meets all its timing** (worst and total slack violation 0). The other gains are small: NVDLA had no violations left to fix, and bsg_chip's worst path did not move.
+- **Blind six with these four: 4.0145 -> 3.3428**, against 4.355 for the ISPD 2026 best paper. Still provisional (mempool_cluster's rerun is under way) and nearly all from mempool_tile_wrap. Not entered as records: the step is not in the flow.
+- **The model misprices where timing is already met.** On NVDLA it expected 2.6 and measured 0.01, because its gradient comes from the input slacks, whose violations the route has already repaired; its swaps then follow a target that no
+  longer exists. On ariane the same thing cost 0.016 of power. The gradient should come from the routed slacks.
+- Every net is connected to all its pins in each new route (`conn.py`); 0 open nets in the evaluator.
+- The contest calls these designs "blind", but they were not held out from this work.
+
+**OpenROAD on the Mac:** both launchers (`openroad.pinned` of `OpenROAD_ISPD25` and `OpenROAD_ISPD25_inc`) now set `TCL_LIBRARY` to a copy of the Tcl scripts kept beside the pinned libraries, so Homebrew can no longer remove them. Both
+start and report Tcl 8.6.18; the runs above used the first. The old launchers are kept as `openroad.pinned.before-2026-12-25`. The long-lived session build was only started, not run on a design.
+
+Evidence: `GlobalRouterRuns/p307/`. New routes' SHA-256: ariane 72d8d95ad6311156, NVDLA 7cb5605b94a5726a, bsg_chip 84713b565f08edca.
