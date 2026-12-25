@@ -14,6 +14,7 @@ import sys
 import time
 
 import timing_loop_manifest as manifest
+import timing_loop_swap
 
 tl = None  # the main module, set by timing_loop.py when it imports this part
 
@@ -277,6 +278,8 @@ def read_loop_table(src, work):
             n = int(re.search(r'endpoints (\d+)', line).group(1))
         elif not line.startswith('tag\t') and line.strip():
             f = line.rstrip('\n').split('\t')
+            if timing_loop_swap.is_swap(f[0]):  # Part 310: made again from this run's answer
+                continue
             m = re.match(r'k\d+([ri])', f[0])
             c = {'tag': f[0], 'k3': int(f[1]), 'kp': int(f[2]), 'wns': float(f[3]), 'tns': float(f[4]),
                  'power': float(f[5]), 'of': float(f[6]), 'opens': int(f[7]), 'delta': float(f[8]),
@@ -331,7 +334,7 @@ def reuse(d, name, work, src, rounds, t0, ks=()):
         tl.prune(new, min(rows + new, key=lambda c: c['delta']))
     allc = rows + new
     stop_on_shared(allc)
-    top = tl.settle_fresh(d, name, allc, b, w, n)  # --session (Part 227): the answer's numbers from a fresh session
+    top = timing_loop_swap.finish(d, name, work, allc, b, w, n)  # fresh numbers (Part 227), then layer swaps (Part 310)
     write_tsv(os.path.join(work, 'refine.tsv'), allc, top, w, n, t0)
     print(f"{name}: reused {best['tag']} {best['delta']:+.4f} -> best {top['tag']} {top['delta']:+.4f}, "
           f"{len(new)} new, {time.time() - t0:.0f} s", flush=True)

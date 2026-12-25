@@ -34,7 +34,7 @@ MUST = ('design', 'router', 'router_settings', 'openroad', 'evaluator', 'scripts
 
 
 CONTROL = ('refine', 'patience', 'lean', 'session', 'two_sessions', 'k3', 'classes', 'elmore', 'tree', 'grad_on',
-           'grad_only', 'slack_bands')
+           'grad_only', 'slack_bands', 'swaps_off')
 
 
 MANIFEST_SCRIPTS = ('elmore_rows.py', 'grad_arcs.py', 'power_mult.py', 'activity_dump.tcl', 'timing_slack.tcl',
@@ -96,6 +96,7 @@ def manifest_now(d, opts, ks, power, grad_on):
         'patience': tl.PATIENCE, 'lean': tl.LEAN, 'session': tl.SESSION_BIN, 'two_sessions': not tl.ONE_SESSION,
         'k3': tl.K3_LADDER, 'classes': opts.get('--classes', 'both'), 'elmore': ks, 'tree': tl.TREE,
         'grad_on': grad_on, 'grad_only': tl.GRAD_ONLY, 'slack_bands': tl.SLACK_HELPERS.get('SLACK_BANDS'),
+        'swaps_off': tl.SWAPS_OFF,
         'ignored': [f'{o}: {why}' for o, why in ignored_options(opts, ks, grad_on)],
         'argv': sys.argv[1:], 'started': time.strftime('%Y-%m-%d %H:%M:%S %Z'),
     }

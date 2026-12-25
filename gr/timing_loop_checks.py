@@ -10,6 +10,7 @@ import subprocess
 import flowcheck
 import settings_env
 import timing_loop_manifest as manifest
+import timing_loop_swap
 
 tl = None  # the main module, set by timing_loop.py when it imports this part
 
@@ -23,7 +24,7 @@ OPTIONS = {'--out': 'value', '--classes': 'value', '--refine': 'value', '--reuse
            '--patience': 'value', '--two-sessions': None, '--tree': None, '--rows': None, '--session': 'value',
            '--no-session': None, '--grad': None, '--no-grad': None, '--grad-gamma': 'value',
            '--grad-ref-min': 'value', '--grad-only': None, '--accept-unrecorded': None, '--allow-changed': 'value',
-           '--slack-bands': 'value'}
+           '--slack-bands': 'value', '--swaps': None, '--no-swaps': None}
 
 
 def check_option_values(opts, p):
@@ -187,6 +188,7 @@ def check_run(argv):
     router = os.path.abspath(opts['--router']) if '--router' in opts else tl.ROUTER
     check_contradictions(opts, p)
     check_tools(opts, p, d)
+    timing_loop_swap.check(opts, p, d)
     check_router_settings(p, router)
     check_time_command(p)
     p.stop_if_any('usage:\n' + next(b for b in tl.__doc__.split('\n\n') if 'python3 gr/timing_loop.py DESIGN_DIR' in b))

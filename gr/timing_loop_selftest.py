@@ -16,6 +16,7 @@ import time
 
 import settings_env
 import timing_loop_manifest as manifest
+import timing_loop_swap
 import timing_loop_stages as stages
 
 tl = None  # the main module, set by timing_loop.py when it imports this part
@@ -694,6 +695,7 @@ def selftest():
     comments, and the refined candidate's tag names its strength, source, power term and round."""
     import tempfile
     t = tempfile.mkdtemp()
+    tl.SWAPS_OFF = 'self-test'  # Part 310: only its own test runs the swap stage
     ok_pm = selftest_power_mult()
     got = selftest_merge_slack(t)
     ok = got == {3: -1.0e-10, 7: -5.0e-10, 9: -3.0e-10}
@@ -709,6 +711,7 @@ def selftest():
     ok &= selftest_grad_beside(t)
     ok &= selftest_session_script()
     ok &= selftest_manifest(t)
+    ok &= timing_loop_swap.selftest(replaced)
     print('timing_loop selftest:', 'pass' if ok else f'FAIL {got} {seen}')
     shutil.rmtree(t)
     return ok

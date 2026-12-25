@@ -10,7 +10,7 @@ evaluator, and keep the best by the contest score's change against the unbiased 
   python3 gr/timing_loop.py DESIGN_DIR WORK_DIR [--out OUT.route] [--classes both|routed|input]
       [--refine N] [--reuse EARLIER_WORK_DIR] [--router PATH] [--lean] [--resume] [--k3 a,b,c] [--elmore K1,K2,...|0]
       [--endpoints N|measured] [--patience P] [--two-sessions] [--rows] [--power-mult FILE | --no-activity]
-      [--session OPENROAD | --no-session] | --selftest
+      [--session OPENROAD | --no-session] [--swaps | --no-swaps] | --selftest
 
 The ISPD 2025 standard flow (2026-10-16). Without OpenROAD, `@standard25.env` is the one-route fallback.
 Since 2026-12-10 (the user, Part 245) the power term is weighted per net by switching activity: after the unbiased
@@ -65,6 +65,9 @@ replaces only the nets that differ from the route loaded before (`gr/route_diff.
 GR_POWER_CACHE=1 and GR_TNS_RESUM=1 (a local OpenSTA patch; without it the numbers are the same, only slower). Visible
 ariane: slack files byte-identical to a fresh session's, power exact, TNS / WNS within 3e-7 relative. The loop's answer
 is re-scored by a fresh session (OPENROAD) and those numbers are the recorded ones.
+Stage 5, layer swaps (Part 310; the user, 2026-12-25: standard; gr/timing_loop_swap.py): the answer's wires trade layers with
+their neighbours (gr/layer_swap.cpp), by the .net's slacks and by the route's own; both are scored fresh and one is taken only
+if it beats the answer. `--no-swaps` leaves it out; mempool_cluster needs `--swaps` (about 30 GB of memory).
 Endpoint count (Part 215; default since 2026-11-21): candidates are ranked with the contest's published N_endpoint
 for the blind designs (CONTEST_ENDPOINTS, a DESIGN_DIR inside a folder named `blind`) and with the count OpenROAD
 reports (registers + outputs) otherwise; they differ on the mempool designs (tile 13350 vs 19000), and twice that
@@ -87,6 +90,7 @@ import timing_loop_checks  # Part 286 (batch c8): the parts of this file; each r
 import timing_loop_manifest
 import timing_loop_selftest
 import timing_loop_stages
+import timing_loop_swap
 from timing_loop_checks import check_run
 from timing_loop_manifest import (  # noqa: F401 -- MUST and compare_manifest are read by activity_reseed.py
     MANIFEST,
@@ -117,7 +121,7 @@ from timing_loop_stages import (  # noqa: F401 -- a few are only replaced by the
 # Names the self-test and the stand-in checks replace at run time; listed so they count as used.
 _REPLACEABLE = MUST, router_settings, compare_manifest, elmore_cmd, grad_file, reuse
 
-for _part in (timing_loop_checks, timing_loop_manifest, timing_loop_selftest, timing_loop_stages):
+for _part in (timing_loop_checks, timing_loop_manifest, timing_loop_selftest, timing_loop_stages, timing_loop_swap):
     _part.tl = sys.modules[__name__]
 
 GR = os.path.dirname(os.path.abspath(__file__))
@@ -208,6 +212,7 @@ ACTIVITY = True  # Part 245 (the user, 2026-12-10: standard): the multipliers ma
 SAVED = ('tag', 'k3', 'kp', 'src', 'of', 'opens', 'wns', 'tns', 'power', 'slack_nets', 'slack_unmatched', 'classed',
          'slack_skipped', 'slack_badpoints', 'by_session')
 SCORED = 'wns', 'tns', 'power'
+SWAPS_OFF = None  # Part 310: why the layer-swap stage does not run (None: it runs)
 RESERVED = set()  # Part 251: --reuse's rows' tags -- a new candidate never takes one (fresh_tag, refine_start)
 
 
@@ -295,6 +300,15 @@ def route_env(k3, kp, slack_file=None, slack_mode='replace', extra=None):
     return base
 
 
+def evaluate(d, name, sol):
+    """The contest evaluator's overflow cost and open nets of a route: {'of', 'opens'}."""
+    ev = subprocess.run([EVALUATOR, os.path.join(d, name + '.cap'), os.path.join(d, name + '.net'), sol],
+                        capture_output=True, text=True).stdout
+    m = re.search(r'^overflow cost ([\d.eE+-]+)', ev, re.MULTILINE)
+    opens = re.search(r'open nets : (\d+)', ev)
+    return {'of': float(m.group(1)) if m else float('nan'), 'opens': int(opens.group(1)) if opens else -1}
+
+
 def route_with(d, name, work, tag, k3, kp, slack_file, slack_mode, base):
     """Routes one candidate with these settings and evaluates it, or takes it from a resumed run."""
     cls_src = {'sf': slack_file, 'smode': slack_mode}  # the classes this candidate was routed with (the Elmore stage)
@@ -318,12 +332,7 @@ def route_with(d, name, work, tag, k3, kp, slack_file, slack_mode, base):
             subprocess.run(TIME_CMD + [ROUTER, os.path.join(d, name + '.cap'),
                             os.path.join(d, name + '.net'), sol], env=settings_env.clean_env(base), stdout=subprocess.DEVNULL,
                            stderr=err, check=True)
-    ev = subprocess.run([EVALUATOR, os.path.join(d, name + '.cap'), os.path.join(d, name + '.net'), sol],
-                        capture_output=True, text=True).stdout
-    m = re.search(r'^overflow cost ([\d.eE+-]+)', ev, re.MULTILINE)
-    opens = re.search(r'open nets : (\d+)', ev)
-    c = {'tag': tag, 'k3': k3, 'kp': kp, 'route': sol, 'of': float(m.group(1)) if m else float('nan'),
-         'opens': int(opens.group(1)) if opens else -1, **cls_src}
+    c = {'tag': tag, 'k3': k3, 'kp': kp, 'route': sol, **evaluate(d, name, sol), **cls_src}
     save(c)
     return c
 
@@ -827,8 +836,10 @@ def log_run_notes(name, opts, ks, grad_on):
 def read_options(d, name, work, opts):
     """Reads every option and checks this run against an earlier one it resumes; returns (refinement rounds, Elmore
     strengths)."""
+    global SWAPS_OFF
     read_flags(opts, work)
     prepare_scores(name, work, opts)
+    SWAPS_OFF = timing_loop_swap.wanted(d, opts)
     set_router(opts)
     rounds, ks = read_loop_options(opts, d, name)
     # Part 257: the options this run ignores, router settings the environment adds, and -- for --resume / --reuse -- the
@@ -863,7 +874,7 @@ def main():
         allc += elmore(d, name, work, b, best, w, n, ks)
         best = min(allc, key=lambda c: c['delta'])
         prune(allc, best)
-    best = settle_fresh(d, name, allc, b, w, n)
+    best = timing_loop_swap.finish(d, name, work, allc, b, w, n)  # Part 310: layer swaps, kept only when better
     write_tsv(os.path.join(work, 'loop.tsv'), allc, best, w, n, t0)
     if out:
         unpack(best)
