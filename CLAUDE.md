@@ -30,7 +30,8 @@ Standard flows (new experiments start from these):
   (`PD39ROUTE_SKIP_GIANT=1`; ISPD 2008 only).
 - ISPD 2024: `./pd39route @standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=8`.
 - ISPD 2025: `python3 gr/timing_loop.py <design dir> <work dir> --out <solution>` (the contest's OpenROAD in the
-  loop); `@standard25.env` is the one-route fallback where OpenROAD is not available.
+  loop); its last stage tries layer swaps and keeps them only when they score better (Part 310; `--no-swaps`;
+  mempool_cluster needs `--swaps`). `@standard25.env` is the one-route fallback where OpenROAD is not available.
 
 Records off the standard flow: newblue3 30914 (Part 233, `GlobalRouterRuns/p233/p233_lns3.route.gz`) and bigblue4
 88 (Part 234, `GlobalRouterRuns/p234/p234_r2w60.route.gz`).

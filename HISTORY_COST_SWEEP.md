@@ -22636,8 +22636,57 @@ bsg_chip and 6e-7 W on mempool_tile_wrap; worst slack within 0.00012 ns; score w
   capacitance rose. No net lost its wire there (1227 differ, none below 60%).
 - The two visible designs of Part 306 were not rescored: their gains are withdrawn, not replaced.
 
-**Decision: layer swaps stay out of the standard flow**, and no record changes. They help two of five designs, one of them through a delay-table quirk.
+**Decision: layer swaps stay out of the standard flow**, and no record changes. (Superseded the same day by Part 310: they are now a last stage kept only when it scores better.) They help two of five designs, one of them through a delay-table quirk.
 
 **Compiled version.** `layer_swap.cpp` (with `layer_swap_wires.h`, `layer_swap_io.h`) makes the same swaps for designs too large for the Python tool; on ariane its route is byte-identical to Python's, in about 1 s. mempool_group (7.2 million wires) fits the 24 GB Mac: 8.5 GB at most for the gradient step, 9.6 GB for swapping and scoring. CI builds it and runs its self-test.
 
 Evidence: `GlobalRouterRuns/p308/` (`*.fix`; the void results in `void/`; `cap.sh`, `capcmp.py`).
+
+## Part 309: what our own ISPD 2025 parts are worth without the adopted weights (2026-12-25)
+
+The user, 2026-12-25: "yes" to starting this ablation on the four small blind designs.
+
+**Design.** Two full standard loops per design: `act` (standard) and `noact` (`--no-activity`, without the activity-weighted power multipliers). In every loop the last stage runs two ladders from the same parent: our own slack classes with
+path-aware trees (`...t`), and the arc-gradient weights (`...td`). The best without `td` and the best with it, in each loop, give the four combinations. Activity and gradient weights are Xiao et al.'s ideas (ISPD 2026; Parts 247, 253).
+
+Contest score, lower is better:
+
+| Blind design | Router alone | Our parts only | + gradient | + activity | Everything | Our parts' share of the gain |
+|---|---:|---:|---:|---:|---:|---:|
+| mempool_tile_wrap | 3.3816 | 0.1747 | -0.1082 | 0.0251 | -0.2421 | 88.5% |
+| ariane | 1.7156 | 1.4253 | 1.4145 | 1.4253 | 1.4145 | 96.4% |
+| NV_NVDLA_partition_c | 2.7597 | 1.3223 | 1.3143 | 1.3223 | 1.3143 | 99.4% |
+| bsg_chip | 0.6740 | 0.4381 | 0.4381 | 0.4381 | 0.4381 | 100.0% |
+
+- The adopted weights matter on mempool_tile_wrap: gradient 0.27-0.28, activity 0.13-0.15, together 0.417. Elsewhere the gradient adds 0.011 (ariane), 0.008 (NVDLA) and less than 0.0001 (bsg_chip).
+- Activity weights change nothing on the other three: the loop chose no power weighting (kp 0) with or without them.
+- "Router alone" is the loop's unbiased route, so "our parts" means everything the loop adds that is ours: slack classes, the loop itself, path-aware trees.
+
+**Limits.** Four small designs; mempool_group and mempool_cluster were not run, and the activity term was worth much more on mempool_group (Part 247). One loop per cell. The share depends on the order of adding: what the adopted weights
+would do without our parts was not measured. The contest calls these designs "blind", but they were not held out from this work.
+
+Evidence: `GlobalRouterRuns/p309/` (`run.sh`, `run.log`, logs, routes; `failed_start/` is a first start that stopped on a missing folder link before routing). record: router pd39route sha256 b983c293686a1e54 built 2026-12-25 10:43:30; source 2360a3313461;
+config @standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=8 plus each candidate's weights; loop options: standard, or `--no-activity`.
+
+## Part 310: layer swaps as the loop's last stage, kept only when better (2026-12-25)
+
+The user, 2026-12-25: "that 1.4% gain seems worth keeping", and "at this point 5% is preferable but anything over 1% is valuable with these layouts".
+
+**The stage** (`gr/timing_loop_swap.py`). After the best route has its fresh score, two swapped versions are made with `layer_swap.cpp`: `_swapi` from the supplied slacks (only when the design has a gradient ladder) and `_swapr` from the slacks
+measured on the finished route. Both are scored fresh, and one replaces the best only if it scores better. `--no-swaps` turns it off; mempool_cluster needs `--swaps` (about 30 GB of memory, an estimate).
+
+**End to end** on the four finished `act` loops of Part 309 (`--reuse`, no refinement, no Elmore stage; score changes against the unbiased route):
+
+| Blind design | Before | Supplied timing | Measured timing | Kept | Contest score | Time |
+|---|---:|---:|---:|---|---:|---:|
+| mempool_tile_wrap | -3.6237 | -3.6655 | -3.6584 | supplied | -0.2421 to **-0.2839** | 86 s |
+| bsg_chip | -0.2359 | -0.2363 | -0.2511 | measured | 0.4381 to **0.4229** | 477 s |
+| ariane | -0.3011 | -0.2711 | -0.2843 | original | 1.4145 | 173 s |
+| NV_NVDLA_partition_c | -1.4454 | -1.4448 | -1.4450 | original | 1.3143 | 166 s |
+
+- The changes repeat Part 308's to within 0.0001, and both designs that swaps hurt kept their own route.
+- bsg_chip's gain is still the delay-table quirk of Part 308, not a faster chip. mempool_tile_wrap's 0.042 is the only gain without that caveat.
+- The blind six would go from 4.0145 to about 3.957 (1.4%). **Provisional**: the published 4.01 stays until all six routes are scored in one pass after the blind mempool_cluster run.
+- Not run: the stage inside a complete loop from the start (these reuse finished loops), and mempool_group through the stage (Part 308 scored its swaps by hand: no gain).
+
+Evidence: `GlobalRouterRuns/p310/`; frozen code at 8256100. Routes' SHA-256: mempool_tile_wrap c18a2119f02421d9, bsg_chip a8607bae56f801b2; the routes they start from are Part 309's (`record:` line above).
