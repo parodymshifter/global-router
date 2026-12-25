@@ -483,8 +483,14 @@ int runSelfTest() {
 
 /// Loads the inputs: the window's nets and graph, then the seed; 0, or the exit code of the first failure.
 int loadInputs(char **argv, const Options &o, Window &w) {
-  const int rc = loadWindow(argv, o, w);
-  return rc ? rc : loadSeed(o, w);
+  int rc = loadWindow(argv, o, w);
+  if (rc == 0) {
+    rc = loadSeed(o, w);
+  }
+  for (NetTerms &n : w.nets) {
+    n.dualTree = o.st.bigDual;
+  }
+  return rc;
 }
 
 /// Prints the bound's result.

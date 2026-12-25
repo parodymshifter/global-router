@@ -22459,17 +22459,48 @@ pin per group the cost is exact. Without the option, output and trace are identi
 |---|---:|---:|---:|
 | Part 275 | 0 | 131.9 | 457 s |
 | `--big dual`, seeded from the 88 record, `--exact 9` (first version of the second tree) | **60.2** | 76.1 | 163 s |
-| the same, `--exact 7`, final version | 53.8 | **74.6** | 109 s |
+| the same, `--exact 7`, final version | 53.8 | 74.6 | 109 s |
+| larger window, x 177-236, y 110-169, `--exact 9 --smooth 0.5` (23 rounds, converged) | 58.5 | **73.1** | 1645 s |
 
 Peak memory footprint 2.9-3.0 GB in each new run.
 
 - **No routing of bigblue4 can have less than 60.2 units of 2D overflow** (under the contest's rules, nets above 1000 pins left out); demand is 2 per net and edge, so with even capacities that means 62 -- the evenness is **unverified**.
-- The true optimum of this relaxation lies between 60.2 and 74.6. So 88 is not shown to be optimal: up to 32% is not ruled out. That is not evidence that a better chip routing exists, since outside the window nets run free.
+- The larger window did not raise the limit: 58.5 on its own, so 60.2 stands.
+- The true optimum of the w40 window's relaxation lies between 60.2 and 74.6. So 88 is not shown to be optimal: up to 32% is not ruled out. That is not evidence that a better chip routing exists, since outside the window nets run free.
 - An unseeded run converged worse (39.4 against 115.0, 23 rounds, 537 s): the seed matters because large nets' trees are still heuristic. The remaining gap comes mostly from those trees and from the bound's own looseness on nets above `--exact`.
 
 **A trap found on the way:** the December 15 binary `cgbound270` now stops with "master LP not solved (status 0)". It links Homebrew's HiGHS dynamically, and that moved from 1.16.0 to 1.16.1 on December 17; the committed source rebuilt
 today works. That the update is the cause is inferred, not proven. Rebuild `cgbound` before using it.
 
-Next: the larger window (x 177-236, y 110-169) is running; a rerun of Part 234's rounding with the better trees is proposed, not started.
+The rerun of Part 234's rounding with the better trees is Part 305.
 
 Evidence: `GlobalRouterRuns/p304/` (`w40seed`, `w40c`, `w40`). Binaries by SHA-256: `cgbound304` b331121b35a14a4b (w40, w40seed), `cgbound304c` 5fece28836fe4ffb (w40c, w60c; the committed source).
+
+## Part 305: bigblue4's rounding with the better large-net trees -- no gain, 88 stands (2026-12-24)
+
+The user, 2026-12-24: rerun Part 234's rounding with Part 304's trees, then, when that stayed at 88, a last test with 3000-net pieces. Part 304 left room between the record (88) and the best fractional routing (about 75), so better
+trees for the large nets might have let the rounding below 88.
+
+**Change:** with `--big dual`, the repair and the piece search (`freshTree`, `gr/cgbound_choose.h`) also build large nets' trees by `boundLargeNet`, not only the pricing. Without the option, output and trace are identical to the build
+before Part 304 (window 200 130 216 148, 12 rounds); `cgbound` and `pd39route` self-tests pass; clang warning-free, g++-16 compiles with only the note in HiGHS's own header.
+
+**Setup:** seed `p234/p234_r2w60.route.gz` (the 88 record), `--big dual --rounds 12 --smooth 0.5 --age 5 --fix-outside 1 --sample 16`, 4 threads; pieces of 1000 nets, 120 s each. Each result then went through pd39route's late stages.
+
+| Window | Fractional routing (earlier run from the 88) | Best rounded start, repaired | Pieces: improved / out of time / all | After the restart: overflow / max / wire |
+|---|---:|---:|---:|---:|
+| x 188-227, y 120-159 | **78.8** (82.0) | 164 | 0 / 1 / 8 | 88 / 8 / 24707112 |
+| x 178-237, y 125-184 | 84.0 (80.3) | 156 | 0 / 0 / 9 | 88 / 8 / 24705831 |
+| x 178-237, y 110-169 | 83.7 (82.4) | 144 | 0 / 5 / 7 | 88 / 8 / 24707125 |
+| x 188-227, y 120-159, pieces of 3000 nets, 900 s each | 78.8 | 164 | 0 / 7 / 7 | not run (no gain) |
+
+All three restarted routes are legal, and `gr_verify` and `eval2008.pl` agree on every number. Wire is about 0.02% below the record's 24710892: noise.
+
+- **No new record; the idea is closed.** The better trees lowered the fractional routing in one window of three and never the real one.
+- **What is and is not shown.** Of the 24 pieces of 1000 nets, 18 were solved to the end without a gain, and 6 ran out of time. All 7 pieces of 3000 nets ran out of time, so they say "not found in
+  15 minutes", not "not there". 88 is still not shown to be optimal; the proven limit is 60.2 (Part 304).
+- **Cost of the 3000-net test:** 6763 s and a 12.6 GB peak memory footprint, against 664 s and 2.7 GB with 1000-net pieces. Larger pieces on this Mac are not worth trying with this solver.
+
+Restart runs, one `record:` line each in `p305_<window>.settings.log`: router pd39route sha256 6bcb2296ceb28de2, built 2026-12-14 23:27:51; source ea11339c9901; binary older than its source; config `@standard.env @fast08.env
+@speed08.env PD3ROUTE_LA_FROM=<merged route> PD19ROUTE_RECLAIM_FALLBACK=0 PD5ROUTE_REGION=0`, 52 settings (sha256 c157818fda65e09a, e436a9405ff53795, 56b0dd57846dba52 in the table's order).
+
+Evidence: `GlobalRouterRuns/p305/` (`bb4.sh`, `bb4_big.sh`, `bb4_*.err`, `p305_*`). `cgbound305` sha256 893e563ea673a399.

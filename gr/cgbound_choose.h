@@ -47,13 +47,15 @@ void marginalLengths(const Graph &G, const std::vector<double> &load, double d, 
   }
 }
 
-// A new tree for a net under len -- exact Steiner for up to `exact` pin nodes, else the shortest-path heuristic --
-// with its edges sorted.
+// A new tree for a net under len -- exact Steiner for up to `exact` pin nodes, else the shortest-path heuristic (with
+// --big dual, boundLargeNet's tree) -- with its edges sorted.
 void freshTree(const Graph &G, const NetTerms &n, const std::vector<double> &len, int exact, Scratch &s, Graph &vb,
                std::vector<int> &fresh) {
   const Graph &V = viewOf(G, n, vb);
   if (static_cast<int>(n.terms.size()) <= exact) {
     dreyfusWagner(V, len, n.terms, s, &fresh);
+  } else if (n.dualTree) {
+    boundLargeNet(V, len, n.terms, exact, s, fresh);
   } else {
     shortestPathTree(V, len, n.terms, s, fresh);
   }

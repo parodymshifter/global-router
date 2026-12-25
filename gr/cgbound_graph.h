@@ -38,6 +38,7 @@ struct NetTerms {
   /// chip edges the seed crosses there: cross = (region edge, piece c). Empty in the default (one free O) model.
   std::vector<std::pair<int, int>> cross;
   int nComp = 0; ///< the number of outside pieces (n comp)
+  bool dualTree = false; ///< Part 305, --big dual: above --exact, repair and search build its tree by boundLargeNet
   bool fixedOutside = false; ///< true for every net under --fix-outside, even one with no outside piece
 };
 
