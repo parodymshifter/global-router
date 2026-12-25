@@ -22626,7 +22626,9 @@ bsg_chip and 6e-7 W on mempool_tile_wrap; worst slack within 0.00012 ns; score w
 | ariane | -0.0637 | +0.0300 | +0.0168 | +0.0000 |
 | bsg_chip | -0.0095 | -0.0005 | -0.0153 | +0.0005 |
 | NV_NVDLA_partition_c | -0.0096 | +0.0006 | +0.0004 | +0.0006 |
+| mempool_group | not run | +0.0120 | +0.0124 | -0.0002 |
 
+- mempool_group (`p245/bmg_act.route.xz`, 38429 and 42053 nets moved): total violation falls (-32049 to -30882 and -30227 ns), but the worst path, power and overflow all get worse, and together they cost more.
 - Keeping only what improves, the blind six would go from 4.0145 to about 3.957 (1.4%), below the project's 5% bar, not 3.34.
 - Measured timing is better than supplied timing on ariane, bsg_chip and NVDLA, and worse on mempool_tile_wrap.
 - On ariane the swaps make the worst path worse (-0.385 to -0.451 ns): the cost model does not charge for the slack a demoted wire uses up.
@@ -22634,6 +22636,8 @@ bsg_chip and 6e-7 W on mempool_tile_wrap; worst slack within 0.00012 ns; score w
   capacitance rose. No net lost its wire there (1227 differ, none below 60%).
 - The two visible designs of Part 306 were not rescored: their gains are withdrawn, not replaced.
 
-**Compiled version.** `layer_swap.cpp` (with `layer_swap_wires.h`, `layer_swap_io.h`) makes the same swaps for designs too large for the Python tool; on ariane its route is byte-identical to Python's, in about 1 s. CI builds it and runs its self-test.
+**Decision: layer swaps stay out of the standard flow**, and no record changes. They help two of five designs, one of them through a delay-table quirk.
+
+**Compiled version.** `layer_swap.cpp` (with `layer_swap_wires.h`, `layer_swap_io.h`) makes the same swaps for designs too large for the Python tool; on ariane its route is byte-identical to Python's, in about 1 s. mempool_group (7.2 million wires) fits the 24 GB Mac: 8.5 GB at most for the gradient step, 9.6 GB for swapping and scoring. CI builds it and runs its self-test.
 
 Evidence: `GlobalRouterRuns/p308/` (`*.fix`; the void results in `void/`; `cap.sh`, `capcmp.py`).

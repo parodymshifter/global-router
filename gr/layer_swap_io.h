@@ -68,6 +68,18 @@ inline Segment readSegment(const std::string &line, int g) {
 
 using Points = std::map<std::pair<int, int>, unsigned>; ///< GCell -> layers, one bit each
 
+/// Adds one track's steps (key: layer, direction, track) as maximal runs.
+inline void addMerged(Wires &w, int net, const std::vector<int> &key, const std::set<int> &steps) {
+  for (auto it = steps.begin(); it != steps.end();) {
+    const int lo = *it;
+    int hi = lo;
+    for (; it != steps.end() && *it == hi; ++it) {
+      ++hi;
+    }
+    w.add(net, key[0], key[1], key[2], lo, hi);
+  }
+}
+
 /// Adds a net's wires as maximal runs, tracks in the order first met; returns the layers its vias touch.
 inline Points addRuns(Wires &w, int net, const std::vector<std::string> &lines, int g) {
   Points vias;
@@ -91,14 +103,7 @@ inline Points addRuns(Wires &w, int net, const std::vector<std::string> &lines, 
     }
   }
   for (const auto &[key, steps] : tracks) {
-    for (auto it = steps.begin(); it != steps.end();) {
-      const int lo = *it;
-      int hi = lo;
-      for (; it != steps.end() && *it == hi; ++it) {
-        ++hi;
-      }
-      w.add(net, key[0], key[1], key[2], lo, hi);
-    }
+    addMerged(w, net, key, steps);
   }
   return vias;
 }
