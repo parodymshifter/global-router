@@ -22776,3 +22776,37 @@ every thread count (Part 118), so repeats would not differ, but another net orde
 
 Checks: all 65 legal, no opens, `g24_verify` equal to the contest evaluator; the standard version repeats Part 280's score on all 13. Evidence: `GlobalRouterRuns/p312/` (`run.sh`, `out/`, `table.py`, `table.txt`; `routes.sha256`, the solutions
 themselves dropped). record: router pd39route sha256 b983c293686a1e54 (Part 311's binary, copied); source ecf020fd9213; sha256 28413fb3e09c27e0; config @standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=8 -> 44 settings sha256 3666df335efcf16d (standard version).
+
+## Part 313: Xiao et al. and GAP-LA reread, and a search for newer ISPD 2025 results (2026-12-26)
+
+The user, 2026-12-26: "yes, reread the two papers and search for newer results".
+
+**Read:** Xiao et al. (ISPD 2026, authors' PDF: text and Tables 1-4; the equations' symbols extract badly, and Part 252 is the check of those); GAP-LA (arXiv 2507.13375v2; TCAD 2026): prose and Tables IV-V; HeteroSTA (arXiv 2511.11660; ASP-DAC 2026): the
+router section and Table IV; AlphaRoute (arXiv 2607.19768; ICLAD 2026): text and scoring code (read, not run). **Searched:** the web, arXiv and OpenAlex, for 2026 global-routing and layer-assignment papers.
+
+**Published results on one scale** (`GlobalRouterRuns/p312/published_2025.py`). GAP-LA's Table IV and HeteroSTA give metrics, not scores; the contest's formula, with its constant taken from the 1st-place row, repeats Xiao et al.'s printed scores to 0.004 or better,
+but only to 0.01-0.04 on mempool_tile_wrap (rounded inputs). Blind designs, lower is better:
+
+| Design | Ours | Xiao et al., with power | GAP-LA, best version | Best published |
+|---|---:|---:|---:|---|
+| ariane | 1.4145 | 1.462 | 1.513 (derived) | 1.461 (Xiao, without power) |
+| bsg_chip | 0.4229 | 0.424 | 0.425 | 0.424 (Xiao) |
+| NV_NVDLA_partition_c | 1.3143 | 1.394 | 1.324 (derived) | 1.324 (GAP-LA) |
+| mempool_tile_wrap | -0.2838 | 1.172 | 0.046 | 0.046 (GAP-LA on the 3rd-place topology) |
+| mempool_group | -0.3478 | 0.235 | 1.178 | 0.235 (Xiao) |
+| mempool_cluster | -2.3874 | -0.332 | 1.630 | -0.332 (Xiao) |
+| sum | **0.1327** | 4.355 | 6.217 (its best single version) | 3.158 |
+
+- Ours stays best on all six. Two margins shrink against our earlier comparison, which left GAP-LA out: NVDLA 0.080 to 0.010, mempool_tile_wrap 1.456 to 0.330 (against Xiao et al.). 4.36 is still the best total of one published router.
+- HeteroSTA's row is GAP-LA's to rounding; its NVDLA reads 1.295 only because its power has three digits.
+- **Not like for like:** they report one run, 11-551 s on an RTX 3090 for these six (Xiao et al., Table 2). Ours is the best of a loop that scores 20-64 candidates with the contest's own tools, from 12 minutes to more than 20 hours.
+
+**Newer results.**
+- AlphaRoute claims 0.0538 on blind ariane against 1.780. **Not on the contest's scale:** its code divides the overflow term by 1e6, uses the input file's slacks for WNS and TNS, leaves power at 0, uses the visible ariane's weights, and counts plain squared overflow.
+  Its "29.8x less overflow" compares that count with the contest's exponential cost (4,349,152 / 146,109). Not a comparable result.
+- RC-Scaled Timing-Driven Routing (Wang et al., ISCAS 2026, 10.1109/iscas66217.2026.11562636) and GPU-Accelerated Global Routing with Balanced Timing and Congestion Optimization (Zhou et al., ASP-DAC 2026, 10.1109/asp-dac66049.2026.11420639, 19.4% better weighted
+  score) both claim to beat the contest's 1st place. Abstracts only, full texts behind a paywall: their per-design scores are **unverified**, so "best published" means best found.
+- Not competitors here: GR-Evolve (2604.22234), Wu et al. (ISCAS 2026, 7 nm industrial designs), Julakanti and Chhabria (ISQED 2026), TAPCO-G (cell sizing).
+
+**Credit.** Confirmed as adopted: activity weights and gradient weights (Xiao et al.), look-ahead (GAP-LA). To add: **a timing engine inside the routing loop is not ours** -- the contest's 1st-place router does it with HeteroSTA, and Livramento et al. (TCAD, 10.1109/tcad.2016.2638450) drove layer
+assignment from an external signoff timer. GAP-LA also weights each sink by slack in a tree dynamic program, before our path-aware trees (Part 227); layer swaps come from TILA (ICCAD 2015; Part 306).
