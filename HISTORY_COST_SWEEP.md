@@ -22717,3 +22717,28 @@ measured on the finished route. Both are scored fresh, and one replaces the best
 - Not run: the stage inside a complete loop from the start (these reuse finished loops), and mempool_group through the stage (Part 308 scored its swaps by hand: no gain).
 
 Evidence: `GlobalRouterRuns/p310/`; frozen code at 8256100. Routes' SHA-256: mempool_tile_wrap c18a2119f02421d9, bsg_chip a8607bae56f801b2; the routes they start from are Part 309's (`record:` line above).
+
+## Part 311: the same split on blind mempool_group -- our own parts 67%, the activity weights 33% (2026-12-26)
+
+The user, 2026-12-25: "yes" to starting this test on the Mac.
+
+**Design.** Part 309's table for mempool_group needed one new loop: `--lean --no-activity --grad --grad-ref-min 0` (floor 0, the scale Part 254 found better here), 64 candidates, 36162 s. The two cells with activity are from
+December: Part 245's loop (-3.0407) and Part 254's gradient ladder on it (-2.9514). Contest score, lower is better (router alone 2.6929; the score is that plus the delta):
+
+| What is switched on | Delta | Contest score | Source |
+|---|---:|---:|---|
+| Router alone | 0 | 2.6929 | this loop |
+| Our parts only | -2.0416 | **0.6513** | this loop (k180rm41e100t) |
+| Our parts, gradient weights in the last stage | -1.2118 | 1.4811 | this loop (k180rm41e140td) |
+| Our parts + activity | -3.0407 | **-0.3478** | Part 245 |
+| Everything, gradient weights in the last stage | -2.9514 | -0.2585 | Part 254 |
+
+- **Shares of the gain** (3.0407): our parts 67.1%, activity weights 32.9% (0.9991). The gradient weights add nothing: their ladder lost to our slack classes both times (by 0.830 and 0.089), and the loop keeps the better one.
+- **Reproduced:** the five strengths of our ladder (-1.8341, -1.9304, -2.0056, -2.0416, -2.0270) equal Part 229's to every printed digit, three weeks of code changes later. The best route's fresh score agreed with the session's to 1.1e-06.
+- With Part 309: our parts give 88-100% of the gain on the four small blind designs and 67% here.
+
+**Limits.** One loop per cell, and the activity cells come from December's build. The share depends on the order of adding (activity without our parts was not measured). mempool_cluster is not split. Strength 140 was the top of the
+gradient ladder and its best without activity, so a higher one might narrow the 0.830; not tried. "Blind" is the contest's word: the design was not held out from this work.
+
+Evidence: `GlobalRouterRuns/p311/` (`run.sh`, logs, `scores.jsonl`, `loop.tsv`, `run.json`, the binary; route SHA-256 b8262c07e30fc24c). `wrong_build/` is a first start with the wrong compiler options, stopped within a minute and not used.
+record: router pd39route sha256 b983c293686a1e54 built 2026-12-25 21:26:21; source cd6373be3c77; sha256 28413fb3e09c27e0; config @standard.env @standard24.env @fast24.env -> 43 settings sha256 adca3490148feabc, plus each candidate's weights.

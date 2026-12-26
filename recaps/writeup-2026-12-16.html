@@ -398,9 +398,9 @@ python3 gr/timing_loop.py DESIGN_DIR WORK_DIR --out SOLUTION                   #
   <h2>Still open</h2>
   <ul>
     <li><b>Lower layer-delay strengths on blind mempool_cluster.</b> The lowest one tried, 15, was the best.</li>
-    <li><b>What each part of the 2025 flow is worth on the two largest designs.</b> On the four small ones our own parts give 88&ndash;100% of
-      the gain over the plain router, without the adopted weights (Part 309). On mempool_group and mempool_cluster the adopted
-      activity weights matter far more, and the split was not measured.</li>
+    <li><b>What each part of the 2025 flow is worth on mempool_cluster.</b> Our own parts give 88&ndash;100% of the gain over the plain
+      router on the four small blind designs (Part 309) and 67% on mempool_group, where the adopted activity weights give the other
+      33% (Part 311). On mempool_cluster the split was not measured.</li>
     <li><b>Smaller slow-tier batches</b> finished adaptec1 7&ndash;15% sooner in single runs (Part 288). Repeated runs, and the designs
       that depend on the slow tier, are still to do.</li>
     <li>Several ideas from the December literature search (Part 285) are untested.</li>
