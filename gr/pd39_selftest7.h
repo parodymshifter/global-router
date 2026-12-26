@@ -617,8 +617,11 @@ inline void testScoreCostAcceptsCheapOverflow() {
     gScore.on = score;
     return assignWithPinStacks({g, lp, viaCap, t}, {3}, {1, 5}, edgeLayer);
   };
-  std::vector<int> nthu, score;
+  std::vector<int> nthu, score, soft;
   check(run(false, nthu) && run(true, score), "score cost DP: both find assignments (sanity)");
+  gLaPrices.overflow = 0.5; // Part 315: a track over costs 1 via, below the 2 or more vias of a detour
+  check(run(false, soft) && soft == score, "NTHU cost with a soft overflow price: stays on layer 1 too");
+  gLaPrices = LaPrices{};
   auto onLayer1 = [](int l) { return l == 1; };
   const bool nthuLeaves = !std::all_of(nthu.begin(), nthu.end(), onLayer1);
   const bool scoreStays = score.size() == 4 && std::all_of(score.begin(), score.end(), onLayer1);

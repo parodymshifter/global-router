@@ -116,7 +116,7 @@ struct LayerDp {
   /// into a layer whose 3D edge still has room). Here each tile edge this net would push over its real capacity costs
   /// kLaOverflowPenalty per unit of overflow (times its wire history, so later negotiation rounds still see memory), which
   /// dominates any via count a net can have -- overflow first, vias second, lexicographically. A tile with room costs only
-  /// kLaBalance * fill, a tie-break toward emptier layers too small to ever outweigh one via. Per tile, not averaged over the leg:
+  /// kLaBalance * fill, a tie-break toward emptier layers too small to ever outweigh one via (PD39ROUTE_LA_SOFT changes both prices). Per tile, not averaged over the leg:
   /// one full tile inside a long leg costs as much as a full short leg.
   double hardWireCost(const NetTree::Edge &e, int ei, int l, int amount) const {
     const std::vector<double> *historyWire = e.horizontal ? historyWireH : historyWireV;
@@ -129,9 +129,9 @@ struct LayerDp {
       if (gScore.on) {
         total = addScoredTile(total, {e.horizontal, c, idx, u, h}, ei, l, amount);
       } else if (u > capT) {
-        total += kLaOverflowPenalty * h * static_cast<double>(u - capT);
+        total += gLaPrices.overflow * h * static_cast<double>(u - capT);
       } else {
-        total += kLaBalance * static_cast<double>(u) / static_cast<double>(std::max<long long>(1, capT));
+        total += gLaPrices.fill * static_cast<double>(u) / static_cast<double>(std::max<long long>(1, capT));
       }
     }
     return total;
@@ -193,9 +193,9 @@ struct LayerDp {
       return {hist, scoreMarginal(g, h, idx, use - amount, amount)};
     }
     if (use > capT) {
-      return {kLaOverflowPenalty * hist, static_cast<double>(use - capT)};
+      return {gLaPrices.overflow * hist, static_cast<double>(use - capT)};
     }
-    return {kLaBalance * static_cast<double>(use) / static_cast<double>(std::max<long long>(1, capT)), 1.0};
+    return {gLaPrices.fill * static_cast<double>(use) / static_cast<double>(std::max<long long>(1, capT)), 1.0};
   }
 
   /// Fills node u's via-demand terms, every layer's.

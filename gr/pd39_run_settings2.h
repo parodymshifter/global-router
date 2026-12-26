@@ -47,6 +47,7 @@ inline void RouterRun::readSettingsGroup4b() {
   step([&] {
     if (g24Mode) {
       readLaCost();
+      readLaSoft();
     }
   });
 }

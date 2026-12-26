@@ -17,6 +17,10 @@ inline void RouterRun::setUpG24Costs() {
     buildG24ScoreModel();
   }
   std::cerr << "ISPD 2024 layer assignment cost: " << (gScore.on ? "score" : "nthu") << "\n";
+  if (settings::get("PD39ROUTE_LA_SOFT")) {
+    std::cerr << "ISPD 2024 layer assignment soft prices, in vias: " << 2 * gLaPrices.overflow << " per track over capacity, "
+              << gLaPrices.fill << " per GCell times its fill\n";
+  }
   if (gScore2D.on) {
     buildScore2D(g24In.res, d.grid);
   }

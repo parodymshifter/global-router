@@ -741,6 +741,21 @@ class E2E:
         self.check('PD39ROUTE_PIN_RESERVE prices the 2024 score-aware cost against a reserved capacity',
               bool(m) and int(m.group(1)) > 0 and differs,
               (m.group(0) if m else 'no closing pin-reserve line') + ('' if differs else ' -- SOLUTION UNCHANGED'))
+        self.check_la_soft(cap2, net2)
+
+    def check_la_soft(self, cap, net):
+        """PD39ROUTE_LA_SOFT (Part 315): free overflow changes the nthu layers of the one-track design; refused with the score cost."""
+        nthu = {**self.b25, 'PD33ROUTE_LA_COST': 'nthu', 'PD35ROUTE_PATTERN3D': '0', 'PD39ROUTE_TIMING_LAYERS': None, 'PD39ROUTE_LAYER_R': None}
+        text, code = {}, {}
+        for tag, extra in (('strict', {}), ('soft', {'PD39ROUTE_LA_SOFT': '0,0'}), ('refused', {'PD39ROUTE_LA_SOFT': '0,0', 'PD33ROUTE_LA_COST': 'score'})):
+            out = os.path.join(self.work, f'lasoft.{tag}.route')
+            p = subprocess.run([self.router, cap, net, out], env=sealed({**nthu, **extra}), capture_output=True, text=True)
+            code[tag] = p.returncode, p.stderr
+            text[tag] = open(out, 'rb').read() if os.path.exists(out) else b''
+        self.check('PD39ROUTE_LA_SOFT changes the nthu cost\'s layers', code['strict'][0] == code['soft'][0] == 0
+                   and text['strict'] != text['soft'], f'{len(text["strict"])} and {len(text["soft"])} bytes')
+        self.check('refused at start-up: PD39ROUTE_LA_SOFT + the score cost', code['refused'][0] != 0
+                   and 'PD39ROUTE_LA_SOFT cannot be combined with PD33ROUTE_LA_COST=score' in code['refused'][1], f'exit {code["refused"][0]}')
 
     def check_tree(self):
         """PD39ROUTE_TIMING_TREE gives a listed net path-aware rows."""

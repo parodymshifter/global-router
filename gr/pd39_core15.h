@@ -728,6 +728,14 @@ inline bool buildNetTreeReference(const std::vector<Seg> &segs, NetTree &t, bool
 constexpr double kLaOverflowPenalty = 1e6;
 constexpr double kLaBalance = 1e-4;
 
+/// The prices the nthu layer-assignment cost puts on wire capacity, in vias. The defaults are its strict rule: overflow first, then
+/// vias. PD39ROUTE_LA_SOFT=P,B (Part 315; ISPD 2024 / 2025, where capacity is in half tracks) makes it a tunable soft penalty.
+struct LaPrices {
+  double overflow = kLaOverflowPenalty; ///< per capacity unit over the capacity
+  double fill = kLaBalance;             ///< per GCell crossed, times its use / capacity
+};
+LaPrices gLaPrices;
+
 /// Part 263 (trace only): PD39ROUTE_LA_DUMP=prefix,every writes every `every`-th layerAssignDP call that succeeds as
 /// a binary instance (prefix.<n>.bin): the tree, each node's pin layers, each edge's wire cost per layer and each
 /// node's via-demand terms as this call priced them, the answer, and the call's own time -- so a GPU version of the

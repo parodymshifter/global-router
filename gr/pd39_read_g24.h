@@ -79,6 +79,22 @@ inline void readLaCost() {
   }
 }
 
+/// Reads the nthu cost's soft prices, in vias: P per track over capacity, B per GCell times its fill (PD39ROUTE_LA_SOFT, Part 315).
+inline void readLaSoft() {
+  const char *v = settings::get("PD39ROUTE_LA_SOFT");
+  if (!v) {
+    return;
+  }
+  std::vector<double> p;
+  if (!parseDoubleList(v, p) || p.size() != 2 || !(p[0] >= 0 && p[0] <= 1e9) || !(p[1] >= 0 && p[1] <= 1e9)) {
+    fail(std::string("PD39ROUTE_LA_SOFT must be P,B, two numbers from 0 to 1e9 (got '") + v + "')");
+  }
+  if (gScore.on) {
+    fail("PD39ROUTE_LA_SOFT cannot be combined with PD33ROUTE_LA_COST=score (it prices the nthu cost)");
+  }
+  gLaPrices = {p[0] / 2, p[1]}; // capacity is in half tracks
+}
+
 /// The benefit weighting's numbers, g[,M[,P[,q]]], checked (PD39ROUTE_TIMING_BENEFIT).
 inline std::vector<double> timingBenefit(const char *bv) {
   std::vector<double> v;
