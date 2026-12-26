@@ -22407,9 +22407,36 @@ full at the top of `k20ip1e25t.err`). Loop options: `--slack-bands 16 --lean --r
 rerouted beside it to check that today's router reproduces the scores the resume reuses.
 **Check passed (01:16 EST):** k20i's overflow cost is 228447934.4286 with 0 open nets, the same to every digit as November's, so the run goes on. (Overflow only: its timing and power were not measured again.)
 
+**Blind mempool_cluster: contest score 1.4373 -> -2.3874, the record now** (loop ended 2026-12-25 21:09 EST, `exit 0`; 16 candidates, 71981 s). Contest score with the design's weights (-0.4, -4, 2, 1e-8), 1082397 endpoints:
+
+| candidate | worst slack | total slack | power | overflow cost | contest score |
+|---|---:|---:|---:|---:|---:|
+| old record (Part 227) | -0.2677 | -50360.0 | 23.5567 | 286481776 | 1.4373 |
+| power strength 1 (k20ip1) | -0.2783 | -51022.8 | 21.6776 | 305840590 | -2.1208 |
+| power strength 4 (k20ip4) | -0.2639 | -47989.3 | 21.3012 | 414739398 | -1.8014 |
+| refinement 1 (k20ip1m1; round 2 the same) | -0.2581 | -49950.2 | 21.6776 | 306049544 | -2.1307 |
+| **layer-delay strength 15** (k20ip1m1e15t) | -0.2828 | -53412.2 | 21.6739 | 278849996 | **-2.3874** |
+| strength 25 | -0.2556 | -50803.3 | 21.6776 | 284057413 | -2.3486 |
+| strength 35 | -0.2434 | -49296.4 | 21.6822 | 288659514 | -2.3037 |
+| strength 50 | -0.2453 | -48151.7 | 21.6893 | 294778060 | -2.2318 |
+| strength 70 | -0.2536 | -47234.2 | 21.6981 | 302099235 | -2.1411 |
+
+- The winner was scored again by a fresh OpenROAD session: worst slack and power the same to every digit, total slack 0.008 ns apart; 0 open nets.
+- The gain is power: 8.0% below the old record, and power weighs 2 here against 0.3 on the visible design. The per-net activity weights are Xiao et al.'s idea (ISPD 2026; Part 247).
+- The best strength is the lowest one run; lower ones were not tried.
+- Not checked: a byte-identical replay of this route. The scores it was seeded from (base, k20i and others) are November's; k20i's overflow cost was reproduced exactly (above), its timing and power were not measured again.
+
+**The blind six: 4.0145 -> 0.1327**, every route scored afresh on 2026-12-25: ariane 1.4145, bsg_chip 0.4229, NV_NVDLA_partition_c 1.3143, mempool_tile_wrap -0.2838 (Part 310), mempool_group -0.3478 (Part 308's session), mempool_cluster -2.3874.
+Xiao et al. (their paper's figures, not rerun) total 4.355; the contest's first place 8.0604. bsg_chip's lead over them is 0.001 and rests on the delay-table quirk of Part 308. Each of ours is the best of many runs.
+
+`record: router pd39route sha256 03175ef584921219 built 2026-12-25 03:06:20 UTC; source 288ea0ad6af7; sha256 28413fb3e09c27e0; config @standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=8 PD39ROUTE_LAYER_C / _R (the design's)
+PD39ROUTE_POWER_LAYERS=1 PD39ROUTE_POWER_MULT=activity.mult PD39ROUTE_TIMING_LAYERS=5.0,10.0,20 PD39ROUTE_TIMING_ROWS=k20ip1m1e15t.rows PD39ROUTE_TIMING_SLACK=merged1.slack PD39ROUTE_TIMING_SLACK_MODE=min
+PD39ROUTE_TIMING_TREE=k20ip1m1e15t.tree -> 53 settings sha256 41ae19a42ff61dea` (paths shortened; in full at the top of `k20ip1m1e15t.err`). Loop options: `--slack-bands 16 --lean --resume --accept-unrecorded --refine 16 --elmore 15,25,35,50,70`.
+Route SHA-256 82181a2079961396.
+
 The contest calls its second design set "blind", but those designs were not held out from this work.
 
-Evidence: `GlobalRouterRuns/p301/`; the finished loop's tables, logs, router binary and route in its `visible_end/`, strength 25's in `visible_25/`.
+Evidence: `GlobalRouterRuns/p301/` (blind: `blind_end/`); the finished loop's tables, logs, router binary and route in its `visible_end/`, strength 25's in `visible_25/`.
 
 ## Part 302: the remaining long methods: the router's self-tests and the other tools (2026-12-24)
 
@@ -22686,7 +22713,7 @@ measured on the finished route. Both are scored fresh, and one replaces the best
 
 - The changes repeat Part 308's to within 0.0001, and both designs that swaps hurt kept their own route.
 - bsg_chip's gain is still the delay-table quirk of Part 308, not a faster chip. mempool_tile_wrap's 0.042 is the only gain without that caveat.
-- The blind six would go from 4.0145 to about 3.957 (1.4%). **Provisional**: the published 4.01 stays until all six routes are scored in one pass after the blind mempool_cluster run.
+- The blind six would go from 4.0145 to about 3.957 (1.4%). Published 2026-12-25 with the new blind mempool_cluster score (Part 301): 0.1327.
 - Not run: the stage inside a complete loop from the start (these reuse finished loops), and mempool_group through the stage (Part 308 scored its swaps by hand: no gain).
 
 Evidence: `GlobalRouterRuns/p310/`; frozen code at 8256100. Routes' SHA-256: mempool_tile_wrap c18a2119f02421d9, bsg_chip a8607bae56f801b2; the routes they start from are Part 309's (`record:` line above).

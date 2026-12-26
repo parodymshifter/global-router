@@ -297,6 +297,9 @@ img.px { image-rendering: pixelated; }
   <h2>ISPD 2025: the blind six, scored again</h2>
   <p>Recap 11 gave about 4.01 by adding up measured changes. Recomputing each design directly from its saved measurements with the
   contest's formula gives the same total, <b>4.01</b>.</p>
+  <div class="callout"><p><b>Added 25 December: the total is now 0.13.</b> Blind mempool_cluster's rerun with activity-weighted power went from 1.4373 to
+  <b>−2.3874</b> (Part 301), and layer swaps after routing took mempool_tile_wrap to −0.2838 and bsg_chip to 0.4229 (Part 310). All six were
+  scored afresh that day. The table below is as of 24 December.</p></div>
   <div class="tablebox"><table>
     <thead><tr><th>design</th><th class="num">ours</th><th class="num">Xiao et al., ISPD 2026</th><th class="num">contest 1st place</th></tr></thead>
     <tbody>
@@ -311,7 +314,7 @@ img.px { image-rendering: pixelated; }
   </table></div>
   <p class="note">Lower is better; bold marks the better of ours and Xiao et al. Our figures are each design's best of many runs
   and were not submitted to the contest. The Xiao et al. figures are from their paper, not rerun here. The activity and gradient
-  weights in our flow are adopted from their work. The total is provisional until mempool_cluster is rerun.</p>
+  weights in our flow are adopted from their work. The 24 December total was provisional until mempool_cluster was rerun.</p>
 </section>
 
 <section id="cloud">
@@ -321,7 +324,7 @@ img.px { image-rendering: pixelated; }
   <div class="callout"><p><b>New record (added 25 December):</b> the visible design scores <b>−1.1737</b> against the old record's −0.8166
   (lower is better), confirmed by a fresh scoring. Power is 10% lower, at the price of 33% more overflow cost and slightly worse
   timing.</p></div>
-  <p>The blind version, the one that counts in the table above, started at 01:00 on 25 December.</p>
+  <p>The blind version, the one that counts in the total, ran on 25 December and scores <b>−2.3874</b> against 1.4373 before.</p>
 </section>
 
 <section id="code">
@@ -370,7 +373,7 @@ img.px { image-rendering: pixelated; }
       <tr><td>newblue4</td><td>132 standard; <b>110 record</b></td><td>best published 138</td></tr>
       <tr><td>newblue7</td><td>56</td><td>best published 54, which is also the proven minimum</td></tr>
       <tr><td>ISPD 2024, 13 designs</td><td>better than the best published on 12</td><td>nvdla 0.10% behind</td></tr>
-      <tr><td>ISPD 2025, blind six</td><td>4.01, provisional</td><td>Xiao et al. 4.36; contest 1st place 8.06</td></tr>
+      <tr><td>ISPD 2025, blind six</td><td>0.13 (25 December; 4.01 the day before)</td><td>Xiao et al. 4.36; contest 1st place 8.06</td></tr>
     </tbody>
   </table></div>
 </section>
@@ -381,7 +384,7 @@ img.px { image-rendering: pixelated; }
     <li><b>"Blind" and "hidden" designs were not held out from this project.</b> Those are the contests' names for designs kept from
       entrants while a contest ran. The files are public, and the router was developed and tuned on them.</li>
     <li><b>The 2008 records are off the standard flow</b> for newblue3, newblue4 and bigblue4.</li>
-    <li><b>The blind mempool_cluster record is unverified.</b> Its original logs were not kept, so it cannot be replayed exactly.</li>
+    <li><b>The old blind mempool_cluster record (1.4373) stays unverified.</b> Its logs were not kept. The new one's are, but its route has not been replayed.</li>
     <li><b>Four 2008 designs still overflow.</b> newblue7 can improve by at most 2. How far the other three can go is not known.</li>
   </ul>
 </section>
@@ -389,9 +392,9 @@ img.px { image-rendering: pixelated; }
 <section id="next">
   <h2>Next</h2>
   <ol>
-    <li>Finish and record the blind mempool_cluster run, started on 25 December, once one rerouted candidate has been checked against its November scores.</li>
-    <li>Score all six blind routes in one fresh pass, and replace the provisional total.</li>
-    <li>Measure what each part of the 2025 flow is worth: our own classes, trees and loop, separately from the adopted weights.</li>
+    <li>Done 25 December: blind mempool_cluster rerun and recorded (Part 301).</li>
+    <li>Done 25 December: all six blind routes scored afresh; the total is 0.13.</li>
+    <li>Measure what each part of the 2025 flow is worth on the two largest designs; the four small ones are done (Part 309).</li>
   </ol>
   <p>Also open: smaller slow-tier batches (Part 288) need repeated runs, and several ideas from the literature search are untested.</p>
 </section>

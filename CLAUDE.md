@@ -589,7 +589,7 @@ yellow thresholds from the start, and a function or file that an extension touch
   from a commit. A result from before this rule is marked with what its files show and what is **unverified**. The
   records from before it were audited (Part 260, `SETTINGS_PROVENANCE_AUDIT.md`): 42 of 43 replay exactly on their
   documented build and settings, and identically on the current `gr/pd39route` (b32a7d0); visible mempool_cluster on
-  7014df0 (Part 301); blind mempool_cluster **unverified**.
+  7014df0 (Part 301); blind mempool_cluster **unverified** (superseded 2026-12-25 by -2.3874, Part 301, whose files are kept).
 - **`SETTINGS.md`'s "How settings combine" is generated** (the user, 2026-12-13; Part 258): one entry per setting that
   interacts with another, from `kNeeds`, the router's `fail(...)` messages that name two settings (or one and a contest
   format), and the settings files' `override` lines. A new interaction must be expressed in one of those forms --

@@ -190,7 +190,7 @@ img.px { image-rendering: pixelated; }
     <div class="tile"><div class="fig">30,914</div><div class="lab">newblue3 overflow; best published 31,024</div></div>
     <div class="tile"><div class="fig">88</div><div class="lab">bigblue4 overflow; best published 160</div></div>
     <div class="tile"><div class="fig">12 of 13</div><div class="lab">ISPD 2024 designs better than the best published score found, by 0.23% on average</div></div>
-    <div class="tile"><div class="fig">4.01</div><div class="lab">ISPD 2025 blind six, provisional; best paper 4.36, 1st place 8.06 (lower is better)</div></div>
+    <div class="tile"><div class="fig">0.13</div><div class="lab">ISPD 2025 blind six; best paper 4.36, 1st place 8.06 (lower is better)</div></div>
   </div>
 </section>
 
@@ -302,21 +302,22 @@ img.px { image-rendering: pixelated; }
     <thead><tr><th>design</th><th class="num">ours</th><th class="num">Xiao et al., ISPD 2026</th><th class="num">1st place</th><th class="num">2nd place</th></tr></thead>
     <tbody>
       <tr><td>ariane</td><td class="num"><b>1.4145</b></td><td class="num">1.462</td><td class="num">1.7802</td><td class="num">1.6464</td></tr>
-      <tr><td>bsg_chip</td><td class="num">0.4381</td><td class="num"><b>0.424</b></td><td class="num">0.8604</td><td class="num">0.4258</td></tr>
+      <tr><td>bsg_chip</td><td class="num"><b>0.4229</b></td><td class="num">0.424</td><td class="num">0.8604</td><td class="num">0.4258</td></tr>
       <tr><td>NV_NVDLA_partition_c</td><td class="num"><b>1.3143</b></td><td class="num">1.394</td><td class="num">1.4024</td><td class="num">1.6326</td></tr>
-      <tr><td>mempool_tile_wrap</td><td class="num"><b>&minus;0.2419</b></td><td class="num">1.172</td><td class="num">0.3576</td><td class="num">2.0881</td></tr>
+      <tr><td>mempool_tile_wrap</td><td class="num"><b>&minus;0.2838</b></td><td class="num">1.172</td><td class="num">0.3576</td><td class="num">2.0881</td></tr>
       <tr><td>mempool_group</td><td class="num"><b>&minus;0.3478</b></td><td class="num">0.235</td><td class="num">1.3327</td><td class="num">1.2335</td></tr>
-      <tr><td>mempool_cluster</td><td class="num">1.4373</td><td class="num"><b>&minus;0.332</b></td><td class="num">2.3273</td><td class="num">2.3707</td></tr>
-      <tr><td><b>sum</b></td><td class="num"><b>4.01</b></td><td class="num">4.36</td><td class="num">8.0604</td><td class="num">9.3971</td></tr>
+      <tr><td>mempool_cluster</td><td class="num"><b>&minus;2.3874</b></td><td class="num">&minus;0.332</td><td class="num">2.3273</td><td class="num">2.3707</td></tr>
+      <tr><td><b>sum</b></td><td class="num"><b>0.13</b></td><td class="num">4.36</td><td class="num">8.0604</td><td class="num">9.3971</td></tr>
     </tbody>
   </table></div>
-  <p class="note">Our scores were recomputed on 24 December from each design's saved measurements with the contest's formula, weights
-  and published endpoint counts; they replace the first version's derived figures, and the total is the same. Each is the design's best of
-  many runs. Xiao et al. is the ISPD 2026 best paper; its figures are from the paper, not rerun here. It is ahead of us on bsg_chip,
-  and far ahead on mempool_cluster.</p>
-  <p class="note"><b>The total is provisional.</b> Our blind mempool_cluster result predates the switching-activity term, and its rerun
-  started on 25 December. The visible version's rerun is finished: &minus;1.1737 against the old record's &minus;0.8166 on the loop's own
-  scale, confirmed by a fresh scoring (Part 301). The visible design is not part of this table.</p>
+  <p class="note">All six routes were scored on 25 December by fresh OpenROAD sessions and the contest's evaluator, with the contest's formula,
+  weights and published endpoint counts. Each is the design's best of many runs. Xiao et al. is the ISPD 2026 best paper; its figures are
+  from the paper, not rerun here. On bsg_chip the two are level (0.001 apart), and our last 0.015 there comes from a quirk of the
+  delay tables, not a faster chip (Part 308).</p>
+  <p class="note"><b>Most of the change from 4.01 is one design.</b> Blind mempool_cluster went from 1.4373 to &minus;2.3874 when it was rerun
+  with per-net switching activity, an idea adopted from Xiao et al.: power fell from 23.56 to 21.67 W, and this design's score counts power
+  heavily (Part 301). Layer swaps after routing gave the other 0.06 (Part 310). The visible version, not part of this table, went from
+  &minus;0.8166 to &minus;1.1737 on the loop's own scale.</p>
 </section>
 
 <section id="mattered">
@@ -338,7 +339,7 @@ img.px { image-rendering: pixelated; }
     <li><b>Exact re-solving of the last hotspots.</b> Column generation, rounding and piecewise integer programs, with
       every outside net fixed: newblue3 31,402 &rarr; 30,914, bigblue4 90 &rarr; 88, newblue4 112 &rarr; 110.</li>
     <li><b>For timing, the contest's own engine in the loop.</b> Slack classes from OpenROAD, an Elmore model of the
-      layers, per-net switching activity and the score's timing gradient: the blind six went from 6.12 (Part 215) to 4.01 (Part 254).
+      layers, per-net switching activity and the score's timing gradient: the blind six went from 6.12 (Part 215) to 4.01 (Part 254) and 0.13 (Parts 301, 310).
       The activity and gradient weights are adopted from Xiao et al. (ISPD 2026); the slack classes, the path-aware trees and the loop
       are this project's.</li>
     <li><b>Verification first.</b> Every result cross-checked by an independent scorer; 42 of 43 documented records
@@ -373,12 +374,12 @@ img.px { image-rendering: pixelated; }
   <ul>
     <li><b>"Blind" and "hidden" designs were not held out from this project.</b> Those are the contests' names for designs kept from
       entrants while a contest ran. The files are public, and the router was developed and tuned on them. There is no unseen test set.</li>
-    <li>Nothing was submitted; the 2025 total is provisional until blind mempool_cluster is rerun.</li>
+    <li>Nothing was submitted to any contest.</li>
     <li>Part 303's four-way test is one run per combination, in a special configuration rather than the standard flow.</li>
     <li>Single runs carry noise: about 2 units of overflow on the 2008 residues and 1.6&ndash;3.6% of wirelength
       (Part 78). Nondeterministic ideas are judged over several runs.</li>
     <li>The 2008 records are off the standard flow and take hours per round; the residue designs take hours in the flow.</li>
-    <li>mempool_cluster needs a cloud machine; its blind record cannot be replayed exactly, because its logs were not kept, and is <b>unverified</b> (Part 301).</li>
+    <li>mempool_cluster needs a cloud machine. Its blind record is one run whose timing and power were scored twice with the same result; its route has not been replayed (Part 301).</li>
     <li>Global routing only: detailed routing was never measured.</li>
   </ul>
 </section>
@@ -396,10 +397,10 @@ python3 gr/timing_loop.py DESIGN_DIR WORK_DIR --out SOLUTION                   #
 <section id="open">
   <h2>Still open</h2>
   <ul>
-    <li><b>mempool_cluster with the switching-activity term.</b> The visible run is done (&minus;0.8166 to &minus;1.1737, Part 301); the blind one is running. It is the largest
-      gain not yet measured on the blind six: the same term helped move blind mempool_group from 0.65 to &minus;0.35.</li>
-    <li><b>One fresh scoring of all six blind routes</b>, to replace the provisional total.</li>
-    <li><b>What each part of the 2025 flow is worth</b>, with our own parts measured separately from the adopted weights.</li>
+    <li><b>Lower layer-delay strengths on blind mempool_cluster.</b> The lowest one tried, 15, was the best.</li>
+    <li><b>What each part of the 2025 flow is worth on the two largest designs.</b> On the four small ones our own parts give 88&ndash;100% of
+      the gain over the plain router, without the adopted weights (Part 309). On mempool_group and mempool_cluster the adopted
+      activity weights matter far more, and the split was not measured.</li>
     <li><b>Smaller slow-tier batches</b> finished adaptec1 7&ndash;15% sooner in single runs (Part 288). Repeated runs, and the designs
       that depend on the slow tier, are still to do.</li>
     <li>Several ideas from the December literature search (Part 285) are untested.</li>
