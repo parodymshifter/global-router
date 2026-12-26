@@ -22742,3 +22742,37 @@ gradient ladder and its best without activity, so a higher one might narrow the 
 
 Evidence: `GlobalRouterRuns/p311/` (`run.sh`, logs, `scores.jsonl`, `loop.tsv`, `run.json`, the binary; route SHA-256 b8262c07e30fc24c). `wrong_build/` is a first start with the wrong compiler options, stopped within a minute and not used.
 record: router pd39route sha256 b983c293686a1e54 built 2026-12-25 21:26:21; source cd6373be3c77; sha256 28413fb3e09c27e0; config @standard.env @standard24.env @fast24.env -> 43 settings sha256 adca3490148feabc, plus each candidate's weights.
+
+## Part 312: what pricing by the contest's own score is worth, on all 13 ISPD 2024 designs (2026-12-26)
+
+The user, 2026-12-26: "Yes" to starting this test on the Mac. 65 runs, five versions of the 2024 flow on one router; contest cost, lower is better:
+- **Standard:** layer assignment priced by the 2024 score, then three 3D pattern passes priced the same way. **No 3D passes:** `PD35ROUTE_PATTERN3D=0`.
+- **Generic:** also `PD33ROUTE_LA_COST=nthu` (NTHU-Route's rule: overflow first, then via count). **20 rounds:** `NV2ROUTE_VIA_ROUNDS=20`, up to 20 negotiation rounds. **No via demand:** `PD33ROUTE_VIA_DEMAND=0`, no rounds.
+
+| Design | Standard | No 3D passes | Generic | Generic, 20 rounds | Generic, no via demand | Pricing | 3D passes | Standard vs best generic |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| mempool_tile_rank | 13699409 | 13867644 | 13908032 | 13920486 | 13936691 | -0.29% | -1.21% | **-1.50%** |
+| mempool_tile | 15106426 | 15287511 | 15320609 | 15325973 | 15356486 | -0.22% | -1.18% | **-1.40%** |
+| ariane133_68 | 19682336 | 19823720 | 19866515 | 19875519 | 19907109 | -0.22% | -0.71% | **-0.93%** |
+| ariane133_51 | 22386813 | 22546627 | 22586195 | 22593935 | 22618470 | -0.18% | -0.71% | **-0.88%** |
+| ariane_68_rank | 22499096 | 22653049 | 22717128 | 22720957 | 22753993 | -0.28% | -0.68% | **-0.96%** |
+| nvdla_rank | 42950544 | 43227622 | 43385417 | 43374031 | 43557119 | -0.36% | -0.64% | **-0.98%** |
+| nvdla | 48027559 | 48300590 | 48446346 | 48444961 | 48569567 | -0.30% | -0.57% | **-0.86%** |
+| bsg_chip_rank | 109400663 | 110478677 | 111142672 | 111028112 | 111757182 | -0.60% | -0.98% | **-1.47%** |
+| bsg_chip | 111837415 | 112965684 | 113687170 | 113658638 | 115234209 | -0.63% | -1.00% | **-1.60%** |
+| mempool_group_rank | 381374576 | 385243885 | 388518364 | 389409537 | 388785175 | -0.84% | -1.00% | **-1.84%** |
+| mempool_group | 396208042 | 400107019 | 403625785 | 404534701 | 404453189 | -0.87% | -0.97% | **-1.84%** |
+| mempool_cluster | 1615288061 | 1633129915 | 1656486538 | 1659085025 | 1655582068 | -1.41% | -1.09% | **-2.43%** |
+| mempool_cluster_ranking | 1771989624 | 1789242854 | 1809092976 | 1809144921 | 1810707037 | -1.10% | -0.96% | **-2.05%** |
+
+"Pricing" is no-3D-passes against generic; "3D passes" is standard against no-3D-passes; the last column uses the best of the three generic versions.
+
+- Both parts help on all 13 designs: pricing 0.18-1.41%, growing with design size; the 3D passes 0.57-1.21%; together 0.86-2.43%.
+- **Standard beats the best published score on 12 of 13 (all but nvdla); each of the other four versions beats it on none.** Published scores: Part 280's list.
+- Negotiation rounds do not rescue the generic rule: better on 4 of 13, by at most 0.10%, and worse on 9.
+
+**Limits.** "Generic" is one rule, not every alternative; a tuned via penalty with soft congestion was not tried. The 3D passes need score pricing, so they were not tested with the generic rule. One run per cell; routes are the same at
+every thread count (Part 118), so repeats would not differ, but another net order might. Run times are not clean: jobs shared the machine.
+
+Checks: all 65 legal, no opens, `g24_verify` equal to the contest evaluator; the standard version repeats Part 280's score on all 13. Evidence: `GlobalRouterRuns/p312/` (`run.sh`, `out/`, `table.py`, `table.txt`; `routes.sha256`, the solutions
+themselves dropped). record: router pd39route sha256 b983c293686a1e54 (Part 311's binary, copied); source ecf020fd9213; sha256 28413fb3e09c27e0; config @standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=8 -> 44 settings sha256 3666df335efcf16d (standard version).
