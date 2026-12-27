@@ -22811,9 +22811,39 @@ but only to 0.01-0.04 on mempool_tile_wrap (rounded inputs). Blind designs, lowe
 **Credit.** Confirmed as adopted: activity weights and gradient weights (Xiao et al.), look-ahead (GAP-LA). To add: **a timing engine inside the routing loop is not ours** -- the contest's 1st-place router does it with HeteroSTA, and Livramento et al. (TCAD, 10.1109/tcad.2016.2638450) drove layer
 assignment from an external signoff timer. GAP-LA also weights each sink by slack in a tree dynamic program, before our path-aware trees (Part 227); layer swaps come from TILA (ICCAD 2015; Part 306).
 
+## Part 314: the same split on blind mempool_cluster -- our own parts 30%, the activity weights 70% (2026-12-27)
+
+The user, 2026-12-26: "yes, start the mempool_cluster split on the cloud machine".
+
+**Design.** Part 309's and 311's table for the sixth blind design: `--no-activity --refine 16 --elmore 15,25,35,50,70 --grad --grad-ref-min 0`, 21 candidates, 73031 s. It was seeded with November's 11 scored candidates (their settings were not
+recorded, so the loop could not verify them; one, the route the last stage starts from, was rerouted first and was byte-identical). Contest score, lower is better (router alone 3.0880; the score is that plus the delta):
+
+| What is switched on | Delta | Contest score | Source |
+|---|---:|---:|---|
+| Router alone | 0 | 3.0880 | November's seed |
+| Our parts only | -1.6591 | **1.4289** | this loop (k20ip1m1e25t; session score) |
+| Our parts, gradient weights in the last stage | -1.8047 | **1.2833** | this loop (k20ip1m1e70td; scored afresh) |
+| Our parts + activity | -5.4753 | **-2.3874** | Part 301 |
+
+| Strength | 15 | 25 | 35 | 50 | 70 |
+|---|---:|---:|---:|---:|---:|
+| Our slack classes | -1.6518 | **-1.6591** | -1.6507 | -1.6301 | -1.5940 |
+| Gradient weights | -1.7023 | -1.7393 | -1.7618 | -1.7838 | **-1.8047** |
+
+- **Shares of the gain** (5.4753): our parts 30.3%, activity weights 69.7%. The activity weights are Xiao et al.'s idea, and this design's power weight (2) is what makes them worth so much.
+- **The gradient weights beat our slack classes here, at every strength,** by 0.146 best against best, the opposite of mempool_group. They are Xiao et al.'s too. Their best strength is the highest one run.
+- **Our strength 35 repeats the old record's delta** (-1.6507, Part 227: 1.4373); strength 25 is 0.008 better.
+- All six are now split. Our own parts: bsg_chip 100%, NV_NVDLA_partition_c 99.4%, ariane 96.4%, mempool_tile_wrap 88.5%, mempool_group 67.1%, mempool_cluster 30.3%.
+
+**Limits.** One loop per cell. "Our parts only" carries the long session's score, not a fresh one; for the winner the two differed by 1e-6 in worst slack and 0.02 ns in total slack. The share depends on the order of adding: activity without our parts was not
+measured. Gradient and activity weights together were not run on this design (`GRAD_SKIP`); that is the next test. "Blind" is the contest's word: the design was not held out from this work.
+
+Evidence: `GlobalRouterRuns/p314/` (log, `loop.tsv`, `scores.jsonl`, `run.json`, each candidate's `.err`); the routes are on the cloud machine. record: router pd39route sha256 03175ef584921219 built 2026-12-26 18:41:29 UTC; source 8bfa01cf760a; sha256 28413fb3e09c27e0;
+config @standard.env @standard24.env @fast24.env -> 43 settings sha256 adca3490148feabc, plus each candidate's weights.
+
 ## Part 315: the same comparison against a tuned generic rule (2026-12-27)
 
-The user, 2026-12-26: "yes, run the via-penalty comparison on the Mac tonight". Part 312's generic rule never trades overflow for vias; a reviewer could ask for one that does. (Part 314, the cloud run that splits mempool_cluster's gain, is recorded when it ends.)
+The user, 2026-12-26: "yes, run the via-penalty comparison on the Mac tonight". Part 312's generic rule never trades overflow for vias; a reviewer could ask for one that does.
 
 **New setting** `PD39ROUTE_LA_SOFT=P,B` (off by default; ISPD 2024 / 2025, generic cost only): a net pays P vias for each track over capacity and B vias per GCell times how full it is, instead of overflow outranking every via.
 `2000000,0.0001` repeats the strict rule exactly; with the setting off, routes are byte-identical to the previous build (three designs).
