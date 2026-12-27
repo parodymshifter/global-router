@@ -22818,7 +22818,7 @@ The user, 2026-12-26: "yes, run the via-penalty comparison on the Mac tonight". 
 **New setting** `PD39ROUTE_LA_SOFT=P,B` (off by default; ISPD 2024 / 2025, generic cost only): a net pays P vias for each track over capacity and B vias per GCell times how full it is, instead of overflow outranking every via.
 `2000000,0.0001` repeats the strict rule exactly; with the setting off, routes are byte-identical to the previous build (three designs).
 
-**Tuning favours the generic rule:** each design gets its own best prices and up to 20 negotiation rounds, chosen by the contest score itself. 23-74 runs with rounds on each of 11 designs, 5 on each mempool_cluster design. Contest cost, lower is better:
+**Tuning favours the generic rule:** each design gets its own best prices and up to 20 negotiation rounds, chosen by the contest score itself. 23-74 sweep runs on each of 11 designs, 5 on each mempool_cluster design. Contest cost, lower is better:
 
 | Design | Best earlier generic | Prices (over, fill) | Tuned generic | Tuning gains | Score pricing vs tuned | Standard vs tuned |
 |---|---:|---:|---:|---:|---:|---:|
@@ -22838,7 +22838,7 @@ The user, 2026-12-26: "yes, run the via-penalty comparison on the Mac tonight". 
 
 "Score pricing" is Part 312's version without 3D passes; "Standard" is the standard flow.
 
-- **Score pricing still wins on all 13,** by 0.03-0.47% alone and 0.73-1.46% with the 3D passes. Against the untuned rule the standard flow's lead was 0.86-2.43%: about a third of the largest margins was tuning.
+- **Score pricing still wins on all 13,** by 0.03-0.47% alone and 0.73-1.46% with the 3D passes. Against the untuned rule the standard flow's lead was 0.86-2.43%: on the four largest designs 30-40% of that margin was tuning.
 - On the two mempool_tile designs score pricing alone leads by 0.03-0.04%: treat it as a tie. Most of the lead is the 3D passes (0.57-1.21%, Part 312), which need score pricing.
 - The tuned rule beats the best published score on none of the 13.
 - Tuning is flat near its best: on the 11 smaller designs the neighbouring prices are within about 0.1%.
