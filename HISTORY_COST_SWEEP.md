@@ -22810,3 +22810,40 @@ but only to 0.01-0.04 on mempool_tile_wrap (rounded inputs). Blind designs, lowe
 
 **Credit.** Confirmed as adopted: activity weights and gradient weights (Xiao et al.), look-ahead (GAP-LA). To add: **a timing engine inside the routing loop is not ours** -- the contest's 1st-place router does it with HeteroSTA, and Livramento et al. (TCAD, 10.1109/tcad.2016.2638450) drove layer
 assignment from an external signoff timer. GAP-LA also weights each sink by slack in a tree dynamic program, before our path-aware trees (Part 227); layer swaps come from TILA (ICCAD 2015; Part 306).
+
+## Part 315: the same comparison against a tuned generic rule (2026-12-27)
+
+The user, 2026-12-26: "yes, run the via-penalty comparison on the Mac tonight". Part 312's generic rule never trades overflow for vias; a reviewer could ask for one that does. (Part 314, the cloud run that splits mempool_cluster's gain, is recorded when it ends.)
+
+**New setting** `PD39ROUTE_LA_SOFT=P,B` (off by default; ISPD 2024 / 2025, generic cost only): a net pays P vias for each track over capacity and B vias per GCell times how full it is, instead of overflow outranking every via.
+`2000000,0.0001` repeats the strict rule exactly; with the setting off, routes are byte-identical to the previous build (three designs).
+
+**Tuning favours the generic rule:** each design gets its own best prices and up to 20 negotiation rounds, chosen by the contest score itself. 23-74 runs with rounds on each of 11 designs, 5 on each mempool_cluster design. Contest cost, lower is better:
+
+| Design | Best earlier generic | Prices (over, fill) | Tuned generic | Tuning gains | Score pricing vs tuned | Standard vs tuned |
+|---|---:|---:|---:|---:|---:|---:|
+| mempool_tile_rank | 13908032 | 0.5,0.15 | 13871963 | -0.26% | -0.03% | **-1.24%** |
+| mempool_tile | 15320609 | 0.5,0.15 | 15293911 | -0.17% | -0.04% | **-1.23%** |
+| ariane133_68 | 19866515 | 0.75,0.1 | 19844752 | -0.11% | -0.11% | **-0.82%** |
+| ariane133_51 | 22586195 | 1,0.15 | 22567680 | -0.08% | -0.09% | **-0.80%** |
+| ariane_68_rank | 22717128 | 0.75,0.1 | 22682023 | -0.15% | -0.13% | **-0.81%** |
+| nvdla_rank | 43374031 | 1.5,0.1 | 43322144 | -0.12% | -0.22% | **-0.86%** |
+| nvdla | 48444961 | 1,0.1 | 48383067 | -0.13% | -0.17% | **-0.73%** |
+| bsg_chip_rank | 111028112 | 2,0.1 | 110880014 | -0.13% | -0.36% | **-1.33%** |
+| bsg_chip | 113658638 | 1.5,0.06 | 113476926 | -0.16% | -0.45% | **-1.44%** |
+| mempool_group_rank | 388518364 | 0.5,0.06 | 386346697 | -0.56% | -0.29% | **-1.29%** |
+| mempool_group | 403625785 | 0.5,0.1 | 401441700 | -0.54% | -0.33% | **-1.30%** |
+| mempool_cluster | 1655582068 | 0.5,0.15 | 1639275569 | -0.98% | -0.37% | **-1.46%** |
+| mempool_cluster_ranking | 1809092976 | 0.5,0.15 | 1797753372 | -0.63% | -0.47% | **-1.43%** |
+
+"Score pricing" is Part 312's version without 3D passes; "Standard" is the standard flow.
+
+- **Score pricing still wins on all 13,** by 0.03-0.47% alone and 0.73-1.46% with the 3D passes. Against the untuned rule the standard flow's lead was 0.86-2.43%: about a third of the largest margins was tuning.
+- On the two mempool_tile designs score pricing alone leads by 0.03-0.04%: treat it as a tie. Most of the lead is the 3D passes (0.57-1.21%, Part 312), which need score pricing.
+- The tuned rule beats the best published score on none of the 13.
+- Tuning is flat near its best: on the 11 smaller designs the neighbouring prices are within about 0.1%.
+
+**Limits.** On both mempool_cluster designs the best overflow price is the lowest tried (0.5), so a little more may be there; on the mempool_group designs 0.25 was worse than 0.5. Scores from one run per cell. Prices were chosen on the designs they are scored on, which favours the generic rule.
+
+Checks: the 13 winners rerun through `run_batch.sh`: all legal, no opens, `g24_verify` equal to the contest evaluator, and each equal to its sweep score. New code: self-test on the Apple and GNU builds, `e2e_settings.py` 76 of 76.
+Evidence: `GlobalRouterRuns/p315/` (`coarse.tsv`, `fine.tsv`, `all13.tsv`, `final/`, `table.py`; solutions dropped, hashes in `final/routes.sha256`). record: router pd39route.final (GlobalRouterRuns/p315/pd39route.final) sha256 ae81f721be596307 built 2026-12-26 17:11:51; source 7071c3e92774; sha256 f5609989c718e796; config @standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=8 PD35ROUTE_PATTERN3D=0 PD33ROUTE_LA_COST=nthu PD39ROUTE_LA_SOFT=0.5,0.15 NV2ROUTE_VIA_ROUNDS=20 -> 45 settings sha256 22fa44547f62df10 (mempool_cluster; the others differ only in the two prices).
