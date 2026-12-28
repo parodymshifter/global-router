@@ -22877,3 +22877,28 @@ The user, 2026-12-26: "yes, run the via-penalty comparison on the Mac tonight". 
 
 Checks: the 13 winners rerun through `run_batch.sh`: all legal, no opens, `g24_verify` equal to the contest evaluator, and each equal to its sweep score. New code: self-test on the Apple and GNU builds, `e2e_settings.py` 76 of 76.
 Evidence: `GlobalRouterRuns/p315/` (`coarse.tsv`, `fine.tsv`, `all13.tsv`, `final/`, `table.py`; solutions dropped, hashes in `final/routes.sha256`). record: router pd39route.final (GlobalRouterRuns/p315/pd39route.final) sha256 ae81f721be596307 built 2026-12-26 17:11:51; source 7071c3e92774; sha256 f5609989c718e796; config @standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=8 PD35ROUTE_PATTERN3D=0 PD33ROUTE_LA_COST=nthu PD39ROUTE_LA_SOFT=0.5,0.15 NV2ROUTE_VIA_ROUNDS=20 -> 45 settings sha256 22fa44547f62df10 (mempool_cluster; the others differ only in the two prices).
+
+## Part 316: gradient and activity weights together on blind mempool_cluster -- no record, our own classes stay (2026-12-27)
+
+The user, 2026-12-27: "yes, test the gradient weights with activity weights on the cloud".
+
+**Design.** A copy of the record's folder (Part 301, delta -5.4753) resumed with `--resume --allow-changed router --refine 16 --elmore 15,35,70,110,160 --grad-only --grad-ref-min 0`: the last stage starts from the same route (k20ip1m1, delta
+-5.2186) with the same activity weights, and takes its layer-delay weights from the arc gradient (Xiao et al.) instead of our slack classes. The router had been rebuilt, so k20ip1m1 was rerouted first: byte-identical. 1082397 endpoints, router alone 3.0880:
+
+| Last stage | Worst slack | Total slack | Power | Overflow cost | Delta | Contest score |
+|---|---:|---:|---:|---:|---:|---:|
+| **Our classes, strength 15 (the record)** | -0.2828 | -53412.2 | 21.6739 | 278849996 | **-5.4753** | **-2.3874** |
+| Gradient, 15 | -0.6794 | -52208.8 | 21.7424 | 276805193 | -5.2047 | -2.1167 |
+| Gradient, 35 | -0.5870 | -47751.9 | 21.7380 | 283039867 | -5.2044 | -2.1164 |
+| **Gradient, 70 (its best; scored afresh)** | -0.2599 | -44441.2 | 21.7366 | 291423531 | **-5.2666** | **-2.1786** |
+| Gradient, 110 | -0.2554 | -42111.7 | 21.7372 | 299569155 | -5.1943 | -2.1063 |
+| Gradient, 160 | -0.2571 | -40323.7 | 21.7404 | 308515659 | -5.1043 | -2.0163 |
+
+- **No record.** The best combination is 0.209 worse than our classes with activity weights. In score units, best against best: overflow +0.126, power +0.125, total slack -0.033, worst slack -0.009.
+- **The gradient weights do give better timing** (total slack 17% smaller at strength 70), but this design's score pays more for the power and overflow they cost.
+- **The order reverses with the activity weights:** without them the gradient weights were 0.146 better (Part 314). On mempool_group our classes led in both cases (Part 311).
+
+**Limits.** One run per strength. The strengths above 70 were not run with our classes and activity, whose score already fell from 15 to 70 (Part 301). Strengths below 15 were run with neither. "Blind" is the contest's word: the design was not held out from this work.
+
+Evidence: `GlobalRouterRuns/p316/` (log, `x/scores.jsonl`, each candidate's `.err`); the routes are on the cloud machine. record: router pd39route sha256 98a43ecca42d0b78 built 2026-12-27 15:16:30 UTC; source 610fade59d2f; sha256 f5609989c718e796;
+config @standard.env @standard24.env @fast24.env plus the candidate's weights -> 53 settings sha256 95df5ca6384e9b6e (k20ip1m1e70td).
