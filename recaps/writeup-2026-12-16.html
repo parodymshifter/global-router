@@ -313,7 +313,7 @@ img.px { image-rendering: pixelated; }
       <tr><td>NV_NVDLA_partition_c</td><td class="num"><b>1.3143</b></td><td class="num">1.394</td><td class="num">1.324</td><td class="num">1.4024</td><td class="num">1.6326</td></tr>
       <tr><td>mempool_tile_wrap</td><td class="num"><b>&minus;0.2838</b></td><td class="num">1.172</td><td class="num">0.046</td><td class="num">0.3576</td><td class="num">2.0881</td></tr>
       <tr><td>mempool_group</td><td class="num"><b>&minus;0.3478</b></td><td class="num">0.235</td><td class="num">0.235</td><td class="num">1.3327</td><td class="num">1.2335</td></tr>
-      <tr><td>mempool_cluster</td><td class="num"><b>&minus;2.3874</b></td><td class="num">&minus;0.332</td><td class="num">&minus;0.332</td><td class="num">2.3273</td><td class="num">2.3707</td></tr>
+      <tr><td>mempool_cluster</td><td class="num"><b>&minus;2.3898</b></td><td class="num">&minus;0.332</td><td class="num">&minus;0.332</td><td class="num">2.3273</td><td class="num">2.3707</td></tr>
       <tr><td><b>sum</b></td><td class="num"><b>0.13</b></td><td class="num">4.36</td><td class="num">3.16</td><td class="num">8.0604</td><td class="num">9.3971</td></tr>
     </tbody>
   </table></div>
@@ -327,10 +327,10 @@ img.px { image-rendering: pixelated; }
   scores 20&ndash;64 candidates with the contest's own tools and takes from 12 minutes to more than 20 hours.</p>
   <p><b>How much of this is our own work?</b> Of the gain over the plain router, our own parts give 88&ndash;100% on the four small blind
   designs (Part 309), 67% on mempool_group (Part 311) and 30% on mempool_cluster (Part 314). Almost all the rest comes from the activity
-  weights adopted from Xiao et al.; on mempool_cluster they take the score from 1.429 to &minus;2.387.
+  weights adopted from Xiao et al.; on mempool_cluster they take the score from 1.429 to &minus;2.390.
   The gradient weights, also adopted from Xiao et al., beat our own timing classes on mempool_cluster by 0.146 when the activity weights are
-  off (Part 314). With them on, our classes win by 0.209 (Part 316), so the record uses ours.</p>
-  <p class="note"><b>Most of the change from 4.01 is one design.</b> Blind mempool_cluster went from 1.4373 to &minus;2.3874 when it was rerun
+  off (Part 314). With them on, our classes win by 0.211 (Parts 316, 317), so the record uses ours.</p>
+  <p class="note"><b>Most of the change from 4.01 is one design.</b> Blind mempool_cluster went from 1.4373 to &minus;2.3898 when it was rerun
   with per-net switching activity, an idea adopted from Xiao et al.: power fell from 23.56 to 21.67 W, and this design's score counts power
   heavily (Part 301). Layer swaps after routing gave the other 0.06 (Part 310). The visible version, not part of this table, went from
   &minus;0.8166 to &minus;1.1737 on the loop's own scale.</p>
@@ -414,7 +414,6 @@ python3 gr/timing_loop.py DESIGN_DIR WORK_DIR --out SOLUTION                   #
 <section id="open">
   <h2>Still open</h2>
   <ul>
-    <li><b>Lower layer-delay strengths on blind mempool_cluster.</b> The lowest one tried, 15, was the best.</li>
     <li><b>Smaller slow-tier batches</b> finished adaptec1 7&ndash;15% sooner in single runs (Part 288). Repeated runs, and the designs
       that depend on the slow tier, are still to do.</li>
     <li>Several ideas from the December literature search (Part 285) are untested.</li>

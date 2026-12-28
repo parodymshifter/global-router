@@ -22902,3 +22902,27 @@ The user, 2026-12-27: "yes, test the gradient weights with activity weights on t
 
 Evidence: `GlobalRouterRuns/p316/` (log, `x/scores.jsonl`, each candidate's `.err`); the routes are on the cloud machine. record: router pd39route sha256 98a43ecca42d0b78 built 2026-12-27 15:16:30 UTC; source 610fade59d2f; sha256 f5609989c718e796;
 config @standard.env @standard24.env @fast24.env plus the candidate's weights -> 53 settings sha256 95df5ca6384e9b6e (k20ip1m1e70td).
+
+## Part 317: lower layer-delay strengths on blind mempool_cluster -- strength 10 is best, a record by 0.002 (2026-12-28)
+
+The user, 2026-12-27: "yes, test strengths 5 and 10 on the cloud".
+
+**Design.** A fresh copy of the record's folder (Part 301), resumed with `--resume --allow-changed router --refine 16 --elmore 5,10`: our own slack classes with the activity weights, from the same route (k20ip1m1, delta -5.2186), at two strengths below the lowest
+tried before. 1082397 endpoints; the delta is against the router alone (3.0880):
+
+| Strength | Worst slack | Total slack | Power | Overflow cost | Delta | Contest score |
+|---|---:|---:|---:|---:|---:|---:|
+| 5 | -0.3555 | -60339.5 | 21.6750 | 273653298 | -5.4705 | -2.3825 |
+| **10 (scored afresh)** | -0.3252 | -55925.8 | 21.6735 | 276075088 | **-5.4778** | **-2.3898** |
+| 15 (Part 301, scored afresh) | -0.2828 | -53412.2 | 21.6739 | 278849996 | -5.4753 | -2.3874 |
+| 25 (Part 301) | -0.2556 | -50803.3 | 21.6776 | 284057413 | -5.4365 | -2.3486 |
+
+- **The record moves by 0.0024 (0.1%),** far below the 1% that counts as a useful gain. Against strength 15: overflow -0.028 and power -0.001, given back by worst slack +0.017 and total slack +0.009.
+- **The ladder is now bracketed:** 5 and 15 are both worse than 10, and all three lie within 0.007. There is no more to find in this setting alone.
+- The blind six: 0.1327 -> 0.1303, still 0.13 to two digits.
+
+**Limits.** One run per strength; the difference between 10 and 15 is not a finding about the setting. The flow's standard ladder is unchanged. "Blind" is the contest's word: the design was not held out from this work.
+
+Evidence: `GlobalRouterRuns/p317/` (route `k20ip1m1e10t.route.xz`, its rows and tree, log, `loop.tsv`, `run.json`, `x/scores.jsonl`; the other inputs are Part 301's, in `p301/blind_end/`). Route SHA-256 f25bc48abc9d5892, the same on the machine loose, packed and as
+the loop's output; the packed file has the same hash on the Mac. 0 open nets. record: router pd39route sha256 98a43ecca42d0b78 built 2026-12-27 15:16:30 UTC; source b595b3230ebb; sha256 f5609989c718e796; config @standard.env @standard24.env @fast24.env plus the
+candidate's weights -> 53 settings sha256 6dd9afa8ea18562d.
