@@ -22682,11 +22682,12 @@ Contest score, lower is better:
 |---|---:|---:|---:|---:|---:|---:|
 | mempool_tile_wrap | 3.3816 | 0.1747 | -0.1082 | 0.0251 | -0.2421 | 88.5% |
 | ariane | 1.7156 | 1.4253 | 1.4145 | 1.4253 | 1.4145 | 96.4% |
-| NV_NVDLA_partition_c | 2.7597 | 1.3223 | 1.3143 | 1.3223 | 1.3143 | 99.4% |
+| NV_NVDLA_partition_c | 2.7597 | 1.3206 | 1.3143 | 1.3206 | 1.3143 | 99.6% |
 | bsg_chip | 0.6740 | 0.4381 | 0.4381 | 0.4381 | 0.4381 | 100.0% |
 
 - The adopted weights matter on mempool_tile_wrap: gradient 0.27-0.28, activity 0.13-0.15, together 0.417. Elsewhere the gradient adds 0.011 (ariane), 0.008 (NVDLA) and less than 0.0001 (bsg_chip).
 - Activity weights change nothing on the other three: the loop chose no power weighting (kp 0) with or without them.
+- Corrected 2026-12-28 (Part 318): NVDLA's "our parts only" was 1.3223 (99.4%), the best of the last stage; the loop keeps the best of all stages, k20r, 1.3206.
 - "Router alone" is the loop's unbiased route, so "our parts" means everything the loop adds that is ours: slack classes, the loop itself, path-aware trees.
 
 **Limits.** Four small designs; mempool_group and mempool_cluster were not run, and the activity term was worth much more on mempool_group (Part 247). One loop per cell. The share depends on the order of adding: what the adopted weights
@@ -22926,3 +22927,24 @@ tried before. 1082397 endpoints; the delta is against the router alone (3.0880):
 Evidence: `GlobalRouterRuns/p317/` (route `k20ip1m1e10t.route.xz`, its rows and tree, log, `loop.tsv`, `run.json`, `x/scores.jsonl`; the other inputs are Part 301's, in `p301/blind_end/`). Route SHA-256 f25bc48abc9d5892, the same on the machine loose, packed and as
 the loop's output; the packed file has the same hash on the Mac. 0 open nets. record: router pd39route sha256 98a43ecca42d0b78 built 2026-12-27 15:16:30 UTC; source b595b3230ebb; sha256 f5609989c718e796; config @standard.env @standard24.env @fast24.env plus the
 candidate's weights -> 53 settings sha256 6dd9afa8ea18562d.
+
+## Part 318: what the ISPD 2025 loop adds over timing classes set once (2026-12-28)
+
+From saved runs only, nothing new was routed: the `loop.tsv` files of Parts 309, 311 and 314 (`--no-activity`, and leaving out the gradient candidates). "Set once" is the best candidate classed from the supplied slacks and never reclassed (tags `k*i`, and `k*ip*` where the
+loop tried a power term with them). "Our loop" is the best of all our own candidates. "Final" is today's record, with the adopted weights and layer swaps (Parts 301, 308-310, 317). Contest score, lower is better:
+
+| Blind design | Router alone | Set once | Our loop | Final | Our loop's share |
+|---|---:|---:|---:|---:|---:|
+| ariane | 1.7156 | 1.4615 | 1.4253 | 1.4145 | 96.4% |
+| bsg_chip | 0.6740 | 0.4389 | 0.4381 | 0.4229 | 93.9% |
+| NV_NVDLA_partition_c | 2.7597 | 1.3206 | 1.3206 | 1.3143 | 99.6% |
+| mempool_tile_wrap | 3.3816 | 2.0778 | 0.1747 | -0.2838 | 87.5% |
+| mempool_group | 2.6929 | 1.5347 | 0.6513 | -0.3478 | 67.1% |
+| mempool_cluster | 3.0880 | 1.6780 | 1.4289 | -2.3898 | 30.3% |
+| sum | 14.3118 | 8.5115 | 5.4389 | 0.1303 | |
+
+- **The loop earns its time on mempool_tile_wrap and mempool_group** (1.90 and 0.88), less on mempool_cluster (0.25), and adds 0.036, 0.001 and 0 on the other three.
+- Our own parts alone total 5.44: ahead of the contest's first place (8.06), behind Xiao et al. (4.36).
+- The shares differ slightly from Part 309's on mempool_tile_wrap and bsg_chip because the final scores now include layer swaps.
+
+**Limits.** One loop per design. "Set once" is the best of three strengths, so it is stronger than one run; on mempool_tile_wrap and mempool_group no power term was tried with the supplied slacks. The contest calls these designs "blind", but they were not held out from this work.
