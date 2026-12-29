@@ -188,8 +188,8 @@ img.px { image-rendering: pixelated; }
   <div class="tiles">
     <div class="tile"><div class="fig">12 of 16</div><div class="lab">ISPD 2008 designs at zero overflow, one setting for all</div></div>
     <div class="tile"><div class="fig">30,914</div><div class="lab">newblue3 overflow; best published 31,024</div></div>
-    <div class="tile"><div class="fig">88</div><div class="lab">bigblue4 overflow; best published 160</div></div>
-    <div class="tile"><div class="fig">12 of 13</div><div class="lab">ISPD 2024 designs better than the best published score found, by 0.23% on average</div></div>
+    <div class="tile"><div class="fig">88</div><div class="lab">bigblue4 overflow; best published 138</div></div>
+    <div class="tile"><div class="fig">12 of 13</div><div class="lab">ISPD 2024 designs better than the best published score found, by 0.21% on average</div></div>
     <div class="tile"><div class="fig">0.13</div><div class="lab">ISPD 2025 blind six; best paper 4.36, 1st place 8.06 (lower is better)</div></div>
   </div>
 </section>
@@ -244,7 +244,7 @@ img.px { image-rendering: pixelated; }
   and the four residues) the two wirelengths are not like for like: a route with more overflow can be shorter. On the
   twelve zero-overflow designs ours is &minus;0.7% to +1.7% against it: four shorter, two equal within that rounding. Lower bounds: at
   least 26,264 of newblue3's overflow and 54 of newblue7's are forced for any router (Parts 91, 213); newblue4's tightest
-  cut is 98.4% pin-bound (Part 91); no bound could be certified for bigblue4 (Part 275). The records for bigblue4,
+  cut is 98.4% pin-bound (Part 91); at least 60.2 of bigblue4's is forced (Part 304). The records for bigblue4,
   newblue3 and newblue7 include the mid-December reruns, which kept the overflow and found shorter routes (Parts 271&ndash;273).
   The twelve zero-overflow designs take 3,328 s in all; the records are off-flow and take hours per round.</p>
 </section>
@@ -272,24 +272,24 @@ img.px { image-rendering: pixelated; }
     <thead><tr><th>design</th><th class="num">ours</th><th class="num">best published</th><th>by</th><th class="num">difference</th><th class="num">our time (s)</th></tr></thead>
     <tbody>
       <tr><td>ariane133_51</td><td class="num">22,386,813</td><td class="num">22,484,547</td><td>HeLEM-GR</td><td class="num"><b>&minus;0.43%</b></td><td class="num">3.6</td></tr>
-      <tr><td>ariane133_68</td><td class="num">19,682,336</td><td class="num">19,714,965</td><td>GANGR</td><td class="num"><b>&minus;0.17%</b></td><td class="num">3.4</td></tr>
-      <tr><td>ariane_68_rank</td><td class="num">22,499,096</td><td class="num">22,539,569</td><td>GANGR</td><td class="num"><b>&minus;0.18%</b></td><td class="num">5.1</td></tr>
-      <tr><td>mempool_tile</td><td class="num">15,106,426</td><td class="num">15,124,499</td><td>InstantGR*</td><td class="num"><b>&minus;0.12%</b></td><td class="num">3.9</td></tr>
-      <tr><td>mempool_tile_rank</td><td class="num">13,699,409</td><td class="num">13,772,197</td><td>InstantGR*</td><td class="num"><b>&minus;0.53%</b></td><td class="num">3.1</td></tr>
+      <tr><td>ariane133_68</td><td class="num">19,682,336</td><td class="num">19,712,211</td><td>GANGR&dagger;</td><td class="num"><b>&minus;0.15%</b></td><td class="num">3.4</td></tr>
+      <tr><td>ariane_68_rank</td><td class="num">22,499,096</td><td class="num">22,536,818</td><td>GANGR&dagger;</td><td class="num"><b>&minus;0.17%</b></td><td class="num">5.1</td></tr>
+      <tr><td>mempool_tile</td><td class="num">15,106,426</td><td class="num">15,119,754</td><td>GANGR&dagger;</td><td class="num"><b>&minus;0.09%</b></td><td class="num">3.9</td></tr>
+      <tr><td>mempool_tile_rank</td><td class="num">13,699,409</td><td class="num">13,763,651</td><td>GANGR&dagger;</td><td class="num"><b>&minus;0.47%</b></td><td class="num">3.1</td></tr>
       <tr><td>nvdla</td><td class="num">48,027,559</td><td class="num">47,979,984</td><td>InstantGR*</td><td class="num">+0.10%</td><td class="num">8.1</td></tr>
       <tr><td>nvdla_rank</td><td class="num">42,950,544</td><td class="num">43,031,318</td><td>HeLEM-GR</td><td class="num"><b>&minus;0.19%</b></td><td class="num">7.2</td></tr>
-      <tr><td>bsg_chip</td><td class="num">111,837,415</td><td class="num">112,463,498</td><td>GANGR</td><td class="num"><b>&minus;0.56%</b></td><td class="num">24.0</td></tr>
-      <tr><td>bsg_chip_rank</td><td class="num">109,400,663</td><td class="num">109,840,647</td><td>InstantGR*</td><td class="num"><b>&minus;0.40%</b></td><td class="num">23.3</td></tr>
+      <tr><td>bsg_chip</td><td class="num">111,837,415</td><td class="num">112,461,801</td><td>GANGR&dagger;</td><td class="num"><b>&minus;0.56%</b></td><td class="num">24.0</td></tr>
+      <tr><td>bsg_chip_rank</td><td class="num">109,400,663</td><td class="num">109,827,103</td><td>GANGR&dagger;</td><td class="num"><b>&minus;0.39%</b></td><td class="num">23.3</td></tr>
       <tr><td>mempool_group</td><td class="num">396,208,042</td><td class="num">396,514,188</td><td>HeLEM-GR</td><td class="num"><b>&minus;0.08%</b></td><td class="num">95.3</td></tr>
       <tr><td>mempool_group_rank</td><td class="num">381,374,576</td><td class="num">381,952,598</td><td>HeLEM-GR</td><td class="num"><b>&minus;0.15%</b></td><td class="num">94.6</td></tr>
       <tr><td>mempool_cluster</td><td class="num">1,615,288,061</td><td class="num">1,616,064,157</td><td>HeLEM-GR</td><td class="num"><b>&minus;0.05%</b></td><td class="num">630</td></tr>
       <tr><td>mempool_cluster_ranking</td><td class="num">1,771,989,624</td><td class="num">1,775,052,604</td><td>HeLEM-GR</td><td class="num"><b>&minus;0.17%</b></td><td class="num">487</td></tr>
     </tbody>
   </table></div>
-  <p class="note">* InstantGR as rerun by GANGR's authors. Published scores are from three papers: HeLEM-GR and InstantGR
+  <p class="note">* InstantGR as rerun by GANGR's authors. &dagger; GANGR's best batch setting for the design (its Table IV), added 29 December: the first version of this table used only its standard setting (Part 319). Published scores are from three papers: HeLEM-GR and InstantGR
   (ICCAD 2024) and GANGR (arXiv 2511.17665); InstantGR's journal version could not be read. Against each paper, ours is better on 13 of
   13, 11 of 12 and 12 of 12 designs. The margins are small, and this is quality only: GPU routers are much faster on large designs
-  (mempool_cluster: HeLEM-GR 74 s on an A100, ours 630 s on the Mac). Times are one run each. The two tera_cluster designs
+  (mempool_cluster: HeLEM-GR 74 s on an A100, ours 630 s on the Mac here and 466 s in a later run, Part 312). Up to about 825,000 nets the times are close: ours are 0.7 to 1.5 times HeLEM-GR's (Part 319). Times are one run each. The two tera_cluster designs
   were not run. The contest's best raw scores in the first table are from Parts 104, 105 and 109; the contest winner routed
   <code>mempool_cluster</code> in 217 s.</p>
   <p>What makes the difference is pricing by the contest's own score (Part 312). Against a generic rule, avoiding overflow first and

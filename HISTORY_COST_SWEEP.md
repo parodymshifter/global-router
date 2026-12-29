@@ -22948,3 +22948,35 @@ loop tried a power term with them). "Our loop" is the best of all our own candid
 - The shares differ slightly from Part 309's on mempool_tile_wrap and bsg_chip because the final scores now include layer swaps.
 
 **Limits.** One loop per design. "Set once" is the best of three strengths, so it is stronger than one run; on mempool_tile_wrap and mempool_group no power term was tried with the supplied slacks. The contest calls these designs "blind", but they were not held out from this work.
+
+## Part 319: two published baselines corrected, and run times against the GPU routers (2026-12-29)
+
+The user, 2026-12-29: draft the paper's introduction and the score-against-run-time chart. Collecting the published times showed two baselines that were too weak. No routing was run.
+
+**ISPD 2024: GANGR's better scores.** Part 280 took GANGR's scores from its Table II (30 batches). Its Table IV reports 20 to 60 batches, and the best of those is the lowest published score found on six designs:
+
+| Design | Ours | Best published before | Best published now | Difference now |
+|---|---:|---:|---:|---:|
+| ariane133_68 | 19682336 | 19714965 | 19712211 (20 batches) | -0.15% |
+| ariane_68_rank | 22499096 | 22539569 | 22536818 (50) | -0.17% |
+| mempool_tile | 15106426 | 15124499 | 15119754 (20) | -0.09% |
+| mempool_tile_rank | 13699409 | 13772197 | 13763651 (50) | -0.47% |
+| bsg_chip | 111837415 | 112463498 | 112461801 (40) | -0.56% |
+| bsg_chip_rank | 109400663 | 109840647 | 109827103 (20) | -0.39% |
+
+Still better on 12 of 13; the geometric mean goes from -0.23% to **-0.21%**. Part 312's and 315's finding also stands: without score pricing or the 3D passes, none of the 13 beats the best published score.
+
+**ISPD 2008: two residues.** Our tables gave NTHU-Route 2.0's author page as the best published. Part 285's literature notes already held lower ones: bigblue4 **138** (FastRoute 4.1; not 160) and newblue4 **136** (GRIP after its overflow step, and FastRoute 4.1; not 138).
+The standard flow (130 and 132) and the records (88 and 110) are still below both. newblue7 54 and newblue3 31024 stand; the latter was seen only in a snippet of the authors' slides, so it is **unverified** against a paper.
+Corrected in the write-up, the recap of 2026-12-24 and `STANDARDS_HISTORY.md`; the older Parts above are left as written.
+
+**Run time, ISPD 2024.** Ours: Part 312's standard runs (976 s for all 13, wall time with reading and writing; the nine smallest ran three at a time, the next two two at a time). Theirs, as published: HeLEM-GR and the contest winner's program on an A100 (HeLEM-GR Table 1),
+InstantGR and GANGR on an RTX 4090 (GANGR Table II). Different machines, so a guide only.
+
+| Nets | Designs | Ours / HeLEM-GR | Ours / GANGR |
+|---|---:|---:|---:|
+| 127,000 to 825,000 | 9 | 0.7 to 1.5 | 1.4 to 3.3 (8 designs) |
+| 3.2 million | 2 | 3.1 | 3.8 |
+| 10.6 million | 2 | 4.7 to 6.3 | 5.8 to 7.9 |
+
+mempool_cluster took 466 s here against 630 s in Part 280; the scores are the same to the unit. Why it was faster was not tested. Geometric mean over the 12 designs all report: ours 14.1 s, HeLEM-GR 8.5 s (score 0.35% worse), InstantGR 7.1 s (0.32%), GANGR 5.2 s (0.52%), contest winner 11.4 s (0.93%).

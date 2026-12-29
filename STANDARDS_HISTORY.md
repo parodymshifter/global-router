@@ -338,7 +338,7 @@ rounding) -> 30954 -> 30924 -> 30914 (three master-and-search rounds, each seede
 the whole window found nothing in 1 h; 3000-net pieces mostly hit their time limit and did worse (30938); the last
 round stopped by itself at a local optimum, so further gains need a different neighbourhood or start, not more time.
 
-**2026-12-06: bigblue4's record is 88, 72 below the best published (160)** (Part 234; off the standard flow). The record
+**2026-12-06: bigblue4's record is 88, 50 below the best published (138, FastRoute 4.1; this line said 160, NTHU-Route 2.0's, until Part 319)** (Part 234; off the standard flow). The record
 before it was 90 (max 8, wirelength 24740030), from Part 212's hotspot flow
 (`GlobalRouterRuns/p212/flow/bigblue4/bigblue4_late_repair.route.xz`), not the reorderings portfolio's 130. Part 233's
 method, unchanged, on windows of 40 x 40 and 60 x 60 tiles around its only hotspot (all 90 units on 15 edges, x 204-211,
