@@ -18,14 +18,11 @@ SlowProbeSettings gSlowProbe;
 
 /// Sets the flag a word without a value names; false when it names none ("count" alone changes nothing).
 inline bool setSlowProbeFlag(const std::string &name, SlowProbeSettings &p) {
-  const std::pair<const char *, bool *> flags[] = {{"stale", &p.stale}, {"freeze", &p.freeze}, {"forget", &p.forget}, {"mark", &p.mark}};
-  for (const auto &[known, flag] : flags) {
-    if (name == known) {
-      *flag = true;
-      return true;
-    }
-  }
-  return name == "count";
+  p.stale = p.stale || name == "stale";
+  p.freeze = p.freeze || name == "freeze";
+  p.forget = p.forget || name == "forget";
+  p.mark = p.mark || name == "mark";
+  return name == "stale" || name == "freeze" || name == "forget" || name == "mark" || name == "count";
 }
 
 /// Reads one word of the probe's setting; false when it is not one.

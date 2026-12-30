@@ -15,7 +15,7 @@ inline void testSlowProbeParse() {
 /// A row of 4 tiles, one track, with a net over all of it: what the probe does when that net's reroute is put back.
 struct SlowProbeFixture {
   Design d = parse("slowprobe.gr", "grid 4 2 2\nvertical capacity 0 2\nhorizontal capacity 2 0\nminimum width 1 1\nminimum spacing 1 1\n"
-                                   "via spacing 0 0\n0 0 10 10\nnum net 1\nnA 0 2 1\n5 5 1\n35 5 1\n0\n"); ///< the design
+                                   "via spacing 0 0\n0 0 10 10\nnum net 1\nnA 0 2 1\n5 5 1\n35 5 1\n0\n"); ///< d: the design
   Usage u{d.grid};        ///< u: the usage
   Prices prices{d.grid};  ///< the prices
   RoutedNet rn = {};      ///< rn: the routed net, on the row

@@ -14,8 +14,8 @@ struct SlowProbeCounts {
 struct SlowProbe {
   const RoutingGrid &g;                    ///< the grid
   Prices &prices;                          ///< the prices
-  std::unique_ptr<Usage> roundStart = {};  ///< stale: the usage at the round's start
-  std::vector<PriceWas> journal = {};      ///< forget: the prices the current reroute raised
+  std::unique_ptr<Usage> roundStart = {};  ///< the usage at the round's start (stale)
+  std::vector<PriceWas> journal = {};      ///< the journal (forget): the prices the current reroute raised
   std::unordered_set<uint64_t> seen = {};  ///< the routes seen (put back) so far, as hashes of net and route
   std::vector<std::pair<EdgeRef, int>> over = {}; ///< the current reroute's edges over capacity, and by how much
   SlowProbeCounts counts = {};             ///< the round's counts

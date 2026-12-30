@@ -40,11 +40,10 @@ inline int span(unsigned layers) {
 }
 
 /// Every wire of a route, findable by net and by track, with the cost model's numbers.
-class Wires {
- public:
-  std::vector<double> R, C;                    ///< per layer
+struct Wires {
+  std::vector<double> R, C;                    ///< R and C per layer
   double um = 0, viaPrice = 0;                 ///< um: a GCell's width in microns; the price of one via
-  std::vector<std::pair<double, double>> coef; ///< coefficients per net: score per micron and unit of C, of R
+  std::vector<std::pair<double, double>> coef; ///< coef, per net: score per micron and unit of C, of R
   std::vector<Run> runs;                       ///< all runs ever made; a moved one stays, not alive
   std::vector<std::vector<int>> byNet;         ///< per net: its runs
   std::vector<std::vector<PinAt>> pins;        ///< per net: its pins' layers
@@ -119,7 +118,7 @@ class Wires {
 
  private:
   int side_ = 0;                        ///< the grid's larger side
-  std::vector<std::vector<int>> index_; ///< per layer, direction, track and bucket: the runs there
+  std::vector<std::vector<int>> index_; ///< the index: per layer, direction, track and bucket, the runs there
 
   /// The index entry of one bucket of a track.
   std::vector<int> &bucket(int z, int v, int c, int b) {

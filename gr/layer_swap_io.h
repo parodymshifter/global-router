@@ -54,7 +54,7 @@ inline bool readBlock(std::istream &in, Block &b) {
 
 /// One segment line of a route, in GCells and layers from 0.
 struct Segment {
-  int x1, y1, z1, x2, y2, z2; ///< from (x1, y1, z1) to (x2, y2, z2)
+  int x1, y1, z1, x2, y2, z2; ///< x1, y1, z1: its start; x2, y2, z2: its end
 };
 
 /// Reads "x1 y1 metalA x2 y2 metalB".
@@ -91,13 +91,18 @@ inline Points addRuns(Wires &w, int net, const std::vector<std::string> &lines, 
       vias[{s.x1, s.y1}] |= 1U << s.z1 | 1U << s.z2;
       continue;
     }
-    const int v = s.y1 == s.y2 ? 0 : 1;
-    const std::vector<int> key{s.z1, v, v ? s.x1 : s.y1};
+    const int v = static_cast<int>(s.y1 != s.y2);
+    int track = s.y1, a = s.x1, b = s.x2;
+    if (v == 1) {
+      track = s.x1;
+      a = s.y1;
+      b = s.y2;
+    }
+    const std::vector<int> key{s.z1, v, track};
     const auto [it, fresh] = known.emplace(key, tracks.size());
     if (fresh) {
       tracks.push_back({key, {}});
     }
-    const int a = v ? s.y1 : s.x1, b = v ? s.y2 : s.x2;
     for (int t = std::min(a, b); t < std::max(a, b); ++t) {
       tracks[it->second].second.insert(t);
     }
