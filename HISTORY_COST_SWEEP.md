@@ -23002,7 +23002,7 @@ On the Mac it took 274 s with 8 threads and a peak memory footprint of 20.1 GB; 
 
 record: router pd39route sha256 d83faa666df28f05 built 2026-12-29 19:15:42; source c9e600f07cb8; config @standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=8, the layer C and R values, PD39ROUTE_POWER_LAYERS=1, PD39ROUTE_TIMING_LAYERS=5.0,10.0,20, PD39ROUTE_TIMING_SLACK_MODE=min and the saved files of Parts 301 and 317 (full line in `GlobalRouterRuns/p320/cluster.err`).
 
-**Three ISPD 2008 designs.** `perf/contest_fingerprint.sh` routes adaptec1, newblue1 and bigblue1 with `@standard.env @fast08.env @speed08.env`; `.github/workflows/contest-routes.yml` runs it on GitHub's x86 and ARM Linux machines. The Mac's routes: a33fec4feac1f2f8 (adaptec1), 48b1b7fbdcb6a986 (newblue1), 1a0cce5d00594ee7 (bigblue1). The Linux runs had not finished when this was written; the comparison is added below when they do.
+**Three ISPD 2008 designs.** `perf/contest_fingerprint.sh` routes adaptec1, newblue1 and bigblue1 with `@standard.env @fast08.env @speed08.env`; `.github/workflows/contest-routes.yml` runs it on GitHub's x86 and ARM Linux machines. The Mac's routes: a33fec4feac1f2f8 (adaptec1), 48b1b7fbdcb6a986 (newblue1), 1a0cce5d00594ee7 (bigblue1). **Both Linux machines, x86 (GNU compiler) and ARM, wrote the same three files, byte for byte** (GitHub run 52644355219, source c9e600f).
 
 Files: `GlobalRouterRuns/p320/` (`replay.txt`, `swaps.txt`, `cluster.txt`, `mac_fingerprint.txt`, the scripts).
 
