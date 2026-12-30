@@ -23019,4 +23019,29 @@ arms therefore did not test the price they name. The two present-demand arms are
 history behind under present demand (`mark`) and one that gives the price back under the rising price (`forget`); `count` only counts. The thresholds that decide each test were written before any result was seen (`GlobalRouterRuns/p321_why/PLAN.md`).
 
 Checks: self-test passes with clang and g++-16; 86 of 86 end-to-end checks (85 in the full run; the last one, `stale`, needed another test design and was rerun with the probe's other checks); with the setting off, routes of four synthetic designs under the standard flow and under the rising price are
-byte-identical to c9e600f's build. Results follow.
+byte-identical to c9e600f's build. Results follow; newblue1 first.
+
+**newblue1, 2026-12-29** (one run per cell; 2D overflow after the slow tier, the best of its start and its 75 rounds; `GlobalRouterRuns/p321_why/logs`). The slow tier starts from 45138 under present demand and 46556 under the rising price.
+
+Stage A, whole-net reroutes (binary `pd39route_p303`, sha256 5af87ac8a6aa628a):
+
+| price | keep every reroute | put back if worse |
+|---|---|---|
+| present demand | 474 | 11624 |
+| rising | 46556 (no round beat the start; best round 115002) | 8706 |
+
+Both halves of claim A pass Part 303's 5% rule here. Under the rising price the gap is about 5 times, not the 2 times of Part 303's flawed arms.
+
+Stage B (binary `pd39route_p321`; its three `count` baselines repeat Stage A's 474, 11624 and 8706). "Closes" is the share of the gap between 11624 and 474:
+
+| test | result | rule fixed beforehand | newblue1 |
+|---|---|---|---|
+| `jump` 1 / 4 / 16, present demand, put back | 11362 / 11018 / 10032: closes 2 / 5 / 14% | refuted if none closes 20% | "a just-full edge is too cheap" refuted |
+| `mark`, present demand, put back | 3272: closes 75% | 50%, and `forget` 5% worse than 8706 | supported |
+| `forget`, rising price, put back | 26666, 3.1 times 8706 | (the same rule) | supported |
+| `histin`, present demand, put back | 4242: closes 66% (stopped after 42 rounds) | supported from 50% | "history had no time to act" supported |
+| `freeze`, present demand, keep | 45138, the start; best round 55404 | needed from 11043 | keep needs a growing history |
+| `stale`, present demand, keep | 45138, the start; best round 2261602 | needed from 11043 | keep needs a price that reacts within the round |
+
+Of the reroutes put back, 34% repeated a route put back before under present demand and 40% under the rising price; 74% and 69% of the overflow avoided was on edges that were not over capacity. adaptec1 and bigblue1 are running; nothing here is general until they agree.
+
