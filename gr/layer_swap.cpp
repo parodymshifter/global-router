@@ -28,8 +28,14 @@ bool selftestSwap(double via, bool want) {
   w.add(1, 1, 0, 7, 0, 9);
   const double before = w.total();
   const auto [swaps, gain] = w.swapPass(0.0);
-  return swaps == (want ? 1 : 0) && std::abs(gain - (want ? 8.0 - 6 * via : 0.0)) < 1e-9 &&
-         std::abs(before - w.total() - (want ? 8.0 : 0.0)) < 1e-9;
+  int swapsWanted = 0;
+  double gainWanted = 0, wireWanted = 0;
+  if (want) {
+    swapsWanted = 1;
+    gainWanted = 8.0 - 6 * via;
+    wireWanted = 8.0;
+  }
+  return swaps == swapsWanted && std::abs(gain - gainWanted) < 1e-9 && std::abs(before - w.total() - wireWanted) < 1e-9;
 }
 
 /// Reading one net's lines: collinear pieces merge, a pin midway on a wire is found, and the net is written back whole.
@@ -48,7 +54,7 @@ bool selftestNet() {
          out.str() == "5 5 metal3 15 5 metal3\n15 5 metal3 35 5 metal3\n5 5 metal1 5 5 metal2\n5 5 metal2 5 5 metal3\n";
 }
 
-/// The command line: reads the files, makes two passes of swaps and writes the route.
+/// The main program: reads the files, makes two passes of swaps and writes the route.
 int main(int argc, char **argv) {
   if (argc == 2 && std::string(argv[1]) == "--selftest") {
     const bool ok = selftestSwap(0.0, true) && selftestSwap(1.0, true) && selftestSwap(9.0, false) && selftestNet();

@@ -21,8 +21,8 @@
 
 /// One net's block of a .net or route file: its name and the lines between "(" and ")".
 struct Block {
-  std::string name;
-  std::vector<std::string> lines;
+  std::string name;               ///< the net's name
+  std::vector<std::string> lines; ///< the lines between the brackets
 };
 
 /// Reads the next block; false at the end of the file. Lines are stripped of surrounding blanks.
@@ -54,7 +54,7 @@ inline bool readBlock(std::istream &in, Block &b) {
 
 /// One segment line of a route, in GCells and layers from 0.
 struct Segment {
-  int x1, y1, z1, x2, y2, z2;
+  int x1, y1, z1, x2, y2, z2; ///< from (x1, y1, z1) to (x2, y2, z2)
 };
 
 /// Reads "x1 y1 metalA x2 y2 metalB".
@@ -113,8 +113,13 @@ inline unsigned wireLayers(const Wires &w, int net, int x, int y) {
   unsigned out = 0;
   for (int k : w.byNet[net]) {
     const Run &r = w.runs[k];
-    const int along = r.v ? y : x;
-    out |= (r.v ? x : y) == r.c && r.lo <= along && along <= r.hi ? 1U << r.z : 0U;
+    int along = x, track = y;
+    if (r.v) {
+      std::swap(along, track);
+    }
+    if (track == r.c && r.lo <= along && along <= r.hi) {
+      out |= 1U << r.z;
+    }
   }
   return out;
 }
@@ -125,7 +130,14 @@ inline unsigned stubEnds(unsigned via, unsigned used) {
   if (used == 0) {
     return low | high;
   }
-  return (low < (used & (~used + 1U)) ? low : 0U) | (high > used ? high : 0U);
+  unsigned ends = 0;
+  if (low < (used & (~used + 1U))) {
+    ends |= low;
+  }
+  if (high > used) {
+    ends |= high;
+  }
+  return ends;
 }
 
 /// Adds the pin layers of a net: per pin line, its first access point (layer, x, y) the route touches; and via stubs.

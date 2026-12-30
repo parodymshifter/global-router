@@ -23045,3 +23045,13 @@ Stage B (binary `pd39route_p321`; its three `count` baselines repeat Stage A's 4
 
 Of the reroutes put back, 34% repeated a route put back before under present demand and 40% under the rising price; 74% and 69% of the overflow avoided was on edges that were not over capacity. adaptec1 and bigblue1 are running; nothing here is general until they agree.
 
+## Part 322: the Teamscale rule made a requirement, and the code since Part 302 brought up to it (2026-12-29)
+
+The user, 2026-12-29: every extension, modification or new piece of code must come as close as possible to Teamscale's recommendations, comments included. The rule was already in `CLAUDE.md`, but the step after the push was not being done: Teamscale stood at 602 findings (0 red) against 540 after Part 302,
+62 new and none cleared, 15 of them from Part 321, two of those functions over 30 lines. `CLAUDE.md`'s section now has one set of limits, says what a touched file owes, and makes the check of new findings after every push part of the change.
+
+Fixed: the three functions over 30 lines (`slowRerouteWhole`, `SlowTier::runRound`, `testScoreCostAcceptsCheapOverflow`), the 9 missing comments, the comments that did not use the name they describe, and the one-line choices, in `pd39_slow_*.h`, `pd39_selftest7.h`, `pd39_selftest15.h`, `layer_swap*` and `cgbound_dual.h`.
+
+Checks: self-tests of the three programs (the router with clang and g++-16); the end-to-end settings checks; pd39route's routes of four synthetic designs under three configurations (the standard flow, and the probe under both prices) byte-identical to the build before; `layer_swap` writes the same 80 MB route on
+ariane; `cgbound` compiles to the same assembly.
+

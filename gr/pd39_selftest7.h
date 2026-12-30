@@ -591,6 +591,15 @@ inline void setScoreFixture(const RoutingGrid &g) {
   }
 }
 
+/// Checks the layers (score cost test below): NTHU's cost leaves layer 1, the score cost stays on it.
+inline void checkScoreCostLayers(const std::vector<int> &nthu, const std::vector<int> &score) {
+  auto onLayer1 = [](int l) { return l == 1; };
+  const bool nthuLeaves = !std::all_of(nthu.begin(), nthu.end(), onLayer1);
+  const bool scoreStays = score.size() == 4 && std::all_of(score.begin(), score.end(), onLayer1);
+  check(nthuLeaves, "NTHU cost: leaves layer 1 to avoid the one track of overflow");
+  check(scoreStays, "score cost: stays on layer 1 (3.2 of overflow beats 8+ of vias)");
+}
+
 // The score cost trades overflow for vias. 7 x 3 grid, pins on layer 0 at
 // (1,1) and (5,1); layer 1 (2 tracks) is full on edge (3,1)-(4,1) only, away
 // from the pin stacks. NTHU's cost treats that overflow as forbidden and
@@ -622,11 +631,7 @@ inline void testScoreCostAcceptsCheapOverflow() {
   gLaPrices.overflow = 0.5; // Part 315: a track over costs 1 via, below the 2 or more vias of a detour
   check(run(false, soft) && soft == score, "NTHU cost with a soft overflow price: stays on layer 1 too");
   gLaPrices = LaPrices{};
-  auto onLayer1 = [](int l) { return l == 1; };
-  const bool nthuLeaves = !std::all_of(nthu.begin(), nthu.end(), onLayer1);
-  const bool scoreStays = score.size() == 4 && std::all_of(score.begin(), score.end(), onLayer1);
-  check(nthuLeaves, "NTHU cost: leaves layer 1 to avoid the one track of overflow");
-  check(scoreStays, "score cost: stays on layer 1 (3.2 of overflow beats 8+ of vias)");
+  checkScoreCostLayers(nthu, score);
   gViaDemand = savedV;
   gScore = savedS;
 }

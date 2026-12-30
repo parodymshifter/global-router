@@ -65,6 +65,16 @@ struct SlowTier {
     }
   }
 
+  /// Records a round for the tools that watch a run: the Instruments marker, the self-test's history and the video frame.
+  void recordRound(const SlowRound &r, long long overflow) const {
+    grprof::event("slow round", r.round); // Part 126: Instruments marker
+    if (gSlowHistory) {                   // pd38route: test hook (Part 122)
+      gSlowHistory->push_back({overflow, r.tally.accepted, r.tally.rejected, routeHashOf(s.nets)});
+    }
+    gFrames.frame2D(s.g, s.usage, "slow tier", // pd38route: video trace
+                    "round " + std::to_string(r.round) + ": " + std::to_string(r.tally.accepted) + " reroutes kept");
+  }
+
   /// Runs one round; true when the tier stops after it.
   bool runRound(int round) {
     const long long pops0 = gSearchPops; // pd38route: trace
@@ -78,12 +88,7 @@ struct SlowTier {
     probe.advance(s.usage); // Part 321: advancePresentDemand, unless the probe freezes the history
     const long long overflow = cut.realOverflow(s.g, s.usage); // Part 173: real capacity, cut or not
     s.rep.roundsRun += 1;
-    grprof::event("slow round", round); // Part 126: Instruments marker
-    if (gSlowHistory) {                 // pd38route: test hook (Part 122)
-      gSlowHistory->push_back({overflow, r.tally.accepted, r.tally.rejected, routeHashOf(s.nets)});
-    }
-    gFrames.frame2D(s.g, s.usage, "slow tier", // pd38route: video trace
-                    "round " + std::to_string(round) + ": " + std::to_string(r.tally.accepted) + " reroutes kept");
+    recordRound(r, overflow);
     if (s.trace) {
       printRound(r, overflow, gSearchPops - pops0, PatternTimes::lap(t));
       if (s.probe) {

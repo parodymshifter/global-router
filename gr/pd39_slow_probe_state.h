@@ -16,27 +16,42 @@ struct SlowProbeSettings {
 };
 SlowProbeSettings gSlowProbe;
 
+/// Sets the flag a word without a value names; false when it names none ("count" alone changes nothing).
+inline bool setSlowProbeFlag(const std::string &name, SlowProbeSettings &p) {
+  const std::pair<const char *, bool *> flags[] = {{"stale", &p.stale}, {"freeze", &p.freeze}, {"forget", &p.forget}, {"mark", &p.mark}};
+  for (const auto &[known, flag] : flags) {
+    if (name == known) {
+      *flag = true;
+      return true;
+    }
+  }
+  return name == "count";
+}
+
 /// Reads one word of the probe's setting; false when it is not one.
 inline bool parseSlowProbeWord(const std::string &word, SlowProbeSettings &p) {
   const size_t colon = word.find(':');
-  const std::string name = word.substr(0, colon), value = colon == std::string::npos ? "" : word.substr(colon + 1);
   if (colon == std::string::npos) {
-    bool count = false; // "count" alone: the counts, nothing changed
-    bool *const flag = name == "stale" ? &p.stale : name == "freeze" ? &p.freeze : name == "forget" ? &p.forget
-                       : name == "mark" ? &p.mark : name == "count" ? &count : nullptr;
-    return flag != nullptr && (*flag = true);
+    return setSlowProbeFlag(word, p);
   }
+  const std::string name = word.substr(0, colon), value = word.substr(colon + 1);
   if (name == "jump") {
     char *end = nullptr;
     p.jump = std::strtod(value.c_str(), &end);
     return !value.empty() && !*end && std::isfinite(p.jump) && p.jump > 0 && p.jump <= 1e6;
   }
-  std::string *const file = name == "histin" ? &p.histIn : name == "histout" ? &p.histOut : nullptr;
-  if (file == nullptr || value.empty()) {
+  if (value.empty()) {
     return false;
   }
-  *file = value;
-  return true;
+  if (name == "histin") {
+    p.histIn = value;
+    return true;
+  }
+  if (name == "histout") {
+    p.histOut = value;
+    return true;
+  }
+  return false;
 }
 
 /// Reads the probe's setting; false, with `out` unchanged, on an unknown word or a bad value.

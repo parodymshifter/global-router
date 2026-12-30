@@ -4,10 +4,10 @@
 
 /// A round's counts of the reroutes put back.
 struct SlowProbeCounts {
-  long long undone = 0;   ///< reroutes put back
-  long long repeated = 0; ///< of them, the ones whose very route had been put back for the net before
-  long long fresh = 0;    ///< overflow they would have added on edges that were not over capacity
-  long long deeper = 0;   ///< overflow they would have added on edges already over it
+  long long undone = 0;   ///< reroutes undone (put back)
+  long long repeated = 0; ///< repeated ones among them: those whose very route had been put back for the net before
+  long long fresh = 0;    ///< fresh overflow they would have added: on edges that were not over capacity
+  long long deeper = 0;   ///< deeper overflow they would have added: on edges already over it
 };
 
 /// The probe as it runs through the slow tier.
@@ -16,11 +16,11 @@ struct SlowProbe {
   Prices &prices;                          ///< the prices
   std::unique_ptr<Usage> roundStart = {};  ///< stale: the usage at the round's start
   std::vector<PriceWas> journal = {};      ///< forget: the prices the current reroute raised
-  std::unordered_set<uint64_t> seen = {};  ///< the routes put back so far, as hashes of net and route
+  std::unordered_set<uint64_t> seen = {};  ///< the routes seen (put back) so far, as hashes of net and route
   std::vector<std::pair<EdgeRef, int>> over = {}; ///< the current reroute's edges over capacity, and by how much
   SlowProbeCounts counts = {};             ///< the round's counts
 
-  /// Starts the tier: reads the history it is given and sets the price jump.
+  /// The start of the tier (start): reads the history it is given and sets the price jump.
   void start() {
     prices.capJump = gSlowProbe.jump;
     if (!gSlowProbe.histIn.empty()) {
@@ -28,7 +28,7 @@ struct SlowProbe {
     }
   }
 
-  /// Ends the tier: writes the history it is asked for and takes the price jump off again.
+  /// The finish of the tier: writes the history it is asked for and takes the price jump off again.
   void finish() {
     prices.capJump = 0;
     if (!gSlowProbe.histOut.empty()) {
@@ -44,7 +44,7 @@ struct SlowProbe {
     }
   }
 
-  /// Steps the history and the round count at a round's end; with `freeze` the history stays as it was.
+  /// Advances (advance) the history and the round count at a round's end; with `freeze` the history stays as it was.
   void advance(const Usage &u) {
     if (!gSlowProbe.freeze) {
       advancePresentDemand(prices, u);
@@ -113,13 +113,13 @@ struct SlowProbe {
     }
   }
 
-  /// The round's trace line.
+  /// Prints (print) the round's trace line.
   void print(int round) const {
     std::cerr << "slow probe round " << round << ": put back " << counts.undone << ", the same route as before " << counts.repeated
               << ", overflow avoided on edges with room " << counts.fresh << ", on edges already over " << counts.deeper << "\n";
   }
 
-  /// Use less capacity on an edge.
+  /// The excess of an edge: its use less its capacity.
   static int excessOf(const Usage &u, const EdgeRef &e) {
     return e.first ? u.h[e.second] - u.capH[e.second] : u.v[e.second] - u.capV[e.second];
   }

@@ -506,21 +506,30 @@ agent knew from scratch just to keep going. Two rules follow from that:
   sweeps in groups of 3 or fewer, even when hardware headroom would allow
   more.
 
-## Coding standards: Teamscale (2026-12-20, the user)
+## Coding standards: Teamscale -- a requirement for every change (the user, 2026-12-20, 12-22 and 12-29)
 
-New code and every change made to advance the project follow the standards Teamscale recommends (its findings for this
-project are the reference: a method of at most 75 source lines, nesting depth at most 5, a file of at most 750 source
-lines, braces around every `if`/`else`/`for`/`while` body, a doc comment on every function and type, no copied blocks,
-no unused variables). When an existing program is extended or revised for a new idea or a changed idea, its code is
-brought into compliance in the same change, checked to give identical output on the same inputs (Part 284 lists
-how), and the result is looked at in Teamscale after the push.
+**All new code, and every extension or modification of existing code, comes as close as possible to Teamscale's
+recommendations, comments included. A change is not finished until its new Teamscale findings are fixed.** (Restated
+2026-12-29: the rule was already here, but Part 321 was pushed with two functions over the limit and nobody looked.)
 
-**Decision (2026-12-22, the user): stop at red for existing code, build new code the Teamscale-recommended way.** Teamscale's
-recommended (yellow) thresholds are stricter than the red bars above: a method of at most 30 source lines, nesting depth at
-most 3, a file of at most 300 source lines, no clones, every function and type documented. Existing code is held at the red
-bars (method 75, nesting 5, file 750; Part 286 brought it to 0 red findings) and is not rewritten to the yellow ones; clones
-were removed as a separate pass. Everything written from now on (a new idea, a new tool, a new part) is written to the
-yellow thresholds from the start, and a function or file that an extension touches is brought to them in the same change.
+The one set of limits for code that is written or touched:
+- a function of at most 30 source lines, nesting depth at most 3, a file of at most 300 source lines, no copied blocks;
+- a doc comment on **every** function, type and member (`///` before it or `///<` after it), one line per member group, that
+  says what it is for **and uses its name** (Teamscale flags a comment sharing no word with the name as unrelated);
+- braces around every `if` / `else` / `for` / `while` body; no nested `a ? b : c`; no unused variables; no `atoi`-style calls.
+
+**What a change must bring up to them:** every function it touches, in the same change, and the rest of the file as far as
+is practical. When splitting a touched file or function further would be out of proportion, say so and why in the Part.
+Untouched existing code is held at the red bars (function 75, nesting 5, file 750) and is not rewritten for its own sake.
+
+**Steps, for every change that touches code:**
+1. Before the commit: read the diff against the list above; count the lines of each touched function.
+2. Prove the output identical on the same inputs (Part 284 lists how) when the change only restructures.
+3. After the push: run `~/Code/GlobalRouterRuns/teamscale/new_findings.sh` (kept off the public repository). It waits for the
+   analysis of HEAD and lists what the push added.
+4. Fix every finding it lists, in a follow-up commit, and run it again. Only a finding that cannot reasonably be fixed may
+   stay (e.g. `subprocess` warnings): accept it with `--accept "reason"`, which logs it, and name it in the report.
+5. Report the result (new, fixed, accepted and why). Do not report the change as done before step 4.
 
 ## Automatic checks (2026-10-11)
 

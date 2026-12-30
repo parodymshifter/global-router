@@ -22,7 +22,7 @@ class DualAscent {
   DualAscent(const Graph &G, const std::vector<double> &len, const std::vector<int> &terms);
   /// Runs it; the lower bound on the net's tree cost.
   double run();
-  /// The remaining length of edge e in its cheaper direction (0: used up).
+  /// The length left (left) on edge e in its cheaper direction (0: used up).
   double left(int e) const { return std::min(rc[2 * e], rc[2 * e + 1]); }
 
  private:
@@ -32,9 +32,9 @@ class DualAscent {
   const Graph &G;
   const std::vector<int> &terms;
   std::vector<double> rc;   // arc 2e: a -> b of edge e, 2e + 1: b -> a; the length left on it
-  std::vector<int> mark;    // the last growth that reached each node
-  std::vector<int> set;     // the nodes that reach the grown pin node along used-up arcs
-  std::vector<int> cut;     // the arcs entering them
+  std::vector<int> mark;    // mark: the last growth that reached each node
+  std::vector<int> set;     // set: the nodes that reach the grown pin node along used-up arcs
+  std::vector<int> cut;     // cut: the arcs entering them
   int stamp = 0;
 };
 
@@ -45,7 +45,7 @@ DualAscent::DualAscent(const Graph &G, const std::vector<double> &len, const std
   }
 }
 
-// Collects the nodes that reach t along used-up arcs, and the arcs entering them; false when the root is among them.
+// Grows the set (grow): collects the nodes that reach t along used-up arcs, and the arcs entering them; false when the root is among them.
 bool DualAscent::grow(int t) {
   ++stamp;
   set.assign(1, t);
@@ -77,7 +77,7 @@ bool DualAscent::grow(int t) {
   return true;
 }
 
-// Takes the shortest remaining length of the cut off all its arcs; returns it.
+// Raises the bound (raise): takes the shortest remaining length of the cut off all its arcs; returns it.
 double DualAscent::raise() {
   double d = kInf;
   for (int arc : cut) {
@@ -139,7 +139,7 @@ std::vector<int> freeGroups(const Graph &G, const std::vector<double> &len, cons
   return pick;
 }
 
-const double kDetour = 10; ///< how much dearer an edge the ascent did not use up is made for the second tree
+const double kDetour = 10; ///< detour factor: how much dearer an edge the ascent did not use up is made for the second tree
 const size_t kStarts = 8; ///< starting pin nodes tried for a large net's tree
 
 // Replaces `tree` by the cheapest, at lengths len, of the shortest-path trees at lengths `guide` grown from up to

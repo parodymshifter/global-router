@@ -17,13 +17,8 @@ struct SlowReroute {
   SlowProbe *probe;         ///< Part 321: the probe, or null
 };
 
-/// Reroutes a net whole and counts the outcome in `o`, putting the old route back when the accept rule says so. With
-/// mayGiveUp, a search that wanted out of its region stops here (false): the caller puts the net back.
-template <class Out>
-bool slowRerouteWhole(const SlowReroute &s, Usage &u, SearchRegion &reg, RoutedNet &rn, Out &o, bool mayGiveUp) {
-  const std::vector<ChargeRecord> oldCharges = rn.charges;
-  const std::vector<Seg> oldSegs = rn.segs;
-  const long long localBefore = overflowOverUnion(s.g, u, oldCharges, oldCharges);
+/// Searches a new route for the whole net rn (slow search, whole net); the probe, when on, sees the old charges before and after.
+inline void slowSearchWhole(const SlowReroute &s, Usage &u, SearchRegion &reg, RoutedNet &rn, const std::vector<ChargeRecord> &oldCharges) {
   if (s.probe) {
     s.probe->beforeSearch(oldCharges);
   }
@@ -35,15 +30,11 @@ bool slowRerouteWhole(const SlowReroute &s, Usage &u, SearchRegion &reg, RoutedN
   if (s.probe) {
     s.probe->afterSearch(oldCharges);
   }
-  if (mayGiveUp && gSearchWantedOut) {
-    return false;
-  }
-  const long long localAfter = overflowOverUnion(s.g, u, oldCharges, rn.charges);
-  if (!revertReroute(s.accept, localBefore, localAfter)) {
-    ++o.accepted;
-    o.keptWorse += localAfter > localBefore;
-    return true;
-  }
+}
+
+/// Puts back a net's old route (charges and segments) in place of its new one; the probe, when on, sees both.
+inline void slowPutBack(const SlowReroute &s, Usage &u, RoutedNet &rn, const std::vector<ChargeRecord> &oldCharges,
+                        const std::vector<Seg> &oldSegs) {
   if (s.probe) {
     s.probe->beforePutBack(u, rn);
   }
@@ -58,6 +49,26 @@ bool slowRerouteWhole(const SlowReroute &s, Usage &u, SearchRegion &reg, RoutedN
   if (s.probe) {
     s.probe->afterPutBack(u);
   }
+}
+
+/// Reroutes a net whole and counts the outcome in `o`, putting the old route back when the accept rule says so. With
+/// mayGiveUp, a search that wanted out of its region stops here (false): the caller puts the net back.
+template <class Out>
+bool slowRerouteWhole(const SlowReroute &s, Usage &u, SearchRegion &reg, RoutedNet &rn, Out &o, bool mayGiveUp) {
+  const std::vector<ChargeRecord> oldCharges = rn.charges;
+  const std::vector<Seg> oldSegs = rn.segs;
+  const long long localBefore = overflowOverUnion(s.g, u, oldCharges, oldCharges);
+  slowSearchWhole(s, u, reg, rn, oldCharges);
+  if (mayGiveUp && gSearchWantedOut) {
+    return false;
+  }
+  const long long localAfter = overflowOverUnion(s.g, u, oldCharges, rn.charges);
+  if (!revertReroute(s.accept, localBefore, localAfter)) {
+    ++o.accepted;
+    o.keptWorse += localAfter > localBefore;
+    return true;
+  }
+  slowPutBack(s, u, rn, oldCharges, oldSegs);
   ++o.rejected;
   return true;
 }

@@ -16,25 +16,25 @@ const size_t kTop = 6;  ///< partners of one wire whose vias are counted, best f
 
 /// One straight wire of a net: steps [lo, hi) of track c on layer z (from 0); vertical when v is 1.
 struct Run {
-  int net, z, v, c, lo, hi;
-  bool alive;
+  int net, z, v, c, lo, hi; ///< net, layer, direction, track and the steps
+  bool alive;               ///< alive until a swap moves it
 };
 
 /// The layers (one bit each) a net's pins use at one GCell.
 struct PinAt {
-  int x, y;
-  unsigned layers;
+  int x, y;        ///< GCell (x, y)
+  unsigned layers; ///< the layers used there, one bit each
 };
 
 /// A possible exchange: what it gains, the partner run and the steps [lo, hi) exchanged.
 struct Swap {
-  double gain;
-  int partner, lo, hi;
+  double gain;         ///< the gain in modelled score
+  int partner, lo, hi; ///< the partner run and the steps
   /// Order: by gain, then by partner.
   bool operator<(const Swap &o) const { return gain != o.gain ? gain < o.gain : partner < o.partner; }
 };
 
-/// The vias a stack over these layers needs (highest minus lowest).
+/// The span of a stack over these layers: the vias it needs (highest minus lowest).
 inline int span(unsigned layers) {
   return layers == 0 ? 0 : (31 - __builtin_clz(layers)) - __builtin_ctz(layers);
 }
@@ -43,14 +43,14 @@ inline int span(unsigned layers) {
 class Wires {
  public:
   std::vector<double> R, C;                    ///< per layer
-  double um = 0, viaPrice = 0;                 ///< GCell width in microns; the price of one via
-  std::vector<std::pair<double, double>> coef; ///< per net: score per micron and unit of C, of R
+  double um = 0, viaPrice = 0;                 ///< um: a GCell's width in microns; the price of one via
+  std::vector<std::pair<double, double>> coef; ///< coefficients per net: score per micron and unit of C, of R
   std::vector<Run> runs;                       ///< all runs ever made; a moved one stays, not alive
   std::vector<std::vector<int>> byNet;         ///< per net: its runs
   std::vector<std::vector<PinAt>> pins;        ///< per net: its pins' layers
-  std::vector<char> changed;                   ///< per net: a swap has moved it
+  std::vector<char> changed;                   ///< per net: changed by a swap
 
-  /// Makes room for the nets and the grid.
+  /// Resizes the tables (resize) for the nets and the grid.
   void resize(size_t nets, int gridSide) {
     side_ = gridSide;
     byNet.resize(nets);
@@ -69,10 +69,10 @@ class Wires {
     }
   }
 
-  /// The net's modelled score per GCell step on layer z.
+  /// The net's rate: modelled score per GCell step on layer z.
   double rate(int net, int z) const { return (coef[net].first * C[z] + coef[net].second * R[z]) * um; }
 
-  /// The modelled score of all wire.
+  /// The total modelled score of all wire.
   double total() const {
     double sum = 0;
     for (const Run &r : runs) {
@@ -127,8 +127,8 @@ class Wires {
     return index_[((static_cast<size_t>(z) * 2 + v) * side_ + c) * perTrack + b];
   }
 
-  /// Takes a run out.
-  void remove(int k) {
+  /// Takes run k out (takeOut).
+  void takeOut(int k) {
     Run &r = runs[k];
     r.alive = false;
     auto drop = [k](std::vector<int> &list) { list.erase(std::find(list.begin(), list.end(), k)); };
@@ -169,7 +169,7 @@ class Wires {
     return out;
   }
 
-  /// Wires beside run k on a layer better for it, the best kTop by gain before vias.
+  /// Partners for run k: wires beside it on a layer better for it, the best kTop by gain before vias.
   std::vector<Swap> partners(int k) {
     const Run r = runs[k];
     std::vector<Swap> out;
@@ -217,7 +217,7 @@ class Wires {
   /// Moves run k's part [lo, hi) to layer q; the rest stays.
   void move(int k, int lo, int hi, int q) {
     const Run r = runs[k];
-    remove(k);
+    takeOut(k);
     changed[r.net] = 1;
     add(r.net, q, r.v, r.c, lo, hi);
     if (r.lo < lo) {
