@@ -23045,6 +23045,16 @@ Stage B (binary `pd39route_p321`; its three `count` baselines repeat Stage A's 4
 
 Of the reroutes put back, 34% repeated a route put back before under present demand and 40% under the rising price; 74% and 69% of the overflow avoided was on edges that were not over capacity. adaptec1 and bigblue1 are running; nothing here is general until they agree.
 
+**Stage A complete, 2026-12-30: claim A passes on all three designs, both halves** (rule: the better rule at least 5% lower; same binary and settings as newblue1 above; one run per cell; 2D overflow after the slow tier).
+
+| design | present demand, keep | present demand, put back | rising, keep | rising, put back |
+|---|---|---|---|---|
+| newblue1 | 474 | 11624 | 46556 (start) | 8706 |
+| adaptec1 | 0 | 28218 | 217608 (start) | 18648 |
+| bigblue1 | 44 | 79894 | 289080 (start) | 68984 |
+
+Under present demand, keeping leaves at least 96% less. Under the rising price, keeping never beat the slow tier's start and ends 4.2 to 11.7 times as high as putting back. With put-back, the rising price does better than present demand on all three, the reverse of what Part 303's flawed arms showed on newblue1.
+
 ## Part 322: the Teamscale rule made a requirement, and the code since Part 302 brought up to it (2026-12-29)
 
 The user, 2026-12-29: every extension, modification or new piece of code must come as close as possible to Teamscale's recommendations, comments included. The rule was already in `CLAUDE.md`, but the step after the push was not being done: Teamscale stood at 602 findings (0 red) against 540 after Part 302,
