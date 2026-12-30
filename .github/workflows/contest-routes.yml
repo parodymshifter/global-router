@@ -1,0 +1,33 @@
+name: Contest routes
+
+# Routes three ISPD 2008 contest designs with the standard settings and prints each route's SHA-256, to compare Linux (x86 and ARM)
+# with the Mac (HISTORY_COST_SWEEP.md Part 320). quality-checks.yml compares a small synthetic design on every push; this one takes
+# longer and is started by hand. The designs come from the cache or the private copies that build-and-validate.yml describes.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  route:
+    name: Contest routes on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get the designs
+        env:
+          GH_TOKEN: ${{ secrets.CI_INPUTS_TOKEN }}
+        run: gh release download inputs-v1 --repo parodymshifter/global-router-ci-inputs --dir designs --pattern '*.gr.gz'
+      - name: Route and fingerprint
+        run: bash perf/contest_fingerprint.sh designs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: contest-routes-${{ matrix.os }}
+          path: fp/
