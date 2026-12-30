@@ -22473,6 +22473,8 @@ Evidence: `GlobalRouterRuns/p302_long_methods/`.
 
 ## Part 303: does the acceptance rule have to match the price? The four-way test on three designs (started 2026-12-24)
 
+**Corrected by Part 321 (2026-12-30): the rising-price arms below did not raise the price when a wire was laid. Use Part 321's table for all four arms.**
+
 The user, 2026-12-24: "start the claim A four-way test". Claim A of the paper outline: under the present-demand price every slow-tier reroute should be kept, under the price that only rises a reroute that makes things worse
 should be put back. Its evidence is one design on early routers (Parts 59-60).
 
@@ -23054,6 +23056,23 @@ Of the reroutes put back, 34% repeated a route put back before under present dem
 | bigblue1 | 44 | 79894 | 289080 (start) | 68984 |
 
 Under present demand, keeping leaves at least 96% less. Under the rising price, keeping never beat the slow tier's start and ends 4.2 to 11.7 times as high as putting back. With put-back, the rising price does better than present demand on all three, the reverse of what Part 303's flawed arms showed on newblue1.
+
+**Stage B complete, 2026-12-30** (same binary, rules and one run per cell; all 45 runs of Stages A and B finished without errors, and gr_verify and eval2008.pl agree on every route; the nine `count` baselines repeat Stage A exactly). 2D overflow after the slow tier; "closes" is the share of the gap between present demand with put-back and present demand with keep:
+
+| test | newblue1 | adaptec1 | bigblue1 | verdict by the rules in `PLAN.md` |
+|---|---|---|---|---|
+| `jump` 1, put back | 11362 (2%) | 24604 (13%) | 78968 (1%) | |
+| `jump` 4, put back | 11018 (5%) | 22722 (19%) | 78432 (2%) | |
+| `jump` 16, put back | 10032 (14%) | 17898 (37%) | 74510 (7%) | "just-full edges are too cheap": refuted on newblue1 and bigblue1, undecided on adaptec1 |
+| `mark`, put back | 3272 (75%) | 0 (100%) | 21218 (73%) | with `forget`: supported on all three |
+| `forget`, rising price, put back | 26666 (3.1 times) | 111724 (6.0 times) | 176604 (2.6 times) | compared with 8706 / 18648 / 68984 |
+| `histin`, put back | 4242 (66%) | 0 (100%) | 6384 (92%) | "history had no time to act": supported on all three |
+| `freeze`, keep | 45138 (start) | 200362 (start) | 263436 (start) | keep needs a growing history: holds on all three |
+| `stale`, keep | 45138 (start) | 200362 (start) | 263436 (start) | keep needs a price that reacts within the round: holds on all three |
+
+"(start)": no round got below the overflow the slow tier began with. Share of put-back reroutes that repeat a route already put back, newblue1 / adaptec1 / bigblue1: 34 / 24 / 32% under present demand, 40 / 40 / 52% under the rising price.
+
+**What this supports.** Under present demand, a put-back returns the price to what it was, so the router does not remember the failure; leaving a mark removes 73 to 100% of the harm. Under the rising price a put-back leaves a mark by itself, and taking it away makes the result 2.6 to 6.0 times worse. That is the measured reason the better rule changes with the price, on three designs and one run each. Not shown: that these causes are separate (their shares overlap and do not add up), or that they hold in the batched standard flow.
 
 ## Part 322: the Teamscale rule made a requirement, and the code since Part 302 brought up to it (2026-12-29)
 

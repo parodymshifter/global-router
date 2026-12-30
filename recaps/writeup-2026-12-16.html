@@ -344,10 +344,12 @@ img.px { image-rendering: pixelated; }
     <li><b>Search breadth.</b> Growing the maze box (margin 6 &rarr; 48 tiles) took adaptec1 from 74,984 to 31,778 at a
       reduced budget (Part 51). Every router since <code>mroute</code> had inherited the small box without re-testing it.</li>
     <li><b>The negotiation model as a whole.</b> Present-demand pricing and keeping every reroute: &minus;86.5% total
-      overflow (Part 60b). On those early routers either half alone made things worse. Tested again on the current router (Part 303, three
-      designs), the acceptance rule has to match the price: under present demand, keeping every reroute left 0&ndash;94 overflow
-      against 4,736&ndash;31,684 when worse reroutes were put back; under a price that only rises, putting them back won, by about half.
-      <a href="recap-2026-12-24.html#rule">Charts in Recap 12</a>.</li>
+      overflow (Part 60b). On those early routers either half alone made things worse. Tested again on the current router (Part 321, three
+      designs), the acceptance rule has to match the price: under present demand, keeping every reroute left 0&ndash;474 overflow
+      against 11,624&ndash;79,894 when worse reroutes were put back; under a price that only rises, keeping left 4 to 12 times as much as
+      putting back. Most of the difference is memory: under present demand a reroute that is put back leaves no trace in the price, and
+      making it leave one removed 73&ndash;100% of the harm. These numbers replace an earlier test (Part 303) whose rising price was not
+      applied correctly.</li>
     <li><b>Auditing the model against the contest's rules.</b> Nets over 1000 pins need not be routed; leaving them out
       took newblue1 from 36 to 0 and bigblue4 from 332 to 132 (Part 212), more than any late-stage mechanism had.</li>
     <li><b>Comparing stage by stage with the winner.</b> Keeping every refinement reroute above 1000 units, as
@@ -392,7 +394,7 @@ img.px { image-rendering: pixelated; }
     <li><b>"Blind" and "hidden" designs were not held out from this project.</b> Those are the contests' names for designs kept from
       entrants while a contest ran. The files are public, and the router was developed and tuned on them. There is no unseen test set.</li>
     <li>Nothing was submitted to any contest.</li>
-    <li>Part 303's four-way test is one run per combination, in a special configuration rather than the standard flow.</li>
+    <li>Part 321's tests of the acceptance rule are one run per combination, in a special configuration rather than the standard flow.</li>
     <li>Single runs carry noise: about 2 units of overflow on the 2008 residues and 1.6&ndash;3.6% of wirelength
       (Part 78). Nondeterministic ideas are judged over several runs.</li>
     <li>The 2008 records are off the standard flow and take hours per round; the residue designs take hours in the flow.</li>
