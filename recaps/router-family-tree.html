@@ -1,0 +1,3992 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Router family tree</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#f6f7f5;--panel:#fff;--ink:#1c2422;--soft:#5b6663;--line:#d5dad6;--faint:#b4bdb8;--link:#0b6e5b;--mark:#b4490f;--tint:#e3efeb}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141917;--panel:#1c2320;--ink:#e6ebe8;--soft:#9daaa4;--line:#303a35;--faint:#56625c;--link:#5cc9ad;--mark:#f0925a;--tint:#20342e}}
+:root[data-theme=dark]{--bg:#141917;--panel:#1c2320;--ink:#e6ebe8;--soft:#9daaa4;--line:#303a35;--faint:#56625c;--link:#5cc9ad;--mark:#f0925a;--tint:#20342e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif}
+main{max-width:1120px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:0 0 10px;text-wrap:balance}
+h2{font-size:21px;margin:44px 0 8px}
+p{max-width:68ch;margin:0 0 12px}
+a{color:var(--link)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:22px 0 6px}
+button,input{font:inherit;color:inherit}
+.bar button{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 12px;cursor:pointer}
+.bar button[aria-pressed=true]{background:var(--link);border-color:var(--link);color:var(--bg)}
+.bar input{flex:1 1 180px;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 10px}
+:focus-visible{outline:2px solid var(--mark);outline-offset:2px}
+#note{color:var(--soft);font-size:14.5px;min-height:1.5em}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
+.lanes{display:flex;height:74px;position:relative;color:var(--soft);font-size:12.5px}
+.lanes span{position:absolute;bottom:4px;transform-origin:left bottom;transform:rotate(-42deg);white-space:nowrap}
+#tree{position:relative}
+#tree svg{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+.row{display:flex;gap:9px;align-items:baseline;width:100%;height:27px;border:0;background:none;text-align:left;cursor:pointer;padding:0 6px 0 var(--pad);border-radius:5px;white-space:nowrap;overflow:hidden}
+.row:hover{background:var(--tint)}
+.row .y{color:var(--soft);font-size:13px;font-variant-numeric:tabular-nums;width:34px;flex:none}
+.row b{font-weight:600;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+.row i{font-style:normal;color:var(--soft);font-size:13.5px;overflow:hidden;text-overflow:ellipsis;flex:1 1 0}
+.row.on{background:var(--tint)}
+.row.dim{opacity:.36}
+.row.key b{color:var(--mark)}
+#card{position:sticky;top:14px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;max-height:calc(100vh - 28px);overflow:auto;font-size:15px}
+#card h3{margin:0 0 4px;font-size:18px;line-height:1.3}
+#card h4{margin:16px 0 4px;font-size:14px;color:var(--soft);font-weight:600}
+#card .who{color:var(--soft);font-size:14px}
+#card ul{list-style:none;margin:0;padding:0}
+#card li{margin:0 0 8px}
+#card li button{border:0;background:none;padding:0;color:var(--link);cursor:pointer;text-align:left;text-decoration:underline;text-underline-offset:2px}
+q{display:block;font-size:14px;overflow-wrap:anywhere}
+small{color:var(--soft);font-size:13px;display:block}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:14.5px}
+th,td{text-align:left;vertical-align:top;padding:8px 12px 8px 0;border-bottom:1px solid var(--line)}
+th{color:var(--soft);font-weight:600}
+@media (max-width:820px){.cols{display:block}#card{position:sticky;top:auto;bottom:8px;max-height:44vh;margin-top:12px;box-shadow:0 4px 22px #0003}.row i{display:none}}
+@media print{#card,.bar{display:none}}
+</style>
+</head>
+<body>
+<main>
+<p><a href="../index.html">Global Router project</a></p>
+<h1>Where today's chip routers came from</h1>
+<p>88 papers on wiring chips and circuit boards, starting with Lee's 1961 maze search, plus this project's router. The oldest is at the top. A solid line means the lower paper <em>builds on</em> the upper one, and each of the 48 solid lines names its source. The one dashed line joins two works by the same person. Choose a paper to see its links and everything it cites here.</p>
+<div class="bar" role="group" aria-label="View">
+<button data-view="builds">Builds on</button><button data-view="ours">This router's line</button><button data-view="y1980">The 1980 channel router</button><button data-view="cites">All papers and citations</button>
+<input id="find" type="search" placeholder="Find a paper or author" aria-label="Find a paper or author">
+</div>
+<p id="note" role="status"></p>
+<div class="cols">
+<div><div class="lanes" id="lanes" aria-hidden="true"></div><div id="tree"></div></div>
+<aside id="card" aria-live="polite"></aside>
+</div>
+
+<h2>What the network shows</h2>
+<p><strong>The price of a crowded edge has a traceable line.</strong> PathFinder (1995) presents itself as derived from Nair's 1987 method for global wiring. Later papers describe NTHU-Route, Archer, FGR and NTUgr as using PathFinder's negotiation. This project's router uses NTHU-Route 2.0's price.</p>
+<p><strong>The same basic loop was in use in 1980.</strong> Hightower and Boyd's global router priced each channel by distance and by tracks in use. After routing every net it could look for overcrowded channels, raise their cost and reroute. They credit one variation of this to the designers of a system called COMPAS. Whether anyone published the loop earlier has not been checked.</p>
+<div class="scroll"><table><thead><tr><th>1980 global router</th><th>This router</th></tr></thead><tbody>
+<tr><td>Cost combines distance and occupied tracks</td><td>Cost combines length and crowding</td></tr>
+<tr><td>After a pass, overcrowded channels cost more and nets are rerouted</td><td>The same basic loop, with a later formula</td></tr>
+<tr><td>Timing-critical signals take the shortest connection</td><td>Critical nets are treated specially, in a different way</td></tr>
+<tr><td>Channels first, exact tracks later</td><td>Tiles first, exact places later</td></tr></tbody></table></div>
+<p style="margin-top:14px"><strong>One person connects the two.</strong> Robert Boyd wrote the 1980 system's global router, exchanging ideas closely with David Hightower, the primary developer of its channel router. Boyd later began this project. That is Boyd's own account together with the two bylines. It is a link through a person, and not evidence that code or formulas were carried over.</p>
+
+<h2>Every link and its source</h2>
+<div class="scroll"><table><thead><tr><th>Paper</th><th>Links to</th><th>How</th><th>Source</th></tr></thead><tbody id="ev"></tbody></table></div>
+
+<h2>How it was made, and what is missing</h2>
+<p>The papers were chosen by hand: landmarks, contest routers and recent work. This is not a complete list of the field. The 523 citations between published papers come from <a href="https://www.crossref.org">Crossref</a> and <a href="https://openalex.org">OpenAlex</a>, collected on 30 December 2026. <a href="https://www.semanticscholar.org">Semantic Scholar</a> helped to find where papers describe each other; none of its text or citation lists are reproduced here. The descriptions of links are this project's own words.</p>
+<p>Conference and journal versions of one paper are merged, so a few citations appear to point forward in time. A missing line does not mean a paper owes nothing to earlier work: records before 1985 are thin. Two known early papers are absent: Mikami and Tabuchi's 1968 line search was not found, and Kernighan, Schweikert and Persky's 1973 channel paper was not searched for.</p>
+<p>This page is under the project's Creative Commons license (CC BY 4.0). The license does not cover the papers it lists, which belong to their authors and publishers. Corrections are welcome through the <a href="https://github.com/parodymshifter/global-router/issues">project's issue page</a>.</p>
+</main>
+<script type="application/json" id="data">{
+"nodes": [
+{
+"key": "lee61",
+"lane": "P",
+"year": 1961,
+"label": "Lee's maze router",
+"authors": [
+"Lee"
+],
+"title": "An Algorithm for Path Connections and Its Applications",
+"doi": "10.1109/tec.1961.5219222"
+},
+{
+"key": "hitch69",
+"lane": "P",
+"year": 1969,
+"label": "Cellular wiring",
+"authors": [
+"Hitchcock"
+],
+"title": "Cellular wiring and the cellular modeling technique",
+"doi": "10.1145/800260.809015"
+},
+{
+"key": "hight69",
+"lane": "P",
+"year": 1969,
+"label": "Line search",
+"authors": [
+"Hightower"
+],
+"title": "A solution to line routing problems on the continuous plane",
+"doi": "10.1145/800260.809014"
+},
+{
+"key": "hs71",
+"lane": "C",
+"year": 1971,
+"label": "Left-edge channel assignment",
+"authors": [
+"Hashimoto",
+"Stevens"
+],
+"title": "Wire routing by optimizing channel assignment within large apertures",
+"doi": "10.1145/800158.805069"
+},
+{
+"key": "hight74",
+"lane": "P",
+"year": 1974,
+"label": "Interconnection tutorial",
+"authors": [
+"Hightower"
+],
+"title": "The interconnection problem: A tutorial",
+"doi": "10.1109/mc.1974.6323494"
+},
+{
+"key": "rub74",
+"lane": "P",
+"year": 1974,
+"label": "Lee algorithm, faster search order",
+"authors": [
+"Rubin"
+],
+"title": "The Lee Path Connection Algorithm",
+"doi": "10.1109/t-c.1974.224054"
+},
+{
+"key": "deut76",
+"lane": "C",
+"year": 1976,
+"label": "Dogleg channel router",
+"authors": [
+"Deutsch"
+],
+"title": "A “Dogleg” channel router",
+"doi": "10.1145/800146.804843"
+},
+{
+"key": "souk78",
+"lane": "P",
+"year": 1978,
+"label": "Fast maze router",
+"authors": [
+"Soukup"
+],
+"title": "Fast Maze Router",
+"doi": "10.1109/dac.1978.1585154"
+},
+{
+"key": "gate79",
+"lane": "C",
+"year": 1979,
+"label": "Gate assignment, interval graphs",
+"authors": [
+"Ohtsuki",
+"Mori",
+"Kuh",
+"Kashiwabara",
+"Fujisawa"
+],
+"title": "One-dimensional logic gate assignment and interval graphs",
+"doi": "10.1109/tcs.1979.1084695"
+},
+{
+"key": "hb80",
+"lane": "C",
+"year": 1980,
+"label": "Generalized channel router",
+"authors": [
+"Hightower",
+"Boyd"
+],
+"title": "A generalized channel router",
+"doi": "10.1145/800139.804507"
+},
+{
+"key": "korn80",
+"lane": "P",
+"year": 1980,
+"label": "Maze search with growing space",
+"authors": [
+"Tada",
+"Yoshimura",
+"Kagata",
+"Shirakawa"
+],
+"title": "A fast maze router with iterative use of variable search space restriction",
+"doi": "10.1145/800139.804535"
+},
+{
+"key": "cell80",
+"lane": "C",
+"year": 1980,
+"label": "Over-the-cell router",
+"authors": [
+"Deutsch",
+"Glick"
+],
+"title": "An over-the-cell router",
+"doi": "10.1145/800139.804509"
+},
+{
+"key": "dees81",
+"lane": "D",
+"year": 1981,
+"label": "VLSI layout system",
+"authors": [
+"Dees",
+"Parmar",
+"Goyal",
+"Tsui",
+"Rathi",
+"Smith"
+],
+"title": "A computer-aided VLSI layout system",
+"doi": "10.1145/1500412.1500415"
+},
+{
+"key": "yk82",
+"lane": "C",
+"year": 1982,
+"label": "Efficient channel routing",
+"authors": [
+"Yoshimura",
+"Kuh"
+],
+"title": "Efficient Algorithms for Channel Routing",
+"doi": "10.1109/tcad.1982.1269993"
+},
+{
+"key": "wire82",
+"lane": "G",
+"year": 1982,
+"label": "Global wiring on a wire routing machine",
+"authors": [
+"Nair",
+"Hong",
+"Liles",
+"Villani"
+],
+"title": "Global wiring on a wire routing machine",
+"doi": "10.1109/dac.1982.1585505"
+},
+{
+"key": "rf82",
+"lane": "C",
+"year": 1982,
+"label": "Greedy channel router",
+"authors": [
+"Rivest",
+"Fiduccia"
+],
+"title": "A \"Greedy\" Channel Router",
+"doi": "10.1109/dac.1982.1585533"
+},
+{
+"key": "mini82",
+"lane": "D",
+"year": 1982,
+"label": "Minimum-impact routing",
+"authors": [
+"Supowit"
+],
+"title": "A Minimum-Impact Routing Algorithm",
+"doi": "10.1109/dac.1982.1585488"
+},
+{
+"key": "sa83",
+"lane": "M",
+"year": 1983,
+"label": "Global wiring by simulated annealing",
+"authors": [
+"Vecchi",
+"Kirkpatrick"
+],
+"title": "Global Wiring by Simulated Annealing",
+"doi": "10.1109/tcad.1983.1270039"
+},
+{
+"key": "bpc83",
+"lane": "C",
+"year": 1983,
+"label": "Hierarchical channel router",
+"authors": [
+"Burstein",
+"Pelavin"
+],
+"title": "Hierarchical channel router",
+"doi": "10.1109/dac.1983.1585714"
+},
+{
+"key": "bp83",
+"lane": "G",
+"year": 1983,
+"label": "Hierarchical wire routing",
+"authors": [
+"Burstein",
+"Pelavin"
+],
+"title": "Hierarchical Wire Routing",
+"doi": "10.1109/tcad.1983.1270040"
+},
+{
+"key": "szy85",
+"lane": "C",
+"year": 1985,
+"label": "Dogleg routing is NP-complete",
+"authors": [
+"Szymanski"
+],
+"title": "Dogleg Channel Routing is NP-Complete",
+"doi": "10.1109/tcad.1985.1270096"
+},
+{
+"key": "tw85",
+"lane": "M",
+"year": 1985,
+"label": "TimberWolf",
+"authors": [
+"Sechen",
+"Sangiovanni-Vincentelli"
+],
+"title": "The TimberWolf placement and routing package",
+"doi": "10.1109/jssc.1985.1052337"
+},
+{
+"key": "weav85",
+"lane": "D",
+"year": 1985,
+"label": "WEAVER",
+"authors": [
+"Joobbani",
+"Siewiorek"
+],
+"title": "WEAVER: A Knowledge-Based Routing Expert",
+"doi": "10.1109/dac.1985.1585951"
+},
+{
+"key": "yacr85",
+"lane": "C",
+"year": 1985,
+"label": "YACR2",
+"authors": [
+"Reed",
+"Sangiovanni-Vincentelli",
+"Santomauro"
+],
+"title": "A New Symbolic Channel Router: YACR2",
+"doi": "10.1109/tcad.1985.1270117"
+},
+{
+"key": "cham86",
+"lane": "C",
+"year": 1986,
+"label": "Chameleon",
+"authors": [
+"Braun",
+"Burns",
+"Devadas",
+"Ma",
+"Mayaram",
+"Romeo",
+"Sangiovanni-Vincentelli"
+],
+"title": "Chameleon: A New Multi-Layer Channel Router",
+"doi": "10.1109/dac.1986.1586134"
+},
+{
+"key": "nair87",
+"lane": "G",
+"year": 1987,
+"label": "A simple yet effective technique",
+"authors": [
+"Nair"
+],
+"title": "A Simple Yet Effective Technique for Global Wiring",
+"doi": "10.1109/tcad.1987.1270260"
+},
+{
+"key": "mighty87",
+"lane": "D",
+"year": 1987,
+"label": "Mighty",
+"authors": [
+"Shin",
+"Sangiovanni-Vincentelli"
+],
+"title": "A Detailed Router Based on Incremental Routing Modifications: Mighty",
+"doi": "10.1109/tcad.1987.1270336"
+},
+{
+"key": "flow87",
+"lane": "M",
+"year": 1987,
+"label": "Multicommodity flow router",
+"authors": [
+"Shragowitz",
+"Keel"
+],
+"title": "A global router based on a multicommodity flow model",
+"doi": "10.1016/s0167-9260(87)80003-2"
+},
+{
+"key": "chi89",
+"lane": "M",
+"year": 1989,
+"label": "Steiner min-max trees",
+"authors": [
+"Chiang",
+"Sarrafzadeh",
+"Wong"
+],
+"title": "A powerful global router: based on Steiner min-max trees",
+"doi": "10.1109/iccad.1989.76892"
+},
+{
+"key": "pras90",
+"lane": "G",
+"year": 1990,
+"label": "Timing-driven global router",
+"authors": [
+"Prasitjutrakul",
+"Kubitz"
+],
+"title": "A performance-driven global router for custom VLSI chip design",
+"doi": "10.1109/iccad.1990.129837"
+},
+{
+"key": "cl91",
+"lane": "M",
+"year": 1991,
+"label": "Approximate multicommodity flow",
+"authors": [
+"Carden",
+"Cheng"
+],
+"title": "A global router using an efficient approximate multicommodity multiterminal flow algorithm",
+"doi": "10.1145/127601.127687"
+},
+{
+"key": "pf95",
+"lane": "G",
+"year": 1995,
+"label": "PathFinder",
+"authors": [
+"McMurchie",
+"Ebeling"
+],
+"title": "PathFinder: A Negotiation-Based Performance-Driven Router for FPGAs",
+"doi": "10.1109/fpga.1995.242049"
+},
+{
+"key": "trip95",
+"lane": "G",
+"year": 1995,
+"label": "Triptych FPGA tools",
+"authors": [
+"Ebeling",
+"McMurchie",
+"Hauck",
+"Burns"
+],
+"title": "Placement and routing tools for the Triptych FPGA",
+"doi": "10.1109/92.475966"
+},
+{
+"key": "vpr97",
+"lane": "G",
+"year": 1997,
+"label": "VPR",
+"authors": [
+"Betz",
+"Rose"
+],
+"title": "VPR: a new packing, placement and routing tool for FPGA research",
+"doi": "10.1007/3-540-63465-7_226"
+},
+{
+"key": "xt98",
+"lane": "G",
+"year": 1998,
+"label": "Routing with crosstalk limits",
+"authors": [
+"Zhou",
+"Wong"
+],
+"title": "Global routing with crosstalk constraints",
+"doi": "10.1145/277044.277147"
+},
+{
+"key": "alb00",
+"lane": "M",
+"year": 2000,
+"label": "New multicommodity flow router",
+"authors": [
+"Albrecht"
+],
+"title": "Provably good global routing by a new approximation algorithm for multicommodity flow",
+"doi": "10.1145/332357.332368"
+},
+{
+"key": "pred00",
+"lane": "G",
+"year": 2000,
+"label": "Predictable and pattern routing",
+"authors": [
+"Kastner",
+"Bozorgzadeh",
+"Sarrafzadeh"
+],
+"title": "Pattern routing: use and theory for increasing predictability and avoiding coupling",
+"doi": "10.1109/iccad.2000.896459"
+},
+{
+"key": "leng00",
+"lane": "M",
+"year": 2000,
+"label": "Provably good global routing",
+"authors": [
+"Lugering"
+],
+"title": "Provably Good Global Routing of Integrated Circuits",
+"doi": "10.1016/s1571-0653(05)80038-1"
+},
+{
+"key": "hier00",
+"lane": "G",
+"year": 2000,
+"label": "Timing-driven hierarchical routing",
+"authors": [
+"Deguchi",
+"Koide",
+"Wakabayashi"
+],
+"title": "Timing-driven hierarchical global routing with wire-sizing and buffer-insertion for VLSI with multi-routing-layer",
+"doi": "10.1145/368434.368586"
+},
+{
+"key": "ml01",
+"lane": "D",
+"year": 2001,
+"label": "Multilevel gridless routing",
+"authors": [
+"Cong",
+"Fang",
+"Xie",
+"Zhang"
+],
+"title": "MARS-a multilevel full-chip gridless routing system",
+"doi": "10.1109/iccad.2001.968655"
+},
+{
+"key": "surv01",
+"lane": "G",
+"year": 2001,
+"label": "Survey of global routing",
+"authors": [
+"Hu",
+"Sapatnekar"
+],
+"title": "A survey on multi-net global routing for integrated circuits",
+"doi": "10.1016/s0167-9260(01)00020-7"
+},
+{
+"key": "buf02",
+"lane": "M",
+"year": 2002,
+"label": "Buffering by multicommodity flow",
+"authors": [
+"Dragan",
+"Kahng",
+"Mandoiu",
+"Muddu",
+"Zelikovsky"
+],
+"title": "Provably good global buffering by generalized multiterminal multicommodity flow approximation",
+"doi": "10.1109/43.986421"
+},
+{
+"key": "mlr02",
+"lane": "D",
+"year": 2002,
+"label": "Multilevel routing systems",
+"authors": [
+"Ho",
+"Chang",
+"Chen",
+"Lee"
+],
+"title": "A novel framework for multilevel routing considering routability and performance",
+"doi": "10.1145/774572.774579"
+},
+{
+"key": "br06",
+"lane": "M",
+"year": 2006,
+"label": "BoxRouter",
+"authors": [
+"Cho",
+"Pan"
+],
+"title": "BoxRouter: a new global router based on box expansion and progressive ILP",
+"doi": "10.1109/dac.2006.229299"
+},
+{
+"key": "fr06",
+"lane": "G",
+"year": 2006,
+"label": "FastRoute",
+"authors": [
+"Pan",
+"Chu"
+],
+"title": "FastRoute: A Step to Integrate Global Routing into Placement",
+"doi": "10.1109/iccad.2006.320159"
+},
+{
+"key": "mul06",
+"lane": "M",
+"year": 2006,
+"label": "Resource sharing router",
+"authors": [
+"Müller",
+"Radke",
+"Vygen"
+],
+"title": "Faster min–max resource sharing in theory and practice",
+"doi": "10.1109/iccad.2006.320161"
+},
+{
+"key": "archer",
+"lane": "G",
+"year": 2007,
+"label": "Archer",
+"authors": [
+"Ozdal",
+"Wong"
+],
+"title": "Archer: a history-driven global routing algorithm",
+"doi": "10.1109/iccad.2007.4397312"
+},
+{
+"key": "br2",
+"lane": "M",
+"year": 2007,
+"label": "BoxRouter 2.0",
+"authors": [
+"Cho",
+"Lu",
+"Yuan",
+"Pan"
+],
+"title": "BoxRouter 2.0: architecture and implementation of a hybrid and robust global router",
+"doi": "10.1109/iccad.2007.4397314"
+},
+{
+"key": "fgr",
+"lane": "G",
+"year": 2007,
+"label": "FGR",
+"authors": [
+"Roy",
+"Markov"
+],
+"title": "High-performance routing at the nanometer scale",
+"doi": "10.1109/iccad.2007.4397313"
+},
+{
+"key": "flute",
+"lane": "G",
+"year": 2007,
+"label": "FLUTE",
+"authors": [
+"Chu",
+"Wong"
+],
+"title": "FLUTE: Fast Lookup Table Based Rectilinear Steiner Minimal Tree Algorithm for VLSI Design",
+"doi": "10.1109/tcad.2007.907068"
+},
+{
+"key": "fr2",
+"lane": "G",
+"year": 2007,
+"label": "FastRoute 2.0",
+"authors": [
+"Pan",
+"Chu"
+],
+"title": "FastRoute 2.0: A High-quality and Efficient Global Router",
+"doi": "10.1109/aspdac.2007.357994"
+},
+{
+"key": "lee08",
+"lane": "L",
+"year": 2008,
+"label": "Congestion-limited layer assignment",
+"authors": [
+"Lee",
+"Wang"
+],
+"title": "Congestion-Constrained Layer Assignment for Via Minimization in Global Routing",
+"doi": "10.1109/tcad.2008.927733"
+},
+{
+"key": "fr3",
+"lane": "G",
+"year": 2008,
+"label": "FastRoute 3.0",
+"authors": [
+"Zhang",
+"Xu",
+"Chu"
+],
+"title": "FastRoute3.0: A fast and high quality global router based on virtual capacity",
+"doi": "10.1109/iccad.2008.4681596"
+},
+{
+"key": "maize",
+"lane": "G",
+"year": 2008,
+"label": "MaizeRouter",
+"authors": [
+"Moffitt"
+],
+"title": "MaizeRouter: Engineering an Effective Global Router",
+"doi": "10.1109/aspdac.2008.4483946"
+},
+{
+"key": "gao08",
+"lane": "G",
+"year": 2008,
+"label": "NTHU-Route",
+"authors": [
+"Gao",
+"Wu",
+"Wang"
+],
+"title": "A new global router for modern designs",
+"doi": "10.1109/aspdac.2008.4483948"
+},
+{
+"key": "nthu2",
+"lane": "G",
+"year": 2008,
+"label": "NTHU-Route 2.0",
+"authors": [
+"Chang",
+"Lee",
+"Gao",
+"Wu",
+"Wang"
+],
+"title": "NTHU-Route 2.0: A Robust Global Router for Modern Designs",
+"doi": "10.1109/iccad.2008.4681595"
+},
+{
+"key": "side08",
+"lane": "M",
+"year": 2008,
+"label": "Sidewinder",
+"authors": [
+"Hu",
+"Roy",
+"Markov"
+],
+"title": "Sidewinder",
+"doi": "10.1145/1353610.1353625"
+},
+{
+"key": "fr4",
+"lane": "G",
+"year": 2009,
+"label": "FastRoute 4.0",
+"authors": [
+"Xu",
+"Zhang",
+"Chu"
+],
+"title": "FastRoute 4.0: Global router with efficient via minimization",
+"doi": "10.1109/aspdac.2009.4796542"
+},
+{
+"key": "grip",
+"lane": "M",
+"year": 2009,
+"label": "GRIP",
+"authors": [
+"Wu",
+"Davoodi",
+"Linderoth"
+],
+"title": "A parallel integer programming approach to global routing",
+"doi": "10.1145/1629911.1629999"
+},
+{
+"key": "ntugr",
+"lane": "G",
+"year": 2009,
+"label": "NTUgr",
+"authors": [
+"Chen",
+"Hsu",
+"Chang"
+],
+"title": "High-performance global routing with fast overflow reduction",
+"doi": "10.1109/aspdac.2009.4796543"
+},
+{
+"key": "ctu10",
+"lane": "G",
+"year": 2010,
+"label": "Collision-aware parallel routing",
+"authors": [
+"Liu",
+"Kao",
+"Li",
+"Chao"
+],
+"title": "Multi-threaded collision-aware global routing with bounded-length maze routing",
+"doi": "10.1145/1837274.1837324"
+},
+{
+"key": "hu10",
+"lane": "G",
+"year": 2010,
+"label": "Completing high-quality routes",
+"authors": [
+"Hu",
+"Roy",
+"Markov"
+],
+"title": "Completing high-quality global routes",
+"doi": "10.1145/1735023.1735035"
+},
+{
+"key": "glade",
+"lane": "L",
+"year": 2010,
+"label": "GLADE",
+"authors": [
+"Chang",
+"Lee",
+"Wang"
+],
+"title": "GLADE: A modern global router considering layer directives",
+"doi": "10.1109/iccad.2010.5654094"
+},
+{
+"key": "mgr",
+"lane": "G",
+"year": 2011,
+"label": "MGR",
+"authors": [
+"Xu",
+"Chu"
+],
+"title": "MGR: Multi-level global router",
+"doi": "10.1109/iccad.2011.6105336"
+},
+{
+"key": "nctu1",
+"lane": "G",
+"year": 2011,
+"label": "NCTU-GR",
+"authors": [
+"Dai",
+"Liu",
+"Li"
+],
+"title": "NCTU-GR: Efficient Simulated Evolution-Based Rerouting and Congestion-Relaxed Layer Assignment on 3-D Global Routing",
+"doi": "10.1109/tvlsi.2010.2102780"
+},
+{
+"key": "ant12",
+"lane": "L",
+"year": 2012,
+"label": "Layer assignment with antennas",
+"authors": [
+"Liu",
+"Li"
+],
+"title": "Optimizing the antenna area and separators in layer assignment of multi-layer global routing",
+"doi": "10.1145/2160916.2160946"
+},
+{
+"key": "bonn",
+"lane": "M",
+"year": 2013,
+"label": "BonnRoute",
+"authors": [
+"Gester",
+"Müller",
+"Nieberg",
+"Panten",
+"Schulte",
+"Vygen"
+],
+"title": "Algorithms and data structures for fast and good VLSI routing",
+"doi": "10.1145/2442087.2442103"
+},
+{
+"key": "lmgr",
+"lane": "G",
+"year": 2013,
+"label": "LMgr",
+"authors": [
+"Lu",
+"Sham"
+],
+"title": "LMgr: A low-M emory global router with dynamic topology update and bending-aware optimum path search",
+"doi": "10.1109/isqed.2013.6523615"
+},
+{
+"key": "nctu2",
+"lane": "G",
+"year": 2013,
+"label": "NCTU-GR 2.0",
+"authors": [
+"Liu",
+"Kao",
+"Li",
+"Chao"
+],
+"title": "NCTU-GR 2.0: Multithreaded Collision-Aware Global Routing With Bounded-Length Maze Routing",
+"doi": "10.1109/tcad.2012.2235124"
+},
+{
+"key": "ui14",
+"lane": "P",
+"year": 2014,
+"label": "Incremental maze routing",
+"authors": [
+"Huang",
+"Wu",
+"Wong"
+],
+"title": "UI-Route",
+"doi": "10.1145/2633948.2633952"
+},
+{
+"key": "tila",
+"lane": "L",
+"year": 2015,
+"label": "TILA",
+"authors": [
+"Yu",
+"Liu",
+"Chowdhury",
+"Pan"
+],
+"title": "Incremental Layer Assignment for Timing Optimization",
+"doi": "10.1109/iccad.2015.7372557"
+},
+{
+"key": "cpla16",
+"lane": "L",
+"year": 2016,
+"label": "Critical-path layer assignment",
+"authors": [
+"Liu",
+"Yu",
+"Chowdhury",
+"Pan"
+],
+"title": "Incremental layer assignment for critical path timing",
+"doi": "10.1145/2897937.2898033"
+},
+{
+"key": "drcu",
+"lane": "D",
+"year": 2019,
+"label": "Dr. CU",
+"authors": [
+"Chen",
+"Pui",
+"Li",
+"Young"
+],
+"title": "Dr. CU: Detailed Routing by Sparse Grid Graph and Minimum-Area-Captured Path Search",
+"doi": "10.1109/tcad.2019.2927542"
+},
+{
+"key": "sproute",
+"lane": "G",
+"year": 2019,
+"label": "SPRoute",
+"authors": [
+"He",
+"Agarwal",
+"Yang",
+"Manohar",
+"Pingali"
+],
+"title": "SPRoute 2.0: A detailed-routability-driven deterministic parallel global router with soft capacity",
+"doi": "10.1109/iccad45719.2019.8942105"
+},
+{
+"key": "cugr",
+"lane": "G",
+"year": 2020,
+"label": "CUGR",
+"authors": [
+"Liu",
+"Pui",
+"Wang",
+"Young"
+],
+"title": "CUGR: Detailed-Routability-Driven 3D Global Routing with Probabilistic Resource Model",
+"doi": "10.1109/dac18072.2020.9218646"
+},
+{
+"key": "triton",
+"lane": "D",
+"year": 2020,
+"label": "TritonRoute",
+"authors": [
+"Kahng",
+"Wang",
+"Xu"
+],
+"title": "TritonRoute-WXL: The Open-Source Router With Integrated DRC Engine",
+"doi": "10.1109/tcad.2020.3003234"
+},
+{
+"key": "gamer",
+"lane": "P",
+"year": 2021,
+"label": "GAMER",
+"authors": [
+"Lin",
+"Liu",
+"Young",
+"Wong"
+],
+"title": "GAMER: GPU-Accelerated Maze Routing",
+"doi": "10.1109/iccad51958.2021.9643563"
+},
+{
+"key": "fastgr",
+"lane": "G",
+"year": 2022,
+"label": "FastGR",
+"authors": [
+"Liu",
+"Pu",
+"Liao",
+"Wu",
+"Zhang",
+"Chen",
+"Lv",
+"Lin",
+"Yu"
+],
+"title": "FastGR: Global Routing on CPU-GPU with Heterogeneous Task Graph Scheduler (Extended Abstract)",
+"doi": "10.23919/date54114.2022.9774606"
+},
+{
+"key": "super22",
+"lane": "G",
+"year": 2022,
+"label": "Superfast full-scale router",
+"authors": [
+"Lin",
+"Wong"
+],
+"title": "Superfast Full-Scale CPU-Accelerated Global Routing",
+"doi": "10.1145/3508352.3549474"
+},
+{
+"key": "edge",
+"lane": "G",
+"year": 2023,
+"label": "EDGE / CUGR 2.0",
+"authors": [
+"Liu",
+"Young"
+],
+"title": "EDGE: Efficient DAG-based Global Routing Engine",
+"doi": "10.1109/dac56929.2023.10247702"
+},
+{
+"key": "lagr23",
+"lane": "M",
+"year": 2023,
+"label": "Pathfinding model, Lagrangian",
+"authors": [
+"Yao",
+"Zhang",
+"Zhu"
+],
+"title": "Pathfinding Model and Lagrangian-Based Global Routing",
+"doi": "10.1109/dac56929.2023.10247969"
+},
+{
+"key": "bca24",
+"lane": "C",
+"year": 2024,
+"label": "Channel routing for the generalized channel",
+"authors": [
+"Wang",
+"Shimoda",
+"Takahashi"
+],
+"title": "BCA Channel Routing to Minimize Wirelength for Generalized Channel Problem",
+"doi": "10.1109/iscas58744.2024.10558428"
+},
+{
+"key": "dgr",
+"lane": "M",
+"year": 2024,
+"label": "DGR",
+"authors": [
+"Li",
+"Liang",
+"Agnesina",
+"Yang",
+"Ho",
+"Rajaram",
+"Ren"
+],
+"title": "DGR: Differentiable Global Router",
+"doi": "10.1145/3649329.3656530"
+},
+{
+"key": "helem",
+"lane": "G",
+"year": 2024,
+"label": "HeLEM-GR",
+"authors": [
+"Zhao",
+"Guo",
+"Wang",
+"Wen",
+"Liang",
+"Lin"
+],
+"title": "HeLEM-GR: Heterogeneous Global Routing with Linearized Exponential Multiplier Method",
+"doi": "10.1145/3676536.3676650"
+},
+{
+"key": "instant",
+"lane": "G",
+"year": 2024,
+"label": "InstantGR",
+"authors": [
+"Xiao",
+"Lin",
+"Liu",
+"Duan",
+"Ho",
+"Young"
+],
+"title": "InstantGR: Scalable GPU Parallelization for 3-D Global Routing",
+"doi": "10.1145/3676536.3676787"
+},
+{
+"key": "gapla",
+"lane": "L",
+"year": 2026,
+"label": "GAP-LA",
+"authors": [
+"Zhao",
+"Guo",
+"Zhang",
+"Lin"
+],
+"title": "GAP-LA: GPU-Accelerated Performance-Driven Layer Assignment",
+"doi": "10.1109/tcad.2025.3650401"
+},
+{
+"key": "xiao26",
+"lane": "G",
+"year": 2026,
+"label": "Gradient-guided weights",
+"authors": [
+"Xiao",
+"Duan",
+"Jin",
+"Liu",
+"Ho",
+"Young",
+"Wong"
+],
+"title": "Gradient-Guided RC Weighting for Timing-Driven Global Routing",
+"doi": "10.1145/3764386.3779588"
+},
+{
+"key": "zhou26",
+"lane": "G",
+"year": 2026,
+"label": "RC-scaled timing routing",
+"authors": [
+"Wang",
+"Xu",
+"Song",
+"Wang",
+"Yang",
+"Zhu",
+"Zeng"
+],
+"title": "RC-Scaled Timing-Driven Routing: Bridging Targeted Timing Optimization and Massively Parallel Global Routing",
+"doi": "10.1109/iscas66217.2026.11562636"
+},
+{
+"key": "ours",
+"lane": "O",
+"year": 2026,
+"label": "Our router (pd39route)",
+"authors": [
+"Boyd"
+],
+"title": "",
+"doi": ""
+}
+],
+"cites": [
+[
+"alb00",
+"cl91"
+],
+[
+"alb00",
+"flow87"
+],
+[
+"ant12",
+"archer"
+],
+[
+"ant12",
+"ctu10"
+],
+[
+"ant12",
+"fgr"
+],
+[
+"ant12",
+"fr06"
+],
+[
+"ant12",
+"fr4"
+],
+[
+"ant12",
+"hu10"
+],
+[
+"ant12",
+"lee08"
+],
+[
+"ant12",
+"maize"
+],
+[
+"ant12",
+"nctu1"
+],
+[
+"ant12",
+"nctu2"
+],
+[
+"ant12",
+"nthu2"
+],
+[
+"archer",
+"alb00"
+],
+[
+"archer",
+"br06"
+],
+[
+"archer",
+"chi89"
+],
+[
+"archer",
+"fr06"
+],
+[
+"archer",
+"fr2"
+],
+[
+"archer",
+"mul06"
+],
+[
+"archer",
+"pf95"
+],
+[
+"archer",
+"pred00"
+],
+[
+"bca24",
+"deut76"
+],
+[
+"bca24",
+"hs71"
+],
+[
+"bca24",
+"szy85"
+],
+[
+"bca24",
+"yk82"
+],
+[
+"bonn",
+"alb00"
+],
+[
+"bonn",
+"fgr"
+],
+[
+"bonn",
+"flute"
+],
+[
+"bonn",
+"fr4"
+],
+[
+"bonn",
+"lee08"
+],
+[
+"bonn",
+"lee61"
+],
+[
+"bonn",
+"maize"
+],
+[
+"bonn",
+"ml01"
+],
+[
+"bonn",
+"mul06"
+],
+[
+"bonn",
+"nthu2"
+],
+[
+"bonn",
+"ntugr"
+],
+[
+"bonn",
+"rub74"
+],
+[
+"bonn",
+"surv01"
+],
+[
+"bp83",
+"bpc83"
+],
+[
+"bp83",
+"deut76"
+],
+[
+"bp83",
+"hight69"
+],
+[
+"bp83",
+"hs71"
+],
+[
+"bp83",
+"lee61"
+],
+[
+"bp83",
+"mini82"
+],
+[
+"bp83",
+"rf82"
+],
+[
+"bp83",
+"rub74"
+],
+[
+"bp83",
+"wire82"
+],
+[
+"bp83",
+"yk82"
+],
+[
+"bpc83",
+"deut76"
+],
+[
+"bpc83",
+"hs71"
+],
+[
+"bpc83",
+"rf82"
+],
+[
+"bpc83",
+"szy85"
+],
+[
+"bpc83",
+"yk82"
+],
+[
+"br06",
+"alb00"
+],
+[
+"br06",
+"bp83"
+],
+[
+"br06",
+"fr06"
+],
+[
+"br06",
+"fr2"
+],
+[
+"br06",
+"pred00"
+],
+[
+"br06",
+"surv01"
+],
+[
+"br2",
+"alb00"
+],
+[
+"br2",
+"bp83"
+],
+[
+"br2",
+"fr06"
+],
+[
+"br2",
+"fr2"
+],
+[
+"br2",
+"pred00"
+],
+[
+"br2",
+"surv01"
+],
+[
+"buf02",
+"alb00"
+],
+[
+"buf02",
+"cl91"
+],
+[
+"buf02",
+"flow87"
+],
+[
+"cham86",
+"deut76"
+],
+[
+"cham86",
+"lee61"
+],
+[
+"cham86",
+"rf82"
+],
+[
+"cham86",
+"szy85"
+],
+[
+"cham86",
+"yacr85"
+],
+[
+"cham86",
+"yk82"
+],
+[
+"chi89",
+"bp83"
+],
+[
+"chi89",
+"flow87"
+],
+[
+"chi89",
+"lee61"
+],
+[
+"chi89",
+"nair87"
+],
+[
+"chi89",
+"sa83"
+],
+[
+"cl91",
+"bp83"
+],
+[
+"cl91",
+"flow87"
+],
+[
+"cpla16",
+"lee08"
+],
+[
+"cpla16",
+"surv01"
+],
+[
+"ctu10",
+"br06"
+],
+[
+"ctu10",
+"fgr"
+],
+[
+"ctu10",
+"grip"
+],
+[
+"ctu10",
+"pf95"
+],
+[
+"deut76",
+"hight69"
+],
+[
+"deut76",
+"hs71"
+],
+[
+"deut76",
+"lee61"
+],
+[
+"dgr",
+"alb00"
+],
+[
+"dgr",
+"br2"
+],
+[
+"dgr",
+"cugr"
+],
+[
+"dgr",
+"edge"
+],
+[
+"dgr",
+"fastgr"
+],
+[
+"dgr",
+"flute"
+],
+[
+"dgr",
+"fr06"
+],
+[
+"dgr",
+"lagr23"
+],
+[
+"dgr",
+"side08"
+],
+[
+"dgr",
+"sproute"
+],
+[
+"dgr",
+"super22"
+],
+[
+"drcu",
+"alb00"
+],
+[
+"drcu",
+"bonn"
+],
+[
+"drcu",
+"fgr"
+],
+[
+"drcu",
+"fr4"
+],
+[
+"drcu",
+"nctu2"
+],
+[
+"edge",
+"br06"
+],
+[
+"edge",
+"cugr"
+],
+[
+"edge",
+"fastgr"
+],
+[
+"edge",
+"fr06"
+],
+[
+"edge",
+"fr2"
+],
+[
+"edge",
+"gamer"
+],
+[
+"edge",
+"grip"
+],
+[
+"edge",
+"lee08"
+],
+[
+"edge",
+"nctu1"
+],
+[
+"edge",
+"pred00"
+],
+[
+"edge",
+"side08"
+],
+[
+"edge",
+"sproute"
+],
+[
+"fastgr",
+"cugr"
+],
+[
+"fastgr",
+"drcu"
+],
+[
+"fastgr",
+"fr2"
+],
+[
+"fastgr",
+"fr4"
+],
+[
+"fastgr",
+"hu10"
+],
+[
+"fastgr",
+"lee61"
+],
+[
+"fastgr",
+"maize"
+],
+[
+"fastgr",
+"mgr"
+],
+[
+"fastgr",
+"nthu2"
+],
+[
+"fastgr",
+"pred00"
+],
+[
+"fgr",
+"alb00"
+],
+[
+"fgr",
+"archer"
+],
+[
+"fgr",
+"br06"
+],
+[
+"fgr",
+"br2"
+],
+[
+"fgr",
+"flute"
+],
+[
+"fgr",
+"fr06"
+],
+[
+"fgr",
+"fr2"
+],
+[
+"fgr",
+"ml01"
+],
+[
+"fgr",
+"pf95"
+],
+[
+"fgr",
+"pred00"
+],
+[
+"fgr",
+"surv01"
+],
+[
+"fgr",
+"vpr97"
+],
+[
+"flow87",
+"bp83"
+],
+[
+"flow87",
+"sa83"
+],
+[
+"fr06",
+"alb00"
+],
+[
+"fr06",
+"pred00"
+],
+[
+"fr2",
+"alb00"
+],
+[
+"fr2",
+"fr06"
+],
+[
+"fr2",
+"ml01"
+],
+[
+"fr2",
+"mlr02"
+],
+[
+"fr2",
+"pred00"
+],
+[
+"fr3",
+"archer"
+],
+[
+"fr3",
+"br06"
+],
+[
+"fr3",
+"br2"
+],
+[
+"fr3",
+"fgr"
+],
+[
+"fr3",
+"fr06"
+],
+[
+"fr3",
+"fr2"
+],
+[
+"fr3",
+"gao08"
+],
+[
+"fr3",
+"maize"
+],
+[
+"fr3",
+"pf95"
+],
+[
+"fr3",
+"pred00"
+],
+[
+"fr4",
+"archer"
+],
+[
+"fr4",
+"br2"
+],
+[
+"fr4",
+"fgr"
+],
+[
+"fr4",
+"fr06"
+],
+[
+"fr4",
+"fr2"
+],
+[
+"fr4",
+"fr3"
+],
+[
+"fr4",
+"gao08"
+],
+[
+"fr4",
+"maize"
+],
+[
+"fr4",
+"pred00"
+],
+[
+"gamer",
+"ctu10"
+],
+[
+"gamer",
+"cugr"
+],
+[
+"gamer",
+"fr2"
+],
+[
+"gamer",
+"nctu2"
+],
+[
+"gamer",
+"sproute"
+],
+[
+"gao08",
+"alb00"
+],
+[
+"gao08",
+"archer"
+],
+[
+"gao08",
+"br06"
+],
+[
+"gao08",
+"br2"
+],
+[
+"gao08",
+"fgr"
+],
+[
+"gao08",
+"fr06"
+],
+[
+"gao08",
+"fr2"
+],
+[
+"gao08",
+"lee08"
+],
+[
+"gao08",
+"pf95"
+],
+[
+"gao08",
+"pred00"
+],
+[
+"gapla",
+"cpla16"
+],
+[
+"gapla",
+"cugr"
+],
+[
+"gapla",
+"edge"
+],
+[
+"gapla",
+"fastgr"
+],
+[
+"gapla",
+"fr4"
+],
+[
+"gapla",
+"gamer"
+],
+[
+"gapla",
+"helem"
+],
+[
+"gapla",
+"instant"
+],
+[
+"gapla",
+"lee08"
+],
+[
+"gapla",
+"nctu1"
+],
+[
+"gapla",
+"super22"
+],
+[
+"gapla",
+"tila"
+],
+[
+"gate79",
+"hs71"
+],
+[
+"glade",
+"archer"
+],
+[
+"glade",
+"br2"
+],
+[
+"glade",
+"fgr"
+],
+[
+"glade",
+"flute"
+],
+[
+"glade",
+"fr06"
+],
+[
+"glade",
+"fr2"
+],
+[
+"glade",
+"fr4"
+],
+[
+"glade",
+"gao08"
+],
+[
+"glade",
+"grip"
+],
+[
+"glade",
+"lee08"
+],
+[
+"glade",
+"nthu2"
+],
+[
+"glade",
+"ntugr"
+],
+[
+"grip",
+"alb00"
+],
+[
+"grip",
+"archer"
+],
+[
+"grip",
+"bp83"
+],
+[
+"grip",
+"br2"
+],
+[
+"grip",
+"flute"
+],
+[
+"grip",
+"fr4"
+],
+[
+"grip",
+"maize"
+],
+[
+"grip",
+"nthu2"
+],
+[
+"grip",
+"ntugr"
+],
+[
+"grip",
+"side08"
+],
+[
+"hb80",
+"deut76"
+],
+[
+"hb80",
+"hight69"
+],
+[
+"hb80",
+"hight74"
+],
+[
+"hb80",
+"hitch69"
+],
+[
+"hb80",
+"hs71"
+],
+[
+"hb80",
+"lee61"
+],
+[
+"helem",
+"cugr"
+],
+[
+"helem",
+"edge"
+],
+[
+"helem",
+"fgr"
+],
+[
+"helem",
+"flute"
+],
+[
+"helem",
+"fr06"
+],
+[
+"helem",
+"fr4"
+],
+[
+"helem",
+"gamer"
+],
+[
+"helem",
+"grip"
+],
+[
+"helem",
+"lagr23"
+],
+[
+"helem",
+"lee61"
+],
+[
+"helem",
+"nctu2"
+],
+[
+"helem",
+"nthu2"
+],
+[
+"helem",
+"pred00"
+],
+[
+"helem",
+"sproute"
+],
+[
+"helem",
+"super22"
+],
+[
+"helem",
+"triton"
+],
+[
+"hier00",
+"bp83"
+],
+[
+"hier00",
+"cl91"
+],
+[
+"hight69",
+"lee61"
+],
+[
+"hs71",
+"hight69"
+],
+[
+"hs71",
+"hitch69"
+],
+[
+"hs71",
+"lee61"
+],
+[
+"hu10",
+"br2"
+],
+[
+"hu10",
+"fgr"
+],
+[
+"hu10",
+"fr06"
+],
+[
+"hu10",
+"fr2"
+],
+[
+"hu10",
+"fr4"
+],
+[
+"hu10",
+"maize"
+],
+[
+"hu10",
+"mul06"
+],
+[
+"hu10",
+"nthu2"
+],
+[
+"hu10",
+"ntugr"
+],
+[
+"hu10",
+"pf95"
+],
+[
+"hu10",
+"side08"
+],
+[
+"instant",
+"cugr"
+],
+[
+"instant",
+"drcu"
+],
+[
+"instant",
+"edge"
+],
+[
+"instant",
+"flute"
+],
+[
+"instant",
+"gamer"
+],
+[
+"instant",
+"helem"
+],
+[
+"instant",
+"super22"
+],
+[
+"korn80",
+"lee61"
+],
+[
+"korn80",
+"souk78"
+],
+[
+"lagr23",
+"alb00"
+],
+[
+"lagr23",
+"bonn"
+],
+[
+"lagr23",
+"br2"
+],
+[
+"lagr23",
+"cugr"
+],
+[
+"lagr23",
+"flute"
+],
+[
+"lagr23",
+"fr4"
+],
+[
+"lagr23",
+"gao08"
+],
+[
+"lagr23",
+"grip"
+],
+[
+"lagr23",
+"hu10"
+],
+[
+"lagr23",
+"lee08"
+],
+[
+"lagr23",
+"mgr"
+],
+[
+"lagr23",
+"nctu2"
+],
+[
+"lagr23",
+"nthu2"
+],
+[
+"lagr23",
+"ntugr"
+],
+[
+"lagr23",
+"side08"
+],
+[
+"lagr23",
+"sproute"
+],
+[
+"lee08",
+"archer"
+],
+[
+"lee08",
+"br06"
+],
+[
+"lee08",
+"br2"
+],
+[
+"lee08",
+"fgr"
+],
+[
+"lee08",
+"fr06"
+],
+[
+"lee08",
+"fr2"
+],
+[
+"lee08",
+"gao08"
+],
+[
+"lee08",
+"maize"
+],
+[
+"lee08",
+"pred00"
+],
+[
+"lee08",
+"tw85"
+],
+[
+"lmgr",
+"alb00"
+],
+[
+"lmgr",
+"fgr"
+],
+[
+"lmgr",
+"flute"
+],
+[
+"lmgr",
+"fr3"
+],
+[
+"lmgr",
+"hu10"
+],
+[
+"lmgr",
+"lee61"
+],
+[
+"lmgr",
+"maize"
+],
+[
+"lmgr",
+"mgr"
+],
+[
+"lmgr",
+"nthu2"
+],
+[
+"lmgr",
+"ntugr"
+],
+[
+"lmgr",
+"pred00"
+],
+[
+"maize",
+"alb00"
+],
+[
+"maize",
+"archer"
+],
+[
+"maize",
+"br2"
+],
+[
+"maize",
+"fgr"
+],
+[
+"maize",
+"fr06"
+],
+[
+"maize",
+"fr2"
+],
+[
+"maize",
+"gao08"
+],
+[
+"maize",
+"pred00"
+],
+[
+"maize",
+"surv01"
+],
+[
+"mgr",
+"ctu10"
+],
+[
+"mgr",
+"fgr"
+],
+[
+"mgr",
+"flute"
+],
+[
+"mgr",
+"fr2"
+],
+[
+"mgr",
+"fr4"
+],
+[
+"mgr",
+"grip"
+],
+[
+"mgr",
+"ml01"
+],
+[
+"mgr",
+"nthu2"
+],
+[
+"mgr",
+"ntugr"
+],
+[
+"mighty87",
+"bpc83"
+],
+[
+"mighty87",
+"cham86"
+],
+[
+"mighty87",
+"deut76"
+],
+[
+"mighty87",
+"lee61"
+],
+[
+"mighty87",
+"yacr85"
+],
+[
+"mighty87",
+"yk82"
+],
+[
+"mini82",
+"deut76"
+],
+[
+"mini82",
+"hight69"
+],
+[
+"mini82",
+"hs71"
+],
+[
+"mini82",
+"lee61"
+],
+[
+"ml01",
+"alb00"
+],
+[
+"ml01",
+"bpc83"
+],
+[
+"ml01",
+"chi89"
+],
+[
+"ml01",
+"hight69"
+],
+[
+"ml01",
+"mlr02"
+],
+[
+"ml01",
+"nair87"
+],
+[
+"ml01",
+"pf95"
+],
+[
+"ml01",
+"souk78"
+],
+[
+"mlr02",
+"alb00"
+],
+[
+"mlr02",
+"hier00"
+],
+[
+"mlr02",
+"hight69"
+],
+[
+"mlr02",
+"ml01"
+],
+[
+"mlr02",
+"pred00"
+],
+[
+"mlr02",
+"xt98"
+],
+[
+"mul06",
+"alb00"
+],
+[
+"mul06",
+"mlr02"
+],
+[
+"mul06",
+"surv01"
+],
+[
+"nair87",
+"lee61"
+],
+[
+"nair87",
+"wire82"
+],
+[
+"nctu1",
+"archer"
+],
+[
+"nctu1",
+"br06"
+],
+[
+"nctu1",
+"br2"
+],
+[
+"nctu1",
+"fgr"
+],
+[
+"nctu1",
+"flute"
+],
+[
+"nctu1",
+"fr06"
+],
+[
+"nctu1",
+"fr2"
+],
+[
+"nctu1",
+"fr4"
+],
+[
+"nctu1",
+"gao08"
+],
+[
+"nctu1",
+"grip"
+],
+[
+"nctu1",
+"lee08"
+],
+[
+"nctu1",
+"lee61"
+],
+[
+"nctu1",
+"maize"
+],
+[
+"nctu1",
+"ml01"
+],
+[
+"nctu1",
+"nthu2"
+],
+[
+"nctu1",
+"pf95"
+],
+[
+"nctu1",
+"pred00"
+],
+[
+"nctu2",
+"archer"
+],
+[
+"nctu2",
+"br2"
+],
+[
+"nctu2",
+"ctu10"
+],
+[
+"nctu2",
+"fgr"
+],
+[
+"nctu2",
+"flute"
+],
+[
+"nctu2",
+"fr06"
+],
+[
+"nctu2",
+"fr2"
+],
+[
+"nctu2",
+"fr4"
+],
+[
+"nctu2",
+"grip"
+],
+[
+"nctu2",
+"hu10"
+],
+[
+"nctu2",
+"maize"
+],
+[
+"nctu2",
+"mgr"
+],
+[
+"nctu2",
+"nctu1"
+],
+[
+"nctu2",
+"nthu2"
+],
+[
+"nctu2",
+"ntugr"
+],
+[
+"nctu2",
+"pf95"
+],
+[
+"nthu2",
+"alb00"
+],
+[
+"nthu2",
+"archer"
+],
+[
+"nthu2",
+"br06"
+],
+[
+"nthu2",
+"br2"
+],
+[
+"nthu2",
+"fgr"
+],
+[
+"nthu2",
+"flute"
+],
+[
+"nthu2",
+"fr06"
+],
+[
+"nthu2",
+"fr2"
+],
+[
+"nthu2",
+"fr4"
+],
+[
+"nthu2",
+"gao08"
+],
+[
+"nthu2",
+"lee08"
+],
+[
+"nthu2",
+"lee61"
+],
+[
+"nthu2",
+"maize"
+],
+[
+"nthu2",
+"nctu1"
+],
+[
+"nthu2",
+"ntugr"
+],
+[
+"nthu2",
+"pf95"
+],
+[
+"nthu2",
+"pred00"
+],
+[
+"ntugr",
+"alb00"
+],
+[
+"ntugr",
+"archer"
+],
+[
+"ntugr",
+"br2"
+],
+[
+"ntugr",
+"fgr"
+],
+[
+"ntugr",
+"fr2"
+],
+[
+"ntugr",
+"gao08"
+],
+[
+"ntugr",
+"lee61"
+],
+[
+"ntugr",
+"maize"
+],
+[
+"ntugr",
+"pf95"
+],
+[
+"ntugr",
+"pred00"
+],
+[
+"ntugr",
+"surv01"
+],
+[
+"ours",
+"instant"
+],
+[
+"ours",
+"nthu2"
+],
+[
+"ours",
+"tila"
+],
+[
+"ours",
+"xiao26"
+],
+[
+"pf95",
+"nair87"
+],
+[
+"pred00",
+"lee61"
+],
+[
+"pred00",
+"nair87"
+],
+[
+"pred00",
+"xt98"
+],
+[
+"rf82",
+"deut76"
+],
+[
+"rf82",
+"hight74"
+],
+[
+"rf82",
+"hs71"
+],
+[
+"rf82",
+"szy85"
+],
+[
+"rf82",
+"yk82"
+],
+[
+"rub74",
+"lee61"
+],
+[
+"side08",
+"alb00"
+],
+[
+"side08",
+"bp83"
+],
+[
+"side08",
+"br06"
+],
+[
+"side08",
+"fr06"
+],
+[
+"side08",
+"fr2"
+],
+[
+"side08",
+"pred00"
+],
+[
+"side08",
+"surv01"
+],
+[
+"sproute",
+"br2"
+],
+[
+"sproute",
+"cugr"
+],
+[
+"sproute",
+"fgr"
+],
+[
+"sproute",
+"flute"
+],
+[
+"sproute",
+"fr4"
+],
+[
+"sproute",
+"grip"
+],
+[
+"sproute",
+"maize"
+],
+[
+"sproute",
+"nctu2"
+],
+[
+"sproute",
+"nthu2"
+],
+[
+"sproute",
+"ntugr"
+],
+[
+"super22",
+"cugr"
+],
+[
+"super22",
+"drcu"
+],
+[
+"super22",
+"fastgr"
+],
+[
+"super22",
+"flute"
+],
+[
+"super22",
+"fr4"
+],
+[
+"super22",
+"gamer"
+],
+[
+"super22",
+"nctu2"
+],
+[
+"super22",
+"sproute"
+],
+[
+"surv01",
+"alb00"
+],
+[
+"surv01",
+"bp83"
+],
+[
+"surv01",
+"chi89"
+],
+[
+"surv01",
+"flow87"
+],
+[
+"surv01",
+"hight69"
+],
+[
+"surv01",
+"lee61"
+],
+[
+"surv01",
+"nair87"
+],
+[
+"surv01",
+"sa83"
+],
+[
+"surv01",
+"wire82"
+],
+[
+"surv01",
+"xt98"
+],
+[
+"szy85",
+"deut76"
+],
+[
+"szy85",
+"hs71"
+],
+[
+"tila",
+"br06"
+],
+[
+"tila",
+"cpla16"
+],
+[
+"tila",
+"fgr"
+],
+[
+"tila",
+"lee08"
+],
+[
+"tila",
+"maize"
+],
+[
+"tila",
+"nctu1"
+],
+[
+"tila",
+"nctu2"
+],
+[
+"tila",
+"nthu2"
+],
+[
+"tila",
+"surv01"
+],
+[
+"trip95",
+"lee61"
+],
+[
+"trip95",
+"nair87"
+],
+[
+"triton",
+"bonn"
+],
+[
+"triton",
+"cugr"
+],
+[
+"triton",
+"drcu"
+],
+[
+"triton",
+"fgr"
+],
+[
+"triton",
+"flow87"
+],
+[
+"triton",
+"flute"
+],
+[
+"triton",
+"fr4"
+],
+[
+"triton",
+"grip"
+],
+[
+"triton",
+"hight69"
+],
+[
+"triton",
+"lee61"
+],
+[
+"triton",
+"mgr"
+],
+[
+"triton",
+"nctu1"
+],
+[
+"triton",
+"nctu2"
+],
+[
+"triton",
+"nthu2"
+],
+[
+"triton",
+"ntugr"
+],
+[
+"triton",
+"souk78"
+],
+[
+"tw85",
+"sa83"
+],
+[
+"ui14",
+"hight69"
+],
+[
+"ui14",
+"lee61"
+],
+[
+"ui14",
+"souk78"
+],
+[
+"vpr97",
+"lee61"
+],
+[
+"vpr97",
+"trip95"
+],
+[
+"weav85",
+"bp83"
+],
+[
+"weav85",
+"lee61"
+],
+[
+"weav85",
+"rf82"
+],
+[
+"weav85",
+"yk82"
+],
+[
+"wire82",
+"lee61"
+],
+[
+"wire82",
+"rub74"
+],
+[
+"wire82",
+"souk78"
+],
+[
+"xiao26",
+"edge"
+],
+[
+"xiao26",
+"fastgr"
+],
+[
+"xiao26",
+"gamer"
+],
+[
+"xiao26",
+"helem"
+],
+[
+"xiao26",
+"instant"
+],
+[
+"xiao26",
+"super22"
+],
+[
+"yacr85",
+"bpc83"
+],
+[
+"yacr85",
+"deut76"
+],
+[
+"yacr85",
+"hs71"
+],
+[
+"yacr85",
+"rf82"
+],
+[
+"yacr85",
+"szy85"
+],
+[
+"yacr85",
+"tw85"
+],
+[
+"yacr85",
+"yk82"
+],
+[
+"yk82",
+"deut76"
+],
+[
+"yk82",
+"gate79"
+],
+[
+"yk82",
+"hs71"
+],
+[
+"zhou26",
+"br06"
+],
+[
+"zhou26",
+"br2"
+],
+[
+"zhou26",
+"cugr"
+],
+[
+"zhou26",
+"dgr"
+],
+[
+"zhou26",
+"edge"
+],
+[
+"zhou26",
+"flute"
+],
+[
+"zhou26",
+"fr2"
+],
+[
+"zhou26",
+"gamer"
+],
+[
+"zhou26",
+"instant"
+],
+[
+"zhou26",
+"pred00"
+]
+],
+"builds": [
+{
+"a": "pf95",
+"b": "nair87",
+"kind": "builds",
+"note": "PathFinder presents itself as derived from Nair's repeated global wiring passes.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1109/fpga.1995.242049"
+},
+{
+"a": "trip95",
+"b": "nair87",
+"kind": "builds",
+"note": "Its routing step starts from the same repeated approach by Nair.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1109/92.475966"
+},
+{
+"a": "fr4",
+"b": "fr06",
+"kind": "builds",
+"note": "Its new techniques are added to the FastRoute program.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1109/aspdac.2009.4796542"
+},
+{
+"a": "fr4",
+"b": "fr2",
+"kind": "builds",
+"note": "Its new techniques are added to the FastRoute program.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1109/aspdac.2009.4796542"
+},
+{
+"a": "fr4",
+"b": "fr3",
+"kind": "builds",
+"note": "Its new techniques are added to the FastRoute program.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1109/aspdac.2009.4796542"
+},
+{
+"a": "fr2",
+"b": "fr06",
+"kind": "builds",
+"note": "Described as an improvement of FastRoute that adds two new kinds of path search.",
+"where": "FastRoute 3.0 (2008)",
+"url": "https://doi.org/10.1109/iccad.2008.4681596"
+},
+{
+"a": "nthu2",
+"b": "gao08",
+"kind": "builds",
+"note": "Described as NTHU-Route with a new history-based cost and a new rerouting order.",
+"where": "NCTU-GR (2011)",
+"url": "https://doi.org/10.1109/tvlsi.2010.2102780"
+},
+{
+"a": "nthu2",
+"b": "fr2",
+"kind": "builds",
+"note": "Tries FastRoute 2.0's monotonic paths first when it reroutes a wire.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1109/iccad.2008.4681595"
+},
+{
+"a": "gao08",
+"b": "fr06",
+"kind": "builds",
+"note": "Takes its edge cost from FastRoute.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1109/aspdac.2008.4483948"
+},
+{
+"a": "gao08",
+"b": "lee08",
+"kind": "builds",
+"note": "Uses this method to put the wires on layers.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1109/aspdac.2008.4483948"
+},
+{
+"a": "br2",
+"b": "fr06",
+"kind": "builds",
+"note": "Uses FastRoute's crowding-aware way of building net trees.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1109/iccad.2007.4397314"
+},
+{
+"a": "lagr23",
+"b": "gao08",
+"kind": "builds",
+"note": "Uses NTHU-Route's form of the edge cost.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1109/dac56929.2023.10247969"
+},
+{
+"a": "lagr23",
+"b": "lee08",
+"kind": "builds",
+"note": "Uses this layer assignment method.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1109/dac56929.2023.10247969"
+},
+{
+"a": "instant",
+"b": "edge",
+"kind": "builds",
+"note": "Makes CUGR 2.0's routing algorithm run in parallel.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1145/3676536.3676787"
+},
+{
+"a": "dgr",
+"b": "edge",
+"kind": "builds",
+"note": "Hands its result to CUGR 2.0's layer assignment and final rerouting.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1145/3649329.3656530"
+},
+{
+"a": "gapla",
+"b": "helem",
+"kind": "builds",
+"note": "Is implemented on top of HeLEM-GR.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1109/tcad.2025.3650401"
+},
+{
+"a": "gamer",
+"b": "cugr",
+"kind": "builds",
+"note": "Is built into CUGR to speed up its path search.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1109/iccad51958.2021.9643563"
+},
+{
+"a": "super22",
+"b": "gamer",
+"kind": "builds",
+"note": "Develops its coarse routing step from GAMER.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1145/3508352.3549474"
+},
+{
+"a": "super22",
+"b": "flute",
+"kind": "builds",
+"note": "Starts each net from a FLUTE tree.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1145/3508352.3549474"
+},
+{
+"a": "nctu2",
+"b": "nthu2",
+"kind": "builds",
+"note": "Reworks NTHU-Route 2.0's edge cost.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1109/tcad.2012.2235124"
+},
+{
+"a": "nctu2",
+"b": "fr06",
+"kind": "builds",
+"note": "Names FastRoute as an inspiration for part of its cost.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1109/tcad.2012.2235124"
+},
+{
+"a": "triton",
+"b": "cugr",
+"kind": "builds",
+"note": "Uses a crowding cost similar to CUGR's.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1109/tcad.2020.3003234"
+},
+{
+"a": "triton",
+"b": "flute",
+"kind": "builds",
+"note": "Starts each net from a FLUTE tree.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1109/tcad.2020.3003234"
+},
+{
+"a": "triton",
+"b": "nctu1",
+"kind": "builds",
+"note": "Uses a simplified form of NCTU-GR's layer assignment.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1109/tcad.2020.3003234"
+},
+{
+"a": "lmgr",
+"b": "flute",
+"kind": "builds",
+"note": "Starts each net from a FLUTE tree.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1109/isqed.2013.6523615"
+},
+{
+"a": "grip",
+"b": "flute",
+"kind": "builds",
+"note": "Starts from FLUTE's trees.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1145/1629911.1629999"
+},
+{
+"a": "ant12",
+"b": "fr06",
+"kind": "builds",
+"note": "Names FastRoute as the inspiration for its crowding penalty.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1145/2160916.2160946"
+},
+{
+"a": "mlr02",
+"b": "ml01",
+"kind": "builds",
+"note": "One of the papers grouped here extends the 2001 multilevel router.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1145/774572.774579"
+},
+{
+"a": "mlr02",
+"b": "pred00",
+"kind": "builds",
+"note": "One of the papers grouped here uses pattern routing for its global step.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1145/774572.774579"
+},
+{
+"a": "mlr02",
+"b": "alb00",
+"kind": "builds",
+"note": "One of the papers grouped here uses a flow-based first pass like Albrecht's.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1145/774572.774579"
+},
+{
+"a": "ml01",
+"b": "alb00",
+"kind": "builds",
+"note": "Uses the approximation method from Albrecht's router.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1109/iccad.2001.968655"
+},
+{
+"a": "tila",
+"b": "lee08",
+"kind": "builds",
+"note": "Follows this method to limit vias on nets that are not critical.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1109/iccad.2015.7372557"
+},
+{
+"a": "hier00",
+"b": "bp83",
+"kind": "builds",
+"note": "Is based on hierarchical routing.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1145/368434.368586"
+},
+{
+"a": "fgr",
+"b": "flute",
+"kind": "builds",
+"note": "Can take its starting trees from FLUTE, as an option.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1109/iccad.2007.4397313"
+},
+{
+"a": "drcu",
+"b": "nctu2",
+"kind": "builds",
+"note": "Describes its rerouting as similar to that of global routers such as NCTU-GR.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1109/tcad.2019.2927542"
+},
+{
+"a": "archer",
+"b": "pf95",
+"kind": "builds",
+"note": "Described as using the negotiation that PathFinder introduced.",
+"where": "FastRoute: An Efficient and High-Quality Global Router (2012)",
+"url": ""
+},
+{
+"a": "gao08",
+"b": "pf95",
+"kind": "builds",
+"note": "Described as using the negotiation that PathFinder introduced.",
+"where": "FastRoute: An Efficient and High-Quality Global Router (2012)",
+"url": ""
+},
+{
+"a": "nthu2",
+"b": "pf95",
+"kind": "builds",
+"note": "Described as using the negotiation that PathFinder introduced.",
+"where": "FastRoute: An Efficient and High-Quality Global Router (2012)",
+"url": ""
+},
+{
+"a": "ntugr",
+"b": "pf95",
+"kind": "builds",
+"note": "Described as using the negotiation that PathFinder introduced.",
+"where": "FastRoute: An Efficient and High-Quality Global Router (2012)",
+"url": ""
+},
+{
+"a": "fgr",
+"b": "pf95",
+"kind": "builds",
+"note": "Described as an extension of PathFinder to chips with many layers.",
+"where": "Congestion Balancing Global Router (2013)",
+"url": ""
+},
+{
+"a": "hb80",
+"b": "hitch69",
+"kind": "builds",
+"note": "Credits Hitchcock's router for letting one cell stand for a large area.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1145/800139.804507"
+},
+{
+"a": "hb80",
+"b": "hs71",
+"kind": "builds",
+"note": "Credits this as the channel router the idea comes from.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1145/800139.804507"
+},
+{
+"a": "hb80",
+"b": "deut76",
+"kind": "builds",
+"note": "Follows Deutsch's suggestions on removing vias and on uneven channel edges.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1145/800139.804507"
+},
+{
+"a": "hb80",
+"b": "lee61",
+"kind": "builds",
+"note": "Uses a Lee router for the wiring inside cells.",
+"where": "the paper itself",
+"url": "https://doi.org/10.1145/800139.804507"
+},
+{
+"a": "ours",
+"b": "nthu2",
+"kind": "builds",
+"note": "Uses NTHU-Route 2.0's price for a crowded edge.",
+"where": "project log, Part 60",
+"url": "https://github.com/parodymshifter/global-router/blob/main/HISTORY_COST_SWEEP.md"
+},
+{
+"a": "ours",
+"b": "tila",
+"kind": "builds",
+"note": "Its last timing step swaps wires between layers, an idea from TILA.",
+"where": "project log, Part 310",
+"url": "https://github.com/parodymshifter/global-router/blob/main/HISTORY_COST_SWEEP.md"
+},
+{
+"a": "ours",
+"b": "instant",
+"kind": "builds",
+"note": "Uses InstantGR's rule for choosing pin access points on ISPD 2024 designs.",
+"where": "project log, Part 105",
+"url": "https://github.com/parodymshifter/global-router/blob/main/HISTORY_COST_SWEEP.md"
+},
+{
+"a": "ours",
+"b": "xiao26",
+"kind": "builds",
+"note": "Uses their idea of weighting each net's power by its switching activity.",
+"where": "project log, Part 247",
+"url": "https://github.com/parodymshifter/global-router/blob/main/HISTORY_COST_SWEEP.md"
+},
+{
+"a": "ours",
+"b": "hb80",
+"kind": "person",
+"note": "Robert Boyd wrote the global router of the 1980 system and began this project.",
+"where": "the two bylines and Boyd's own account",
+"url": ""
+}
+]
+}</script>
+<script>
+/** The page's data: papers (nodes), citations (cites) and described links (builds). */
+const DATA = JSON.parse(document.getElementById('data').textContent);
+/** Papers by key. */
+const PAPERS = Object.fromEntries(DATA.nodes.map((n) => [n.key, n]));
+/** Lanes from left to right: code and name. */
+const LANES = [['C', 'Channel routing'], ['P', 'Path search'], ['D', 'Detailed, layout'], ['M', 'Optimization'],
+  ['G', 'Global routing'], ['L', 'Layer assignment'], ['O', 'This project']];
+/** Lane spacing and row height in pixels. */
+const GAP = innerWidth < 560 ? 17 : 34;
+const ROW = 27;
+/** Papers drawn in the highlight colour. */
+const KEYED = new Set(['hb80', 'ours']);
+/** One line about each view. */
+const NOTES = {
+  builds: 'Papers with at least one described link.',
+  ours: 'Everything this router builds on, directly or through another paper, and the 1980 router by the same author.',
+  y1980: 'What Hightower and Boyd built on, and this router (same author).',
+  cites: 'Every paper in the set. Choose one to draw its citations in gray.',
+};
+/** What is shown now: the view, the chosen paper and the papers listed. */
+const state = { view: 'builds', chosen: null, shown: [] };
+
+/** byId: the element with this id. */
+function byId(id) {
+  return document.getElementById(id);
+}
+
+/** make: a new element with properties and children. */
+function make(tag, props = {}, ...children) {
+  const element = Object.assign(document.createElement(tag), props);
+  element.append(...children);
+  return element;
+}
+
+/** laneX: the horizontal place of a lane. */
+function laneX(lane) {
+  return 10 + GAP * LANES.findIndex((l) => l[0] === lane);
+}
+
+/** named: a paper's short name with its year. */
+function named(key) {
+  return `${PAPERS[key].label} (${PAPERS[key].year})`;
+}
+
+/** ancestors: a paper and everything it builds on, step by step. */
+function ancestors(start) {
+  const found = new Set([start]);
+  for (const key of found) {
+    DATA.builds.filter((b) => b.a === key && b.kind === 'builds').forEach((b) => found.add(b.b));
+  }
+  return found;
+}
+
+/** papersFor: the papers a view lists. */
+function papersFor(view) {
+  if (view === 'cites') {
+    return DATA.nodes;
+  }
+  const sets = {
+    ours: () => ancestors('ours').add('hb80'),
+    y1980: () => ancestors('hb80').add('ours'),
+    builds: () => new Set(DATA.builds.flatMap((b) => [b.a, b.b])),
+  };
+  const keys = sets[view]();
+  return DATA.nodes.filter((n) => keys.has(n.key));
+}
+
+/** curve: the SVG path of one link between two papers. */
+function curve(a, b, places, style) {
+  const [x1, x2] = [laneX(PAPERS[a].lane), laneX(PAPERS[b].lane)];
+  const [y1, y2] = [places[a], places[b]];
+  const span = Math.abs(y1 - y2);
+  const bow = x1 === x2 ? Math.min(6 + span * 0.05, GAP * 0.85) : 0;
+  return `<path d="M${x1} ${y1}C${x1 - bow} ${y1 - span * 0.45} ${x2 - bow} ${y2 + span * 0.3} ${x2} ${y2}" fill="none" ${style}/>`;
+}
+
+/** touches: whether a link starts or ends at the chosen paper. */
+function touches(a, b) {
+  return a === state.chosen || b === state.chosen;
+}
+
+/** linkStyle: how a described link is drawn; dashed for "same person". */
+function linkStyle(link, active) {
+  const hot = active && touches(link.a, link.b);
+  const dash = link.kind === 'person' ? 'stroke-dasharray="6 5" style="stroke:var(--mark)"' : '';
+  return `stroke="var(--link)" stroke-width="${hot ? 3 : 1.6}" opacity="${active && !hot ? 0.18 : 0.85}" ${dash}`;
+}
+
+/** drawing: the SVG content for lanes, citations, links and dots. */
+function drawing(places, active) {
+  const height = state.shown.length * ROW;
+  const lanes = LANES.map((l) => `<line x1="${laneX(l[0])}" x2="${laneX(l[0])}" y1="0" y2="${height}" stroke="var(--line)"/>`);
+  const seen = (a, b) => a in places && b in places;
+  const gray = DATA.cites.filter(([a, b]) => active && state.view === 'cites' && touches(a, b) && seen(a, b));
+  const cites = gray.map(([a, b]) => curve(a, b, places, 'stroke="var(--faint)" stroke-width="1.2"'));
+  const links = DATA.builds.filter((l) => seen(l.a, l.b)).map((l) => curve(l.a, l.b, places, linkStyle(l, active)));
+  const dots = state.shown.map((n) => `<circle cx="${laneX(n.lane)}" cy="${places[n.key]}" r="${n.key === state.chosen ? 7 : 5}"
+    fill="${KEYED.has(n.key) ? 'var(--mark)' : 'var(--ink)'}" stroke="var(--bg)" stroke-width="2"/>`);
+  return [...lanes, ...cites, ...links, ...dots].join('');
+}
+
+/** byline: a paper's authors in short form. */
+function byline(paper) {
+  return paper.authors.length > 2 ? `${paper.authors[0]} et al.` : paper.authors.join(' and ');
+}
+
+/** choose: makes a paper the chosen one, changing the view when it is not listed. */
+function choose(key) {
+  state.chosen = key;
+  if (!papersFor(state.view).some((n) => n.key === key)) {
+    state.view = 'cites';
+  }
+  draw();
+  card();
+}
+
+/** row: the button for one paper. */
+function row(paper, dimmed) {
+  const flags = [['on', paper.key === state.chosen], ['dim', dimmed], ['key', KEYED.has(paper.key)]];
+  const button = make('button', { className: ['row', ...flags.filter((f) => f[1]).map((f) => f[0])].join(' ') },
+    make('span', { className: 'y', textContent: paper.year }), make('b', { textContent: paper.label }),
+    make('i', { textContent: byline(paper) }));
+  button.dataset.key = paper.key;
+  button.onclick = () => {
+    choose(paper.key);
+    byId('tree').querySelector(`[data-key="${paper.key}"]`).focus({ preventScroll: true });
+  };
+  return button;
+}
+
+/** draw: redraws the tree for the present state. */
+function draw() {
+  state.shown = papersFor(state.view);
+  const places = Object.fromEntries(state.shown.map((n, i) => [n.key, i * ROW + ROW / 2]));
+  const active = state.chosen in places && !(state.view === 'ours' && state.chosen === 'ours');
+  const near = new Set([state.chosen, ...DATA.cites.filter(([a, b]) => touches(a, b)).flat(),
+    ...DATA.builds.filter((l) => touches(l.a, l.b)).flatMap((l) => [l.a, l.b])]);
+  const tree = byId('tree');
+  const pad = laneX('O') + 16;
+  tree.style.setProperty('--pad', `${pad}px`);
+  tree.replaceChildren(...state.shown.map((n) => row(n, active && !near.has(n.key))));
+  tree.insertAdjacentHTML('beforeend',
+    `<svg width="${pad}" height="${state.shown.length * ROW}" aria-hidden="true">${drawing(places, active)}</svg>`);
+  document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === state.view));
+  const solid = DATA.builds.filter((l) => l.kind === 'builds' && l.a in places && l.b in places).length;
+  byId('note').textContent = `${NOTES[state.view]} ${state.shown.length} entries, ${solid} solid lines.`;
+}
+
+/** sourceOf: a link's source, as a web link when it has an address. */
+function sourceOf(link) {
+  return link.url ? make('a', { href: link.url, textContent: link.where }) : make('span', { textContent: link.where });
+}
+
+/** group: a titled list of papers for the card; empty when there are none. */
+function group(title, entries) {
+  const items = entries.map(([key, link]) => {
+    const item = make('li', {}, make('button', { textContent: named(key), onclick: () => choose(key) }));
+    if (link) {
+      item.append(make('div', { textContent: link.note }), make('small', {}, 'Source: ', sourceOf(link)));
+    }
+    return item;
+  });
+  return items.length ? [make('h4', { textContent: title }), make('ul', {}, ...items)] : [];
+}
+
+/** cited: the papers at the other end of the chosen paper's citations, oldest first. */
+function cited(here, there) {
+  return DATA.cites.filter((c) => c[here] === state.chosen).map((c) => [c[there]])
+    .sort((p, q) => PAPERS[p[0]].year - PAPERS[q[0]].year);
+}
+
+/** heading: the card's name, authors and title of a paper. */
+function heading(paper) {
+  const title = paper.doi ? make('a', { href: `https://doi.org/${paper.doi}`, textContent: paper.title }) : '';
+  return [make('h3', { textContent: paper.label }),
+    make('div', { className: 'who', textContent: `${paper.authors.join(', ')}, ${paper.year}` }), title];
+}
+
+/** card: fills the side card with the chosen paper's links. */
+function card() {
+  const paper = PAPERS[state.chosen];
+  if (!paper) {
+    byId('card').replaceChildren(make('p', { textContent: 'Choose a paper to see what it builds on, what builds on it, and what it cites.' }));
+    return;
+  }
+  const of = (kind, from, to) => DATA.builds.filter((l) => l.kind === kind && l[from] === paper.key).map((l) => [l[to], l]);
+  const [out, into] = [cited(0, 1), cited(1, 0)];
+  byId('card').replaceChildren(...heading(paper), ...group('Same author', [...of('person', 'a', 'b'), ...of('person', 'b', 'a')]),
+    ...group('Builds on', of('builds', 'a', 'b')), ...group('Built on by', of('builds', 'b', 'a')),
+    ...group(`Cites here (${out.length})`, out), ...group(`Cited here by (${into.length})`, into));
+  byId('card').scrollTop = 0;
+}
+
+/** show: switches to a view and its natural first choice. */
+function show(view) {
+  state.view = view;
+  state.chosen = { ours: 'ours', y1980: 'hb80', cites: state.chosen }[view] ?? null;
+  draw();
+  card();
+}
+
+/** find: chooses the first paper that matches the typed text. */
+function find(event) {
+  const text = event.target.value.trim().toLowerCase();
+  if (text.length < 2) {
+    return;
+  }
+  const hit = DATA.nodes.find((n) => [n.label, n.title, ...n.authors].join(' ').toLowerCase().includes(text));
+  if (!hit) {
+    byId('note').textContent = 'No paper here matches that.';
+    return;
+  }
+  choose(hit.key);
+  document.querySelector(`[data-key="${hit.key}"]`).scrollIntoView({ block: 'center' });
+}
+
+/** start: labels the lanes, fills the table of links and opens the first view. */
+function start() {
+  LANES.forEach(([code, name]) => {
+    const label = make('span', { textContent: name });
+    label.style.left = `${laneX(code)}px`;
+    byId('lanes').append(label);
+  });
+  DATA.builds.forEach((l) => byId('ev').append(make('tr', {}, make('td', { textContent: named(l.a) }),
+    make('td', { textContent: named(l.b) }), make('td', { textContent: l.note }), make('td', {}, sourceOf(l)))));
+  document.querySelectorAll('[data-view]').forEach((b) => {
+    b.onclick = () => show(b.dataset.view);
+  });
+  byId('find').oninput = find;
+  const wanted = location.hash.slice(1);
+  show(wanted in NOTES ? wanted : 'builds');
+}
+
+start();
+</script>
+</body>
+</html>

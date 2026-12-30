@@ -11,7 +11,9 @@ licensed under the Apache License, Version 2.0. See LICENSE.
 Documents -- the Markdown files at the top level (CLAUDE.md,
 HISTORY_COST_SWEEP.md and the plans and notes) and the pages and images
 under recaps/, the research write-ups under research/, and the site's front page index.html -- are licensed under the Creative Commons Attribution 4.0
-International license (CC BY 4.0). See LICENSE-DOCS. Please credit them as
+International license (CC BY 4.0). See LICENSE-DOCS. The papers listed in
+recaps/router-family-tree.html belong to their authors and publishers and are
+not covered by it. Please credit this project's documents as
 "Robert Boyd, Global Router project", with a link to this repository.
 
 Not included: the ISPD 2008 and ISPD 2024 benchmark designs and the ISPD 2008
