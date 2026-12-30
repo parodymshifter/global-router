@@ -23055,3 +23055,5 @@ Fixed: the three functions over 30 lines (`slowRerouteWhole`, `SlowTier::runRoun
 Checks: self-tests of the three programs (the router with clang and g++-16); the end-to-end settings checks; pd39route's routes of four synthetic designs under three configurations (the standard flow, and the probe under both prices) byte-identical to the build before; `layer_swap` writes the same 80 MB route on
 ariane; `cgbound` compiles to the same assembly.
 
+**Teamscale after the two pushes: 548 findings, 0 red** (602 before). Of the 62 new since Part 302, 54 are fixed. The 8 left are accepted: three `subprocess` calls the tools need, three comments on one- or two-letter names or a file header, and `cgbound_dual.h`'s anonymous namespace and class name, which follow that tool's other headers.
+
