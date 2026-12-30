@@ -347,3 +347,4 @@ the routes were unzipped again, and the unzipped copies were removed afterwards.
 visible mempool_cluster too (Part 301); blind mempool_cluster stays **unverified**. The residues' wall times
 (1115-4377 s) are longer than step 2's because the four ran side by side.
 
+**Addendum, 2026-12-29 (Part 320).** Results newer than this audit were replayed: the four small blind ISPD 2025 designs (Parts 309-310) on their own build and the current one, and blind mempool_cluster (Part 317) on the current build, on the Mac instead of the Linux server that made it. All five routes are byte-identical, so blind mempool_cluster is no longer unverified.

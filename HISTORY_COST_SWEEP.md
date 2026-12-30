@@ -22980,3 +22980,28 @@ InstantGR and GANGR on an RTX 4090 (GANGR Table II). Different machines, so a gu
 | 10.6 million | 2 | 4.7 to 6.3 | 5.8 to 7.9 |
 
 mempool_cluster took 466 s here against 630 s in Part 280; the scores are the same to the unit. Why it was faster was not tested. Geometric mean over the 12 designs all report: ours 14.1 s, HeLEM-GR 8.5 s (score 0.35% worse), InstantGR 7.1 s (0.32%), GANGR 5.2 s (0.52%), contest winner 11.4 s (0.93%).
+
+## Part 320: the newer ISPD 2025 results replayed, and the Mac against Linux on contest designs (2026-12-29)
+
+The user, 2026-12-29: close two open points of the write-up while they read it. Which results are newer than the replay audit (`SETTINGS_PROVENANCE_AUDIT.md`): the four small blind designs (Parts 309-310) and blind mempool_cluster (Part 317). Blind mempool_group (Part 245) was in the audit.
+
+**The four small designs.** Each kept route was routed again from its saved inputs and settings by two builds: the one that made it (sha256 b983c293686a1e54, source 82561008c84f) and one built today (sha256 d83faa666df28f05, source c9e600f07cb8). All eight routes are byte-identical to the stored ones, with the same settings digests.
+Then the loop's last stage (scoring by the contest's OpenROAD, and the layer swaps) was repeated from the saved loop folders, with the original build:
+
+| Design | Final route, SHA-256 | Score change, stored and repeated |
+|---|---|---:|
+| ariane | 7fb8dbd45b335cf0 | -0.3011 |
+| bsg_chip (swaps) | a8607bae56f801b2 | -0.2511 |
+| NV_NVDLA_partition_c | 8885cae7e1511b4d | -1.4454 |
+| mempool_tile_wrap (swaps) | c18a2119f02421d9 | -3.6655 |
+
+All four final routes are byte-identical too. Scope: the loops' earlier rounds were not run again.
+
+**Blind mempool_cluster, Linux to Mac.** The record route of Part 317 (-2.3898) was made on an x86 Linux server by a build of source b595b32 (sha256 98a43ecca42d0b78). The same settings and saved timing inputs, routed on the Mac (Apple M4 Pro, clang) by today's build, give the **same 11.1 GB route file, byte for byte** (sha256 f25bc48abc9d5892). So this record replays on another processor, compiler, operating system and a later source.
+On the Mac it took 274 s with 8 threads and a peak memory footprint of 20.1 GB; the server took 433 s. It was not scored again.
+
+record: router pd39route sha256 d83faa666df28f05 built 2026-12-29 19:15:42; source c9e600f07cb8; config @standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=8, the layer C and R values, PD39ROUTE_POWER_LAYERS=1, PD39ROUTE_TIMING_LAYERS=5.0,10.0,20, PD39ROUTE_TIMING_SLACK_MODE=min and the saved files of Parts 301 and 317 (full line in `GlobalRouterRuns/p320/cluster.err`).
+
+**Three ISPD 2008 designs.** `perf/contest_fingerprint.sh` routes adaptec1, newblue1 and bigblue1 with `@standard.env @fast08.env @speed08.env`; `.github/workflows/contest-routes.yml` runs it on GitHub's x86 and ARM Linux machines. The Mac's routes: a33fec4feac1f2f8 (adaptec1), 48b1b7fbdcb6a986 (newblue1), 1a0cce5d00594ee7 (bigblue1). The Linux runs had not finished when this was written; the comparison is added below when they do.
+
+Files: `GlobalRouterRuns/p320/` (`replay.txt`, `swaps.txt`, `cluster.txt`, `mac_fingerprint.txt`, the scripts).
