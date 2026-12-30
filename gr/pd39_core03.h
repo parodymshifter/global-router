@@ -266,6 +266,7 @@ private:
   }
 };
 
+#include "pd39_slow_probe_state.h" // Part 321
 #include "pd39_search_pair.h"
 
 // ---------------------------------------------------------------------------

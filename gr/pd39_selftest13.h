@@ -776,6 +776,7 @@ inline void runTests7() {
   testRouterScoreOnePlane();
   testLagrangeAndPortfolio();
   testExpMultiplier();
+  testSlowProbe();
   testTimingLayerBiasPicksUpperMetal();
   testThreadedLayerAssignmentIsExact();
   testPatternIncrementalRefreshIsExact();

@@ -307,6 +307,8 @@ struct Prices {
   /// Part 179: the region stage's over-capacity cost (PD39ROUTE_REGION_OVER, portfolio key over=). >= 0: the demand
   /// the present-demand cost reads is capped at capacity + floor(overSlack x capacity) (see overClampDemand); < 0 = off.
   double overSlack = -1;
+  /// Part 321: what the present-demand price rises by on an edge the net would overfill (PD39ROUTE_SLOW_PROBE jump:X); 0 = off.
+  double capJump = 0;
 };
 
 // `threshold` is a parameter, not a fixed static lookup, specifically so
@@ -702,6 +704,9 @@ template <bool kH> GR_INLINE inline double demandWireCost(const Prices &pr, cons
   if (!seed.empty() && seed[e] > 0.0f) { // Part 210: the price seed
     t = std::min(kForbiddenPrice, t + gSeedScale * seed[e] * amount);
     countRead(gSeedReads, gSeedAny, gSeedLocal); // trace (Part 268: per-thread blocks)
+  }
+  if (pr.capJump > 0 && use + amount > byDir<kH>(lv.capH, lv.capV)[e]) { // Part 321
+    t = std::min(kForbiddenPrice, t + pr.capJump);
   }
   if (inc && (*inc)[e] == pr.incStamp) { // Part 144: damping on the net's previous route
     const double wl = pdWl(pr);

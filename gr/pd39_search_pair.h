@@ -159,6 +159,9 @@ inline void commitPath(const PathCharging &to, int width, const std::vector<Path
     const ChargeRecord c{horizontal, cross, lo, hi, l, width + to.g.minSpacing[l]};
     addCharge2D(to.g, to.usage, c);
     charges.push_back(c);
+    if (gPriceJournal) { // Part 321
+      journalPrices(to.g, to.prices, c);
+    }
     negotiateWire(to.g, to.prices, to.usage, c, to.epsilon, defaultThreshold());
   });
 }

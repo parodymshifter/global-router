@@ -11,6 +11,7 @@ struct SlowTier {
   std::vector<long long> bestAfter = {}; ///< Part 148: the best overflow after each slow round
   SlowCut cut = {};                  ///< Part 173: the capacity cut
   bool quotaOn = false;              ///< Part 195: whether the search quota is on
+  SlowProbe probe{s.g, s.prices};    ///< Part 321: the probe, used only when PD39ROUTE_SLOW_PROBE is set
 
   /// Escalates the overflowed nets and runs the rounds.
   void run() {
@@ -20,6 +21,10 @@ struct SlowTier {
     }
     memTrace("escalation (rep.nets is the best snapshot)", &s.nets);
     s.sinceImprovement = 0;
+    if (gSlowProbe.on) {
+      s.probe = &probe;
+      probe.start();
+    }
     const long long overflow = cut.realOverflow(s.g, s.usage);
     stepOver(0, overflow);
     stepQuota(0, overflow);
@@ -64,10 +69,13 @@ struct SlowTier {
   bool runRound(int round) {
     const long long pops0 = gSearchPops; // pd38route: trace
     auto t = std::chrono::steady_clock::now();
+    if (s.probe) {
+      probe.startRound(s.usage);
+    }
     SlowRound r{s, round, quotaOn};
     r.run();
     updateHistory(s.prices, s.usage, s.set.hist);
-    advancePresentDemand(s.prices, s.usage);
+    probe.advance(s.usage); // Part 321: advancePresentDemand, unless the probe freezes the history
     const long long overflow = cut.realOverflow(s.g, s.usage); // Part 173: real capacity, cut or not
     s.rep.roundsRun += 1;
     grprof::event("slow round", round); // Part 126: Instruments marker
@@ -78,6 +86,9 @@ struct SlowTier {
                     "round " + std::to_string(round) + ": " + std::to_string(r.tally.accepted) + " reroutes kept");
     if (s.trace) {
       printRound(r, overflow, gSearchPops - pops0, PatternTimes::lap(t));
+      if (s.probe) {
+        probe.print(round);
+      }
     }
     keepIfBest(overflow);
     if (hasConverged(r.tally)) {
@@ -205,6 +216,10 @@ struct SlowTier {
 
   /// Finishes: leaves the best state in the report.
   void finish() {
+    if (s.probe) {
+      probe.finish();
+      s.probe = nullptr;
+    }
     s.rep.slowCutRound = cut.startRound();
     if (s.patternOn) { // the best state, from the delta
       s.slowBest.restore(s.nets);

@@ -2,6 +2,8 @@
 // slow tier). Included once, by pd39_core13.h; not a standalone header: it uses the types the code before it declares.
 #pragma once
 
+#include "pd39_slow_probe.h" // Part 321
+
 /// What a slow-tier reroute reads besides the net and the usage it works on.
 struct SlowReroute {
   const RoutingGrid &g; ///< the grid (g)
@@ -12,6 +14,7 @@ struct SlowReroute {
   double epsilon; ///< the price step epsilon
   int round; ///< the round
   bool useMSMV, slowPieces; ///< whether to grow mazes (use MSMV), and whether to reroute pieces only
+  SlowProbe *probe;         ///< Part 321: the probe, or null
 };
 
 /// Reroutes a net whole and counts the outcome in `o`, putting the old route back when the accept rule says so. With
@@ -21,10 +24,16 @@ bool slowRerouteWhole(const SlowReroute &s, Usage &u, SearchRegion &reg, RoutedN
   const std::vector<ChargeRecord> oldCharges = rn.charges;
   const std::vector<Seg> oldSegs = rn.segs;
   const long long localBefore = overflowOverUnion(s.g, u, oldCharges, oldCharges);
+  if (s.probe) {
+    s.probe->beforeSearch(oldCharges);
+  }
   if (s.useMSMV) {
     routeNetSlowMSMV(s.g, s.prices, u, s.lp, reg, s.epsilon, rn);
   } else {
     routeNetSlow(s.g, s.prices, u, s.lp, reg, s.epsilon, rn);
+  }
+  if (s.probe) {
+    s.probe->afterSearch(oldCharges);
   }
   if (mayGiveUp && gSearchWantedOut) {
     return false;
@@ -35,6 +44,9 @@ bool slowRerouteWhole(const SlowReroute &s, Usage &u, SearchRegion &reg, RoutedN
     o.keptWorse += localAfter > localBefore;
     return true;
   }
+  if (s.probe) {
+    s.probe->beforePutBack(u, rn);
+  }
   for (const ChargeRecord &c : rn.charges) {
     undoCharge(s.g, u, c);
   }
@@ -42,6 +54,9 @@ bool slowRerouteWhole(const SlowReroute &s, Usage &u, SearchRegion &reg, RoutedN
   rn.segs = oldSegs;
   for (const ChargeRecord &c : rn.charges) {
     addCharge2D(s.g, u, c);
+  }
+  if (s.probe) {
+    s.probe->afterPutBack(u);
   }
   ++o.rejected;
   return true;

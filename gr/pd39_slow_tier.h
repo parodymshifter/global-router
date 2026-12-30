@@ -44,7 +44,8 @@ struct SlowRound {
 
   /// The job of each reroute: what it reads.
   SlowReroute job() const {
-    return SlowReroute{s.g, s.prices, s.lp, s.set.box, s.set.accept, s.set.epsilon, round, s.set.useMSMV, s.set.slowPieces};
+    return SlowReroute{s.g, s.prices, s.lp, s.set.box, s.set.accept, s.set.epsilon, round, s.set.useMSMV, s.set.slowPieces,
+                       s.probe};
   }
 
   /// Runs the round: in batches, as a dependency graph, or net by net.

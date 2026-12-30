@@ -39,6 +39,7 @@ struct RouteRun {
   /// is a full copy in rep.nets.
   NetDelta slowBest = {};
   int sinceImprovement = 0;           ///< rounds since the last improvement
+  SlowProbe *probe = nullptr;         ///< Part 321: the slow tier's probe, or null
 
   /// Prepares the run: builds every net's tree and routes the giant nets.
   void prepare() {

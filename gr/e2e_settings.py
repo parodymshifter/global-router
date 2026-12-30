@@ -185,6 +185,35 @@ class E2E:
               not any(ln.startswith('slow tier over-capacity cost: from round') for ln in c.splitlines()) and
               [strip(ln) for ln in la] == [strip(ln) for ln in lc], f'slow rounds {len(lc)} vs {len(la)}')
 
+    def check_slow_probe(self):
+        """PD39ROUTE_SLOW_PROBE (Part 321): count changes no round; each other word changes the slow tier; bad mixes stop."""
+        whole = {'PD9ROUTE_SLOW_PIECES': '0', 'PD38ROUTE_SLOW_BATCH': '0', 'PD38ROUTE_SLOW_DAG': '0', 'PD11ROUTE_PATTERN': '0',
+                 'PD2ROUTE_ACCEPT': 'revert'}
+        def rounds(extra, tag, design='hard'):
+            """The slow rounds' overflow and counts, and the whole trace."""
+            text = self.run(design, {**whole, **extra}, tag)
+            return [ln.split(')')[0] for ln in lines(text, 'slow round ')], text
+        for cost, words in (('pd', ('freeze', 'mark', 'jump:4')), ('lambda', ('forget',))):
+            plain = rounds({'PD1ROUTE_COST': cost}, 'probeoff' + cost)[0]
+            same, text = rounds({'PD1ROUTE_COST': cost, 'PD39ROUTE_SLOW_PROBE': 'count'}, 'probecount' + cost)
+            self.check(f'PD39ROUTE_SLOW_PROBE count traces and changes nothing ({cost})', same == plain and
+                       len(lines(text, 'slow probe round ')) == len(plain) > 1, f'{len(plain)} rounds')
+            for word in words:
+                other = rounds({'PD1ROUTE_COST': cost, 'PD39ROUTE_SLOW_PROBE': word}, 'probe' + word.replace(':', ''))[0]
+                self.check(f'PD39ROUTE_SLOW_PROBE {word} acts in the slow tier', other != plain, other[-1][:70])
+        # stale needs reroutes that move demand: on 'hard' the ones kept under revert change no edge's usage
+        plain, other = (rounds({'PD1ROUTE_COST': 'pd', 'PD39ROUTE_SLOW_PROBE': w}, 'probes' + w, 'slow')[0] for w in ('count', 'stale'))
+        self.check('PD39ROUTE_SLOW_PROBE stale acts in the slow tier', other != plain, other[-1][:70])
+        hist = os.path.join(self.work, 'probe.hist')
+        first = rounds({'PD1ROUTE_COST': 'pd'}, 'probeoffpd')[0]
+        rounds({'PD1ROUTE_COST': 'pd', 'PD39ROUTE_SLOW_PROBE': 'histout:' + hist}, 'probehistout')
+        other = rounds({'PD1ROUTE_COST': 'pd', 'PD39ROUTE_SLOW_PROBE': 'histin:' + hist}, 'probehistin')[0]
+        self.check('PD39ROUTE_SLOW_PROBE histout and histin act', os.path.getsize(hist) > 0 and other != first, other[-1][:70])
+        for extra, part in (({**whole, 'PD9ROUTE_SLOW_PIECES': '1'}, 'needs PD9ROUTE_SLOW_PIECES=0'),
+                            ({**whole, 'PD1ROUTE_COST': 'lambda'}, 'need pd')):
+            stopped, message = self.refused({**extra, 'PD39ROUTE_SLOW_PROBE': 'stale'}, 'probebad')
+            self.check('PD39ROUTE_SLOW_PROBE refuses: ' + part, stopped and part in message, message[-90:])
+
     def check_region_abort(self):
         """PD39ROUTE_REGION_ABORT stops a region stage without gain and skips the portfolio after it."""
         off = self.off
@@ -874,6 +903,7 @@ class E2E:
     def steps(self):
         """Every group of checks, in the order they run (later ones reuse earlier runs)."""
         return (self.check_slow_tier,
+                self.check_slow_probe,
                 self.check_region_abort,
                 self.check_portfolio,
                 self.check_region_stage,

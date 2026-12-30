@@ -23005,3 +23005,18 @@ record: router pd39route sha256 d83faa666df28f05 built 2026-12-29 19:15:42; sour
 **Three ISPD 2008 designs.** `perf/contest_fingerprint.sh` routes adaptec1, newblue1 and bigblue1 with `@standard.env @fast08.env @speed08.env`; `.github/workflows/contest-routes.yml` runs it on GitHub's x86 and ARM Linux machines. The Mac's routes: a33fec4feac1f2f8 (adaptec1), 48b1b7fbdcb6a986 (newblue1), 1a0cce5d00594ee7 (bigblue1). The Linux runs had not finished when this was written; the comparison is added below when they do.
 
 Files: `GlobalRouterRuns/p320/` (`replay.txt`, `swaps.txt`, `cluster.txt`, `mac_fingerprint.txt`, the scripts).
+
+## Part 321: why the keep-or-put-back rule depends on the price, and a flaw in Part 303 (started 2026-12-29)
+
+The user, 2026-12-29: how can the write-up's explanation of claim A be tested with our router? Then: build the tests and run them.
+
+**The flaw in Part 303.** Its four arms ran with `PD9ROUTE_SLOW_PIECES=1`. A piece reroute (`gr/pd39_piece_reroute.h`) updates the usage but never calls `negotiateWire`, which raises the rising price, so in the slow tier that price moved only through the history at each round's end. The two rising-price
+arms therefore did not test the price they name. The two present-demand arms are not affected. Part 60's adaptec1 runs (keep 231136, put back 27094) date from before piece reroutes and stand; they also explain Part 303's remark that the rising price did worse there (94132) than in Part 60.
+
+**Stage A**: Part 303's four arms again with `PD9ROUTE_SLOW_PIECES=0`, same binary, same rule.
+
+**Stage B**: `PD39ROUTE_SLOW_PROBE` (off by default) changes one supposed cause at a time in the net-by-net slow tier: a price jump at capacity (`jump`), a price that sees only the round's start (`stale`), a history that stops growing (`freeze`) or starts mature (`histin`, `histout`), a put-back that leaves
+history behind under present demand (`mark`) and one that gives the price back under the rising price (`forget`); `count` only counts. The thresholds that decide each test were written before any result was seen (`GlobalRouterRuns/p321_why/PLAN.md`).
+
+Checks: self-test passes with clang and g++-16; 86 of 86 end-to-end checks (85 in the full run; the last one, `stale`, needed another test design and was rerun with the probe's other checks); with the setting off, routes of four synthetic designs under the standard flow and under the rising price are
+byte-identical to c9e600f's build. Results follow.

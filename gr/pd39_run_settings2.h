@@ -237,13 +237,16 @@ inline void RouterRun::readSettingsGroup5d() {
   });
 }
 
-// Reads settings group 5e: 3 steps, from PD39ROUTE_SLOW_CUT to PD9ROUTE_STOP_AT.
+// Reads settings group 5e: 4 steps, from PD39ROUTE_SLOW_CUT to PD9ROUTE_STOP_AT.
 inline void RouterRun::readSettingsGroup5e() {
   step([&] {
     readSlowCut();
   });
   step([&] {
     readSlowOver();
+  });
+  step([&] {
+    readSlowProbe();
   });
   step([&] {
     if (const char *v = settings::get("PD9ROUTE_STOP_AT"); v) {

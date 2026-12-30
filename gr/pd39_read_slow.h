@@ -88,6 +88,36 @@ inline void readSlowOver() {
   }
 }
 
+/// Whether a setting is given and is not `off`.
+inline bool setOtherThan(const char *name, const char *off) {
+  const char *v = settings::get(name);
+  return v != nullptr && std::string(v) != off;
+}
+
+/// Reads the slow tier's probe (PD39ROUTE_SLOW_PROBE, Part 321) and refuses what it cannot act on.
+inline void readSlowProbe() {
+  const char *v = settings::get("PD39ROUTE_SLOW_PROBE");
+  if (v == nullptr) {
+    return;
+  }
+  SlowProbeSettings p;
+  if (!parseSlowProbe(v, p)) {
+    fail(std::string("PD39ROUTE_SLOW_PROBE must be words of count, stale, freeze, forget, mark, jump:X (0 < X <= 1e6), histin:FILE "
+                     "and histout:FILE, separated by commas (got '") + v + "')");
+  }
+  if (setOtherThan("PD9ROUTE_SLOW_PIECES", "0")) {
+    fail("PD39ROUTE_SLOW_PROBE needs PD9ROUTE_SLOW_PIECES=0 (it follows whole-net reroutes)");
+  }
+  if (setOtherThan("PD38ROUTE_SLOW_BATCH", "0") || setOtherThan("PD38ROUTE_SLOW_DAG", "0")) {
+    fail("PD39ROUTE_SLOW_PROBE needs PD38ROUTE_SLOW_BATCH=0 and PD38ROUTE_SLOW_DAG=0 (it follows one net at a time)");
+  }
+  const bool rising = !setOtherThan("PD1ROUTE_COST", "lambda") && settings::get("PD1ROUTE_COST") != nullptr;
+  if (rising ? p.stale || p.freeze || p.mark || p.jump > 0 || !p.histIn.empty() || !p.histOut.empty() : p.forget) {
+    fail("PD39ROUTE_SLOW_PROBE: forget needs PD1ROUTE_COST=lambda; stale, freeze, mark, jump, histin and histout need pd");
+  }
+  gSlowProbe = p;
+}
+
 /// Reads the slow tier's reclaim settings (PD16ROUTE_RECLAIM_..., PD18ROUTE_RECLAIM_...).
 inline void readSlowReclaim() {
   std::string err;
