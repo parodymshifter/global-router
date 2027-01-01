@@ -23112,3 +23112,24 @@ Read again: Xiao et al. (ISPD 2026, authors' PDF, Tables 1-4) and GAP-LA (arXiv 
 **Credit made clearer.** The path-aware layer price, counted among our own parts in the 30% / 67% / 88-100% shares, is not a new idea: it follows GAP-LA's look-ahead (Part 224) and equals Xiao et al.'s segment price apart from the driver's resistance (Part 252).
 
 **Confirmed as written:** Xiao et al.'s six scores and their sum, the first place's 8.06, 11 to 551 s on one RTX 3090 (Table 2, without the power step, whose overhead they call negligible), activity weights and gradient weights as their ideas, and HeteroSTA inside the first-place router (arXiv 2511.11660).
+
+## Part 324: the two papers Part 313 could not open, read in full (2027-01-01)
+
+The user got both from IEEE Xplore. Zhou et al., "GPU-Accelerated Global Routing with Balanced Timing and Congestion Optimization" (ASP-DAC 2026, Table IV), and Wang et al., "RC-Scaled Timing-Driven Routing" (ISCAS 2026, Table I). Both print the first place's scores
+as we have them, so they are on the contest's scale. Blind six, lower is better:
+
+| Design | Ours | Best published found (Part 323) | Zhou et al. | Wang et al. |
+|---|---:|---:|---:|---:|
+| ariane | 1.4145 | 1.461 | 1.5721 | 1.679 |
+| bsg_chip | 0.4229 | 0.424 | 0.4306 | 0.976 |
+| NV_NVDLA_partition_c | 1.3143 | 1.318 | 1.4557 | 1.385 |
+| mempool_tile_wrap | -0.2838 | 0.057 | 0.9752 | 2.713 |
+| mempool_group | -0.3478 | 0.235 | 1.5338 | 1.249 |
+| mempool_cluster | -2.3898 | -0.332 | 2.3483 | 2.110 |
+| sum | **0.13** | 3.16 | 8.32 | 10.11 |
+
+- **Neither has the best published score on any of the six**, so Part 323's comparison stands. Their gains over the first place (8.06 here) are over all 12 designs, visible and blind; on the blind six alone both totals are higher than its.
+- **Check:** Zhou et al.'s scores recomputed from their printed metrics agree to 0.03 or better, which is what their three-digit power allows (`GlobalRouterRuns/p312/published_2025.py`'s constants).
+- **Methods.** Wang et al.: R x C of a segment times a sigmoid of its net's worst slack and an exponential of the worst slack downstream, damped for nets in heavy overflow. Zhou et al.: connections ranked by length x load x downstream negative slack; critical ones routed first, with L and sparse Z
+  shapes and a timing cost. Neither describes a loop that measures a route and routes again, a memory of past slacks, or activity-weighted power.
+- "Best published" still means best found: the search is Part 313's (2026-12-26).
