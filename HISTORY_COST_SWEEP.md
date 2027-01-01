@@ -23128,7 +23128,7 @@ as we have them, so they are on the contest's scale. Blind six, lower is better:
 | mempool_cluster | -2.3898 | -0.332 | 2.3483 | 2.110 |
 | sum | **0.13** | 3.16 | 8.32 | 10.11 |
 
-- **Neither has the best published score on any of the six**, so Part 323's comparison stands. Their gains over the first place (8.06 here) are over all 12 designs, visible and blind; on the blind six alone both totals are higher than its.
+- **Neither has the best published score on any of the six**, so Part 323's comparison stands. Zhou et al. beat the first place on the average of all 12 designs, visible and blind (0.391 against 0.467). Wang et al. beat it on 8 of the 12, but their 12 printed scores add up to more than its (6.69 against 5.60). On the blind six alone both totals are higher than its 8.06.
 - **Check:** Zhou et al.'s scores recomputed from their printed metrics agree to 0.03 or better, which is what their three-digit power allows (`GlobalRouterRuns/p312/published_2025.py`'s constants).
 - **Methods.** Wang et al.: R x C of a segment times a sigmoid of its net's worst slack and an exponential of the worst slack downstream, damped for nets in heavy overflow. Zhou et al.: connections ranked by length x load x downstream negative slack; critical ones routed first, with L and sparse Z
   shapes and a timing cost. Neither describes a loop that measures a route and routes again, a memory of past slacks, or activity-weighted power.
