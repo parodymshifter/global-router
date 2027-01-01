@@ -23133,3 +23133,5 @@ as we have them, so they are on the contest's scale. Blind six, lower is better:
 - **Methods.** Wang et al.: R x C of a segment times a sigmoid of its net's worst slack and an exponential of the worst slack downstream, damped for nets in heavy overflow. Zhou et al.: connections ranked by length x load x downstream negative slack; critical ones routed first, with L and sparse Z
   shapes and a timing cost. Neither describes a loop that measures a route and routes again, a memory of past slacks, or activity-weighted power.
 - "Best published" still means best found: the search is Part 313's (2026-12-26).
+- **GAP-LA's journal version** (TCAD 45(9), doi:10.1109/tcad.2025.3650401; the user's copy of the IEEE Xplore page) was also compared with arXiv v2, which Part 323 used. Table V's blind rows, which Part 323's GAP-LA scores come from, read the same, and every result quoted in
+  the prose is the same. Its Tables III and IV are small pictures and were not compared; no score we quote as best published comes from them.
