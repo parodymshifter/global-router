@@ -310,8 +310,8 @@ img.px { image-rendering: pixelated; }
     <tbody>
       <tr><td>ariane</td><td class="num"><b>1.4145</b></td><td class="num">1.462</td><td class="num">1.461</td><td class="num">1.7802</td><td class="num">1.6464</td></tr>
       <tr><td>bsg_chip</td><td class="num"><b>0.4229</b></td><td class="num">0.424</td><td class="num">0.424</td><td class="num">0.8604</td><td class="num">0.4258</td></tr>
-      <tr><td>NV_NVDLA_partition_c</td><td class="num"><b>1.3143</b></td><td class="num">1.394</td><td class="num">1.324</td><td class="num">1.4024</td><td class="num">1.6326</td></tr>
-      <tr><td>mempool_tile_wrap</td><td class="num"><b>&minus;0.2838</b></td><td class="num">1.172</td><td class="num">0.046</td><td class="num">0.3576</td><td class="num">2.0881</td></tr>
+      <tr><td>NV_NVDLA_partition_c</td><td class="num"><b>1.3143</b></td><td class="num">1.394</td><td class="num">1.318</td><td class="num">1.4024</td><td class="num">1.6326</td></tr>
+      <tr><td>mempool_tile_wrap</td><td class="num"><b>&minus;0.2838</b></td><td class="num">1.172</td><td class="num">0.057</td><td class="num">0.3576</td><td class="num">2.0881</td></tr>
       <tr><td>mempool_group</td><td class="num"><b>&minus;0.3478</b></td><td class="num">0.235</td><td class="num">0.235</td><td class="num">1.3327</td><td class="num">1.2335</td></tr>
       <tr><td>mempool_cluster</td><td class="num"><b>&minus;2.3898</b></td><td class="num">&minus;0.332</td><td class="num">&minus;0.332</td><td class="num">2.3273</td><td class="num">2.3707</td></tr>
       <tr><td><b>sum</b></td><td class="num"><b>0.13</b></td><td class="num">4.36</td><td class="num">3.16</td><td class="num">8.0604</td><td class="num">9.3971</td></tr>
@@ -319,13 +319,15 @@ img.px { image-rendering: pixelated; }
   </table></div>
   <p class="note">All six routes were scored on 25 December by fresh OpenROAD sessions and the contest's evaluator, with the contest's formula,
   weights and published endpoint counts. Each is the design's best of many runs. Xiao et al. is the ISPD 2026 best paper; its figures are
-  from the paper, not rerun here. On bsg_chip the two are level (0.001 apart), and our last 0.015 there comes from a quirk of the
+  from the paper, not rerun here. On bsg_chip the two are level (0.001 apart), as are ours and GAP-LA on NV_NVDLA_partition_c (0.003). Our last 0.015 on bsg_chip comes from a quirk of the
   delay tables, not a faster chip (Part 308).</p>
-  <p class="note">&ldquo;Best published found&rdquo; takes the best result on each design from several papers: GAP-LA (TCAD 2026) on NV_NVDLA_partition_c, where the
-  score is worked out from its printed metrics, and on mempool_tile_wrap; Xiao et al. on the rest. Two 2026 papers that report beating the 1st place could not
+  <p class="note">&ldquo;Best published found&rdquo; takes the best result on each design from several papers: GAP-LA (TCAD 2026), a layer assigner run on the contest winners' 2D routes,
+  on NV_NVDLA_partition_c and mempool_tile_wrap; Xiao et al. on the rest. GAP-LA's printed scores use rounded reference values, so its scores here are
+  worked out from its printed metrics (corrected 1 January 2027, Part 323). Two 2026 papers that report beating the 1st place could not
   be read in full (Part 313). <b>The comparison is not like for like:</b> Xiao et al. report one run of 11&ndash;551 s on a GPU, while ours is the best of a loop that
   scores 20&ndash;64 candidates with the contest's own tools and takes from 12 minutes to more than 20 hours.</p>
-  <p><b>How much of this is our own work?</b> Of the gain over the plain router, our own parts give 88&ndash;100% on the four small blind
+  <p><b>How much of this is our own work?</b> We count our timing classes, the loop and our path-aware layer price, which follows GAP-LA's look-ahead and
+  is close to the segment price of Xiao et al. Of the gain over the plain router, our own parts give 88&ndash;100% on the four small blind
   designs (Part 309), 67% on mempool_group (Part 311) and 30% on mempool_cluster (Part 314). Almost all the rest comes from the activity
   weights adopted from Xiao et al.; on mempool_cluster they take the score from 1.429 to &minus;2.390.
   The gradient weights, also adopted from Xiao et al., beat our own timing classes on mempool_cluster by 0.146 when the activity weights are

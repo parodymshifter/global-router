@@ -22784,6 +22784,8 @@ themselves dropped). record: router pd39route sha256 b983c293686a1e54 (Part 311'
 
 The user, 2026-12-26: "yes, reread the two papers and search for newer results".
 
+**Corrected in Part 323:** GAP-LA's best on NV_NVDLA_partition_c is 1.318, not 1.324, and on mempool_tile_wrap 0.057, not 0.046.
+
 **Read:** Xiao et al. (ISPD 2026, authors' PDF: text and Tables 1-4; the equations' symbols extract badly, and Part 252 is the check of those); GAP-LA (arXiv 2507.13375v2; TCAD 2026): prose and Tables IV-V; HeteroSTA (arXiv 2511.11660; ASP-DAC 2026): the
 router section and Table IV; AlphaRoute (arXiv 2607.19768; ICLAD 2026): text and scoring code (read, not run). **Searched:** the web, arXiv and OpenAlex, for 2026 global-routing and layer-assignment papers.
 
@@ -23086,3 +23088,27 @@ ariane; `cgbound` compiles to the same assembly.
 
 **Teamscale after the two pushes: 548 findings, 0 red** (602 before). Of the 62 new since Part 302, 54 are fixed. The 8 left are accepted: three `subprocess` calls the tools need, three comments on one- or two-letter names or a file header, and `cgbound_dual.h`'s anonymous namespace and class name, which follow that tool's other headers.
 
+
+## Part 323: every statement about Xiao et al. and GAP-LA rechecked against the papers (2027-01-01)
+
+Read again: Xiao et al. (ISPD 2026, authors' PDF, Tables 1-4) and GAP-LA (arXiv 2507.13375v2, Tables II-VII). The router and its scores are unchanged.
+
+**One error, in Part 313's comparison.** GAP-LA's printed scores use rounded reference values (its Table II), so each design's scores sit a constant off the contest's scale. Its own row for the contest's first place shows the size: -0.012 (ariane), +0.011 (bsg_chip),
+-0.029 (NV_NVDLA_partition_c), +0.014 (mempool_tile_wrap), +0.001 and 0.000 to add. Part 313 converted GAP-LA's Table IV but took Table V's scores as printed. All of them are now recomputed from the printed metrics with the contest's formula
+(`GlobalRouterRuns/p312/published_2025_gapla_v.py`); they equal the printed score plus the shift to 0.003 on all 30 entries.
+
+| Design | Ours | GAP-LA's best, Part 313 | GAP-LA's best, corrected | Best published found |
+|---|---:|---:|---:|---|
+| ariane | 1.4145 | 1.513 | 1.511 | 1.461 (Xiao et al.) |
+| bsg_chip | 0.4229 | 0.425 | 0.436 | 0.424 (Xiao et al.) |
+| NV_NVDLA_partition_c | 1.3143 | 1.324 | 1.318 | 1.318 (GAP-LA on the 1st place's routes) |
+| mempool_tile_wrap | -0.2838 | 0.046 | 0.057 | 0.057 (GAP-LA on the 3rd place's routes) |
+| mempool_group | -0.3478 | 1.178 | 1.180 | 0.235 (Xiao et al.) |
+| mempool_cluster | -2.3898 | 1.630 | 1.630 | -0.332 (Xiao et al.) |
+
+- Ours is still lower on all six; the sum of the best published is still 3.16. The lead on NV_NVDLA_partition_c falls from 0.010 to **0.003, which is a tie**, like bsg_chip's 0.001.
+- GAP-LA's best single version totals 6.20 on this scale, not 6.22. Xiao et al. (4.355) stays the best single router.
+
+**Credit made clearer.** The path-aware layer price, counted among our own parts in the 30% / 67% / 88-100% shares, is not a new idea: it follows GAP-LA's look-ahead (Part 224) and equals Xiao et al.'s segment price apart from the driver's resistance (Part 252).
+
+**Confirmed as written:** Xiao et al.'s six scores and their sum, the first place's 8.06, 11 to 551 s on one RTX 3090 (Table 2, without the power step, whose overhead they call negligible), activity weights and gradient weights as their ideas, and HeteroSTA inside the first-place router (arXiv 2511.11660).
