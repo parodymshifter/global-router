@@ -23135,3 +23135,13 @@ as we have them, so they are on the contest's scale. Blind six, lower is better:
 - "Best published" still means best found: the search is Part 313's (2026-12-26).
 - **GAP-LA's journal version** (TCAD 45(9), doi:10.1109/tcad.2025.3650401; the user's copy of the IEEE Xplore page) was also compared with arXiv v2, which Part 323 used. Table V's blind rows, which Part 323's GAP-LA scores come from, read the same, and every result quoted in
   the prose is the same. Its Tables III and IV are small pictures and were not compared; no score we quote as best published comes from them.
+
+## Part 325: congestion maps of all 41 final routes (2027-01-01 to 01-02)
+
+Asked by the user. Twelve final routes (ISPD 2008 without overflow, Part 261) had maps; the other 29 now have one too, a top view and a 3D view each, in the amber palette (`GlobalRouterRuns/maps/final0101/`, `index.html`; not published).
+
+- **Routes checked before mapping.** ISPD 2024: all 13 routed again with Part 312's binary and settings, each file identical to Part 312's stored SHA-256, all LEGAL. ISPD 2008: newblue7 56, newblue4 110, bigblue4 88, newblue3 30914, as recorded. ISPD 2025: all 12 LEGAL; ten overflow costs equal the recorded ones, and the other two (blind bsg_chip and mempool_tile_wrap) have Part 310's SHA-256.
+- **A converter was needed for 2025** (`to_gcell.cpp`, kept with the maps): `g24_verify` reads GCell indices, the 2025 solutions are in the contest's distance units. Without it every net is unreadable and the map is empty.
+- **The two kinds of map do not compare.** 2008 maps add the layers together; 2024 and 2025 maps show a tile by its fullest layer. The four largest 2024 and 2025 designs of each set were reduced to at most 800 tiles a side with the mean.
+- **Share of red tiles (fullest layer over capacity).** 2024: ariane133_51 0.3%, bsg_chip 0.3%, bsg_chip_rank 0.4%, nvdla 0.4%, mempool_tile 0.5%, ariane133_68 0.6%, nvdla_rank 0.7%, ariane_68_rank 0.8%, mempool_tile_rank 1.1%, mempool_cluster_ranking 1.7%, mempool_group_rank 2.2%, mempool_group 3.9%, mempool_cluster 4.0%. 2025 visible: ariane 6.2%, NV_NVDLA_partition_c 6.7%, bsg_chip 14.7%, mempool_tile_wrap 33.1%, mempool_cluster 78.8%, mempool_group 92.7%. 2025 blind: NV_NVDLA_partition_c 1.1%, bsg_chip 1.5%, ariane 1.7%, mempool_tile_wrap 34.5%, mempool_cluster 63.0%, mempool_group 80.7%.
+- **Where the red is.** On mempool_group, layers 8 and 9 hold 82% (blind) and 83% (visible) of the GCells over capacity. The 2025 score weighs overflow against timing and power, so these routes are legal and score well with it. That the timing terms draw nets to those layers is the likely reason, **unverified** here: no run without them was mapped.
