@@ -23145,3 +23145,43 @@ Asked by the user. Twelve final routes (ISPD 2008 without overflow, Part 261) ha
 - **The two kinds of map do not compare.** 2008 maps add the layers together; 2024 and 2025 maps show a tile by its fullest layer. The four largest 2024 and 2025 designs of each set were reduced to at most 800 tiles a side with the mean.
 - **Share of red tiles (fullest layer over capacity).** 2024: ariane133_51 0.3%, bsg_chip 0.3%, bsg_chip_rank 0.4%, nvdla 0.4%, mempool_tile 0.5%, ariane133_68 0.6%, nvdla_rank 0.7%, ariane_68_rank 0.8%, mempool_tile_rank 1.1%, mempool_cluster_ranking 1.7%, mempool_group_rank 2.2%, mempool_group 3.9%, mempool_cluster 4.0%. 2025 visible: ariane 6.2%, NV_NVDLA_partition_c 6.7%, bsg_chip 14.7%, mempool_tile_wrap 33.1%, mempool_cluster 78.8%, mempool_group 92.7%. 2025 blind: NV_NVDLA_partition_c 1.1%, bsg_chip 1.5%, ariane 1.7%, mempool_tile_wrap 34.5%, mempool_cluster 63.0%, mempool_group 80.7%.
 - **Where the red is.** On mempool_group, layers 8 and 9 hold 82% (blind) and 83% (visible) of the GCells over capacity. The 2025 score weighs overflow against timing and power, so these routes are legal and score well with it. That the timing terms draw nets to those layers is the likely reason, **unverified** here: no run without them was mapped.
+
+## Part 326: the reroute rule on four more designs, and the adopted 2025 weights without our timing parts (2027-01-02)
+The user approved both on 2027-01-02. The rules were written before any run (`GlobalRouterRuns/p326/PLAN.md`, `PLAN_B.md`). No router change.
+
+**A. The reroute rule on more ISPD 2008 designs.** Part 321's Stage A exactly: 75 slow rounds, pieces off, late stages off, one run per cell. Measure: best 2D overflow after the slow tier. Pass rule: the
+matching rule wins by at least 5% under each price.
+
+| design | pd, keep | pd, put back | rising, keep | rising, put back | verdict |
+|---|---:|---:|---:|---:|---|
+| adaptec2 | 0 | 12892 | 99788 | 6892 | pass |
+| bigblue2 | 438 | 33744 | 225736 | 24238 | pass |
+| newblue4 | 496 | 35614 | 278590 | 24978 | pass |
+| adaptec5 | 6 | 122490 | 678374 | 86124 | pass |
+
+- With Part 321's three designs: seven of seven. Under the rising price, keep ends 4 to 14 times as high as put back (4 to 12 before).
+- **Two smaller statements changed.** Under the rising price, keep never beat the slow tier's start on six designs, but did on adaptec2 (162774 -> 99788). Under the present-demand price, keep overtakes put back after
+  9 to 17 rounds over the seven designs (14 to 17 on the first three), and is 10 to 22 times worse in the first round (14 to 17 before).
+- Put back undoes 68-79% of reroutes under the present-demand price and 61-68% under the rising one on these four. Keep costs 1.0-2.8% more scored wire than put back.
+- All 16 runs `status=OK`, `eval2008.pl` agreeing. Scope: one contest, one run per cell; Part 321's tests of the cause were not repeated here.
+- `record:` pd39route_p303 sha256 5af87ac8a6aa628a, built 2026-12-24 11:44:19, source 8920db159dd4, binary older than its source (kept in `GlobalRouterRuns/p303_claimA/`); config `@standard.env @claimA.env
+  PD1ROUTE_COST=pd|lambda PD2ROUTE_ACCEPT=keep|revert PD9ROUTE_SLOW_PIECES=0`, 35 settings (pd + keep: sha256 9b82c8da85f86770).
+
+**B. Xiao et al.'s two sets of weights alone** (activity on the power term, gradient on the timing term), set once: no slack classes, no loop, no refinement, no layer swaps. Blind designs, which were not held out from
+this work. Each design's base route equalled the earlier loop's base exactly in overflow, WNS, TNS and power.
+
+| design | router alone | our parts only (Parts 309-311) | adopted weights only | final flow |
+|---|---:|---:|---:|---:|
+| ariane | 1.716 | 1.425 | 1.415 (gradient, K 100) | 1.415 |
+| bsg_chip | 0.674 | 0.438 | 0.438 (gradient, K 35) | 0.423 |
+| NV_NVDLA_partition_c | 2.760 | 1.321 | 1.314 (gradient, K 35) | 1.314 |
+| mempool_tile_wrap | 3.382 | 0.175 | -0.187 (both, K 140) | -0.284 |
+
+- The adopted weights alone match or beat our loop on all four. Parts 309-311's "our share" depends on adding our parts first.
+- Activity alone: -1.174 on mempool_tile_wrap and -1.113 on NV_NVDLA_partition_c, +0.172 on ariane, +0.008 on bsg_chip (score change, lower is better).
+- Not a measure of Xiao et al.'s router: the weights act through our score-priced router and our path-aware layer price.
+- **Not run:** mempool_group (about 30 GB peak; the Mac's swap was 22.5 of 23.6 GB full) and mempool_cluster (does not fit).
+- `record:` pd39route sha256 6bcb2296ceb28de2, built 2027-01-02 00:39:08, source 8920db159dd4; config `@standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=8`, 44 settings sha256 3666df335efcf16d, plus each
+  candidate's weights (in its `.err`).
+
+Evidence: `GlobalRouterRuns/p326/` (`whole.jobs.summary`, `evaluate.py`, `stats.py`, `weights_only.py`, `b_*.log`) and `b_<design>.tsv` there.
