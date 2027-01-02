@@ -23176,11 +23176,14 @@ this work. Each design's base route equalled the earlier loop's base exactly in 
 | bsg_chip | 0.674 | 0.438 | 0.438 (gradient, K 35) | 0.423 |
 | NV_NVDLA_partition_c | 2.760 | 1.321 | 1.314 (gradient, K 35) | 1.314 |
 | mempool_tile_wrap | 3.382 | 0.175 | -0.187 (both, K 140) | -0.284 |
+| mempool_group | 2.693 | 0.651 | -0.129 (both, activity strength 1, K 70) | -0.348 |
 
-- The adopted weights alone match or beat our loop on all four. Parts 309-311's "our share" depends on adding our parts first.
+- The adopted weights alone match or beat our loop on all five. Parts 309-311's "our share" depends on adding our parts first.
 - Activity alone: -1.174 on mempool_tile_wrap and -1.113 on NV_NVDLA_partition_c, +0.172 on ariane, +0.008 on bsg_chip (score change, lower is better).
 - Not a measure of Xiao et al.'s router: the weights act through our score-priced router and our path-aware layer price.
-- **Not run:** mempool_group (about 30 GB peak; the Mac's swap was 22.5 of 23.6 GB full) and mempool_cluster (does not fit).
+- mempool_group (run 08:42-10:41 after a restart freed the swap; 7129 s for the base and 13 candidates): activity alone -2.141, -1.793 and -0.555 at strengths 1, 2 and 4; gradient alone -1.045 to -1.212 over K 35 to 140,
+  best at the top of the range, so a larger K is untested; both -2.723 to -2.822, best at K 70. Gradient alone beats activity alone on the other four designs, and loses to it here.
+- **Not run:** mempool_cluster (OpenROAD needs 35-40 GB there, more than the Mac's 24 GB of memory; it runs only in the slow lean mode).
 - `record:` pd39route sha256 6bcb2296ceb28de2, built 2027-01-02 00:39:08, source 8920db159dd4; config `@standard.env @standard24.env @fast24.env PD37ROUTE_THREADS=8`, 44 settings sha256 3666df335efcf16d, plus each
   candidate's weights (in its `.err`).
 
